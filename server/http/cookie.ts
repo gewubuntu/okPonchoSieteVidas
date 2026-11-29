@@ -4,7 +4,7 @@
 // the path /api, and Secure only on an https site (routes-session.ts). What a client's Cookie header holds is never trusted to be a
 // secret: anything not of a secret's shape is a guest, and nothing here can throw.
 
-/** The session cookie's name (a placeholder: no document names one). */
+/** The session cookie's name (a placeholder, the main session's choice: no decision names one). */
 export const SESSION_COOKIE = 'poncho_session';
 // A session secret is 32 random bytes in base64url (server/sessions.ts): exactly 43 of these characters.
 const SECRET = /^[A-Za-z0-9_-]{43}$/;

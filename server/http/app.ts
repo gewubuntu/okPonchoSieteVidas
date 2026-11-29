@@ -11,6 +11,7 @@ import type { TokenKey } from '../tokens/key';
 import { BODY_LIMIT, fieldsOf, fromElsewhere, isJsonType, json, methodOf, readBody, REASON, refuse, withLine } from './boundary';
 import { secretOf } from './cookie';
 import { sessionRoutes } from './routes-session';
+import { tokenRoutes } from './routes-tokens';
 
 /** Where the game is served: its origin, and the domain and URI a sign-in message must name (docs/decisions/0004-game-server.md; a placeholder). */
 export interface Site { readonly origin: string; readonly domain: string; readonly uri: string }
@@ -47,7 +48,7 @@ const configRoute: Route = {
   handler: ({ deps, now }) => json(200, { ...publicConfig(deps.config), tokenKey: deps.key.publicText, sim: deps.sim, now }),
 };
 
-const ROUTES: readonly Route[] = [configRoute, ...sessionRoutes];
+const ROUTES: readonly Route[] = [configRoute, ...sessionRoutes, ...tokenRoutes];
 const PATHS: ReadonlySet<string> = new Set(ROUTES.map((route) => route.path));
 
 async function respond(deps: AppDeps, request: Request, path: string): Promise<Response> {

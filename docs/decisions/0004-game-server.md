@@ -9,7 +9,7 @@
   folder, the scripts, the session cookie, where the config lives, the chain interface and its dev routes, the Node
   version) is the main session's proposal, built as a placeholder (GDD-CHAIN-01) where the GDD holds the point open.
   What is listed under "Not decided here" stays open.
-- **Built:** nothing when this record was written; since built, phases A to D2 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
+- **Built:** nothing when this record was written; since built, phases A to D3 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
   written" and "built as" say what the plan builds.
 - **GDD:** GDD-TEC-10, GDD-LIFE-06, GDD-CHAIN-02, GDD-CHAIN-03, GDD-CHAIN-04, GDD-TEC-09, GDD-TEC-07
 
@@ -45,7 +45,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
   `server/**/*.test.ts`. No change to `scripts/check.mjs`.
 - **How it runs:** Vite, already the bundler, builds it: `npm run server:build` writes `server/dist/main.js`
   (ignored by git, the linter and the gate through their existing `dist` rules), `npm run server` builds and starts
-  it, and `npm run server:check` builds, boots, reads its own config endpoint and exits (the CI step). With nothing
+  it, and `npm run server:check` builds, boots, asks its own config, nonce, session and lives routes and exits (the CI step). With nothing
   configured it starts on the mock chain with a memory store.
 - **HTTP:** Node's own `node:http`, with handlers written against the standard `Request` and `Response`, so tests
   call them with no socket. About a dozen routes with no path parameters: a router would be a dependency for a
@@ -62,7 +62,9 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - **Start tokens:** signed with Ed25519 through `node:crypto` (`sign`, `verify`): the text is the token's JSON in
   base64url, a dot, and the signature. The public key is served with the public config, so a client, or Phase 2's
   replay, can check a token without the private key. The server also keeps a row per token (issued, started,
-  continued), which is what "single use" rests on.
+  continued; since phase D3 its text and payload too, so the same token can be handed back), which is what "single
+  use" rests on, and since phase D3 one row per wallet that names its last start token of each world and hero and
+  its last started token of each world (user, 2026-11-29: "Server finds it (Recommended)", GDD-TEC-10, "Start token").
 - **Keys and secrets:** the token key is supplied in the environment (`PONCHO_TOKEN_KEY`, a PKCS#8 Ed25519 key in
   base64), never in a file of the repository; `.env` files are already ignored. With the mock chain and no key the
   server makes a key for the run and says so. With a real chain and no key it does not start. The RPC address may
@@ -93,7 +95,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - Whether the server ever counts guests (Open Question 53 (a); built as: it does not), whether campaign results are
   replayed (Open Question 54 (b); built as: trusted), which save wins where the browser's and the server's differ
   (Open Question 53 (c); answered since, user, 2026-11-26: merged, best of both, at each sign-in or sync, GDD-TEC-10's "Progress saves"), what is kept about a player
-  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces and ended sessions), and league tokens
+  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces, ended sessions and, since phase D3, a next world's token that ran out unstarted when a new one takes its place, the main session's placeholder), and league tokens
   (Open Question 57; none is issued).
 - Where the config values live (Conflict C13, Open Question 54 (f)): `server/config.ts` with one endpoint is the
   recommended resolution, built as a placeholder.
@@ -138,11 +140,12 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
   transactions, not a swap.
 - Rows are JSON under a key, so there are no queries across wallets (a table of all purchases, say) without reading
   a whole table. Fine for the ledger; Phase 2's league tables will want real tables, in the same file.
-- A nonce is deleted when it is used, and has no time limit for now (user, 2026-11-26: "Until used, for now (Recommended)"), so nonces given out and never used stay; a session is deleted when it is read after its end, and nothing sweeps on a timer; nothing else is ever deleted. There is no rate
+- A nonce is deleted when it is used, and has no time limit for now (user, 2026-11-26: "Until used, for now (Recommended)"), so nonces given out and never used stay; a session is deleted when it is read after its end, and nothing sweeps on a timer; a next world's token that ran out unstarted is deleted when a new one takes its place (phase D3); nothing else is ever deleted. There is no rate
   limit: anyone can ask for nonces. Both are for the deploy step to settle (a limit at the edge Caddy).
 - A reorganisation of the chain deeper than `CHAIN.confirmations` is not undone: the event stays counted.
-- The life is taken when the token is issued. A token whose answer is lost on the way still cost its life (Open
-  Question 52 (f)).
+- The life is taken when the token is issued. A token whose answer is lost on the way is handed back to the wallet
+  that asks again, while it is not started and can still be; one left to run out still cost its life (user,
+  2026-11-29: "Hand back the same token (Recommended)", Open Question 52 (f)).
 - The server trusts the client for campaign results (Open Question 54 (b)): a changed client can ask for the
   no-cost token of the next world without having cleared the world. It gains the play and nothing else.
 - The real chain source cannot be checked against a real contract until one exists. Until then `CHAIN.mode: "base"`

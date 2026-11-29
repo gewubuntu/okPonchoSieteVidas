@@ -36,6 +36,17 @@ describe('GDD-TEC-10 token text', () => {
     expect(text).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   });
 
+  it('GDD-TEC-10 a signature text with its spare bits changed does not read', () => {
+    const text = signToken(payload(), privateKey);
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const last = letters.indexOf(text.at(-1) ?? '');
+    // 64 bytes are 86 characters, the last of which holds 4 bits of the signature and 2 spare ones.
+    const other = `${text.slice(0, -1)}${letters[last ^ 1]}`;
+    expect(other).not.toBe(text);
+    expect(readToken(text, publicKey)).not.toBeNull();
+    expect(readToken(other, publicKey)).toBeNull();
+  });
+
   it('a changed or foreign token does not read', () => {
     const [, signature = ''] = signToken(payload({ world: 2 }), privateKey).split('.');
     const [, otherSignature = ''] = signToken(payload({ world: 5 }), privateKey).split('.');

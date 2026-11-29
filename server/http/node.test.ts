@@ -1391,6 +1391,8 @@ const NONCE_HEAD = 'POST /api/v1/sign-in/nonce HTTP/1.1\r\nHost: x\r\nOrigin: ht
 const SIGN_IN_HEAD = NONCE_HEAD.replace('/api/v1/sign-in/nonce', '/api/v1/sign-in');
 const SIGN_OUT_HEAD = NONCE_HEAD.replace('/api/v1/sign-in/nonce', '/api/v1/sign-out');
 const NO_MESSAGE = '{"message":"x","signature":"0x"}';
+/** A guest's POST of `body` to `path`, whole, on a connection that closes after it. */
+const guestPost = (path: string, body: string): string => `${NONCE_HEAD.replace('/api/v1/sign-in/nonce', path)}Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`;
 
 /**
  * L-104's guard: every way a connection can be answered, on the real app, each on a connection of its own. The rule over every request,
@@ -1429,6 +1431,10 @@ const EVERY_ANSWER: readonly (readonly [string, string, readonly number[]])[] = 
   ['the session asked by a guest', 'GET /api/v1/session HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n', [200]],
   ['a sign-out with no session', `${SIGN_OUT_HEAD}Content-Length: 2\r\nConnection: close\r\n\r\n{}`, [200]],
   ['a sign-in that is no message', `${SIGN_IN_HEAD}Content-Length: ${Buffer.byteLength(NO_MESSAGE)}\r\nConnection: close\r\n\r\n${NO_MESSAGE}`, [403]],
+  ['the lives asked by a guest', 'GET /api/v1/lives HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n', [403]],
+  ['a start token asked by a guest', guestPost('/api/v1/tokens/start', '{"world":1,"hero":{"kind":"poncho"}}'), [403]],
+  ['the next world\'s token asked by a guest', guestPost('/api/v1/tokens/continue', '{"world":1}'), [403]],
+  ['a token begun by a guest', guestPost('/api/v1/tokens/begin', '{"token":"x"}'), [403]],
 ];
 
 describe('GDD-TEC-10 adapter on the real app: every answer a client receives leaves one line with its status (L-104)', () => {
