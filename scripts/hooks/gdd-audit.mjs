@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// PreToolUse hook for Agent and for Bash (see .claude/settings.json), the automated guard for L-097 (user, 2026-11-29: "yes, build the
+// hook for L-097"). A sentence that says a thing is built, named or decided was six times written into the GDD unchecked, the last time
+// because the local GDD audit of `harness-gdd-update` step 6 was not launched before the commit.
+//   - Launching the `pr-reviewer` with the words "local GDD audit" notes the GDD's version in `.gdd-audit.json` (git ignores it).
+//   - A `git commit` while `docs/GDD.md` differs from HEAD in its `Version:` line, a `Status:` line or a changelog line is denied
+//     unless that note names the GDD's version as it now stands.
+// One audit per GDD version: a PR has one version (the gate's `gdd-one-version`), so fixing the audit's findings needs no second audit,
+// and a later commit of the same PR is the `pr-reviewer`'s to read after its push. The hook cannot tell whether the audit's findings
+// were fixed; it makes the step impossible to skip. Only `git commit` is read: a merge, a rebase or a cherry-pick brings commits made
+// elsewhere. It never fails: any problem prints nothing and exits 0.
+
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { commandText } from './command-text.mjs';
+
+/** The note's file, at the project's root. */
+export const NOTE = '.gdd-audit.json';
+// `git commit`, with options before it (`git -C <dir> commit`, `git -c key=value commit`), not `git commit-tree` or `git commit-graph`.
+const COMMIT = /\bgit(?:\s+-[cC]\s+[^\s-]\S*|\s+--?[^\s-][^\s=]*(?:=\S*)?)*\s+commit(?![\w-])/;
+// A line the diff adds or removes that is the version, a section's status or a changelog entry.
+const AUDITED_LINE = /^[+-](?:Version: |Status: |- \*\*\d+\.\d+\.\d+\*\* )/m;
+
+/** Whether the tool call launches the local GDD audit: the `pr-reviewer` with those words in its prompt, in any case. */
+export function isAuditLaunch(input) {
+  return input?.tool_name === 'Agent' && input?.tool_input?.subagent_type === 'pr-reviewer' && /\blocal GDD audit\b/i.test(String(input.tool_input.prompt ?? ''));
+}
+
+/** The GDD's version from its text (`Version: 0.13.15`), or null. */
+export const versionOf = (gdd) => /^Version: (\d+\.\d+\.\d+)\s*$/m.exec(String(gdd ?? ''))?.[1] ?? null;
+
+/** Whether a diff of `docs/GDD.md` changes its version, a status line or a changelog entry (the lines' own `+++`/`---` headers do not count). */
+export const changesAudited = (diff) => AUDITED_LINE.test(String(diff ?? ''));
+
+/**
+ * The reason to deny a shell command, or null. `diff` is `git diff HEAD -- docs/GDD.md`, `version` the working tree's GDD version and
+ * `audited` the version the note names (null: no note).
+ */
+export function auditProblem(command, diff, version, audited) {
+  if (typeof command !== 'string' || !COMMIT.test(commandText(command))) return null;
+  if (!changesAudited(diff)) return null;
+  if (version !== null && version === audited) return null;
+  return (
+    `L-097: this commit changes a status line, the version or the changelog of docs/GDD.md, and no local GDD audit has been launched for GDD ${version ?? '(no version found)'}` +
+    (audited ? ` (the last one was for ${audited})` : '') +
+    '. Launch the pr-reviewer subagent with the words "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
+    'None of this command ran: re-run every part of it.'
+  );
+}
+
+/** The version a note's text names, or null: no note, one that does not read, or one whose version is no text. */
+export function notedVersion(note) {
+  try {
+    const version = JSON.parse(note ?? 'null')?.version;
+    return typeof version === 'string' ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+const read = (path) => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => (raw += chunk));
+  process.stdin.on('end', () => {
+    try {
+      const input = JSON.parse(raw);
+      const root = input?.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+      const version = versionOf(read(join(root, 'docs/GDD.md')));
+      if (isAuditLaunch(input)) {
+        if (version !== null) writeFileSync(join(root, NOTE), `${JSON.stringify({ version })}\n`);
+      } else if (input?.tool_name === 'Bash') {
+        const diff = spawnSync('git', ['diff', 'HEAD', '--', 'docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+        const audited = notedVersion(read(join(root, NOTE)));
+        const reason = auditProblem(input.tool_input?.command, diff, version, audited);
+        if (reason) {
+          process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+        }
+      }
+    } catch {
+      // Never break the session over a malformed input.
+    }
+    process.exit(0);
+  });
+}

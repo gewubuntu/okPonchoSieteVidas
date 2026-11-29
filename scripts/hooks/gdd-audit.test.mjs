@@ -1,0 +1,179 @@
+// L-097: a commit that changes a status line, the version or the changelog of the GDD needs a local GDD audit launched for that version.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { NOTE, auditProblem, changesAudited, isAuditLaunch, notedVersion, versionOf } from './gdd-audit.mjs';
+
+const HOOK = fileURLToPath(new URL('./gdd-audit.mjs', import.meta.url));
+const launch = (prompt, subagent_type = 'pr-reviewer', tool_name = 'Agent') => ({ tool_name, tool_input: { subagent_type, prompt } });
+const STATUS = '--- a/docs/GDD.md\n+++ b/docs/GDD.md\n@@ -5 +5 @@\n-Status: Proposed\n+Status: Proposed (phase D2 built)\n';
+const COMMIT = 'node scripts/check.mjs && git commit -m "feat(GDD-X-01): a thing"';
+
+describe('L-097 the launch of the local GDD audit', () => {
+  it('is the pr-reviewer with the words, in any case and anywhere in the prompt', () => {
+    expect(isAuditLaunch(launch('local GDD audit. Branch x.'))).toBe(true);
+    expect(isAuditLaunch(launch('Please run a Local GDD Audit of the branch'))).toBe(true);
+  });
+
+  it('is not a PR review, another agent, another tool, or words that only look alike', () => {
+    expect(isAuditLaunch(launch('Review pull request 138'))).toBe(false);
+    expect(isAuditLaunch(launch('local GDD audit', 'implementer'))).toBe(false);
+    expect(isAuditLaunch(launch('local GDD audit', 'pr-reviewer', 'Bash'))).toBe(false);
+    expect(isAuditLaunch(launch('local GDD auditor'))).toBe(false);
+    expect(isAuditLaunch(launch('nonlocal GDD audit'))).toBe(false);
+    expect(isAuditLaunch(launch(undefined))).toBe(false);
+    expect(isAuditLaunch(undefined)).toBe(false);
+  });
+});
+
+describe('L-097 the GDD version', () => {
+  it('is read from the Version line, and only a whole one', () => {
+    expect(versionOf('# GDD\n\nVersion: 0.13.15\n\nmore')).toBe('0.13.15');
+    expect(versionOf('Version: 0.13.15  \n')).toBe('0.13.15');
+    expect(versionOf('Version: 0.13\n')).toBeNull();
+    expect(versionOf('Version: 0.13.15 draft\n')).toBeNull();
+    expect(versionOf('the Version: 0.13.15\n')).toBeNull();
+    expect(versionOf(undefined)).toBeNull();
+  });
+});
+
+describe('L-097 which GDD changes need the audit', () => {
+  it.each([
+    ['a status line added', '+Status: Decided (user, 2026-01-01)\n'],
+    ['a status line removed', '-Status: Proposed\n'],
+    ['the version', '-Version: 0.13.14\n+Version: 0.13.15\n'],
+    ['a changelog entry', '+- **0.13.15** (2026-11-29) GDD-X-01: a thing\n'],
+  ])('%s does', (_name, lines) => {
+    expect(changesAudited(`--- a/docs/GDD.md\n+++ b/docs/GDD.md\n@@ -1 +1 @@\n${lines}`)).toBe(true);
+  });
+
+  it.each([
+    ['a sentence of a section', '+- **Run:** he runs.\n'],
+    ['a status line that is only context', ' Status: Proposed\n+a new sentence\n'],
+    ['a line that mentions a status inside it', '+Its line read +Status: Proposed before.\n'],
+    ['a bold list item that is no version', '+- **Phase 1:** guests.\n'],
+    ['no diff at all', ''],
+  ])('%s does not', (_name, lines) => {
+    expect(changesAudited(lines === '' ? '' : `--- a/docs/GDD.md\n+++ b/docs/GDD.md\n@@ -1 +1 @@\n${lines}`)).toBe(false);
+  });
+});
+
+describe('L-097 a commit without the audit is denied', () => {
+  it('denies a commit that changes a status line when no audit was noted, and names the version', () => {
+    const reason = auditProblem(COMMIT, STATUS, '0.13.15', null);
+    expect(reason).toMatch(/^L-097: /);
+    expect(reason).toContain('GDD 0.13.15');
+    expect(reason).toContain('local GDD audit');
+  });
+
+  it('denies it when the audit noted is for another version, and says which', () => {
+    expect(auditProblem(COMMIT, STATUS, '0.13.15', '0.13.14')).toContain('the last one was for 0.13.14');
+  });
+
+  it('denies it when the GDD has no version to audit, even with a note', () => {
+    expect(auditProblem(COMMIT, STATUS, null, null)).toContain('(no version found)');
+    expect(auditProblem(COMMIT, STATUS, null, '0.13.15')).not.toBeNull();
+  });
+
+  it('lets it through when the audit was launched for this version', () => {
+    expect(auditProblem(COMMIT, STATUS, '0.13.15', '0.13.15')).toBeNull();
+  });
+
+  it('lets a commit through that changes no audited line of the GDD', () => {
+    expect(auditProblem(COMMIT, '+a sentence\n', '0.13.15', null)).toBeNull();
+    expect(auditProblem(COMMIT, '', '0.13.15', null)).toBeNull();
+  });
+
+  it.each([
+    'git commit -m x',
+    'git -C /repo commit -m x',
+    'git -c user.name=x commit --amend',
+    'git add -A && git commit -F - <<EOF\nmessage\nEOF',
+    // Quoted text is read as written (scripts/hooks/command-text.mjs, L-008): a mention in quotes is denied too, never a real call let through.
+    'echo "git commit"',
+    'git --no-pager commit -m x',
+  ])('reads %j as a commit', (command) => {
+    expect(auditProblem(command, STATUS, '0.13.15', null)).not.toBeNull();
+  });
+
+  it.each([
+    'git status',
+    'git commit-tree abc',
+    'git commit-graph write',
+    'git log --grep commit',
+    'git merge origin/main',
+    'git cherry-pick abc',
+    'cat <<EOF\nrun git commit later\nEOF',
+  ])('does not read %j as a commit', (command) => {
+    expect(auditProblem(command, STATUS, '0.13.15', null)).toBeNull();
+  });
+
+  it('reads the note\'s version only when it is text', () => {
+    expect(notedVersion('{"version":"0.13.15"}')).toBe('0.13.15');
+    expect(notedVersion('{"version":7}')).toBeNull();
+    expect(notedVersion('{}')).toBeNull();
+    expect(notedVersion('null')).toBeNull();
+    expect(notedVersion('not json')).toBeNull();
+    expect(notedVersion(null)).toBeNull();
+  });
+
+  it('a command that is no text is let through', () => {
+    expect(auditProblem(undefined, STATUS, '0.13.15', null)).toBeNull();
+  });
+});
+
+describe('L-097 the hook as it runs', () => {
+  const run = (cwd, input) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ ...input, cwd }), encoding: 'utf8' });
+  const repo = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gdd-audit-'));
+    const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+    git('init', '-q');
+    git('config', 'user.email', 'a@b.c');
+    git('config', 'user.name', 'a');
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.0\n\n### GDD-X-01 A thing\n\nStatus: Proposed\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'first');
+    return dir;
+  };
+  const bash = { tool_name: 'Bash', tool_input: { command: COMMIT } };
+
+  it('denies the commit, notes the version at the audit\'s launch, then lets the commit through; a new version is denied again', () => {
+    const dir = repo();
+    try {
+      expect(run(dir, bash).stdout).toBe(''); // nothing changed yet
+      writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.1\n\n### GDD-X-01 A thing\n\nStatus: Proposed (built)\n');
+      const denied = JSON.parse(run(dir, bash).stdout);
+      expect(denied.hookSpecificOutput.permissionDecision).toBe('deny');
+      expect(denied.hookSpecificOutput.permissionDecisionReason).toContain('GDD 0.1.1');
+      expect(run(dir, launch('local GDD audit of the branch')).stdout).toBe('');
+      expect(JSON.parse(readFileSync(join(dir, NOTE), 'utf8'))).toEqual({ version: '0.1.1' });
+      expect(run(dir, bash).stdout).toBe('');
+      writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.2\n\n### GDD-X-01 A thing\n\nStatus: Proposed (built)\n');
+      expect(JSON.parse(run(dir, bash).stdout).hookSpecificOutput.permissionDecisionReason).toContain('the last one was for 0.1.1');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a PR review launch notes nothing, and a malformed input prints nothing and exits 0, and a note that does not read is no note', () => {
+    const dir = repo();
+    try {
+      run(dir, launch('Review pull request 1'));
+      expect(() => readFileSync(join(dir, NOTE), 'utf8')).toThrow();
+      const bad = spawnSync(process.execPath, [HOOK], { input: 'not json', encoding: 'utf8' });
+      expect([bad.status, bad.stdout]).toEqual([0, '']);
+      writeFileSync(join(dir, NOTE), 'not json');
+      writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.1\n\nStatus: Decided\n');
+      // A note that does not read is no note: the commit is denied, never let through by the failure.
+      expect(JSON.parse(run(dir, bash).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+      writeFileSync(join(dir, NOTE), '{"version":7}');
+      expect(JSON.parse(run(dir, bash).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
