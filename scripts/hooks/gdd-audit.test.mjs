@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { NOTE, auditProblem, changesAudited, isAuditLaunch, notedVersion, versionOf } from './gdd-audit.mjs';
+import { NOTE, auditProblem, changesAudited, isAuditLaunch, notedVersion, shellWords, versionOf } from './gdd-audit.mjs';
 
 const HOOK = fileURLToPath(new URL('./gdd-audit.mjs', import.meta.url));
 const launch = (prompt, subagent_type = 'pr-reviewer', tool_name = 'Agent') => ({ tool_name, tool_input: { subagent_type, prompt } });
@@ -90,83 +90,105 @@ describe('L-097 a commit without the audit is denied', () => {
     expect(auditProblem(COMMIT, '', '0.13.15', null)).toBeNull();
   });
 
+  // Each command has a code, so that one can be run alone whatever characters it holds (L-026).
   it.each([
-    'git commit -m x',
-    '/usr/bin/git commit -m x',
-    'git -C /repo commit -m x',
-    'git -c user.name=x commit --amend',
-    'git add -A && git commit -F - <<EOF\nmessage\nEOF',
-    'git --no-pager commit -m x',
-    'git --work-tree=/repo commit -m x',
-    'git -P commit -m x',
-    'git -c user.name=x -c user.email=y commit -m x',
-    'git  commit -m x',
-    'git\tcommit -m x',
-    // What the first pattern let through (the reviews of PR #138): a quoted value with a space, a value that is the next word.
-    'git -c user.name="A B" commit -m x',
-    "git -c user.name='A; B' -c user.email=a@b commit -m x",
-    'git -C "/a b" commit -m x',
-    'git --work-tree . commit -m x',
-    'git --namespace= commit -m x',
-    // A word in quotes is read again as a command: a shell handed its command, and a mention too (it leans to yes, L-008).
-    'bash -c "git commit -m x"',
-    "sh -c 'cd /repo && git commit -m x'",
-    'bash -c "cd /repo\ngit commit -m x"',
-    'echo "git commit"',
-    // It leans to yes: `commit` as any later word of a git command.
-    'git log --grep commit',
-    'node scripts/check.mjs && git commit -m x',
-    'node scripts/check.mjs; git commit -m x',
-    '(git commit -m x)',
-  ])('reads %j as a commit', (command) => {
+    ["R01", "git commit -m x"],
+    ["R02", "/usr/bin/git commit -m x"],
+    ["R03", "git -C /repo commit -m x"],
+    ["R04", "git -c user.name=x commit --amend"],
+    ["R05", "git add -A && git commit -F - <<EOF\nmessage\nEOF"],
+    ["R06", "git --no-pager commit -m x"],
+    ["R07", "git --work-tree=/repo commit -m x"],
+    ["R08", "git -P commit -m x"],
+    ["R09", "git -c user.name=x -c user.email=y commit -m x"],
+    ["R10", "git  commit -m x"],
+    ["R11", "git\tcommit -m x"],
+    ["R12", "git -c user.name=\"A B\" commit -m x"],
+    ["R13", "git -c user.name='A; B' -c user.email=a@b commit -m x"],
+    ["R14", "git -C \"/a b\" commit -m x"],
+    ["R15", "git --work-tree . commit -m x"],
+    ["R16", "git --namespace= commit -m x"],
+    ["R17", "git -C $(git rev-parse --show-toplevel) commit -m x"],
+    ["R18", "git -C $(pwd) commit -am x"],
+    ["R19", "git -c core.abbrev=$((4+4)) commit -m x"],
+    ["R20", "git commit>/dev/null -m x"],
+    ["R21", "git commit</dev/null -m x"],
+    ["R22", "git commit<<<m"],
+    ["R23", "git 2>&1 commit -m x"],
+    ["R24", "git &>/dev/null commit -m x"],
+    ["R25", "git >&2 commit -m x"],
+    ["R26", "git \"commit\" -m x"],
+    ["R27", "git 'commit' -m x"],
+    ["R28", "\"git\" commit -m x"],
+    ["R29", "\\git commit -m x"],
+    ["R30", "git \\commit -m x"],
+    ["R31", "git comm\"it\" -m x"],
+    ["R32", "git -c user.name=a\\;b commit -m x"],
+    ["R33", "git -c user.name=a\\&b commit -m x"],
+    ["R34", "git -c user.name=a\\|b commit -m x"],
+    ["R35", "git -c user.name=O\\'Brien commit -m 'x'"],
+    ["R36", "git -c user.name=\"A \\\" B\" commit -m \"x\""],
+    ["R37", "bash -c \"git commit -m x\""],
+    ["R38", "sh -c 'cd /repo && git commit -m x'"],
+    ["R39", "bash -c \"cd /repo\ngit commit -m x\""],
+    ["R40", "bash -c \"git commit\"' -m x'"],
+    ["R41", "sh -c 'git commit -m '\"x\""],
+    ["R42", "sh -c git\\ commit\\ -m\\ x"],
+    ["R43", "bash -c $'git commit -m x'"],
+    ["R44", "echo \"git commit\""],
+    ["R45", "git log --grep commit"],
+    ["R46", "node scripts/check.mjs && git commit -m x"],
+    ["R47", "node scripts/check.mjs; git commit -m x"],
+    ["R48", "(git commit -m x)"],
+    ["R49", "(git status) commit"],
+    ["R50", "git -c x=a#b commit -m x"],
+    ["R51", "git commit -m \"fix #12\""],
+    ["R52", "git status # one\ngit commit -m x"],
+    ["R53", "git commit -m 'unclosed"],
+    ["R54", "git commit\\"],
+    ["R55", "git\\ commit"],
+    ["R56", "bash -c $\"git commit -m x\""],
+    ["R57", "(git commit)"],
+    ["R58", "git commit"],
+  ])('%s is read as a commit', (_code, command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).not.toBeNull();
   });
 
   it.each([
-    'git status',
-    'git commit-tree abc',
-    'git commit-graph write',
-    'legit commit -m x',
-    'git commits',
-    'git merge origin/main',
-    'git cherry-pick abc',
-    'cat <<EOF\nrun git commit later\nEOF',
-    // The word `commit` belongs to another command: a separator stands between it and git.
-    'git status; echo commit',
-    'git status && npm run commit',
-    'git status | grep commit',
-    'git status\necho commit',
-    '(git status) commit',
-    'echo commit && git status',
-    'commit git',
-    'digit commit',
-    'echo "legit commit"',
-  ])('does not read %j as a commit', (command) => {
+    ["D01", "git status"],
+    ["D02", "git commit-tree abc"],
+    ["D03", "git commit-graph write"],
+    ["D04", "legit commit -m x"],
+    ["D05", "git commits"],
+    ["D06", "git merge origin/main"],
+    ["D07", "git cherry-pick abc"],
+    ["D08", "cat <<EOF\nrun git commit later\nEOF"],
+    ["D09", "git status; echo commit"],
+    ["D10", "git status && npm run commit"],
+    ["D11", "git status & echo commit"],
+    ["D12", "git status | grep commit"],
+    ["D13", "git status\necho commit"],
+    ["D14", "echo commit && git status"],
+    ["D15", "commit git"],
+    ["D16", "digit commit"],
+    ["D17", "echo \"legit commit\""],
+    ["D18", "git add -A # for the commit"],
+    ["D19", "git status #commit"],
+    ["D20", "# git commit -m x"],
+    ["D21", "git status 'unclosed commit"],
+    ["D22", "git status \"unclosed commit"],
+    ["D23", "git'' status; x commit"],
+    ["D24", "git log --grep=commit"],
+    ["D25", "cmd=\"git commit\"; echo $cmd"],
+    ["D26", "git status # x\necho commit"],
+  ])('%s is not read as a commit', (_code, command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).toBeNull();
   });
 
-  // The same rules under plain names, so that each can be run alone (L-026: a test's name with a pipe or a quote in it cannot be).
-  const denied = (command) => auditProblem(command, STATUS, '0.13.15', null) !== null;
-  it('a pipe ends a command', () => {
-    expect(denied('git status | grep commit')).toBe(false);
-  });
-  it('a closing parenthesis ends a command', () => {
-    expect(denied('(git status) commit')).toBe(false);
-  });
-  it('a new line ends a command', () => {
-    expect(denied('git status\necho commit')).toBe(false);
-  });
-  it('a command in double quotes is read again', () => {
-    expect(denied('bash -c "git commit -m x"')).toBe(true);
-  });
-  it('a command in single quotes is read again', () => {
-    expect(denied("sh -c 'cd /repo && git commit -m x'")).toBe(true);
-  });
-  it('a quoted command with a new line in it is read again', () => {
-    expect(denied('bash -c "cd /repo\ngit commit -m x"')).toBe(true);
-  });
-  it('the text of a here-document no shell reads is not read', () => {
-    expect(denied('cat <<EOF\nrun git commit later\nEOF')).toBe(false);
+  it('the words of a command are what the shell hands on, with null where a command ends', () => {
+    expect([...shellWords('git -c a="b c" \\commit>out 2>&1; x \'y z\' # note\nq')]).toEqual(['git', '-c', 'a=b c', 'commit', 'out', '2', '1', null, 'x', 'y z', null, 'q']);
+    expect([...shellWords('a "" b')]).toEqual(['a', '', 'b']);
+    expect([...shellWords('')]).toEqual([]);
   });
 
   it('reads the note\'s version only when it is text', () => {
