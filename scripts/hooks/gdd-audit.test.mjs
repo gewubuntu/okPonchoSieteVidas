@@ -92,18 +92,32 @@ describe('L-097 a commit without the audit is denied', () => {
 
   it.each([
     'git commit -m x',
+    '/usr/bin/git commit -m x',
     'git -C /repo commit -m x',
     'git -c user.name=x commit --amend',
     'git add -A && git commit -F - <<EOF\nmessage\nEOF',
-    // Quoted text is read as written (scripts/hooks/command-text.mjs, L-008): a mention in quotes is denied too, never a real call let through.
-    'echo "git commit"',
     'git --no-pager commit -m x',
     'git --work-tree=/repo commit -m x',
     'git -P commit -m x',
     'git -c user.name=x -c user.email=y commit -m x',
-    'git --no-pager -C /repo commit -m x',
     'git  commit -m x',
     'git\tcommit -m x',
+    // What the first pattern let through (the reviews of PR #138): a quoted value with a space, a value that is the next word.
+    'git -c user.name="A B" commit -m x',
+    "git -c user.name='A; B' -c user.email=a@b commit -m x",
+    'git -C "/a b" commit -m x',
+    'git --work-tree . commit -m x',
+    'git --namespace= commit -m x',
+    // A word in quotes is read again as a command: a shell handed its command, and a mention too (it leans to yes, L-008).
+    'bash -c "git commit -m x"',
+    "sh -c 'cd /repo && git commit -m x'",
+    'bash -c "cd /repo\ngit commit -m x"',
+    'echo "git commit"',
+    // It leans to yes: `commit` as any later word of a git command.
+    'git log --grep commit',
+    'node scripts/check.mjs && git commit -m x',
+    'node scripts/check.mjs; git commit -m x',
+    '(git commit -m x)',
   ])('reads %j as a commit', (command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).not.toBeNull();
   });
@@ -114,12 +128,45 @@ describe('L-097 a commit without the audit is denied', () => {
     'git commit-graph write',
     'legit commit -m x',
     'git commits',
-    'git log --grep commit',
     'git merge origin/main',
     'git cherry-pick abc',
     'cat <<EOF\nrun git commit later\nEOF',
+    // The word `commit` belongs to another command: a separator stands between it and git.
+    'git status; echo commit',
+    'git status && npm run commit',
+    'git status | grep commit',
+    'git status\necho commit',
+    '(git status) commit',
+    'echo commit && git status',
+    'commit git',
+    'digit commit',
+    'echo "legit commit"',
   ])('does not read %j as a commit', (command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).toBeNull();
+  });
+
+  // The same rules under plain names, so that each can be run alone (L-026: a test's name with a pipe or a quote in it cannot be).
+  const denied = (command) => auditProblem(command, STATUS, '0.13.15', null) !== null;
+  it('a pipe ends a command', () => {
+    expect(denied('git status | grep commit')).toBe(false);
+  });
+  it('a closing parenthesis ends a command', () => {
+    expect(denied('(git status) commit')).toBe(false);
+  });
+  it('a new line ends a command', () => {
+    expect(denied('git status\necho commit')).toBe(false);
+  });
+  it('a command in double quotes is read again', () => {
+    expect(denied('bash -c "git commit -m x"')).toBe(true);
+  });
+  it('a command in single quotes is read again', () => {
+    expect(denied("sh -c 'cd /repo && git commit -m x'")).toBe(true);
+  });
+  it('a quoted command with a new line in it is read again', () => {
+    expect(denied('bash -c "cd /repo\ngit commit -m x"')).toBe(true);
+  });
+  it('the text of a here-document no shell reads is not read', () => {
+    expect(denied('cat <<EOF\nrun git commit later\nEOF')).toBe(false);
   });
 
   it('reads the note\'s version only when it is text', () => {

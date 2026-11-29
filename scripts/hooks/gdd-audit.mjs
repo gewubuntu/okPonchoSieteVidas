@@ -9,18 +9,36 @@
 // and a later commit of the same PR is the `pr-reviewer`'s to read after its push. The hook cannot tell whether the audit's findings
 // were fixed; it makes the step impossible to skip. Only `git commit` is read: a merge, a rebase or a cherry-pick brings commits made
 // elsewhere. Not covered: a commit made in another checkout with `git -C <dir> commit` is read against this checkout's GDD, not that
-// one's. It never fails: any problem prints nothing and exits 0.
+// one's; and a commit made by a script or an alias that does not write the two words (`npm run release`, `git ci`). It never fails: any problem prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { commandText } from './command-text.mjs';
+import { commandText, WORD } from './command-text.mjs';
 
 /** The note's file, at the project's root. */
 export const NOTE = '.gdd-audit.json';
-// `git commit`, with options before it (`git -C <dir> commit`, `git -c key=value commit`), not `git commit-tree` or `git commit-graph`.
-const COMMIT = /\bgit(?:\s+-[cC]\s+[^\s-]\S*|\s+--?[^\s-][^\s=]*(?:=\S*)?)*\s+commit(?![\w-])/;
+// One token of a command: a shell word (quoted parts with their spaces and separators inside them), or a separator between commands.
+const TOKEN = new RegExp(`${WORD}|[;&|()\\n]`, 'g');
+
+/**
+ * Whether a command makes a commit: in one simple command (up to the next `;`, `&`, `|`, parenthesis or new line), the word `git`
+ * (or a path that ends in `/git`) with the word `commit` anywhere after it. Whatever stands between them is not read, so every
+ * spelling of git's own options passes through here: several of them, a value that is the next word, a quoted value with a space
+ * (`git -c user.name="A B" commit`). It leans to yes: `git log --grep commit` is read as a commit too, and is only ever denied
+ * while the GDD waits for its audit. A word in quotes is read again as a command of its own (`bash -c "git commit -m x"`).
+ */
+export function makesCommit(text) {
+  let git = false;
+  for (const [token] of String(text).matchAll(TOKEN)) {
+    if (/^[;&|)\n]$/.test(token)) git = false;
+    else if (token === 'git' || token.endsWith('/git')) git = true;
+    else if (git && token === 'commit') return true;
+    else if (/^(["']).*\1$/s.test(token) && makesCommit(token.slice(1, -1))) return true;
+  }
+  return false;
+}
 // A line the diff adds or removes that is the version, a section's status or a changelog entry.
 const AUDITED_LINE = /^[+-](?:Version: |Status: |- \*\*\d+\.\d+\.\d+\*\* )/m;
 
@@ -46,7 +64,7 @@ export const changesAudited = (diff) => AUDITED_LINE.test(String(diff ?? ''));
  * `audited` the version the note names (null: no note).
  */
 export function auditProblem(command, diff, version, audited) {
-  if (typeof command !== 'string' || !COMMIT.test(commandText(command))) return null;
+  if (typeof command !== 'string' || !makesCommit(commandText(command))) return null;
   if (!changesAudited(diff)) return null;
   if (version !== null && version === audited) return null;
   return (
