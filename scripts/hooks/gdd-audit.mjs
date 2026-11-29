@@ -2,7 +2,7 @@
 // PreToolUse hook for Agent and for Bash (see .claude/settings.json), the automated guard for L-097 (user, 2026-11-29: "yes, build the
 // hook for L-097"). A sentence that says a thing is built, named or decided was six times written into the GDD unchecked, the last time
 // because the local GDD audit of `harness-gdd-update` step 6 was not launched before the commit.
-//   - Launching the `pr-reviewer` with the words "local GDD audit" notes the GDD's version in `.gdd-audit.json` (git ignores it).
+//   - Launching the `pr-reviewer` with a prompt that begins "local GDD audit" notes the GDD's version in `.gdd-audit.json` (git ignores it).
 //   - A `git commit` while `docs/GDD.md` differs from HEAD in its `Version:` line, a `Status:` line or a changelog line is denied
 //     unless that note names the GDD's version as it now stands.
 // One audit per GDD version: a PR has one version (the gate's `gdd-one-version`), so fixing the audit's findings needs no second audit,
@@ -23,9 +23,15 @@ const COMMIT = /\bgit(?:\s+-[cC]\s+[^\s-]\S*|\s+--?[^\s-][^\s=]*(?:=\S*)?)*\s+co
 // A line the diff adds or removes that is the version, a section's status or a changelog entry.
 const AUDITED_LINE = /^[+-](?:Version: |Status: |- \*\*\d+\.\d+\.\d+\*\* )/m;
 
-/** Whether the tool call launches the local GDD audit: the `pr-reviewer` with those words in its prompt, in any case. */
+// The agents that can run the audit: the `pr-reviewer`, and the general-purpose agent `CLAUDE.md` names for a session that lacks it.
+const AUDITORS = new Set(['pr-reviewer', 'general-purpose']);
+
+/**
+ * Whether the tool call launches the local GDD audit: one of those agents with a prompt that begins with those words, in any case, as
+ * they stand in place of a PR number. A review prompt that only mentions them further on is no audit.
+ */
 export function isAuditLaunch(input) {
-  return input?.tool_name === 'Agent' && input?.tool_input?.subagent_type === 'pr-reviewer' && /\blocal GDD audit\b/i.test(String(input.tool_input.prompt ?? ''));
+  return input?.tool_name === 'Agent' && AUDITORS.has(input?.tool_input?.subagent_type) && /^\s*local GDD audit\b/i.test(String(input.tool_input.prompt ?? ''));
 }
 
 /** The GDD's version from its text (`Version: 0.13.15`), or null. */
@@ -45,7 +51,7 @@ export function auditProblem(command, diff, version, audited) {
   return (
     `L-097: this commit changes a status line, the version or the changelog of docs/GDD.md, and no local GDD audit has been launched for GDD ${version ?? '(no version found)'}` +
     (audited ? ` (the last one was for ${audited})` : '') +
-    '. Launch the pr-reviewer subagent with the words "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
+    '. Launch the pr-reviewer subagent (or, where the session lacks it, a general-purpose agent told to follow .claude/agents/pr-reviewer.md) with a prompt that begins "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
     'None of this command ran: re-run every part of it.'
   );
 }
@@ -75,7 +81,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('end', () => {
     try {
       const input = JSON.parse(raw);
-      const root = input?.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+      // The repository's top, not the folder the session stands in: from `scripts/` the GDD would not be found and every commit would pass.
+      const here = input?.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+      const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
+      const root = top.status === 0 && top.stdout.trim() !== '' ? top.stdout.trim() : here;
       const version = versionOf(read(join(root, 'docs/GDD.md')));
       if (isAuditLaunch(input)) {
         if (version !== null) writeFileSync(join(root, NOTE), `${JSON.stringify({ version })}\n`);

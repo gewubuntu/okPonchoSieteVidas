@@ -13,13 +13,16 @@ const STATUS = '--- a/docs/GDD.md\n+++ b/docs/GDD.md\n@@ -5 +5 @@\n-Status: Prop
 const COMMIT = 'node scripts/check.mjs && git commit -m "feat(GDD-X-01): a thing"';
 
 describe('L-097 the launch of the local GDD audit', () => {
-  it('is the pr-reviewer with the words, in any case and anywhere in the prompt', () => {
+  it('is the pr-reviewer, or the general-purpose agent in its place, with a prompt that begins with the words, in any case', () => {
     expect(isAuditLaunch(launch('local GDD audit. Branch x.'))).toBe(true);
-    expect(isAuditLaunch(launch('Please run a Local GDD Audit of the branch'))).toBe(true);
+    expect(isAuditLaunch(launch('  Local GDD Audit of the branch'))).toBe(true);
+    expect(isAuditLaunch(launch('local GDD audit', 'general-purpose'))).toBe(true);
   });
 
   it('is not a PR review, another agent, another tool, or words that only look alike', () => {
     expect(isAuditLaunch(launch('Review pull request 138'))).toBe(false);
+    expect(isAuditLaunch(launch('Review pull request 138. A local GDD audit of it found nothing.'))).toBe(false);
+    expect(isAuditLaunch(launch('local GDD audit', 'Explore'))).toBe(false);
     expect(isAuditLaunch(launch('local GDD audit', 'implementer'))).toBe(false);
     expect(isAuditLaunch(launch('local GDD audit', 'pr-reviewer', 'Bash'))).toBe(false);
     expect(isAuditLaunch(launch('local GDD auditor'))).toBe(false);
@@ -95,6 +98,8 @@ describe('L-097 a commit without the audit is denied', () => {
     // Quoted text is read as written (scripts/hooks/command-text.mjs, L-008): a mention in quotes is denied too, never a real call let through.
     'echo "git commit"',
     'git --no-pager commit -m x',
+    'git --work-tree=/repo commit -m x',
+    'git -P commit -m x',
   ])('reads %j as a commit', (command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).not.toBeNull();
   });
@@ -149,7 +154,10 @@ describe('L-097 the hook as it runs', () => {
       const denied = JSON.parse(run(dir, bash).stdout);
       expect(denied.hookSpecificOutput.permissionDecision).toBe('deny');
       expect(denied.hookSpecificOutput.permissionDecisionReason).toContain('GDD 0.1.1');
-      expect(run(dir, launch('local GDD audit of the branch')).stdout).toBe('');
+      // From a folder inside the repository the hook still finds the GDD at the top: the commit is denied there too, and the launch notes there.
+      mkdirSync(join(dir, 'scripts'));
+      expect(JSON.parse(run(join(dir, 'scripts'), bash).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+      expect(run(join(dir, 'scripts'), launch('local GDD audit of the branch')).stdout).toBe('');
       expect(JSON.parse(readFileSync(join(dir, NOTE), 'utf8'))).toEqual({ version: '0.1.1' });
       expect(run(dir, bash).stdout).toBe('');
       writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.2\n\n### GDD-X-01 A thing\n\nStatus: Proposed (built)\n');
