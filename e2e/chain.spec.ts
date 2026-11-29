@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { createSiweMessage } from 'viem/siwe';
 import { boot } from './helpers';
 
@@ -45,11 +45,10 @@ test('GDD-TEC-10 with a server that never answers the game still opens: it does 
   expect(errors).toEqual([]);
 });
 
-test('GDD-TEC-10 a session\'s cookie is kept by the browser and read back through the game\'s origin', async ({ page }) => {
-  await boot(page);
+/** Signs `account` in from the page, through the game's origin, as the game's own sign-in will. */
+async function signIn(page: Page, account: PrivateKeyAccount): Promise<void> {
   const asked = await ask(page, 'POST', '/api/v1/sign-in/nonce');
   expect(asked.status).toBe(200);
-  const account = privateKeyToAccount(`0x${'11'.repeat(32)}`);
   const at = new URL(page.url());
   const message = createSiweMessage({
     address: account.address,
@@ -62,6 +61,12 @@ test('GDD-TEC-10 a session\'s cookie is kept by the browser and read back throug
   });
   const signature = await account.signMessage({ message });
   expect((await ask(page, 'POST', '/api/v1/sign-in', { message, signature })).status).toBe(200);
+}
+
+test('GDD-TEC-10 a session\'s cookie is kept by the browser and read back through the game\'s origin', async ({ page }) => {
+  await boot(page);
+  const account = privateKeyToAccount(`0x${'11'.repeat(32)}`);
+  await signIn(page, account);
   expect((await ask(page, 'GET', '/api/v1/session')).json).toEqual({ wallet: account.address.toLowerCase() });
   // HttpOnly: the page's own script never sees the secret.
   expect(await page.evaluate(() => document.cookie)).not.toContain('poncho_session');
@@ -72,4 +77,18 @@ test('GDD-TEC-10 a session\'s cookie is kept by the browser and read back throug
   expect((await ask(page, 'POST', '/api/v1/sign-out')).status).toBe(200);
   expect((await ask(page, 'GET', '/api/v1/session')).json).toEqual({ wallet: null });
   expect((await page.context().cookies()).filter((c) => c.name === 'poncho_session')).toEqual([]);
+});
+
+test('GDD-CHAIN-03 a purchase on the mock chain reaches the wallet\'s lives through the listener', async ({ page }) => {
+  await boot(page);
+  // A key of this run's own: the server is shared by every test of the run (both projects, and a server a local run reuses), so no
+  // other purchase or ledger meets this wallet's.
+  const account = privateKeyToAccount(generatePrivateKey());
+  await signIn(page, account);
+  expect((await ask(page, 'GET', '/api/v1/lives')).json).toMatchObject({ bought: 0 });
+  expect((await ask(page, 'POST', '/api/v1/dev/lives-bought', { buyer: account.address, n: 2 })).status).toBe(200);
+  // The mock's confirmations are 3: four blocks sealed leave three after the event's.
+  expect((await ask(page, 'POST', '/api/v1/dev/mine', { blocks: 4 })).status).toBe(200);
+  // The listener's timer runs every 1 s; nothing but it reads the chain in the server.
+  await expect.poll(async () => (await ask(page, 'GET', '/api/v1/lives')).json['bought'], { timeout: 10_000 }).toBe(2);
 });

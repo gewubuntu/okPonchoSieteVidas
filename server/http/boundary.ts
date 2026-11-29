@@ -65,6 +65,9 @@ export const quietly = (log: (line: RequestLog) => void) => (line: RequestLog): 
   }
 };
 
+/** Placeholder: a token ID a client sends is at most 78 digits, those of 2^256 - 1; `isTokenId` has no bound of its own, and `BigInt` of a long text is slow. */
+export const TOKEN_ID = /^\d{1,78}$/;
+
 /** Whether a value read from JSON is a plain object (an array and null are not). */
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 

@@ -1,77 +1,19 @@
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { createSiweMessage } from 'viem/siwe';
+import { privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
-import { mockChain } from '../chain/mock';
-import { resolveConfig } from '../config';
-import { memoryStore } from '../store/memory';
-import type { Store } from '../store/store';
-import { loadTokenKey, type TokenKey } from '../tokens/key';
 import { readToken } from '../tokens/token';
-import { createApp, type AppDeps } from './app';
 import { lineOf } from './boundary';
+import { account, errorOf, fixture, getFrom, NOON, postTo, signedIn, type Fixture } from './test-fixture';
 
-// 1795262400000; the next reset after it is at 1795305600000 (server/tokens/issue.test.ts).
-const NOON = Date.parse('2026-11-21T12:00:00.000Z');
 const RESET = 1795305600000;
-const SITE = 'http://localhost:5173';
-const API = 'http://api.invalid';
 const ELSEWHERE = 'http://elsewhere.invalid';
 const START = '/api/v1/tokens/start';
 const CONTINUE = '/api/v1/tokens/continue';
 const BEGIN = '/api/v1/tokens/begin';
 const LIVES = '/api/v1/lives';
-const JSON_TYPE = { 'content-type': 'application/json' };
-const account = privateKeyToAccount(`0x${'11'.repeat(32)}`);
 const stranger = privateKeyToAccount(`0x${'22'.repeat(32)}`);
 const wallet = account.address.toLowerCase();
 const PONCHO_BODY = '{"world":1,"hero":{"kind":"poncho"}}';
 
-/** Each call gives `n` bytes all equal to the call's number. */
-const counter = (): AppDeps['random'] => {
-  let calls = 0;
-  return (bytes) => Buffer.alloc(bytes, ++calls);
-};
-
-interface Fixture {
-  readonly app: (request: Request) => Promise<Response>;
-  readonly store: Store;
-  readonly key: TokenKey;
-}
-function fixture(now: () => number = () => NOON): Fixture {
-  const store = memoryStore();
-  const { config } = resolveConfig({});
-  if (config === null) throw new Error('the starting config does not read');
-  const key = loadTokenKey(undefined, 'mock');
-  const deps: AppDeps = {
-    store,
-    chain: mockChain(),
-    config,
-    key,
-    site: { origin: SITE, domain: 'localhost:5173', uri: SITE },
-    clock: { now },
-    random: counter(),
-    sim: 'test',
-  };
-  return { app: createApp(deps), store, key };
-}
-
-const postTo = (path: string, body: string, headers: Record<string, string> = {}): Request =>
-  new Request(`${API}${path}`, { method: 'POST', body, headers: { ...JSON_TYPE, ...headers } });
-const getFrom = (path: string, headers: Record<string, string> = {}): Request => new Request(`${API}${path}`, { headers });
-const errorOf = async (response: Response): Promise<[number, string]> => {
-  const answer: { error: string } = JSON.parse(await response.text());
-  return [response.status, answer.error];
-};
-
-/** Signs `signer` in through the sign-in routes and gives the `name=value` cookie a browser sends back. */
-async function signedIn(f: Fixture, signer: PrivateKeyAccount = account): Promise<string> {
-  const asked: { nonce: string } = JSON.parse(await (await f.app(postTo('/api/v1/sign-in/nonce', '{}'))).text());
-  const message = createSiweMessage({ address: signer.address, domain: 'localhost:5173', uri: SITE, chainId: 8453, nonce: asked.nonce, version: '1', issuedAt: new Date(NOON - 1000) });
-  const response = await f.app(postTo('/api/v1/sign-in', JSON.stringify({ message, signature: await signer.signMessage({ message }) })));
-  if (response.status !== 200) throw new Error(`the sign-in was refused: ${response.status}`);
-  const [text = ''] = response.headers.getSetCookie();
-  return text.split(';')[0] ?? '';
-}
 const start = (f: Fixture, cookie: string, body: string = PONCHO_BODY): Promise<Response> => f.app(postTo(START, body, { cookie }));
 const startBody = (world: unknown, hero: unknown = { kind: 'poncho' }): string => JSON.stringify({ world, hero });
 async function tokenOf(response: Response): Promise<string> {

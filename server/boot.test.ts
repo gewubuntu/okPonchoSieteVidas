@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SIM_VERSION } from '../src/sim/version';
 import { codeOf, DEFAULT_ORIGIN, DEFAULT_PORT, guardLogs, selfCheck, settingsOf, wire, type Env, type Fetch, type Settings } from './boot';
+import { catchUp } from './chain/listener';
 import { lineOf } from './http/boundary';
 
 const KEY_TEXT = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
@@ -178,6 +179,28 @@ describe('GDD-TEC-10 boot: wiring', () => {
     expect(a).toMatch(/^[0-9a-f]{32}$/);
     expect(b).not.toBe(a);
     expect(wired.store.entries('nonce').map(([key]) => key).toSorted()).toEqual([a, b].toSorted());
+    wired.close();
+  });
+
+  it('GDD-TEC-10 the wired app has the dev routes on the mock, one chain shared with the listener', async () => {
+    const wired = await wire(settled({}));
+    const buyer = `0x${'ab'.repeat(20)}`;
+    const post = (path: string, body: object): Promise<Response> =>
+      wired.app(new Request(`http://api.invalid${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+    expect((await post('/api/v1/dev/lives-bought', { buyer, n: 2 })).status).toBe(200);
+    expect((await post('/api/v1/dev/mine', { blocks: 4 })).status).toBe(200);
+    expect(wired.confirmations).toBe(3);
+    expect((await catchUp(wired.chain, wired.store, wired.confirmations)).applied).toHaveLength(1);
+    expect(JSON.parse(wired.store.get('wallet', buyer) ?? 'null')).toMatchObject({ bought: 2 });
+
+    const advance = 3600000;
+    const before = Date.now();
+    const moved: { offset: number; now: number } = JSON.parse(await (await post('/api/v1/dev/clock', { advance })).text());
+    expect(moved.offset).toBe(advance);
+    expect(moved.now).toBeGreaterThanOrEqual(before + advance);
+    // The next request's time is the moved one too.
+    const config: { now: number } = JSON.parse(await (await wired.app(new Request('http://api.invalid/api/v1/config'))).text());
+    expect(config.now).toBeGreaterThanOrEqual(before + advance);
     wired.close();
   });
 

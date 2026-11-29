@@ -78,7 +78,7 @@ function writesBack(parsed: Parsed, message: string): parsed is Parsed & SiweMes
 /**
  * Checks the signed message and opens a session. Every refusal before the signature leaves the nonce unspent; from the nonce on it is spent,
  * whatever the signature turns out to be.
- * Placeholder (Open Question 54 (d), ADR 0004): the session row keeps the wallet address and the end time; an ended session is deleted as it is read; nothing else is deleted here (the token rows: server/tokens/issue.ts).
+ * Placeholder (Open Question 54 (d), ADR 0004): the session row keeps the wallet address and the end time; an ended session is deleted as it is read, and one signed out of (`signOut` below); nothing else is deleted here (the token rows: server/tokens/issue.ts).
  * A session lasts `SESSION.length` seconds from the sign-in, with no renewal (the mock's stand-in for the unset length is in `MOCK_PLACEHOLDERS`).
  */
 export async function signIn(deps: SessionDeps, request: { message: unknown; signature: unknown }, nowMs: number): Promise<SignedIn> {

@@ -44,7 +44,7 @@ The harness improves itself through `docs/LESSONS.md` and `scripts/check.mjs`.
 | --- | --- |
 | `node scripts/check.mjs` | The gate: the harness checks listed in `docs/HARNESS.md`, then `npm run lint`, `typecheck`, `test`, `test:abilities`, `test:glide` and `test:sight`. Must pass before every commit. |
 | `npm install` | Install dependencies (needed once; CI runs `npm ci`). |
-| `npm run dev` | Dev server on port 5173. It passes `/api` on to the game server on port 8787 (`npm run server`, run beside it); without one the game still opens and Vite logs a proxy error for the config it asks for (GDD-CHAIN-01, GDD-TEC-10). |
+| `npm run dev` | Dev server on port 5173. It passes `/api` on to the game server on port 8787 (`npm run server`, run beside it), for requests from this machine only: a phone on the network opens the game with no server (user, 2026-11-29; `scripts/api-local.mjs`); without one the game still opens and Vite logs a proxy error for the config it asks for (GDD-CHAIN-01, GDD-TEC-10). |
 | `npm run build` | Typecheck and production build into `dist/`. |
 | `npm test` | Vitest unit tests (`src/**/*.test.ts`, `server/**/*.test.ts`, `scripts/**/*.test.mjs`). |
 | `npm run test:abilities` | The simulation tests again with every progression ability on (L-024); opt-outs with reasons in `src/sim/all-abilities.setup.ts`. |

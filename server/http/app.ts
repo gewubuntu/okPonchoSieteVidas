@@ -5,17 +5,21 @@
 //   route, no query, (on a POST: Origin, content type, body, fields), the clock, then the handler, which may await the chain (a contract
 //   wallet's signature) and write. A throw is a 500. Every handler is handed the session cookie's secret, read but not yet looked up.
 import type { ChainSource } from '../chain/chain';
+import type { MockChain } from '../chain/mock';
 import { publicConfig, type ServerConfig } from '../config';
 import type { Store } from '../store/store';
 import type { TokenKey } from '../tokens/key';
 import { BODY_LIMIT, fieldsOf, fromElsewhere, isJsonType, json, methodOf, readBody, REASON, refuse, withLine } from './boundary';
 import { secretOf } from './cookie';
+import { devRoutes } from './routes-dev';
 import { sessionRoutes } from './routes-session';
 import { tokenRoutes } from './routes-tokens';
 
 /** Where the game is served: its origin, and the domain and URI a sign-in message must name (docs/decisions/0004-game-server.md; a placeholder). */
 export interface Site { readonly origin: string; readonly domain: string; readonly uri: string }
 export type { RequestLog } from './boundary';
+/** What the dev routes reach (mock only, routes-dev.ts): the mock chain, and `advance`, which moves the server's clock forward by `ms` and gives the offset then in force, in ms. */
+export interface DevTools { readonly chain: MockChain; advance(ms: number): number }
 export interface AppDeps {
   readonly store: Store;
   readonly chain: ChainSource;
@@ -26,6 +30,8 @@ export interface AppDeps {
   readonly random: (bytes: number) => Buffer;
   /** The simulation version this build was made with (GDD-TEC-09). */
   readonly sim: string;
+  /** Set on the mock chain only: the app then has the dev routes too, and without it every path under /api/v1/dev/ is no route. */
+  readonly dev?: DevTools;
 }
 /**
  * What a handler is given: the server's time (a finite number, read once); of a POST, the body, which has exactly the route's keys; and
@@ -49,10 +55,9 @@ const configRoute: Route = {
 };
 
 const ROUTES: readonly Route[] = [configRoute, ...sessionRoutes, ...tokenRoutes];
-const PATHS: ReadonlySet<string> = new Set(ROUTES.map((route) => route.path));
 
-async function respond(deps: AppDeps, request: Request, path: string): Promise<Response> {
-  const here = ROUTES.filter((route) => route.path === path);
+async function respond(deps: AppDeps, routes: readonly Route[], request: Request, path: string): Promise<Response> {
+  const here = routes.filter((route) => route.path === path);
   if (here.length === 0) return refuse(404, REASON.noRoute);
   const route = here.find((candidate) => candidate.method === request.method);
   // HEAD and OPTIONS are no route's method: they get a 405, so no CORS answer is ever given.
@@ -79,15 +84,18 @@ async function respond(deps: AppDeps, request: Request, path: string): Promise<R
  * node gave up on the request and the adapter answered it as node does, or the client is gone.
  */
 export function createApp(deps: AppDeps): (request: Request) => Promise<Response> {
+  // The routes are the app's own: the dev routes are among them only when the deps carry dev tools.
+  const routes = deps.dev === undefined ? ROUTES : [...ROUTES, ...devRoutes(deps.dev)];
+  const paths: ReadonlySet<string> = new Set(routes.map((route) => route.path));
   return async (request) => {
     const path = new URL(request.url).pathname;
     let response: Response;
     try {
-      response = await respond(deps, request, path);
+      response = await respond(deps, routes, request, path);
     } catch {
       // Nothing of what was thrown is answered or logged: on a real chain it could hold a key (PONCHO_RPC_URL).
       response = refuse(500, REASON.serverError);
     }
-    return withLine(response, { method: methodOf(request.method), route: PATHS.has(path) ? path : '(none)', status: response.status });
+    return withLine(response, { method: methodOf(request.method), route: paths.has(path) ? path : '(none)', status: response.status });
   };
 }

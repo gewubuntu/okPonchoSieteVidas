@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import { apiGate } from './scripts/api-local.mjs';
 import { chainOn } from './scripts/chain-switch.mjs';
 import { currentSimVersion } from './scripts/sim-version.mjs';
 
@@ -15,7 +16,12 @@ export default defineConfig(({ command }) => ({
     // `playwright.config.ts`), so the API is under the game's own origin, as the session cookie assumes (ADR 0004's same-origin
     // assumption, a placeholder: where the game server runs in production is not decided). No changeOrigin: the browser's Origin header
     // reaches the server as sent.
-    proxy: { '/api': { target: `http://127.0.0.1:${process.env['PONCHO_API_PORT'] || '8787'}` } },
+    // Decided (user, 2026-11-29, Open Question 54 (g): "This machine only (Recommended)"; the option read "The dev server passes /api on
+    // only to requests from the machine it runs on. A phone on your network still opens the game, but as a guest with no server: no
+    // sign-in, lives or dev routes from it."): `apiGate` answers 403 to any other (`scripts/api-local.mjs`). `host: true` stays, so a
+    // phone still opens the game. Placeholder (the main session's reading): "this machine" is its loopback address, so a request this
+    // machine sends to its own network address is refused too.
+    proxy: { '/api': { target: `http://127.0.0.1:${process.env['PONCHO_API_PORT'] || '8787'}`, bypass: apiGate } },
   },
   define: {
     // GDD-TEC-09: the simulation version (`src/sim/version.ts`), worked out once as the server, the build or `npm test` starts.

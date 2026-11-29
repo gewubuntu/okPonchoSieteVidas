@@ -1435,6 +1435,11 @@ const EVERY_ANSWER: readonly (readonly [string, string, readonly number[]])[] = 
   ['a start token asked by a guest', guestPost('/api/v1/tokens/start', '{"world":1,"hero":{"kind":"poncho"}}'), [403]],
   ['the next world\'s token asked by a guest', guestPost('/api/v1/tokens/continue', '{"world":1}'), [403]],
   ['a token begun by a guest', guestPost('/api/v1/tokens/begin', '{"token":"x"}'), [403]],
+  ['a purchase emitted on the mock', guestPost('/api/v1/dev/lives-bought', `{"buyer":"0x${'ab'.repeat(20)}","n":2}`), [200]],
+  ['an activation emitted on the mock', guestPost('/api/v1/dev/activated', `{"tokenId":"42","owner":"0x${'ab'.repeat(20)}","season":4}`), [200]],
+  ['a Pal\'s owner set on the mock', guestPost('/api/v1/dev/owner', `{"tokenId":"42","owner":"0x${'ab'.repeat(20)}"}`), [200]],
+  ['blocks mined on the mock', guestPost('/api/v1/dev/mine', '{"blocks":4}'), [200]],
+  ['the server\'s clock moved', guestPost('/api/v1/dev/clock', '{"advance":1}'), [200]],
 ];
 
 describe('GDD-TEC-10 adapter on the real app: every answer a client receives leaves one line with its status (L-104)', () => {
