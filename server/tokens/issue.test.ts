@@ -322,6 +322,16 @@ describe('GDD-TEC-10 a token asked for again', () => {
     expect(store.entries('token')).toHaveLength(1);
   });
 
+  it('GDD-TEC-10 a wallet with no life left that asks again is handed its token, not refused', async () => {
+    const { store, deps } = fixture();
+    const first = await ponchoAt(deps, 1, NOON);
+    await ponchoAt(deps, 2, NOON);
+    await ponchoAt(deps, 3, NOON);
+    expect(await issueStart(deps, { player: A, hero: poncho, world: 4 }, NOON + 1)).toMatchObject({ ok: false, reason: 'no ledger life left' });
+    expect((await ponchoAt(deps, 1, NOON + 2)).token).toBe(first.token);
+    expect(row(store, 'wallet', A).used).toBe(3);
+  });
+
   it('GDD-TEC-10 a token asked for again at its last moment is still handed back, a millisecond later a new one takes a life', async () => {
     const { store, deps } = fixture();
     const first = await ponchoAt(deps, 1, NOON);

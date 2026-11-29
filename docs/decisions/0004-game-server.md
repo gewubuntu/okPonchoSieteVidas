@@ -95,7 +95,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - Whether the server ever counts guests (Open Question 53 (a); built as: it does not), whether campaign results are
   replayed (Open Question 54 (b); built as: trusted), which save wins where the browser's and the server's differ
   (Open Question 53 (c); answered since, user, 2026-11-26: merged, best of both, at each sign-in or sync, GDD-TEC-10's "Progress saves"), what is kept about a player
-  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces and ended sessions), and league tokens
+  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces, ended sessions and, since phase D3, a next world's token that ran out unstarted when a new one takes its place, the main session's placeholder), and league tokens
   (Open Question 57; none is issued).
 - Where the config values live (Conflict C13, Open Question 54 (f)): `server/config.ts` with one endpoint is the
   recommended resolution, built as a placeholder.
