@@ -166,9 +166,9 @@ function isEd25519(text: unknown): boolean {
 
 /**
  * The probes of `--check`, through `fetchFn` (the real socket in main.ts, the app itself in a test): the problems found, none when it is well.
- * They read the server's own config, ask for a nonce with the game's origin and with another's, and ask for the session with no cookie,
- * which must be a guest's, so the adapter's method, header, body and Origin handling run end to end, and a build whose simulation version
- * never arrived is told apart.
+ * They read the server's own config, ask for a nonce with the game's origin and with another's, ask for the session with no cookie,
+ * which must be a guest's, and for the lives with no cookie, which a guest is refused, so the adapter's method, header, body and Origin
+ * handling run end to end, and a build whose simulation version never arrived is told apart.
  */
 export async function selfCheck(fetchFn: Fetch, baseUrl: string, siteOrigin: string): Promise<readonly string[]> {
   const problems: string[] = [];
@@ -215,6 +215,13 @@ export async function selfCheck(fetchFn: Fetch, baseUrl: string, siteOrigin: str
     check('the session route does not answer a guest', response.status === 200 && at(body, 'wallet') === null);
   } catch {
     check('the session route cannot be asked', false);
+  }
+  try {
+    const response = await fetchFn(`${baseUrl}/api/v1/lives`);
+    const body: unknown = await response.json();
+    check('the lives route does not refuse a guest', response.status === 403 && at(body, 'error') === 'not signed in');
+  } catch {
+    check('the lives route cannot be asked', false);
   }
   return problems;
 }

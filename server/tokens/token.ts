@@ -39,8 +39,12 @@ export function readToken(text: string, publicKey: KeyObject): StartToken | null
   const parts = text.split('.');
   if (parts.length !== 2) return null;
   const [first = '', second = ''] = parts;
-  if (!BASE64URL.test(first) || !BASE64URL.test(second)) return null;
-  if (!verify(null, Buffer.from(first, 'ascii'), publicKey, Buffer.from(second, 'base64url'))) return null;
+  // The second part needs no such check: a text that is not base64url does not re-encode to itself, below.
+  if (!BASE64URL.test(first)) return null;
+  const signature = Buffer.from(second, 'base64url');
+  // Only the text as signToken writes it: the last character's unused bits are otherwise free, and two texts would be one token (found by phase D3's probes).
+  if (signature.toString('base64url') !== second) return null;
+  if (!verify(null, Buffer.from(first, 'ascii'), publicKey, signature)) return null;
   let payload: StartToken;
   try {
     payload = JSON.parse(Buffer.from(first, 'base64url').toString('utf8'));

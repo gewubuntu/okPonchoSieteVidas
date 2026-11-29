@@ -240,6 +240,11 @@ async function sessionAnswering(status: number, text: string): Promise<Fetch> {
   const served = await app();
   return async (url, init) => (url.endsWith('/api/v1/session') ? new Response(text, { status, headers: { 'content-type': 'application/json' } }) : served(new Request(url, init)));
 }
+/** The real app, but the lives answer is replaced by `text` with `status`. */
+async function livesAnswering(status: number, text: string): Promise<Fetch> {
+  const served = await app();
+  return async (url, init) => (url.endsWith('/api/v1/lives') ? new Response(text, { status, headers: { 'content-type': 'application/json' } }) : served(new Request(url, init)));
+}
 
 
 describe('GDD-TEC-10 boot: the self check', () => {
@@ -346,6 +351,7 @@ describe('GDD-TEC-10 boot: the self check', () => {
       'the nonce route cannot be asked',
       'the nonce route cannot be asked from another origin',
       'the session route cannot be asked',
+      'the lives route cannot be asked',
     ]);
   });
 
@@ -356,6 +362,15 @@ describe('GDD-TEC-10 boot: the self check', () => {
 
   it('a session answer that is not JSON is named as unaskable', async () => {
     expect(await selfCheck(await sessionAnswering(200, '<html>'), BASE, ORIGIN)).toEqual(['the session route cannot be asked']);
+  });
+
+  it('a lives route that does not refuse a guest 403 as not signed in is named', async () => {
+    expect(await selfCheck(await livesAnswering(200, JSON.stringify({ error: 'not signed in' })), BASE, ORIGIN)).toEqual(['the lives route does not refuse a guest']);
+    expect(await selfCheck(await livesAnswering(403, JSON.stringify({ error: 'no such route' })), BASE, ORIGIN)).toEqual(['the lives route does not refuse a guest']);
+  });
+
+  it('a lives answer that is not JSON is named as unaskable', async () => {
+    expect(await selfCheck(await livesAnswering(403, '<html>'), BASE, ORIGIN)).toEqual(['the lives route cannot be asked']);
   });
 
   it('a config answer that is not JSON is named as unreadable', async () => {

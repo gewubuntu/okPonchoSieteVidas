@@ -1,4 +1,4 @@
-// GDD-TEC-10, "Wallet sessions": the sign-in routes. Placeholders (no document names them): the three paths /api/v1/sign-in,
+// GDD-TEC-10, "Wallet sessions": the sign-in routes. Placeholders (the main session's choice; no decision names them): the three paths /api/v1/sign-in,
 // /api/v1/session and /api/v1/sign-out, as the /api/v1 prefix is (app.ts).
 // The nonce; the sign-in, which opens a session and gives its secret in the cookie
 // only, never in the body; the session, which reads the cookie's wallet (a guest is null); and the sign-out, which leaves a guest.
