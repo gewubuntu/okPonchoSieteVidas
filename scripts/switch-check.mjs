@@ -1,0 +1,59 @@
+// GDD-CHAIN-01 ("Behind a switch"): a production build holds none of the lives, wallet and Pal features. `npm run switch:check` builds
+// the game twice into folders of its own under the system's temporary folder, removed afterwards (so `dist/` is left as it is): once
+// with PONCHO_CHAIN unset, as CI and the deploy build it, whose JavaScript must hold no trace of the features; and once with
+// PONCHO_CHAIN=on, whose JavaScript must hold one, the control that shows the check can see what it looks for. Each feature added
+// behind the switch adds its marker to MARKERS.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+/** Texts only code behind the switch puts into a bundle: the game server's API paths (`src/chain/serverConfig.ts`). */
+export const MARKERS = ['/api/v1/'];
+
+/** The markers found in any of `texts`, in the order of MARKERS. */
+export const chainTraces = (texts) => MARKERS.filter((marker) => texts.some((text) => text.includes(marker)));
+
+/** The text of every `.js` file under `dir` (a build, which holds no folder of that name). */
+const scripts = (dir) =>
+  readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith('.js'))
+    .map((path) => readFileSync(join(dir, path), 'utf8'));
+
+/** Builds the game into a new temporary folder with `chain` as PONCHO_CHAIN (undefined: unset); its scripts' texts, or null if it failed. */
+function build(chain) {
+  const dir = mkdtempSync(join(tmpdir(), 'poncho-switch-'));
+  try {
+    const env = { ...process.env };
+    delete env['PONCHO_CHAIN'];
+    if (chain !== undefined) env['PONCHO_CHAIN'] = chain;
+    const run = spawnSync('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir'], { cwd: ROOT, env, encoding: 'utf8' });
+    return run.status === 0 ? scripts(dir) : null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Exit 0 with two `ok` lines when the build with the switch off holds no trace and the one with it on does; otherwise 1 and one line. */
+function main() {
+  const off = build(undefined);
+  if (off === null) return fail('the build with PONCHO_CHAIN unset failed');
+  const offTraces = chainTraces(off);
+  if (offTraces.length > 0) return fail(`the build with PONCHO_CHAIN unset holds ${offTraces.join(', ')}`);
+  console.log('ok    the build with PONCHO_CHAIN unset holds no trace of the features');
+  const on = build('on');
+  if (on === null) return fail('the build with PONCHO_CHAIN=on failed');
+  const onTraces = chainTraces(on);
+  if (onTraces.length === 0) return fail(`the build with PONCHO_CHAIN=on holds none of ${MARKERS.join(', ')}, so the check cannot see them`);
+  console.log(`ok    the build with PONCHO_CHAIN=on holds ${onTraces.join(', ')}`);
+  return 0;
+}
+
+function fail(line) {
+  console.error(`FAIL  ${line}`);
+  return 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();

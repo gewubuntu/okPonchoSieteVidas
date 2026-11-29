@@ -20,6 +20,8 @@ jobs:
         run: node scripts/check.mjs
       - name: Build
         run: npm run build
+      - name: Switch (the build holds none of the chain features)
+        run: npm run switch:check
       - name: Server (build, boot, read its own config)
         run: npm run server:check
         timeout-minutes: 5

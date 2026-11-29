@@ -20,6 +20,7 @@
     "server:build": "vite build --ssr server/main.ts --outDir server/dist --emptyOutDir",
     "server": "npm run server:build && node server/dist/main.js",
     "server:check": "npm run server:build && node server/dist/main.js --check && node scripts/server-log-check.mjs",
+    "switch:check": "node scripts/switch-check.mjs",
     "test:e2e": "playwright test --project=desktop --project=phone",
     "check": "node scripts/check.mjs",
     "shots": "playwright test --project=shots-desktop --project=shots-phone"

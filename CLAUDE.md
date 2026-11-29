@@ -44,7 +44,7 @@ The harness improves itself through `docs/LESSONS.md` and `scripts/check.mjs`.
 | --- | --- |
 | `node scripts/check.mjs` | The gate: the harness checks listed in `docs/HARNESS.md`, then `npm run lint`, `typecheck`, `test`, `test:abilities`, `test:glide` and `test:sight`. Must pass before every commit. |
 | `npm install` | Install dependencies (needed once; CI runs `npm ci`). |
-| `npm run dev` | Dev server on port 5173. |
+| `npm run dev` | Dev server on port 5173. It passes `/api` on to the game server on port 8787 (`npm run server`, run beside it); without one the game still opens and Vite logs a proxy error for the config it asks for (GDD-CHAIN-01, GDD-TEC-10). |
 | `npm run build` | Typecheck and production build into `dist/`. |
 | `npm test` | Vitest unit tests (`src/**/*.test.ts`, `server/**/*.test.ts`, `scripts/**/*.test.mjs`). |
 | `npm run test:abilities` | The simulation tests again with every progression ability on (L-024); opt-outs with reasons in `src/sim/all-abilities.setup.ts`. |
@@ -54,7 +54,8 @@ The harness improves itself through `docs/LESSONS.md` and `scripts/check.mjs`.
 | `node scripts/overview.mjs docs/screenshots/<slug>` | Compose the approved screenshots in that folder into its `overview.png` sheet (L-031). |
 | `node scripts/art-lineup.mjs <out.png> <folder or file>...` | New art beside its neighbours and the user's references on one image: sheets at one scale, references at one height, to judge it before the user sees it (L-066). |
 | `node scripts/pr-screenshots.mjs [base]` | Warn if visible files changed and no screenshot was added under `docs/screenshots/`. |
-| `npm run test:e2e` | Playwright playtests on desktop and phone viewports (see the `harness-playtest` skill). |
+| `npm run test:e2e` | Playwright playtests on desktop and phone viewports (see the `harness-playtest` skill). It starts the game server beside the dev server, which passes `/api` on to it (GDD-TEC-10). |
+| `npm run switch:check` | Build the game twice into temporary folders: the build as deployed must hold no trace of the lives, wallet and Pal features, and the one made with `PONCHO_CHAIN=on` must hold one (GDD-CHAIN-01). A CI step. |
 | `npm run server` | Build the game server into the `dist` folder under `server/` (git ignores it) and start it on 127.0.0.1 (GDD-TEC-10): the mock chain, a memory store unless `PONCHO_STORE` names a SQLite file, a token key made for the run unless `PONCHO_TOKEN_KEY` is set. Not deployed. |
 | `npm run server:check` | Build the server, boot it on a free port, probe its config, nonce and session routes through the socket, and exit; then run `scripts/server-log-check.mjs` on the bundle: a log that cannot be written (a full file, or one node would write nowhere, included) stops it with one line, a check that fails exits 1, and a server stopped twice writes every line first. The CI step. |
 | `node scripts/mutate.mjs --suggest [base]` | Print a mutants file for the lines changed since the merge base with `origin/main` (or `base`): each bound moved a step, each `&&` or `||` operand dropped (L-010). Give each mutant its test. |

@@ -6,6 +6,9 @@ const preinstalled = '/opt/pw-browsers/chromium';
 const executablePath = process.env['PLAYWRIGHT_CHROMIUM_PATH'] || (existsSync(preinstalled) ? preinstalled : undefined);
 // The dev server's port: 4173 unless PONCHO_E2E_PORT names another, so two worktrees on one machine never test each other's server.
 const port = process.env['PONCHO_E2E_PORT'] || '4173';
+// GDD-TEC-10: the game server's port, which the dev server passes `/api` to (`vite.config.ts`): 8788 beside the default 4173 (never 8787, where a developer's own `npm run server` listens with another origin), and one of
+// its own beside a worktree's PONCHO_E2E_PORT (L-060), unless PONCHO_E2E_API_PORT names another.
+const apiPort = process.env['PONCHO_E2E_API_PORT'] || String(Number(port) + 4615);
 
 export default defineConfig({
   testDir: 'e2e',
@@ -18,13 +21,24 @@ export default defineConfig({
     // exactOptionalPropertyTypes: only set the key when there is a value
     launchOptions: executablePath ? { executablePath } : {},
   },
-  // The dev server exposes window.__PONCHO__ for the tests (GDD-TEC-06).
-  webServer: {
-    command: `npm run dev -- --port ${port} --strictPort`,
-    url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env['CI'],
-    timeout: 60_000,
-  },
+  webServer: [
+    // GDD-TEC-10: the game server (mock chain, memory store), told the dev server's origin as the game's.
+    {
+      command: 'npm run server',
+      env: { PONCHO_SERVER_PORT: apiPort, PONCHO_SITE_ORIGIN: `http://localhost:${port}` },
+      url: `http://127.0.0.1:${apiPort}/api/v1/config`,
+      reuseExistingServer: !process.env['CI'],
+      timeout: 60_000,
+    },
+    // The dev server exposes window.__PONCHO__ for the tests (GDD-TEC-06).
+    {
+      command: `npm run dev -- --port ${port} --strictPort`,
+      env: { PONCHO_API_PORT: apiPort },
+      url: `http://localhost:${port}`,
+      reuseExistingServer: !process.env['CI'],
+      timeout: 60_000,
+    },
+  ],
   projects: [
     { name: 'desktop', testIgnore: /shots\//, use: { viewport: { width: 1280, height: 720 } } },
     // GDD-VIS-02: landscape phone

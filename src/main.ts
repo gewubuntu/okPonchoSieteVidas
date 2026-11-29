@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
+import { loadServerConfig } from './chain/serverConfig';
+import { CHAIN_FEATURES } from './chain/switch';
 import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH } from './config/tuning';
 import { PlayScene } from './scenes/PlayScene';
+
+// GDD-CHAIN-01, GDD-TEC-10: with the switch on, the server's config is asked for as the game opens; the game does not wait for it.
+if (CHAIN_FEATURES) void loadServerConfig();
 
 // GDD-ART-01: a 1920 x 1080 canvas (the 480 x 270 game pixels, each 4 x 4 art pixels), scaled to fit and centred (letterboxed on other aspect ratios).
 new Phaser.Game({
