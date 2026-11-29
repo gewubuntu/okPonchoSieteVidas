@@ -100,6 +100,10 @@ describe('L-097 a commit without the audit is denied', () => {
     'git --no-pager commit -m x',
     'git --work-tree=/repo commit -m x',
     'git -P commit -m x',
+    'git -c user.name=x -c user.email=y commit -m x',
+    'git --no-pager -C /repo commit -m x',
+    'git  commit -m x',
+    'git\tcommit -m x',
   ])('reads %j as a commit', (command) => {
     expect(auditProblem(command, STATUS, '0.13.15', null)).not.toBeNull();
   });
@@ -108,6 +112,8 @@ describe('L-097 a commit without the audit is denied', () => {
     'git status',
     'git commit-tree abc',
     'git commit-graph write',
+    'legit commit -m x',
+    'git commits',
     'git log --grep commit',
     'git merge origin/main',
     'git cherry-pick abc',

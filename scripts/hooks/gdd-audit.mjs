@@ -8,7 +8,8 @@
 // One audit per GDD version: a PR has one version (the gate's `gdd-one-version`), so fixing the audit's findings needs no second audit,
 // and a later commit of the same PR is the `pr-reviewer`'s to read after its push. The hook cannot tell whether the audit's findings
 // were fixed; it makes the step impossible to skip. Only `git commit` is read: a merge, a rebase or a cherry-pick brings commits made
-// elsewhere. It never fails: any problem prints nothing and exits 0.
+// elsewhere. Not covered: a commit made in another checkout with `git -C <dir> commit` is read against this checkout's GDD, not that
+// one's. It never fails: any problem prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

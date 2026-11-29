@@ -96,7 +96,7 @@ Every PR is reviewed by the `pr-reviewer` subagent (`.claude/agents/pr-reviewer.
 
 Read-only is a rule the agent follows, not a sandbox: its tool list cannot restrict `Bash`. For each new rule the reviewer also mutates the code in its worktree and confirms a test fails.
 
-It runs in three places, and a fourth time without a pull request: before a GDD change is committed, `harness-gdd-update` step 6 launches it with the words "local GDD audit", and it reads the branch's GDD and backlog diff and the hunt's list (`node scripts/check.mjs --gdd-hunt`) in the main checkout, runs and posts nothing, and returns its findings (L-013).
+It runs in three places, and a fourth time without a pull request: before a GDD change is committed, `harness-gdd-update` step 6 launches it with a prompt that begins with the words "local GDD audit", and it reads the branch's GDD and backlog diff and the hunt's list (`node scripts/check.mjs --gdd-hunt`) in the main checkout, runs and posts nothing, and returns its findings (L-013).
 
 1. **In a session, when Claude opens a PR.** A project hook (`.claude/settings.json` runs `scripts/hooks/after-pr.mjs` after
    the GitHub tool's `create_pull_request`) tells Claude the review has not run yet. Claude launches the subagent, fixes
