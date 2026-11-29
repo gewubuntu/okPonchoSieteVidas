@@ -38,6 +38,13 @@ test('GDD-TEC-10 with the server out of reach the game still opens', async ({ pa
   expect(errors.filter((e) => !e.startsWith('Failed to load resource'))).toEqual([]);
 });
 
+test('GDD-TEC-10 with a server that never answers the game still opens: it does not wait for the config', async ({ page }) => {
+  // The request is left hanging for the whole test: a game that waited for its answer would never reach the title.
+  await page.route('**/api/**', () => {});
+  const errors = await boot(page);
+  expect(errors).toEqual([]);
+});
+
 test('GDD-TEC-10 a session\'s cookie is kept by the browser and read back through the game\'s origin', async ({ page }) => {
   await boot(page);
   const asked = await ask(page, 'POST', '/api/v1/sign-in/nonce');
