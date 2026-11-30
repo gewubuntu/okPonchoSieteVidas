@@ -126,5 +126,5 @@ the registry; do not rely on memory (see L-005).
 ## Playtesting
 
 The `harness-playtest` skill (`npm run test:e2e`) drives the real game in headless Chromium on a desktop and a
-landscape phone viewport and asserts on game state. It is not part of the gate because it needs a browser;
-CI runs it as a separate job. That job installs the browser and, in a step of its own, the browser's system packages, which are tried twice and end in a warning when the runner's mirrors cannot be reached: the playtests run either way (L-076). When CI's playtests cannot run for a cause outside the pull request, run the whole suite locally on its head and say so in its description.
+landscape phone viewport and asserts on game state; its cross-engine replay (GDD-TEC-09, `e2e/replay-engines.spec.ts`) also runs in Firefox and WebKit. It is not part of the gate because it needs a browser;
+CI runs it as a separate job. That job installs the three browsers and, in a step of its own, their system packages, which are tried twice and end in a warning when the runner's mirrors cannot be reached: the Chromium playtests run either way (L-076), but WebKit cannot launch without its packages, so then the `engines-webkit` project fails, and is not skipped (GDD-TEC-09, 2026-11-30). When CI's playtests cannot run for a cause outside the pull request, run the whole suite locally on its head and say so in its description.

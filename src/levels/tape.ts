@@ -105,6 +105,17 @@ export interface ReplayCheck {
   readonly clearTaped: number | null;
   /** The step (from 1) the replay reached the clear on, or null. */
   readonly clearReplay: number | null;
+  /** The record text the check wrote and replayed (GDD-TEC-09: the kept record files hold exactly this). */
+  readonly text: string;
+}
+
+/**
+ * The first index from 0 at which the two lists differ, -1 when they are equal. Past the end of the shorter list an item is undefined,
+ * which no hash is: a length mismatch counts as a difference at the shorter length.
+ */
+export function firstDifference(a: readonly string[], b: readonly string[]): number {
+  const longest = Math.max(a.length, b.length);
+  return Array.from({ length: longest }, (_, i) => i).findIndex((i) => a[i] !== b[i]);
 }
 
 /**
@@ -121,8 +132,6 @@ export function expectReplay(
   const record = readRecord(text, taped.inputs.length);
   if (record === null) throw new Error('the record does not read back');
   const replayed = replay(record, base);
-  // Past the end of the shorter list a hash is undefined, which no hash is: a length mismatch counts as a difference at the shorter length.
-  const longest = Math.max(replayed.hashes.length, taped.hashes.length);
-  const firstDiff = Array.from({ length: longest }, (_, i) => i).findIndex((i) => replayed.hashes[i] !== taped.hashes[i]);
-  return { steps: replayed.hashes.length, firstDiff, clearTaped: taped.clearAt ?? null, clearReplay: replayed.clearStep };
+  const firstDiff = firstDifference(replayed.hashes, taped.hashes);
+  return { steps: replayed.hashes.length, firstDiff, clearTaped: taped.clearAt ?? null, clearReplay: replayed.clearStep, text };
 }

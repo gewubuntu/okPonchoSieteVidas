@@ -15,6 +15,7 @@ import { LEVEL_2_4, LEVEL_2_4_AWNINGS, LEVEL_2_4_CORDELES } from './level2-4';
 import { LEVELS, levelById, withUnlocks } from './index';
 import { gaps, validateLevel } from './validate';
 import { expectReplay, headerFor, tapeOf } from './tape';
+import { keptRecordProblem, recordName } from './recordFiles';
 
 const tape = tapeOf(simStepRun);
 const stepRun = tape.step;
@@ -395,7 +396,9 @@ describe('GDD-BOS-03 playing 2-4', () => {
       [withUnlocks(LEVEL_2_4, { glide: true }), { glide: true }, 1037], // measured 2026-11-21
     ] as const) {
       const taped = tape.record(() => void bot(played, 1800));
-      const replayed = expectReplay(taped, headerFor('2-4', LEVEL_2_4, abilities), LEVEL_2_4);
+      const header = headerFor('2-4', LEVEL_2_4, abilities);
+      const replayed = expectReplay(taped, header, LEVEL_2_4);
+      expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
       expect(replayed.firstDiff).toBe(-1);
       expect(replayed.steps).toBe(taped.inputs.length);
       expect(replayed.steps).toBe(clearsOn);

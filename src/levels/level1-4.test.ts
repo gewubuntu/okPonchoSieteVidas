@@ -10,6 +10,7 @@ import { LEVEL_1_4 } from './level1-4';
 import { LEVELS, withUnlocks } from './index';
 import { gaps } from './validate';
 import { expectReplay, headerFor, tapeOf } from './tape';
+import { keptRecordProblem, recordName } from './recordFiles';
 
 const tape = tapeOf(simStepRun);
 const stepRun = tape.step;
@@ -249,7 +250,9 @@ describe('GDD-BOS-02 playing 1-4', () => {
 
   it('GDD-TEC-09 1-4 the bot run replays from its record', () => {
     const taped = tape.record(() => void bot(LEVEL_1_4, 1500));
-    const replayed = expectReplay(taped, headerFor('1-4', LEVEL_1_4), LEVEL_1_4);
+    const header = headerFor('1-4', LEVEL_1_4);
+    const replayed = expectReplay(taped, header, LEVEL_1_4);
+    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
     expect(replayed.firstDiff).toBe(-1);
     expect(replayed.steps).toBe(taped.inputs.length);
     expect(replayed.steps).toBe(1325); // measured 2026-11-21

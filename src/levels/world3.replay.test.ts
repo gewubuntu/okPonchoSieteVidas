@@ -9,6 +9,7 @@ import { bot as bot33, RIDER } from './level3-3.drive';
 import { LEVEL_3_4 } from './level3-4';
 import { base, fightTasks } from './level3-4.drive';
 import { expectReplay, headerFor } from './tape';
+import { keptRecordProblem, recordName } from './recordFiles';
 
 // GDD-TEC-09: the bots of 3-2, 3-3 and 3-4 are built on `runBot`, which steps with the simulation's own `stepRun`, so there is no tape here: a
 // `Bot` keeps what each step read (`inputs`) and its state (`states`), and the run is replayed from those.
@@ -19,7 +20,9 @@ function replaysAs(id: string, level: Level, from: RunState, b: Bot, steps: numb
   expect(b.lost).toEqual([]);
   expect(b.states).toHaveLength(steps);
   const clearAt = b.states.findIndex((r) => r.phase === 'clear') + 1;
-  const replayed = expectReplay({ start: from, inputs: b.inputs, hashes: b.states.map(stateHash), clearAt }, headerFor(id, level), level);
+  const header = headerFor(id, level);
+  const replayed = expectReplay({ start: from, inputs: b.inputs, hashes: b.states.map(stateHash), clearAt }, header, level);
+  expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
   expect(replayed.firstDiff).toBe(-1);
   expect(replayed.steps).toBe(b.states.length);
   expect(replayed.clearReplay).toBe(replayed.clearTaped);
