@@ -9,7 +9,7 @@
   folder, the scripts, the session cookie, where the config lives, the chain interface and its dev routes, the Node
   version) is the main session's proposal, built as a placeholder (GDD-CHAIN-01) where the GDD holds the point open.
   What is listed under "Not decided here" stays open.
-- **Built:** nothing when this record was written; since built, phases A to D3 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
+- **Built:** nothing when this record was written; since built, phases A to D4 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
   written" and "built as" say what the plan builds.
 - **GDD:** GDD-TEC-10, GDD-LIFE-06, GDD-CHAIN-02, GDD-CHAIN-03, GDD-CHAIN-04, GDD-TEC-09, GDD-TEC-07
 
@@ -81,7 +81,12 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - **The mock chain:** the chain is an interface (`head`, `events`, `ownerOf`, `palsOf`, `verifySignature`). The
   mock implements it in memory and is what tests and local runs use; routes under `/api/v1/dev/` (mock only) let a
   developer or a playtest emit a purchase or an activation, set a Pal's owner, mine blocks and move the server's
-  clock. The real one, built on viem, is selected only by `CHAIN.mode: "base"` with every address set.
+  clock (built in phase D4, `server/http/routes-dev.ts`: five POSTs, their paths, bounds and answers placeholders named there;
+  the clock moves forward only; and the listener reads the chain in the server, the next read 1 s after each ends,
+  `server/chain/poll.ts`, a placeholder for the mock. Known and not closed: they are for a memory store; with a
+  SQLite file kept across a restart the listener's last block and handled events stay while the mock starts again
+  from block 0 with the same hashes, so an event put on it can go uncounted, and the clock's offset is gone, so
+  the server's time goes back). The real one, built on viem, is selected only by `CHAIN.mode: "base"` with every address set.
 - **Not deployed.** Nothing in `Dockerfile`, `deploy/` or `.github/workflows/deploy.yml` changes; the game's image
   holds only `dist/`.
 
@@ -95,7 +100,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - Whether the server ever counts guests (Open Question 53 (a); built as: it does not), whether campaign results are
   replayed (Open Question 54 (b); built as: trusted), which save wins where the browser's and the server's differ
   (Open Question 53 (c); answered since, user, 2026-11-26: merged, best of both, at each sign-in or sync, GDD-TEC-10's "Progress saves"), what is kept about a player
-  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces, ended sessions and, since phase D3, a next world's token that ran out unstarted when a new one takes its place, the main session's placeholder), and league tokens
+  and for how long (Open Question 54 (d); how long answered since, user, 2026-11-26: no limit for now, a placeholder; nothing is deleted but used nonces, ended or signed-out sessions and, since phase D3, a next world's token that ran out unstarted when a new one takes its place, the main session's placeholder), and league tokens
   (Open Question 57; none is issued).
 - Where the config values live (Conflict C13, Open Question 54 (f)): `server/config.ts` with one endpoint is the
   recommended resolution, built as a placeholder.
@@ -140,7 +145,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
   transactions, not a swap.
 - Rows are JSON under a key, so there are no queries across wallets (a table of all purchases, say) without reading
   a whole table. Fine for the ledger; Phase 2's league tables will want real tables, in the same file.
-- A nonce is deleted when it is used, and has no time limit for now (user, 2026-11-26: "Until used, for now (Recommended)"), so nonces given out and never used stay; a session is deleted when it is read after its end, and nothing sweeps on a timer; a next world's token that ran out unstarted is deleted when a new one takes its place (phase D3); nothing else is ever deleted. There is no rate
+- A nonce is deleted when it is used, and has no time limit for now (user, 2026-11-26: "Until used, for now (Recommended)"), so nonces given out and never used stay; a session is deleted when it is read after its end or signed out of, and nothing sweeps on a timer; a next world's token that ran out unstarted is deleted when a new one takes its place (phase D3); nothing else is ever deleted. There is no rate
   limit: anyone can ask for nonces. Both are for the deploy step to settle (a limit at the edge Caddy).
 - A reorganisation of the chain deeper than `CHAIN.confirmations` is not undone: the event stays counted.
 - The life is taken when the token is issued. A token whose answer is lost on the way is handed back to the wallet
@@ -164,6 +169,7 @@ Deploying is its own step, with the user's approval and its own ADR or an additi
 - a backup of the SQLite file (it is the ledger: bought lives are paid for), and a rule for rotating the token key
   (tokens not yet started die with the old key; started ones live on in their rows);
 - a rate limit, and a health check for the deploy script;
+- whether a deployed server has the dev routes at all (they are the mock chain's);
 - a dry run that reproduces what differs on the runner and on the server (L-083): Node 24, a fresh install, two
   deploys at once, a restart in the middle of a batch of events, an RPC that fails.
 

@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SIM_VERSION } from '../src/sim/version';
-import { codeOf, DEFAULT_ORIGIN, DEFAULT_PORT, guardLogs, selfCheck, settingsOf, wire, type Env, type Fetch, type Settings } from './boot';
+import { codeOf, DEFAULT_ORIGIN, DEFAULT_PORT, guardLogs, selfCheck, settingsOf, stopper, wire, type Env, type Fetch, type Settings } from './boot';
+import { catchUp } from './chain/listener';
 import { lineOf } from './http/boundary';
+import { account, errorOf, postTo, signedIn } from './http/test-fixture';
 
 const KEY_TEXT = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
 const NO_FILE = (path: string): string => {
@@ -24,6 +26,16 @@ const withFile = (text: string) => (path: string): string => {
   if (path !== '/etc/poncho.json') throw new Error(`no file ${path}`);
   return text;
 };
+
+/** Lets every promise callback queued so far run. */
+const turn = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+/** A promise the test resolves by hand. */
+function deferred(): { readonly promise: Promise<void>; resolve(): void } {
+  let resolve: (() => void) | undefined;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve: () => { resolve?.(); } };
+}
 
 function settled(env: Env, readFile: (path: string) => string = NO_FILE): Settings {
   const result = settingsOf(env, readFile);
@@ -179,6 +191,77 @@ describe('GDD-TEC-10 boot: wiring', () => {
     expect(b).not.toBe(a);
     expect(wired.store.entries('nonce').map(([key]) => key).toSorted()).toEqual([a, b].toSorted());
     wired.close();
+  });
+
+  it('GDD-TEC-10 the wired app has the dev routes on the mock, one chain shared with the listener', async () => {
+    const wired = await wire(settled({}));
+    const buyer = `0x${'ab'.repeat(20)}`;
+    const post = (path: string, body: object): Promise<Response> =>
+      wired.app(new Request(`http://api.invalid${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+    expect((await post('/api/v1/dev/lives-bought', { buyer, n: 2 })).status).toBe(200);
+    expect((await post('/api/v1/dev/mine', { blocks: 4 })).status).toBe(200);
+    expect(wired.confirmations).toBe(3);
+    expect((await catchUp(wired.chain, wired.store, wired.confirmations)).applied).toHaveLength(1);
+    expect(JSON.parse(wired.store.get('wallet', buyer) ?? 'null')).toMatchObject({ bought: 2 });
+
+    const advance = 3600000;
+    const before = Date.now();
+    const moved: { offset: number; now: number } = JSON.parse(await (await post('/api/v1/dev/clock', { advance })).text());
+    expect(moved.offset).toBe(advance);
+    expect(moved.now).toBeGreaterThanOrEqual(before + advance);
+    // The next request's time is the moved one too.
+    const config: { now: number } = JSON.parse(await (await wired.app(new Request('http://api.invalid/api/v1/config'))).text());
+    expect(config.now).toBeGreaterThanOrEqual(before + advance);
+    wired.close();
+  });
+
+  it('GDD-TEC-10 a Pal\'s owner set by the dev route is the owner the wired app\'s start tokens read', async () => {
+    const wired = await wire(settled({}));
+    const cookie = await signedIn(wired);
+    const start = (): Promise<Response> => wired.app(postTo('/api/v1/tokens/start', JSON.stringify({ world: 1, hero: { kind: 'pal', tokenId: '42' } }), { cookie }));
+    expect(await errorOf(await start())).toEqual([403, 'the Pal is not this wallet\'s']);
+    expect((await wired.app(postTo('/api/v1/dev/owner', JSON.stringify({ tokenId: '42', owner: account.address })))).status).toBe(200);
+    // The owner is found now, by the app's own chain: the refusal is the next check's.
+    expect(await errorOf(await start())).toEqual([403, 'the Pal is not activated this season']);
+    wired.close();
+  });
+
+  it('GDD-TEC-10 a server that is stopped stops the listener first, then the server, then the store, once', async () => {
+    const calls: string[] = [];
+    const listenerStop = deferred();
+    const serverClose = deferred();
+    const stop = stopper({
+      listener: { stop: () => { calls.push('listener'); return listenerStop.promise; } },
+      server: { close: () => { calls.push('server'); return serverClose.promise; } },
+      close: () => { calls.push('store'); },
+      done: (code) => { calls.push(`done ${code}`); },
+    });
+    stop();
+    await turn();
+    // A read under way is waited for: nothing else is stopped yet.
+    expect(calls).toEqual(['listener']);
+    stop();
+    listenerStop.resolve();
+    await turn();
+    expect(calls).toEqual(['listener', 'server']);
+    serverClose.resolve();
+    await turn();
+    expect(calls).toEqual(['listener', 'server', 'store', 'done 0']);
+    stop();
+    await turn();
+    expect(calls).toEqual(['listener', 'server', 'store', 'done 0']);
+  });
+
+  it('GDD-TEC-10 a stop that fails ends with 1 and closes nothing further', async () => {
+    const calls: string[] = [];
+    stopper({
+      listener: { stop: () => Promise.resolve() },
+      server: { close: () => Promise.reject(new Error('x')) },
+      close: () => { calls.push('store'); },
+      done: (code) => { calls.push(`done ${code}`); },
+    })();
+    await turn();
+    expect(calls).toEqual(['done 1']);
   });
 
   it('with PONCHO_STORE the rows are in a SQLite file, and are there when it is opened again', async () => {

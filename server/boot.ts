@@ -6,7 +6,7 @@ import { createApp, type Site } from './http/app';
 import { codeOf, isJsonType, isRecord } from './http/boundary';
 
 export { codeOf };
-import { mockChain } from './chain/mock';
+import { mockChain, type MockChain } from './chain/mock';
 import { resolveConfig, type ServerConfig } from './config';
 import { memoryStore } from './store/memory';
 import type { Store } from './store/store';
@@ -120,6 +120,10 @@ export function settingsOf(env: Env, readFile: (path: string) => string): Settle
 export interface Wired {
   readonly app: (request: Request) => Promise<Response>;
   readonly store: Store;
+  /** The one mock chain the app and its dev routes use, for the listener (main.ts) to read. */
+  readonly chain: MockChain;
+  /** `CHAIN.confirmations`, which the listener reads with (the mock's stand-in unless the config sets it). */
+  readonly confirmations: number;
   /** Closes the store, SQLite's file included. */
   close(): void;
 }
@@ -127,22 +131,57 @@ export interface Wired {
 /**
  * The app on its store, the mock chain, the real clock and `randomBytes`, with no socket; its answers carry their lines, which `serve`
  * logs once each is written. SQLite is imported only when a file is asked for, so Node's warning about it shows only then.
+ * The app has the dev routes (routes-dev.ts), since its chain is the mock: `settingsOf` refuses `CHAIN.mode: "base"`, whose source is
+ * not built. They move the clock forward by an offset kept in memory, gone at a restart like the mock itself.
  */
 export async function wire(settings: Settings): Promise<Wired> {
+  // On the mock it is never null (MOCK_PLACEHOLDERS); a listener does not read without it.
+  const confirmations = settings.config.CHAIN.confirmations;
+  if (confirmations === null) throw new Error('CHAIN.confirmations is not set');
   let store: Store & { close?(): void };
   if (settings.storePath === null) store = memoryStore();
   else store = (await import('./store/sqlite')).sqliteStore(settings.storePath);
+  const chain = mockChain();
+  let offset = 0;
   const app = createApp({
     store,
-    chain: mockChain(),
+    chain,
     config: settings.config,
     key: settings.key,
     site: settings.site,
-    clock: { now: () => Date.now() },
+    clock: { now: () => Date.now() + offset },
     random: randomBytes,
     sim: SIM_VERSION,
+    dev: { chain, advance: (ms) => (offset += ms) },
   });
-  return { app, store, close: () => { store.close?.(); } };
+  return { app, store, chain, confirmations, close: () => { store.close?.(); } };
+}
+
+/** What a served app is made of when it is stopped. */
+export interface Stoppable {
+  readonly listener: { stop(): Promise<void> };
+  readonly server: { close(): Promise<void> };
+  /** Closes the store. */
+  close(): void;
+  /** Called once it is all stopped (0), or a step failed (1). */
+  done(code: 0 | 1): void;
+}
+
+/**
+ * GDD-TEC-10 ("Chain events"): "a server that is stopped stops the listener first and waits for a read under way". The stop of a served
+ * app, in its one order: the listener, and only once its read under way has settled the server, and only once that is closed the store,
+ * so no read writes to a closed store. A second call while stopping, or after, changes nothing: the store is closed once.
+ */
+export function stopper(parts: Stoppable): () => void {
+  let stopping = false;
+  return () => {
+    if (stopping) return;
+    stopping = true;
+    parts.listener.stop().then(() => parts.server.close()).then(() => {
+      parts.close();
+      parts.done(0);
+    }, () => { parts.done(1); });
+  };
 }
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;

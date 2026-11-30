@@ -5,7 +5,9 @@
 // a cookie, a body, a token, a wallet or an error's text.
 import { fstatSync, readFileSync, writeSync } from 'node:fs';
 import { Socket } from 'node:net';
-import { codeOf, guardLogs, selfCheck, settingsOf, wire } from './boot';
+import { codeOf, guardLogs, selfCheck, settingsOf, stopper, wire } from './boot';
+import { catchUp } from './chain/listener';
+import { LISTENER_INTERVAL_MS, startListener } from './chain/poll';
 import { serve } from './http/node';
 
 /** The server's own setting, not a GDD value: how long `--check` may take before CI is not left waiting. */
@@ -99,16 +101,16 @@ async function main(): Promise<void> {
 
   const server = await serve(wired.app, settings.port, say);
   say({ event: 'listening', port: server.port });
-  let stopping = false;
-  // A second signal while stopping changes nothing: the store is closed once.
-  const stop = (): void => {
-    if (stopping) return;
-    stopping = true;
-    server.close().then(() => {
-      wired.close();
-      exitAfterLog(0);
-    }, () => process.exit(1));
-  };
+  // GDD-TEC-10 ("Chain events"): the listener reads the chain in the server, once now and then one interval after each run (not in --check).
+  const listener = startListener({
+    run: () => catchUp(wired.chain, wired.store, wired.confirmations),
+    intervalMs: LISTENER_INTERVAL_MS,
+    setTimer: setTimeout,
+    clearTimer: clearTimeout,
+    report: say,
+  });
+  // A second signal while stopping changes nothing; the order is `stopper`'s (boot.ts): the listener, the server, then the store.
+  const stop = stopper({ listener, server, close: () => { wired.close(); }, done: (code) => { if (code === 0) exitAfterLog(0); else process.exit(1); } });
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
