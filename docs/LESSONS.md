@@ -553,8 +553,9 @@ Retired IDs: L-046
 - **Root cause:** The rule was built as a flag on some readers of a button instead of at the input source, and no test played the rule through each reader of the button.
 - **Rule:** Apply a "does nothing until released" rule where the input is read (the key or finger itself), so every reader of that button sees it up, and test it for every source of the button (each key, each touch control) and every reader (move, jump, the screens that count presses).
 - **Recurrence 2 (2026-10-25, GDD-UI-02):** first in the review of PR #46, for the slide stick; then for the Left and Right keys and touch buttons.
-- **Recurrence:** 2
-- **Promoted:** step 5 of the `harness-feature` skill (shared buttons).
+- **Recurrence 3 (2026-11-30, GDD-TEC-09, the review of PR #143):** the scene's recording writes a held mark from the buttons down as a pause ends, and every test of it was played by keys, so no test recorded a pause ended with touch fingers down (all 20 skipped on the phone). The promoted line in `rules/input.md` named every reader of a button but not every source, which the rule here names; the plan followed the line.
+- **Recurrence:** 3
+- **Promoted:** step 5 of the `harness-feature` skill (shared buttons); since Recurrence 3 its line in `.claude/skills/harness-feature/rules/input.md` also names every source (each key, each touch button held by CDP, the pad) and the readers of held buttons beyond the run, such as a record. Guard: `e2e/recording.spec.ts` ("a level played by touch").
 
 ## L-036 A held-back press was tracked by its key or pointer slot, not by the press
 
@@ -1394,3 +1395,13 @@ Retired IDs: L-046
 - **Rule:** a header or snapshot that must reproduce something already built (a level, a run) takes the very values it was built with, kept at that moment, never recomputes them from state that can change since; and its test changes that state between the build and the snapshot.
 - **Recurrence:** 1
 - **Promoted:** no. Guard: `e2e/recording.spec.ts` ("a clear of 2-4 and Quit to title in the same scene").
+
+## L-111 A check over a list that grew past one entry still passed on any entry
+
+- **Date:** 2026-11-30
+- **Area:** harness, tests
+- **What went wrong:** PR #143 added a second marker, `hiloCount`, to `MARKERS` in `scripts/switch-check.mjs`. The build with the switch on passed if `chainTraces` found any marker (`onTraces.length === 0` failed it), which with one marker was the same as each. With two, a renamed `hiloCount` would have left only `/api/v1/` in the on build, and the check would have passed while the off build's check could no longer see the recording. The review of #143 found it.
+- **Root cause:** the plan added an entry to a list a check reads and tested the entry's own detection (`chainTraces`), not each place the list is decided on.
+- **Rule:** when an entry is added to a list a check reads, read every use of the list for "any" against "each" (`length === 0`, `some`, `find`, a first match) and make each one say which it means, with a test where one entry is missing and the others are there.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: `scripts/switch-check.test.mjs` ("the build with the switch on must hold every marker").
