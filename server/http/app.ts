@@ -12,6 +12,7 @@ import type { TokenKey } from '../tokens/key';
 import { BODY_LIMIT, fieldsOf, fromElsewhere, isJsonType, json, methodOf, readBody, REASON, refuse, withLine } from './boundary';
 import { secretOf } from './cookie';
 import { devRoutes } from './routes-dev';
+import { saveRoutes } from './routes-save';
 import { sessionRoutes } from './routes-session';
 import { tokenRoutes } from './routes-tokens';
 
@@ -54,7 +55,7 @@ const configRoute: Route = {
   handler: ({ deps, now }) => json(200, { ...publicConfig(deps.config), tokenKey: deps.key.publicText, sim: deps.sim, now }),
 };
 
-const ROUTES: readonly Route[] = [configRoute, ...sessionRoutes, ...tokenRoutes];
+const ROUTES: readonly Route[] = [configRoute, ...sessionRoutes, ...tokenRoutes, ...saveRoutes];
 
 async function respond(deps: AppDeps, routes: readonly Route[], request: Request, path: string): Promise<Response> {
   const here = routes.filter((route) => route.path === path);

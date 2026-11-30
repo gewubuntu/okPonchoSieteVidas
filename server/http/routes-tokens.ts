@@ -11,9 +11,9 @@ import { isRecord, json, refuse, TOKEN_ID } from './boundary';
 const tokenDeps = ({ store, chain, config, key, sim, random }: AppDeps): TokenDeps => ({ store, chain, config, privateKey: key.privateKey, sim, random });
 
 /** The session's wallet, or null for a guest. */
-const walletOf = ({ deps, session, now }: Context): string | null => sessionOf(deps.store, session, now);
+export const walletOf = ({ deps, session, now }: Context): string | null => sessionOf(deps.store, session, now);
 /** Placeholder: a 403, not a 401, as for a refused sign-in (routes-session.ts): a 401 must carry a WWW-Authenticate header, and none fits. */
-const guest = (): Response => refuse(403, 'not signed in');
+export const guest = (): Response => refuse(403, 'not signed in');
 
 type HeroAsked = { kind: 'poncho' } | { kind: 'pal'; tokenId: string };
 /** The hero asked for: exactly `{ kind: 'poncho' }`, or exactly `{ kind: 'pal', tokenId }` with 1 to 78 digits; null: not a hero. */

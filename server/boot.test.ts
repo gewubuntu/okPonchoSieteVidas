@@ -226,6 +226,18 @@ describe('GDD-TEC-10 boot: wiring', () => {
     wired.close();
   });
 
+  it('GDD-TEC-10 the wired app keeps a wallet\'s save on its store', async () => {
+    const wired = await wire(settled({}));
+    const cookie = await signedIn(wired);
+    const sync = (levels: object): Promise<Response> => wired.app(postTo('/api/v1/save', JSON.stringify({ levels, worlds: {} }), { cookie }));
+    const cleared = { hilos: ''.padEnd(50, '0'), medal: null, bestSteps: null, cleared: true };
+    expect((await sync({ '1-1': cleared })).status).toBe(200);
+    const answer: { levels: Record<string, unknown> } = JSON.parse(await (await sync({})).text());
+    expect(answer.levels['1-1']).toEqual(cleared);
+    expect(wired.store.entries('save').map(([key]) => key)).toEqual([account.address.toLowerCase()]);
+    wired.close();
+  });
+
   it('GDD-TEC-10 a server that is stopped stops the listener first, then the server, then the store, once', async () => {
     const calls: string[] = [];
     const listenerStop = deferred();
