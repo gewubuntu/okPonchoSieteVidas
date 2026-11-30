@@ -23,21 +23,35 @@ export const FAMILIES = '## Families';
 /** The heading of a server plan's fixtures for what a client sends (L-102, recurrence 2), or "none" when the change reads no client input. */
 export const CLIENT = '## Client input';
 
+/** The phrases any one of which names a value that is not text or not of its type, as `clientInputMissing` reads them, in lower case. */
+export const NOT_OF_TYPE = ['not text', 'not a text', 'wrong type', 'not of its type'];
+
+/** Whether `plan` names a path under `server/`: the text `server/` with no letter, digit, `_` or `-` before it (`notserver/` is no such path). */
+export function namesServer(plan) {
+  for (let at = plan.indexOf('server/'); at >= 0; at = plan.indexOf('server/', at + 1)) {
+    if (at === 0 || !/[\w-]/.test(plan[at - 1])) return true;
+  }
+  return false;
+}
+
 /**
- * L-102: whether a plan that names a `server/` file lacks the fixtures for what a client sends: a "## Client input" section that says
- * "none", or names a value that is not text (or not of its type), a value far over the usual size, and a clock that is not a time.
- * A plan that names no `server/` path is not read. Gives the missing items' names, or null.
+ * L-102: whether a plan that names a `server/` file lacks the fixtures for what a client sends: a "## Client input" section whose one line
+ * says "none", or whose text names a value that is not text (or not of its type), a value far over the usual size, and a clock that is not
+ * a time. A plan that names no `server/` path is not read. Gives the missing items' names, or null. Written with few parts, as L-100 asks of
+ * a check: the section is read in lower case once, and each item is a plain phrase.
  */
 export function clientInputMissing(plan) {
-  if (!/(^|[\s`'"(])server\//m.test(plan)) return null;
+  if (!namesServer(plan)) return null;
   const lines = sectionLines(plan, CLIENT);
   if (lines === null) return ['the section'];
-  const text = lines.join('\n');
-  if (/\bnone\b/i.test(text)) return null;
+  const items = lines.map((l) => l.trim().toLowerCase()).filter((l) => l !== '');
+  // "none" counts only as the section's one line ("- none: the change reads nothing a client sends"), never inside a longer list.
+  if (items.length === 1 && /^(?:- )?none(?![a-z])/.test(items[0])) return null;
+  const text = items.join('\n');
   const missing = [];
-  if (!/not (?:a )?text|wrong type|not of its type/i.test(text)) missing.push('a value that is not text or not of its type');
-  if (!/far over/i.test(text)) missing.push('a value far over the usual size');
-  if (!/clock/i.test(text)) missing.push('a clock that is not a time');
+  if (!NOT_OF_TYPE.some((phrase) => text.includes(phrase))) missing.push('a value that is not text or not of its type');
+  if (!text.includes('far over')) missing.push('a value far over the usual size');
+  if (!text.includes('clock')) missing.push('a clock that is not a time');
   return missing.length === 0 ? null : missing;
 }
 
