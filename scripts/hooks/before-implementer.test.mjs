@@ -1,6 +1,6 @@
 // L-077: the implementer is launched only from a plan whose rules' cases were worked through by hand.
 import { describe, expect, it } from 'vitest';
-import { FAMILIES, FIXTURES, HEADING, planFile, planPath, sectionLines, workedCasesProblem, workedLines } from './before-implementer.mjs';
+import { CLIENT, clientInputMissing, namesServer, NOT_OF_TYPE, FAMILIES, FIXTURES, HEADING, planFile, planPath, sectionLines, workedCasesProblem, workedLines } from './before-implementer.mjs';
 
 const launch = (prompt, subagent_type = 'implementer', tool_name = 'Agent') => ({ tool_name, tool_input: { subagent_type, prompt } });
 const files = (text) => () => text;
@@ -106,5 +106,94 @@ describe('L-077 launching the implementer', () => {
     expect(workedCasesProblem(launch('Build .plans/a.md', 'implementer', 'Bash'), bad)).toBeNull();
     expect(workedCasesProblem(launch('Build it from memory'), bad)).toBeNull();
     expect(workedCasesProblem(null, bad)).toBeNull();
+  });
+});
+
+describe('L-102 a server plan lists the fixtures for what a client sends', () => {
+  const SERVER = `${WORKED}\n## Files\n- \`server/saves.ts\`\n`;
+  const FULL = `${CLIENT}\n- a level that is not text, an array\n- hilos far over the bound: 60000 characters\n- a clock of NaN\n`;
+
+  it('is not asked of a plan that names no server/ file', () => {
+    expect(clientInputMissing(WORKED)).toBeNull();
+    expect(clientInputMissing(`${WORKED}\n- notserver/x.ts and myserver/y.ts\n`)).toBeNull();
+  });
+
+  it('is let through with all three, or with none', () => {
+    expect(clientInputMissing(`${SERVER}\n${FULL}`)).toBeNull();
+    expect(clientInputMissing(`${SERVER}\n${CLIENT}\n- none: the change reads nothing a client sends\n`)).toBeNull();
+    expect(clientInputMissing(`server/a.ts at the start of a line\n${FULL}`)).toBeNull();
+  });
+
+  it('names the section when it is missing', () => {
+    expect(clientInputMissing(SERVER)).toEqual(['the section']);
+    expect(clientInputMissing(`server/a.ts at the start of a line\n`)).toEqual(['the section']);
+  });
+
+  it('names each item the section leaves out, one at a time', () => {
+    const without = (drop) => `${SERVER}\n${FULL.split('\n').filter((l) => !l.includes(drop)).join('\n')}`;
+    expect(clientInputMissing(without('not text'))).toEqual(['a value that is not text or not of its type']);
+    expect(clientInputMissing(without('far over'))).toEqual(['a value far over the usual size']);
+    expect(clientInputMissing(without('clock'))).toEqual(['a clock that is not a time']);
+    expect(clientInputMissing(`${SERVER}\n${CLIENT}\n- a value of the wrong type, far over the size, a clock\n`)).toBeNull();
+    expect(clientInputMissing(`${SERVER}\n${CLIENT}\n- not of its type, far over, clock\n`)).toBeNull();
+  });
+
+  it('reads only its own section, up to the next heading', () => {
+    expect(clientInputMissing(`${SERVER}\n${CLIENT}\n- a level that is not text\n## Tests\n- far over the bound, a clock of NaN\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
+  });
+
+  it('denies the launch with the lesson and what is missing', () => {
+    const reason = workedCasesProblem(launch('Build .plans/a.md'), files(SERVER));
+    expect(reason).toContain('L-102');
+    expect(reason).toContain('the section');
+    expect(workedCasesProblem(launch('Build .plans/a.md'), files(`${SERVER}\n${FULL}`))).toBeNull();
+  });
+});
+
+describe('L-102 the server paths a plan names, and the section read in any case (the review of d3746a1)', () => {
+  const FULL = `${CLIENT}\n- a level that is not text, an array\n- hilos far over the bound: 60000 characters\n- a clock of NaN\n`;
+
+  it('finds server/ at the start, after a separator, a slash, a dot, a bracket or a line break', () => {
+    for (const plan of ['server/a.ts', '- `server/a.ts`', "'server/a.ts'", '"server/a.ts"', '(server/a.ts)', '- /home/u/repo/server/saves.ts', '- ./server/saves.ts', '- [server/saves.ts](x)', '# Plan\nserver/a.ts on a later line', 'see\tserver/a.ts']) {
+      expect(namesServer(plan), plan).toBe(true);
+    }
+  });
+
+  it('does not find it after a letter, a digit, an underscore or a hyphen', () => {
+    for (const plan of ['notserver/x.ts', 'myserver/y.ts', 'web2server/x', 'my_server/x', 'my-server/x', 'server.ts', 'servers/x', '']) {
+      expect(namesServer(plan), plan).toBe(false);
+    }
+  });
+
+  it('finds a later server/ after an earlier one that is not a path', () => {
+    expect(namesServer('notserver/x and server/y')).toBe(true);
+  });
+
+  it('asks the section of a plan that names server/ by an absolute path, ./ or a link', () => {
+    for (const path of ['/home/u/repo/server/saves.ts', './server/saves.ts', '[server/saves.ts](x)']) {
+      expect(clientInputMissing(`${WORKED}\n- ${path}\n`)).toEqual(['the section']);
+    }
+  });
+
+  it('takes "none" only as the section\'s one line, in any case', () => {
+    const S = '- `server/saves.ts`\n';
+    expect(clientInputMissing(`${S}${CLIENT}\n- none: reads nothing a client sends\n`)).toBeNull();
+    expect(clientInputMissing(`${S}${CLIENT}\nNone\n`)).toBeNull();
+    expect(clientInputMissing(`${S}${CLIENT}\n   \n  - none, indented\n`)).toBeNull();
+    expect(clientInputMissing(`${S}${CLIENT}\n- a level that is not text; none of the routes change\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
+    expect(clientInputMissing(`${S}${CLIENT}\n- none\n- a level that is not text\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
+    expect(clientInputMissing(`${S}${CLIENT}\n- nonetheless a level that is not text\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
+    expect(clientInputMissing(`${S}${CLIENT}\n- a level, none\n`)).toHaveLength(3);
+  });
+
+  it('reads each phrase in any case, and each spelling of a value not of its type', () => {
+    const S = '- `server/saves.ts`\n';
+    expect(clientInputMissing(`${S}${CLIENT}\n- Not A Text value\n- FAR OVER the size\n- a Clock of NaN\n`)).toBeNull();
+    // Written out, not read from NOT_OF_TYPE, so a phrase dropped from the list fails here.
+    expect(NOT_OF_TYPE).toEqual(['not text', 'not a text', 'wrong type', 'not of its type']);
+    for (const phrase of ['not text', 'not a text', 'wrong type', 'not of its type']) {
+      expect(clientInputMissing(`${S}${CLIENT}\n- a value ${phrase}\n- far over\n- clock\n`), phrase).toBeNull();
+    }
+    expect(clientInputMissing(`${S}${FULL}`)).toBeNull();
   });
 });

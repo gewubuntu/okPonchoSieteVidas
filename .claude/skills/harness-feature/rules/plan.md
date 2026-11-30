@@ -22,7 +22,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - Work the expected values too: a speed against a speed, a line the camera or a body must reach against the limits that clamp it.
 - Take every formula from the function that computes it, opened, never from memory (L-077: a camera limit 16 px off), and check a rail's line against the tiles it crosses.
 - Then grep the test files each new rule lands in for fixtures it would newly fail (the same world, kind or flag; a level a new validator clause now reads) and write under an `## Existing fixtures` heading what happens to each, or that none fail and why.
-- A hook denies the implementer's launch without either section (`scripts/hooks/before-implementer.mjs`).
+- A hook denies the implementer's launch without either section (`scripts/hooks/before-implementer.mjs`), and a plan that names a `server/` file without its `## Client input` section (L-102, `rules/server.md`).
 
 ## Name every family (L-080)
 

@@ -4,7 +4,8 @@
 // cases through by hand (harness-feature step 5): a "## Worked cases" section with at least two lines that carry numbers, and an
 // "## Existing fixtures" section that says what the new rules do to the fixtures already in the files they land in (L-077, recurrence 4:
 // a new validator rule failed 13 existing fixtures the plan never named), and a "## Families" section that lists the members of each family
-// word its rules use (L-080, recurrence 3: "buttons" narrowed to Jump, "ground" to tile tops). The hook cannot tell whether either is right; it makes the step
+// word its rules use (L-080, recurrence 3: "buttons" narrowed to Jump, "ground" to tile tops), and, for a plan that names a server/ file, a
+// "## Client input" section with the fixtures for what a client sends (L-102, recurrence 2: a far-over-size fixture was left out of D5's plan). The hook cannot tell whether either is right; it makes the step
 // impossible to skip, which is how L-077 recurred.
 // It denies the launch with the reason, also when the plan it names cannot be read; a launch that names no plan, or a malformed input,
 // prints nothing and exits 0.
@@ -19,6 +20,40 @@ export const HEADING = '## Worked cases';
 export const FIXTURES = '## Existing fixtures';
 /** The heading of the family words the plan's rules use and their members from the code (L-080: "ground", "buttons"), or "none". */
 export const FAMILIES = '## Families';
+/** The heading of a server plan's fixtures for what a client sends (L-102, recurrence 2), or "none" when the change reads no client input. */
+export const CLIENT = '## Client input';
+
+/** The phrases any one of which names a value that is not text or not of its type, as `clientInputMissing` reads them, in lower case. */
+export const NOT_OF_TYPE = ['not text', 'not a text', 'wrong type', 'not of its type'];
+
+/** Whether `plan` names a path under `server/`: the text `server/` with no letter, digit, `_` or `-` before it (`notserver/` is no such path). */
+export function namesServer(plan) {
+  for (let at = plan.indexOf('server/'); at >= 0; at = plan.indexOf('server/', at + 1)) {
+    if (at === 0 || !/[\w-]/.test(plan[at - 1])) return true;
+  }
+  return false;
+}
+
+/**
+ * L-102: whether a plan that names a `server/` file lacks the fixtures for what a client sends: a "## Client input" section whose one line
+ * says "none", or whose text names a value that is not text (or not of its type), a value far over the usual size, and a clock that is not
+ * a time. A plan that names no `server/` path is not read. Gives the missing items' names, or null. Written with few parts, as L-100 asks of
+ * a check: the section is read in lower case once, and each item is a plain phrase.
+ */
+export function clientInputMissing(plan) {
+  if (!namesServer(plan)) return null;
+  const lines = sectionLines(plan, CLIENT);
+  if (lines === null) return ['the section'];
+  const items = lines.map((l) => l.trim().toLowerCase()).filter((l) => l !== '');
+  // "none" counts only as the section's one line ("- none: the change reads nothing a client sends"), never inside a longer list.
+  if (items.length === 1 && /^(?:- )?none(?![a-z])/.test(items[0])) return null;
+  const text = items.join('\n');
+  const missing = [];
+  if (!NOT_OF_TYPE.some((phrase) => text.includes(phrase))) missing.push('a value that is not text or not of its type');
+  if (!text.includes('far over')) missing.push('a value far over the usual size');
+  if (!text.includes('clock')) missing.push('a clock that is not a time');
+  return missing.length === 0 ? null : missing;
+}
 
 /**
  * The plan path a prompt names: any path with a `.plans` folder in it and a `.md` file, relative or absolute, bare or wrapped in quotes,
@@ -70,6 +105,10 @@ export function workedCasesProblem(input, read = (p) => readFileSync(p, 'utf8'),
   const families = sectionLines(plan, FAMILIES);
   if (families === null || !families.some((l) => l.trim() !== '')) {
     return `L-080: the plan ${path} has no "${FAMILIES}" section with a line in it. For each word in its rules that names a family (ground, buttons, enemies, a floor), list the members from the code that builds it and say which the rule includes; or write "none" (harness-feature step 5).`;
+  }
+  const client = clientInputMissing(plan);
+  if (client !== null) {
+    return `L-102: the plan ${path} names a server/ file, and its "${CLIENT}" section lacks ${client.join(', ')}. List the fixtures for what a client sends: a value that is not text or not of its type, a value far over the usual size and a clock that is not a time; or write "none" when the change reads no client input (.claude/skills/harness-feature/rules/server.md).`;
   }
   return null;
 }
