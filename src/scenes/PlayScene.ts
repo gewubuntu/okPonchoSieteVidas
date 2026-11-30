@@ -3,6 +3,8 @@
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
 import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
+import { CHAIN_FEATURES } from '../chain/switch';
+import { sceneHeader, type SceneStart } from '../chain/recording';
 import { bossCrown, bossStart } from '../sim/boss';
 import { isBossLevel, levelBoss } from '../sim/bossLevel';
 import { centre, enemyPhase, feetOf, type EnemyKind } from '../sim/enemy';
@@ -11,6 +13,9 @@ import { frameLook, sheetOf, sheetsFor, type EnemyLook, type Sheet } from '../ui
 import { enemyPose, stepRang } from '../ui/enemyPose';
 import { levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
 import { FixedStepper } from '../sim/fixedStep';
+import { RunRecorder, writeRecord } from '../sim/replay';
+import { stateHash } from '../sim/stateHash';
+import { SIM_VERSION } from '../sim/version';
 import ponchoPng from '../../assets/sprites/poncho.png';
 import donZopilotePng from '../../assets/sprites/boss/don-zopilote.png';
 import bossFruitPng from '../../assets/sprites/boss/fruit.png';
@@ -169,6 +174,10 @@ export interface PonchoDebug {
   /** Test hooks: stand in for hazards and checkpoints until they exist (GDD-LIFE-02, GDD-LIFE-03). */
   loseLife(): void;
   activateOfrenda(id: string): void;
+  /** GDD-TEC-09: the record of the run as the scene wrote it (`writeRecord`), or null where the switch is off or a dev change spoiled the run's record. */
+  record(): string | null;
+  /** GDD-TEC-09: the hash of the run's state now (`stateHash`), to set against a replay of the record. */
+  runHash(): string;
   /** Puts Poncho at (x, y), feet position, at rest and in the air. The camera cuts there (GDD-UI-04). */
   teleport(x: number, y: number): void;
   /**
@@ -690,6 +699,13 @@ export class PlayScene extends Phaser.Scene {
   private run: RunState;
   private prevPlayer: PlayerState;
   private ticks = 0;
+  /** GDD-TEC-09: the record of the run being played; null with the switch off (GDD-CHAIN-01). */
+  private recorder: RunRecorder | null = null;
+  /**
+   * GDD-TEC-09: the abilities `this.level` was built with in `create`. A record's header takes these, not the progress now: a clear later
+   * in the same scene (2-4's, then Quit to title) changes the progress but not the level the next run is played on.
+   */
+  private unlocked: SceneStart['abilities'] = {};
   /** The step count when the run's phase last changed (`PonchoDebug.phaseSince`). */
   private phaseSince = 0;
   private peak = 0;
@@ -1091,7 +1107,8 @@ export class PlayScene extends Phaser.Scene {
     // GDD-PRG-02, GDD-WLD-04: the hilos saved in an earlier run count from the start. The sandbox has no saved progress.
     this.progress = mergeLevels(save.levels, progressThisVisit);
     // GDD-PRG-01: the glide, once 2-4 is cleared, in every level (this visit's clears count where the browser refuses storage).
-    this.level = withUnlocks(this.entry.level, unlockedAbilities(this.progress));
+    this.unlocked = unlockedAbilities(this.progress);
+    this.level = withUnlocks(this.entry.level, this.unlocked);
     // GDD-LIFE-05: the lives kept per world, this visit's winning where the browser refuses storage.
     this.worldLives = { ...save.worldLives, ...worldLivesThisVisit };
     // GDD-UI-02, GDD-PRG-02: where each world's run is, this visit's winning where the browser refuses storage.
@@ -1101,6 +1118,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
     const savedHilos = this.progress[this.entry.id]?.hilos;
     this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, this.startLives);
+    this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, this.startLives, this.resumeFrom);
     this.cutCamera(); // GDD-UI-04: the level start is a cut
     this.cameras.main.setBackgroundColor('#1b2036');
     // GDD-ART-01: the canvas is ART_SCALE times larger than the game pixels everything is placed in, so the camera draws them zoomed in
@@ -1651,7 +1669,7 @@ export class PlayScene extends Phaser.Scene {
         bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, stroke: [typeof this.bossName.style.stroke === 'string' ? this.bossName.style.stroke : '', this.bossName.style.strokeThickness], nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted }),
         setBoss: (hits) => {
           if (!this.level.boss) return;
-          this.run = { ...this.run, boss: bossStart(this.level.boss, hits), fruit: [] };
+          this.devRun({ ...this.run, boss: bossStart(this.level.boss, hits), fruit: [] });
         },
         estrella: () => {
           const e = this.run.estrella;
@@ -1662,7 +1680,7 @@ export class PlayScene extends Phaser.Scene {
         tejocotesDrawn: () => this.tejocotesPainted,
         setEstrella: (hits) => {
           if (!this.level.estrella) return;
-          this.run = { ...this.run, estrella: estrellaStart(this.level.estrella, hits), tejocotes: [] };
+          this.devRun({ ...this.run, estrella: estrellaStart(this.level.estrella, hits), tejocotes: [] });
         },
         catorce: () => {
           const c = this.run.catorce;
@@ -1672,21 +1690,21 @@ export class PlayScene extends Phaser.Scene {
         homeDrawn: () => this.homePainted,
         setCatorce: (hits) => {
           if (!this.level.catorce) return;
-          this.run = { ...this.run, catorce: catorceStart(this.level.catorce, hits) };
+          this.devRun({ ...this.run, catorce: catorceStart(this.level.catorce, hits) });
         },
         setCart: (i, phase, m) => {
           if (this.run.carts[i] === undefined) return;
-          this.run = { ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m } : c)) };
+          this.devRun({ ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m } : c)) });
         },
         glideDrawn: () => this.glideGfx.visible,
         clingDrawn: () => (this.clingGfx.visible ? this.clingPainted : 0),
         setPower: (power) => {
-          this.run = { ...this.run, power };
+          this.devRun({ ...this.run, power });
           this.drawHud();
         },
         fantasma: () => this.run.fantasma,
         setFantasma: (steps) => {
-          this.run = { ...this.run, fantasma: steps };
+          this.devRun({ ...this.run, fantasma: steps });
           this.renderBody(1);
         },
         glowDrawn: () => ({
@@ -1715,10 +1733,15 @@ export class PlayScene extends Phaser.Scene {
         sfxLoaded: () => SFX_KEYS.every((key) => this.cache.audio.exists(key)),
         sfxPlayed: () => this.sfxPlayed,
         vibrations: () => this.vibrationLog,
+        record: () => {
+          const record = this.recorder?.record();
+          return record ? writeRecord(record) : null;
+        },
+        runHash: () => stateHash(this.run),
         loseLife: () => this.setLives(loseLife(this.run.lives)),
         activateOfrenda: (id) => this.setLives(activateOfrenda(this.run.lives, id)),
         teleport: (x, y) => {
-          this.run = { ...this.run, player: { ...spawn(x, y), grounded: false } };
+          this.devRun({ ...this.run, player: { ...spawn(x, y), grounded: false } });
           this.prevPlayer = this.run.player;
           this.cutCamera(); // GDD-UI-04: a dev teleport is a cut
         },
@@ -2430,9 +2453,26 @@ export class PlayScene extends Phaser.Scene {
     return this.level.ofrendas.map((o) => (this.run.lives.used.has(`ofrenda:${o.id}`) ? '1' : '0')).join('');
   }
 
+  /** GDD-TEC-09: a dev key or test hook changes the lives outside a step, so the run's record can no longer reproduce it. */
   private setLives(lives: RunState['lives']): void {
-    this.run = { ...this.run, lives };
+    this.devRun({ ...this.run, lives });
     this.drawHud();
+  }
+
+  /** GDD-TEC-09: a change of the run by a dev key or test hook, outside a step: the record of the run is spoiled. */
+  private devRun(next: RunState): void {
+    this.recorder?.spoil();
+    this.run = next;
+  }
+
+  /**
+   * GDD-TEC-09: a new record, where a run begins (`create`, "Continue" over this level, Quit to title). With the switch off there is none (GDD-CHAIN-01).
+   * `lives` is a 'start''s; `resume` a 'resume''s saved run.
+   */
+  private beginRecord(how: SceneStart['how'], hilos: readonly boolean[] | undefined, lives?: number, resume?: SavedRun): void {
+    this.recorder = CHAIN_FEATURES
+      ? new RunRecorder(sceneHeader({ id: this.entry.id, how, lives, hilos, hiloCount: this.level.hilos?.length ?? 0, abilities: this.unlocked, resume, sim: SIM_VERSION }))
+      : null;
   }
 
   /** GDD-UI-01: filled triangle per life, outline only per lost life. */
@@ -2641,6 +2681,7 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     this.run = after;
+    this.recorder?.step(input); // GDD-TEC-09: the step the run took, with the input it read
     this.shake = nextShake(this.shake, shakeStarts(before, after, this.level)); // GDD-BOS-01: also on the debug `step()`, which is a real step
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
     this.rangLeft = stepRang(this.rangLeft, this.run);
@@ -3084,6 +3125,7 @@ export class PlayScene extends Phaser.Scene {
     this.rightLatch.consume();
     const now = this.readInput();
     this.run = resumeHeld(this.run, now);
+    this.recorder?.held(now); // GDD-TEC-09: the same buttons, held outside any step
     return now;
   }
 
@@ -3092,7 +3134,9 @@ export class PlayScene extends Phaser.Scene {
    * is told of it as a restart: the lives saved are no lives just lost (no crack), and the ofrendas used are no marimba.
    */
   private resumeHere(saved: SavedRun): void {
-    this.run = resumeRun(this.level, saved, this.progress[this.entry.id]?.hilos);
+    const savedHilos = this.progress[this.entry.id]?.hilos;
+    this.run = resumeRun(this.level, saved, savedHilos);
+    this.beginRecord('resume', savedHilos, undefined, saved);
     this.prevCarts = this.run.carts;
     this.defeats = [];
     this.rangLeft = [];
@@ -3143,7 +3187,9 @@ export class PlayScene extends Phaser.Scene {
       this.replaceWith({ entry: start.entry, lives: start.lives, title: titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null) });
       return true;
     }
-    this.run = startRun(this.level, this.progress[this.entry.id]?.hilos, start.lives);
+    const savedHilos = this.progress[this.entry.id]?.hilos;
+    this.run = startRun(this.level, savedHilos, start.lives);
+    this.beginRecord('start', savedHilos, start.lives);
     this.prevCarts = this.run.carts;
     this.prevPlayer = this.run.player;
     this.pose = startPose(this.run.player.x);

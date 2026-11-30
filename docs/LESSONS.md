@@ -1374,3 +1374,23 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-11-27, PR #136, GDD-TEC-10, found by the review of ccedfe1):** the forms that replaced the reader were checked against the commands the old pattern refused, by this lesson's rule, and not against the commands main took. They refused `npm run server:check`, the only command that rebuilds the bundle (so a mutant of `server/main.ts` had no test), and `vitest run -c` with the abilities, glide or sight config. Both are forms now. The rule only named the old check's refusals; a replacement also keeps what the old one accepted.
 - **Recurrence:** 2
 - **Promoted:** `scripts/run-limited.test.mjs` ("refuses every command that the pattern it replaced refused"), the oracle for this check; since Recurrence 2 the forms' test also takes every command main took that is still needed (`npm run server:check`, the three configs). Guard: `scripts/run-limited.test.mjs`
+
+## L-109 A plan's playtest for a scene method went through an address where the scene is replaced, and never ran the method
+
+- **Date:** 2026-11-30
+- **Area:** playtest, process
+- **What went wrong:** The plan for GDD-TEC-09's scene recording tested the record begun by "Continue" (`resumeHere`) and by Quit to title (`backToTitle`) from `/`. Once the tutorial has started, the title there is over 1-1, so "Continue" into another level and the quit both make a new scene through `create` (`replaceWith`), and neither method ran. The mutant that removed `resumeHere`'s begin survived; the implementer moved the tests to `/?level=0-1` and `/?level=1-1` and added one for `create`'s 'resume'. The local GDD audit found the same miss the other way round: the plan said the restart's flip begins a record, but a world's restart on its own first level stays in the scene (`simStep`'s branch), so that one keeps the record before it.
+- **Root cause:** I wrote the tests' setup from the player's view of the screen (title, Continue) without reading the branch in the scene that decides between keeping the scene and replacing it.
+- **Rule:** a playtest planned for a scene method that the scene can skip by replacing itself (`resumeHere`, `backToTitle`, and anything behind a `replaceWith` branch) names the address and the save under which that branch keeps the scene, read from the branch's condition, and the plan has a mutant that removes the method's effect; and each claim that something happens "each time" a scene does a thing is read against both arms of every such branch.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: the plan's mutants (L-010) and the local GDD audit, which caught both before the commit.
+
+## L-110 A record's header was worked out again from the progress, not taken from what the level was built with
+
+- **Date:** 2026-11-30
+- **Area:** process, tests
+- **What went wrong:** The plan for GDD-TEC-09's scene recording had each record's header take `unlockedAbilities(this.progress)` when the record began, while the scene builds its level with the abilities only once, in `create`. A clear of 2-4 followed by Quit to title in the same scene starts the next run on the level without the glide, under a header that says the glide is on, so its replay could differ. The local GDD audit found it; the plan's abilities test seeded the save before the scene opened, where the two agree.
+- **Root cause:** I wrote the header from where the value comes from (the progress), not from what the run was actually built with, and tested only the case where both are the same.
+- **Rule:** a header or snapshot that must reproduce something already built (a level, a run) takes the very values it was built with, kept at that moment, never recomputes them from state that can change since; and its test changes that state between the build and the snapshot.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: `e2e/recording.spec.ts` ("a clear of 2-4 and Quit to title in the same scene").

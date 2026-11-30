@@ -1,7 +1,6 @@
 // GDD-TEC-09: the bots' records kept as files (`e2e/records/<name>.txt`), so that the cross-engine playtest (`e2e/replay-engines.spec.ts`)
 // replays the very run each level test's bot makes. Test support only, as `tape.ts` is: nothing in the game imports it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { RecordHeader } from '../sim/replay';
 
 /** Where the bots' records are kept, from the repository's root. */
@@ -32,7 +31,7 @@ const fileIo: RecordIo = {
   },
   write(path, text) {
     const file = new URL(path, root);
-    mkdirSync(dirname(file.pathname), { recursive: true });
+    mkdirSync(new URL('.', file), { recursive: true }); // a URL, not its pathname, which keeps a space as %20
     writeFileSync(file, text);
   },
 };

@@ -50,7 +50,7 @@ export default defineConfig({
     // GDD-TEC-09 rule 6 (user, 2026-11-30: "Add Firefox and WebKit (Recommended)"): the bots' records replay in each engine the playtests can run,
     // Chromium (the `desktop` project) with Firefox (SpiderMonkey) and WebKit (JavaScriptCore, Safari's engine) and compare with Node. Only this
     // spec runs on them, the other playtests stay on Chromium. `launchOptions: {}` keeps Chromium's executable path from reaching them.
-    // Measured here: Firefox and WebKit could not load a page from a dev server on port 4190 (Chromium could; 4181 and 4191 work in all three), so no PONCHO_E2E_PORT of 4190.
+    // Port 4190 is on the Fetch Standard's list of blocked ports, which Firefox and WebKit enforce and Chromium does not, so no PONCHO_E2E_PORT of 4190 (4181 and 4191 work in all three).
     { name: 'engines-firefox', testMatch: /replay-engines\.spec\.ts/, use: { browserName: 'firefox', launchOptions: {} } },
     { name: 'engines-webkit', testMatch: /replay-engines\.spec\.ts/, use: { browserName: 'webkit', launchOptions: {} } },
     // Screenshots for visual review, run with `npm run shots` (see the harness-playtest skill). Same viewports as above.
