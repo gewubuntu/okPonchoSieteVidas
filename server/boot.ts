@@ -157,6 +157,33 @@ export async function wire(settings: Settings): Promise<Wired> {
   return { app, store, chain, confirmations, close: () => { store.close?.(); } };
 }
 
+/** What a served app is made of when it is stopped. */
+export interface Stoppable {
+  readonly listener: { stop(): Promise<void> };
+  readonly server: { close(): Promise<void> };
+  /** Closes the store. */
+  close(): void;
+  /** Called once it is all stopped (0), or a step failed (1). */
+  done(code: 0 | 1): void;
+}
+
+/**
+ * GDD-TEC-10 ("Chain events"): "a server that is stopped stops the listener first and waits for a read under way". The stop of a served
+ * app, in its one order: the listener, and only once its read under way has settled the server, and only once that is closed the store,
+ * so no read writes to a closed store. A second call while stopping, or after, changes nothing: the store is closed once.
+ */
+export function stopper(parts: Stoppable): () => void {
+  let stopping = false;
+  return () => {
+    if (stopping) return;
+    stopping = true;
+    parts.listener.stop().then(() => parts.server.close()).then(() => {
+      parts.close();
+      parts.done(0);
+    }, () => { parts.done(1); });
+  };
+}
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const NONCE = /^[0-9a-f]{32}$/;

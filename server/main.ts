@@ -5,7 +5,7 @@
 // a cookie, a body, a token, a wallet or an error's text.
 import { fstatSync, readFileSync, writeSync } from 'node:fs';
 import { Socket } from 'node:net';
-import { codeOf, guardLogs, selfCheck, settingsOf, wire } from './boot';
+import { codeOf, guardLogs, selfCheck, settingsOf, stopper, wire } from './boot';
 import { catchUp } from './chain/listener';
 import { LISTENER_INTERVAL_MS, startListener } from './chain/poll';
 import { serve } from './http/node';
@@ -109,17 +109,8 @@ async function main(): Promise<void> {
     clearTimer: clearTimeout,
     report: say,
   });
-  let stopping = false;
-  // A second signal while stopping changes nothing: the store is closed once. The listener is stopped first, and a run under way waited
-  // for, so no run writes to a closed store.
-  const stop = (): void => {
-    if (stopping) return;
-    stopping = true;
-    listener.stop().then(() => server.close()).then(() => {
-      wired.close();
-      exitAfterLog(0);
-    }, () => process.exit(1));
-  };
+  // A second signal while stopping changes nothing; the order is `stopper`'s (boot.ts): the listener, the server, then the store.
+  const stop = stopper({ listener, server, close: () => { wired.close(); }, done: (code) => { if (code === 0) exitAfterLog(0); else process.exit(1); } });
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
