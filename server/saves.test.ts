@@ -46,6 +46,8 @@ describe('GDD-TEC-10 the save as sent', () => {
     ['level key empty', { '': lv() }, {}, R.noLevel],
     ['hilos of 49 chars', { '1-1': lv({ hilos: '0'.repeat(49) }) }, {}, R.level],
     ['hilos of 51 chars', { '1-1': lv({ hilos: '0'.repeat(51) }) }, {}, R.level],
+    // L-102: far over the bound, within the 64 KiB body limit.
+    ['hilos of 60000 chars', { '1-1': lv({ hilos: '0'.repeat(60000) }) }, {}, R.level],
     ['hilos of 50 chars with a 2', { '1-1': lv({ hilos: H('2') }) }, {}, R.level],
     ['hilos a number', { '1-1': lv({ hilos: 50 }) }, {}, R.level],
     ['hilos empty for 1-1', { '1-1': lv({ hilos: '' }) }, {}, R.level],

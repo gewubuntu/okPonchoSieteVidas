@@ -5,7 +5,8 @@
 // Placeholders (the main session's choice; no decision names them):
 //   - the shape of what is sent and kept: per level `{ hilos: text of 0 and 1, medal, bestSteps, cleared }`, per world `{ lives, at, savedAt }`;
 //   - a sent world's run stamped later than the server's time is left out of the merge, not refused: the server's own run of that world, if any, stays;
-//   - of two runs of one world stamped the same, the kept one stays;
+//   - of two runs of one world stamped the same, the kept one stays, so the order the syncs arrive in decides a tie (the merge of world runs is
+//     not commutative there; the levels' merge is);
 //   - the client is trusted for what it sends (GDD-TEC-10 "What the server trusts": in Phase 1 a campaign result is what the client reports; Open Question 54 (b) is open).
 import { LIVES_MAX } from '../src/config/tuning';
 import { SAVED_LEVELS, SAVED_WORLD_LEVELS } from '../src/levels/index';
