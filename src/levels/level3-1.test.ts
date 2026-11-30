@@ -15,6 +15,7 @@ import { LEVEL_3_1, LEVEL_3_1_ENEMIES, TIPS_3_1 } from './level3-1';
 import { onScreen, tileBox, viewsAlong } from './sightSweep';
 import { gaps, openGaps, validateLevel } from './validate';
 import { expectReplay, headerFor, tapeOf } from './tape';
+import { keptRecordProblem, recordName } from './recordFiles';
 
 const tape = tapeOf(simStepRun);
 const stepRun = tape.step;
@@ -1334,7 +1335,9 @@ const waited = (waitSteps: number): RunState => {
 describe('GDD-WLD-16 3-1 played through', () => {
   it('GDD-TEC-09 3-1 the bot run replays from its record', () => {
     const taped = tape.record(() => void drive(route()));
-    const replayed = expectReplay(taped, headerFor('3-1', L), L);
+    const header = headerFor('3-1', L);
+    const replayed = expectReplay(taped, header, L);
+    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
     expect(replayed.firstDiff).toBe(-1);
     expect(replayed.steps).toBe(taped.inputs.length);
     expect(replayed.steps).toBe(2338); // as the route bot's test below pins it

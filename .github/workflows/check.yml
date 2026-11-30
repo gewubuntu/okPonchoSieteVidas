@@ -35,19 +35,20 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # L-076: the browser itself comes from Playwright's own host; its system packages (fonts) come from the runner's Ubuntu mirrors,
-      # which can be unreachable for hours. They are tried twice, each for at most 4 minutes; without them the playtests still run,
-      # on the fonts the runner image has, and the job says so in a warning.
-      - name: Install the browser
-        run: npx playwright install chromium
-      - name: Install the browser's system packages (retried; a warning if the mirrors are down)
+      # L-076: the browsers themselves come from Playwright's own host; their system packages (fonts, and the libraries WebKit and Firefox
+      # need) come from the runner's Ubuntu mirrors, which can be unreachable for hours. They are tried twice, each for at most 4 minutes;
+      # without them the Chromium playtests still run, on the fonts the runner image has, and the job says so in a warning. WebKit will not
+      # launch without its packages, so the project of the cross-engine replay (GDD-TEC-09 rule 6, user, 2026-11-30) fails then, and is not skipped.
+      - name: Install the browsers
+        run: npx playwright install chromium firefox webkit
+      - name: Install the browsers' system packages (retried; a warning if the mirrors are down)
         run: |
           for attempt in 1 2; do
-            if timeout 240 npx playwright install-deps chromium; then exit 0; fi
+            if timeout 240 npx playwright install-deps chromium firefox webkit; then exit 0; fi
             echo "attempt $attempt failed"
             sleep 15
           done
-          echo "::warning title=Playtests run without the browser's extra system packages::npx playwright install-deps chromium failed twice (the Ubuntu mirrors could not be reached); the playtests run on the runner image's own fonts."
+          echo "::warning title=Playtests run without the browsers' extra system packages::npx playwright install-deps chromium firefox webkit failed twice (the Ubuntu mirrors could not be reached); the Chromium playtests run on the runner image's own fonts, and the WebKit project fails if the image lacks its libraries."
       - name: Playtests
         run: npm run test:e2e
         env:

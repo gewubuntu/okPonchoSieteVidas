@@ -179,7 +179,12 @@ describe('L-102 the server paths a plan names, and the section read in any case 
     const S = '- `server/saves.ts`\n';
     expect(clientInputMissing(`${S}${CLIENT}\n- none: reads nothing a client sends\n`)).toBeNull();
     expect(clientInputMissing(`${S}${CLIENT}\nNone\n`)).toBeNull();
-    expect(clientInputMissing(`${S}${CLIENT}\n   \n  - none, indented\n`)).toBeNull();
+    expect(clientInputMissing(`${S}${CLIENT}\n- none.\n`)).toBeNull();
+    // The review of 8eae1cd: "none of ..." is no "none", and the rules file's own wording is read.
+    expect(clientInputMissing(`${S}${CLIENT}\n- none of the fixtures change: the route reads a level and a clock\n`)).toEqual(['a value that is not text or not of its type', 'a value far over the usual size']);
+    expect(clientInputMissing(`${S}${CLIENT}\n- none, really\n`)).toHaveLength(3);
+    expect(clientInputMissing(`${S}${CLIENT}\n- non-text values: a level of 5\n- far over the bound\n- a clock that is not a finite time\n`)).toBeNull();
+    expect(clientInputMissing(`${S}${CLIENT}\n   \n  - none: indented\n`)).toBeNull();
     expect(clientInputMissing(`${S}${CLIENT}\n- a level that is not text; none of the routes change\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
     expect(clientInputMissing(`${S}${CLIENT}\n- none\n- a level that is not text\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
     expect(clientInputMissing(`${S}${CLIENT}\n- nonetheless a level that is not text\n`)).toEqual(['a value far over the usual size', 'a clock that is not a time']);
@@ -190,8 +195,8 @@ describe('L-102 the server paths a plan names, and the section read in any case 
     const S = '- `server/saves.ts`\n';
     expect(clientInputMissing(`${S}${CLIENT}\n- Not A Text value\n- FAR OVER the size\n- a Clock of NaN\n`)).toBeNull();
     // Written out, not read from NOT_OF_TYPE, so a phrase dropped from the list fails here.
-    expect(NOT_OF_TYPE).toEqual(['not text', 'not a text', 'wrong type', 'not of its type']);
-    for (const phrase of ['not text', 'not a text', 'wrong type', 'not of its type']) {
+    expect(NOT_OF_TYPE).toEqual(['not text', 'not a text', 'non-text', 'wrong type', 'not of its type']);
+    for (const phrase of ['not text', 'not a text', 'non-text', 'wrong type', 'not of its type']) {
       expect(clientInputMissing(`${S}${CLIENT}\n- a value ${phrase}\n- far over\n- clock\n`), phrase).toBeNull();
     }
     expect(clientInputMissing(`${S}${FULL}`)).toBeNull();

@@ -11,6 +11,7 @@ import { LEVEL_2_1, LEVEL_2_1_AWNINGS, LEVEL_2_1_CORDELES, LEVEL_2_1_ROWS } from
 import { parseTiles } from '../sim/tilemap';
 import { gaps, openGaps, validateLevel } from './validate';
 import { expectReplay, headerFor, tapeOf } from './tape';
+import { keptRecordProblem, recordName } from './recordFiles';
 
 const tape = tapeOf(simStepRun);
 const stepRun = tape.step;
@@ -865,7 +866,9 @@ describe('GDD-WLD-12 playing 2-1', () => {
 
   it('GDD-TEC-09 2-1 the bot run replays from its record', () => {
     const taped = tape.record(() => void bot(level, 3000));
-    const replayed = expectReplay(taped, headerFor('2-1', level), level);
+    const header = headerFor('2-1', level);
+    const replayed = expectReplay(taped, header, level);
+    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
     expect(replayed.firstDiff).toBe(-1);
     expect(replayed.steps).toBe(taped.inputs.length);
     expect(replayed.steps).toBe(2791); // as the play-through above pins it

@@ -24,7 +24,7 @@ export const FAMILIES = '## Families';
 export const CLIENT = '## Client input';
 
 /** The phrases any one of which names a value that is not text or not of its type, as `clientInputMissing` reads them, in lower case. */
-export const NOT_OF_TYPE = ['not text', 'not a text', 'wrong type', 'not of its type'];
+export const NOT_OF_TYPE = ['not text', 'not a text', 'non-text', 'wrong type', 'not of its type'];
 
 /** Whether `plan` names a path under `server/`: the text `server/` with no letter, digit, `_` or `-` before it (`notserver/` is no such path). */
 export function namesServer(plan) {
@@ -45,8 +45,9 @@ export function clientInputMissing(plan) {
   const lines = sectionLines(plan, CLIENT);
   if (lines === null) return ['the section'];
   const items = lines.map((l) => l.trim().toLowerCase()).filter((l) => l !== '');
-  // "none" counts only as the section's one line ("- none: the change reads nothing a client sends"), never inside a longer list.
-  if (items.length === 1 && /^(?:- )?none(?![a-z])/.test(items[0])) return null;
+  // "none" counts only as the section's one line, followed by nothing, `:` or `.` ("- none: the change reads nothing a client sends"),
+  // never inside a longer list and never as "none of ..." (the review of 8eae1cd).
+  if (items.length === 1 && /^(?:- )?none(?:$|[:.])/.test(items[0])) return null;
   const text = items.join('\n');
   const missing = [];
   if (!NOT_OF_TYPE.some((phrase) => text.includes(phrase))) missing.push('a value that is not text or not of its type');

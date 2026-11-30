@@ -6,7 +6,7 @@ import { stateHash } from '../sim/stateHash';
 import { jumpAt, runBot, runUntil } from './bots';
 import { withUnlocks } from './index';
 import { LEVEL_0_1 } from './level0-1';
-import { expectReplay, headerFor, tapeOf } from './tape';
+import { expectReplay, firstDifference, headerFor, tapeOf } from './tape';
 
 const L = LEVEL_0_1;
 const idle: PlayerInput = { move: 0, jumpHeld: false };
@@ -167,6 +167,14 @@ describe('GDD-TEC-09 the tape', () => {
     // A difference before the end of the shorter one is found where it is.
     const bad = taped.hashes.map((h, i) => (i === 7 ? 'wrong' : h)).slice(0, 30);
     expect(expectReplay({ ...taped, hashes: bad }, header, L).firstDiff).toBe(7);
+  });
+
+  it('GDD-TEC-09 firstDifference names the first index two lists differ at, a length mismatch at the shorter length, -1 when equal', () => {
+    expect(firstDifference(['a', 'b', 'c'], ['a', 'b', 'c'])).toBe(-1);
+    expect(firstDifference(['a', 'x', 'c'], ['a', 'b', 'c'])).toBe(1);
+    expect(firstDifference(['a', 'b'], ['a', 'b', 'c'])).toBe(2);
+    expect(firstDifference(['a', 'b', 'c'], ['a', 'b'])).toBe(2);
+    expect(firstDifference([], [])).toBe(-1);
   });
 
   it('GDD-TEC-09 runBot keeps one input per state', () => {
