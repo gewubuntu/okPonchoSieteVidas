@@ -990,3 +990,19 @@ export const SIERRA_MINA = {
  * the mine's (`SIERRA_MINA`).
  */
 export const SIERRA_CASA = { midTop: 0, midBandArt: 896 } as const;
+
+/**
+ * GDD-ART-06: the heights' look (3-3 Las Cumbres), from `scripts/art/sierra-cumbres.mjs`: the canyon's sky, ground sheet and decor, its
+ * own far strip (`far-cumbres.png`) and mid strip (`mid-cumbres.png`) in the canyon's bands, the canyon's three streaks of cloud and a
+ * fourth, a low bank (`cloud-3.png`, 98 x 10 game px, measured: `CUMBRES_BANK`), and the flat foot in peak shade (#5B7067), hazier than
+ * the canyon's pine deep so the heights read as higher.
+ */
+export const SIERRA_CUMBRES = {
+  clouds: [
+    { x: 118, y: 24 },
+    { x: 206, y: 46 },
+    { x: 292, y: 30 },
+    { x: 148, y: 96 },
+  ],
+  footColour: 0x5b7067,
+} as const;

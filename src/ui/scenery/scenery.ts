@@ -41,7 +41,7 @@ export interface Scenery {
   backdropLayout(): { sunX: number | null; sunY: number | null; mountainsY: number; footY: number; desertY: number };
   /**
    * The art set chosen, the texture key of the drawn mid band (`mercado:plaza` in World 2's arena, `sierra:mid-mina` in the mine,
-   * `sierra:mid-casa` in the engine shed) and, in World 3 only, the level's place (`barranca`, `mina` or `casa`).
+   * `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in World 3 only, the level's place (`barranca`, `mina`, `cumbres` or `casa`).
    */
   drawn(): { set: ArtSet; midKey: string; place?: Place };
   /** The ground sheet's frame drawn at tile (tx, ty), or null where no ground image is, whether the image is shown or not. */
