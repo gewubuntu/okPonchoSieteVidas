@@ -14,6 +14,7 @@ import {
   shellCommand,
   subagentLaunches,
   takeReminders,
+  workspaceRoot,
 } from './hook-io.mjs';
 
 describe('hook-io adapter (Claude Code and Antigravity)', () => {
@@ -67,13 +68,32 @@ describe('hook-io adapter (Claude Code and Antigravity)', () => {
     expect(subagentLaunches(null)).toEqual([]);
   });
 
-  it('resolves working directory and project root across both platforms including CLAUDE_PROJECT_DIR and fallback', () => {
-    expect(hookCwd({ toolCall: { args: { Cwd: '/sub' } }, workspacePaths: ['/repo'] }, '/fallback', '/env')).toBe('/sub');
-    expect(hookCwd({ workspacePaths: ['/repo'] }, '/fallback', '/env')).toBe('/repo');
+  it('picks the repository workspace in multi-workspace Antigravity sessions without guessing across unrelated folders (L-112)', () => {
+    const noGit = () => false;
+    expect(workspaceRoot(null, '/repo', noGit)).toBeUndefined();
+    expect(workspaceRoot({ workspacePaths: 'not-array' }, '/repo', noGit)).toBeUndefined();
+    expect(workspaceRoot({ workspacePaths: ['', 42] }, '/repo', noGit)).toBeUndefined();
+    // Exact match with the hook's own repo root wins over earlier workspaces (even if earlier ones are git repos).
+    expect(workspaceRoot({ workspacePaths: ['/home/antigravity', '/repo'] }, '/repo', () => true)).toBe('/repo');
+    // Otherwise, a unique git repo in workspacePaths is chosen.
+    expect(workspaceRoot({ workspacePaths: ['/home/antigravity', '/tmp/worktree'] }, '/repo', (p) => p === '/tmp/worktree')).toBe('/tmp/worktree');
+    // Ambiguous multiple git repos or multiple non-repo workspaces return undefined rather than guessing.
+    expect(workspaceRoot({ workspacePaths: ['/a', '/b'] }, '/repo', () => true)).toBeUndefined();
+    expect(workspaceRoot({ workspacePaths: ['/a', '/b'] }, '/repo', noGit)).toBeUndefined();
+    // A single workspace entry is unambiguous even if it does not exist on disk.
+    expect(workspaceRoot({ workspacePaths: ['/only'] }, '/repo', noGit)).toBe('/only');
+  });
+
+  it('resolves working directory and project root across both platforms including multi-workspace, CLAUDE_PROJECT_DIR and fallback', () => {
+    expect(hookCwd({ toolCall: { args: { Cwd: '/sub' } }, workspacePaths: ['/repo'] }, '/fallback', '/env', '/repo')).toBe('/sub');
+    expect(hookCwd({ workspacePaths: ['/home/antigravity', '/repo'] }, '/fallback', '/env', '/repo')).toBe('/repo');
+    expect(hookCwd({ workspacePaths: ['/repo'] }, '/fallback', '/env', '/other')).toBe('/repo');
     expect(hookCwd({ cwd: '/claude-cwd' }, '/fallback', '/env')).toBe('/claude-cwd');
     expect(hookCwd({}, '/fallback', '/env')).toBe('/env');
     expect(hookCwd({}, '/fallback', '')).toBe('/fallback');
-    expect(projectRoot({ workspacePaths: ['/repo'] }, '/', '/env')).toBe('/repo');
+    expect(projectRoot({ workspacePaths: ['/home/antigravity', '/repo'] }, '/', '/env', '/repo')).toBe('/repo');
+    expect(projectRoot({ workspacePaths: ['/other', '/another'] }, '/', '', '/repo')).toBe('/');
+    expect(projectRoot({ workspacePaths: ['/repo'] }, '/', '/env', '/other')).toBe('/repo');
     expect(projectRoot({}, '/', '/env')).toBe('/env');
     expect(projectRoot({}, '/fallback', '')).toBe('/fallback');
   });
@@ -93,7 +113,7 @@ describe('hook-io adapter (Claude Code and Antigravity)', () => {
     expect(JSON.parse(preToolOutput(agy, 'deny', ''))).toEqual({ decision: 'deny' });
   });
 
-  it('queues and drains Antigravity PostToolUse reminders once per conversation, filtering bad items and bounding size', () => {
+  it('queues and drains Antigravity PostToolUse reminders once per conversation, filtering bad items, bounding size, and never throwing on write failure', () => {
     const dir = mkdtempSync(join(tmpdir(), 'poncho-hook-io-'));
     try {
       const id = 'v1/default/jetski_remote_agents/abc-123';
@@ -128,6 +148,8 @@ describe('hook-io adapter (Claude Code and Antigravity)', () => {
       enqueueReminder(id2, 99, dir);
       enqueueReminder(id2, '', dir);
       expect(existsSync(reminderFile(id2, dir))).toBe(false);
+      // Unwritable/missing directory never throws.
+      expect(() => enqueueReminder(id, 'ignored', join(dir, 'no-such-subdir'))).not.toThrow();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

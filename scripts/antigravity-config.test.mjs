@@ -35,13 +35,24 @@ describe('antigravity-config gate checks', () => {
     expect(checkSkillsManifest('{"entries":[{"path":".claude/skills"},{"path":"missing/skills"}]}', exists)[0]).toContain('missing/skills');
   });
 
-  it('detects ask / force_ask decisions including nested calls inside preToolOutput (L-053)', () => {
+  it('detects ask / force_ask decisions in the 2nd argument of preToolOutput without matching the 3rd reason argument (L-053)', () => {
     expect(answersAsk("permissionDecision: 'ask'")).toBe(true);
     expect(answersAsk("preToolOutput(input, reason ? 'ask' : null, reason);")).toBe(true);
-    expect(answersAsk("preToolOutput(input, shouldAsk(input) ? 'ask' : null, reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, shouldAsk(input, 1) ? 'ask' : null, reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, ok ? null : 'ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, reason && 'ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, 'ask');")).toBe(true);
     expect(answersAsk("preToolOutput(input, 'force_ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, 'deny', 'ask');")).toBe(false);
+    expect(answersAsk("preToolOutput(input, 'a,b' ? 'ask' : null, reason);")).toBe(true);
+    expect(answersAsk('preToolOutput(input, "a,b" ? "ask" : null, reason);')).toBe(true);
+    expect(answersAsk("preToolOutput(input, 'a\\',b' ? 'ask' : null, reason);")).toBe(true);
     expect(answersAsk("preToolOutput(input, reason ? 'deny' : null, 'ask the user');")).toBe(false);
     expect(answersAsk("preToolOutput(input, 'deny', reason);")).toBe(false);
+    expect(answersAsk("preToolOutput(input, 'deny'); other('ask');")).toBe(false);
+    expect(answersAsk("preToolOutput(input, 'deny'); preToolOutput(input, 'ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput('ask');")).toBe(false);
+    expect(answersAsk("preToolOutput(input, 'deny'")).toBe(false);
     expect(answersAsk(null)).toBe(false);
   });
 
@@ -55,7 +66,7 @@ describe('antigravity-config gate checks', () => {
     expect(compileMatcher('[bad').error).toBeTruthy();
   });
 
-  it('validates .agents/hooks.json structure, ./scripts/ paths, invalid matchers, sibling tests, L-008 here-doc tests and L-053 command-text imports', () => {
+  it('validates .agents/hooks.json structure, enabled flag, ./scripts/ paths, invalid matchers, sibling tests, L-008 here-doc tests and L-053 command-text imports', () => {
     const files = {
       'scripts/hooks/ok-ask.mjs': "import { commandText } from './command-text.mjs'; preToolOutput(i, shouldAsk(i) ? 'ask' : null, r);",
       'scripts/hooks/ok-ask.test.mjs': "const m = `cat <<'EOF'\nhi\nEOF`;",
@@ -90,6 +101,8 @@ describe('antigravity-config gate checks', () => {
     expect(checkAntigravityHooks('"str"', io)[0]).toContain('object mapping');
     expect(checkAntigravityHooks(JSON.stringify({ bad: null }), io)[0]).toContain('must be an object');
     expect(checkAntigravityHooks(JSON.stringify({ bad: [] }), io)[0]).toContain('must be an object');
+    expect(checkAntigravityHooks(JSON.stringify({ bad: { enabled: false } }), io)[0]).toContain('"enabled" true');
+    expect(checkAntigravityHooks(JSON.stringify({ bad: { enabled: 'true' } }), io)[0]).toContain('"enabled" true');
     expect(checkAntigravityHooks(JSON.stringify({ bad: { UnknownEvent: [] } }), io)[0]).toContain('unknown event');
     expect(checkAntigravityHooks(JSON.stringify({ bad: { PreToolUse: {} } }), io)[0]).toContain('array of matcher groups');
     expect(checkAntigravityHooks(JSON.stringify({ bad: { PreToolUse: [null] } }), io)[0]).toContain('"hooks" array');

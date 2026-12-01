@@ -253,7 +253,18 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(readOnlyProblem(null, ROOT)).toBeNull();
   });
 
-  it('answers deny as a hook, with the main checkout from CLAUDE_PROJECT_DIR, and nothing on bad input', () => {
+  it('resolves relative cd and mutate.mjs targets against Antigravity run_command Cwd (L-100)', () => {
+    const agy = (CommandLine, Cwd) =>
+      readOnlyProblem({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine, Cwd } } }, ROOT);
+    expect(agy('cd .. && git reset --hard', '/repo/scripts')).toMatch(TREE);
+    expect(agy('cd .. && git reset --hard', 'scripts')).toMatch(TREE);
+    expect(agy('cd .. && node scripts/mutate.mjs m.json', '/repo/scripts')).toMatch(MUTANTS);
+    expect(agy('cd /tmp/pr-5 && git reset --hard', '/repo/scripts')).toBeNull();
+    expect(agy('cd ../pr-5 && git reset --hard', '')).toBeNull();
+    expect(agy('cd ../pr-5 && git reset --hard', 42)).toBeNull();
+  });
+
+  it('answers deny as a hook, with the main checkout from CLAUDE_PROJECT_DIR or workspacePaths, and nothing on bad input', () => {
     const run = (stdin, env = { CLAUDE_PROJECT_DIR: ROOT }) => {
       const { CLAUDE_PROJECT_DIR: _unset, ...rest } = process.env;
       return spawnSync('node', [fileURLToPath(new URL('./reviewer-read-only.mjs', import.meta.url))], { input: stdin, encoding: 'utf8', env: { ...rest, ...env } });
@@ -268,10 +279,15 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(JSON.parse(run(call('cd /tmp/pr-5 && git stash'), {}).stdout).hookSpecificOutput.permissionDecisionReason).toMatch(TREE);
     expect(run('not json')).toMatchObject({ status: 0, stdout: '' });
     expect(run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push' } })).stdout).toBe('');
-    // Antigravity run_command with workspacePaths
+    // Antigravity run_command with single and multi-workspace paths (L-112).
     const agyDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'git push' } } }), {});
     expect(JSON.parse(agyDeny.stdout)).toMatchObject({ decision: 'deny' });
     const agyAllow = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'cd /tmp/pr-5 && git stash' } } }), {});
     expect(JSON.parse(agyAllow.stdout)).toEqual({ decision: 'allow' });
+    const repoRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+    const multiDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: ['/other', repoRoot], toolCall: { name: 'run_command', args: { CommandLine: `cd ${repoRoot} && git stash` } } }), {});
+    expect(JSON.parse(multiDeny.stdout)).toMatchObject({ decision: 'deny' });
+    const ambiguousDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: ['/other', '/another'], toolCall: { name: 'run_command', args: { CommandLine: 'cd /tmp/pr-5 && git stash' } } }), {});
+    expect(JSON.parse(ambiguousDeny.stdout)).toMatchObject({ decision: 'deny' });
   });
 });

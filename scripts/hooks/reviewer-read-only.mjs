@@ -42,8 +42,8 @@ const LEADING_CD = new RegExp(String.raw`^\s*cd\s+(${WORD})\s*&&`);
 /** Whether `dir` lies in the main checkout at `root`, or is the checkout itself. */
 const inside = (root, dir) => !relative(root, dir).startsWith('..');
 
-/** Whether a path, each part written from the one before and the first from the main checkout at `root`, is known to lie outside it: no quote left in it, and not inside. */
-const outside = (root, ...parts) => !parts.some((part) => /["']/.test(part)) && !inside(root, resolve(root, ...parts));
+/** Whether a path, each part written from the one before and the first from `base`, is known to lie outside `root`: no quote left in it, and not inside. */
+const outside = (root, base, ...parts) => !parts.some((part) => /["']/.test(part)) && !inside(root, resolve(base, ...parts));
 
 /**
  * The folder of a leading `cd <dir> &&`, its quotes taken off; undefined when the command does not begin with one, or goes on
@@ -53,21 +53,21 @@ const outside = (root, ...parts) => !parts.some((part) => /["']/.test(part)) && 
 const leadingCd = (text) => (/;|\|\||\n|(?<![&>|])&(?![&>])/.test(text.trim()) ? undefined : LEADING_CD.exec(text)?.[1].replace(/^(["'])(.*)\1$/, '$2'));
 
 /**
- * Whether the command begins with `cd <dir> &&` for a folder outside the main checkout at `root`. A folder is read as written,
- * so `$PWD`, `~/x`, `-` or a backtick is a relative name and lies inside; one that climbs out through a variable
- * (`/tmp/$X`, `../$X`) is taken at its word. One quoted in part (`/"repo"`) is not known to be outside: the shell takes
- * the quotes off, and the strip here only a pair round the whole word.
+ * Whether the command begins with `cd <dir> &&` for a folder outside the main checkout at `root`, resolving relative
+ * targets from `base` (the shell's starting directory). A folder is read as written, so `$PWD`, `~/x`, `-` or a backtick
+ * is a relative name and lies inside; one that climbs out through a variable (`/tmp/$X`, `../$X`) is taken at its word.
+ * One quoted in part (`/"repo"`) is not known to be outside: the shell takes the quotes off, and the strip here only a pair round the whole word.
  */
-function leavesMain(text, root) {
+function leavesMain(text, root, base) {
   const dir = leadingCd(text);
-  return dir !== undefined && outside(root, dir);
+  return dir !== undefined && outside(root, base, dir);
 }
 
-/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written, as a folder is. */
-function mutatesMain(text, root) {
+/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written from `base`. */
+function mutatesMain(text, root, base) {
   const cd = leadingCd(text);
   return [...text.matchAll(MUTANTS)].some(([, before = '']) => {
-    return !outside(root, cd ?? '.', before);
+    return !outside(root, base, cd ?? '.', before);
   });
 }
 
@@ -79,14 +79,17 @@ export function readOnlyProblem(input, root = '/') {
   if (PUBLISHES.test(text) || GH_PR.test(text) || [...text.matchAll(GH_API)].some((call) => DECIDES.test(call[1]))) {
     return 'L-100: the pr-reviewer is read-only. It never commits, pulls, pushes, merges, closes, approves or asks for changes; it posts one review as a comment, and the human decides.';
   }
-  if (CHANGES_TREE.test(text) && !leavesMain(text, root)) {
+  const rawCwd = input?.toolCall?.args?.Cwd;
+  // resolve(root, '') === root, so an empty string needs no separate guard (L-025).
+  const base = typeof rawCwd === 'string' ? resolve(root, rawCwd) : root;
+  if (CHANGES_TREE.test(text) && !leavesMain(text, root, base)) {
     return (
       'L-100: this command changes a working tree, and every shell call of the pr-reviewer starts in the main checkout, which ' +
       'it never writes to. Begin the command with `cd <the temporary worktree> &&`, its path written out, and chain the rest ' +
       'with `&&` alone (a pipe is fine; no `;`, `||`, single `&` or new line).'
     );
   }
-  if (mutatesMain(text, root)) {
+  if (mutatesMain(text, root, base)) {
     return (
       'L-100: scripts/mutate.mjs mutates the tree its own file is in, and this one is the main checkout\'s, which the ' +
       'pr-reviewer never writes to. Run the temporary worktree\'s copy: `cd <worktree> && node scripts/mutate.mjs ...`, the ' +

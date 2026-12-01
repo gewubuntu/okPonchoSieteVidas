@@ -42,9 +42,44 @@ const HOOK_SCRIPT_RE = /\bnode\s+(?:-\S+\s+)*["']?(?:\.\/)?(scripts\/[^\s"']+)["
 
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Whether hook source code answers `ask` / `force_ask` (including nested calls inside `preToolOutput(...)`). */
+/** Extracts the raw 2nd argument of each `preToolOutput(...)` call, respecting nested parens and quoted strings. */
+function preToolSecondArgs(src) {
+  const args = [];
+  for (const m of src.matchAll(/\bpreToolOutput\s*\(/g)) {
+    let depth = 1;
+    let argIndex = 0;
+    let start = -1;
+    let quote = null;
+    for (let i = m.index + m[0].length; i < src.length; i += 1) {
+      const ch = src[i];
+      if (quote) {
+        if (ch === '\\') i += 1;
+        else if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') quote = ch;
+      else if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          if (argIndex === 1) args.push(src.slice(start, i));
+          break;
+        }
+      } else if (ch === ',' && depth === 1) {
+        if (argIndex === 1) args.push(src.slice(start, i));
+        argIndex += 1;
+        if (argIndex === 1) start = i + 1;
+      }
+    }
+  }
+  return args;
+}
+
+/** Whether hook source code answers `ask` / `force_ask` (including complex 2nd-argument expressions inside `preToolOutput(...)`). */
 export function answersAsk(src) {
-  return /permissionDecision:\s*['"]ask['"]|\bpreToolOutput\([^;]*,\s*(?:[^,;]*\?\s*)?['"](?:force_)?ask['"]/.test(String(src ?? ''));
+  const text = String(src ?? '');
+  if (/permissionDecision:\s*['"]ask['"]/.test(text)) return true;
+  return preToolSecondArgs(text).some((arg) => /['"](?:force_)?ask['"]/.test(arg));
 }
 
 /** Splits a Markdown file with YAML frontmatter into `{ frontmatter, body }`, or null if missing. */
@@ -162,7 +197,10 @@ export function checkAntigravityHooks(text, { exists, read }) {
       continue;
     }
     for (const [key, value] of Object.entries(def)) {
-      if (key === 'enabled') continue;
+      if (key === 'enabled') {
+        if (value !== true) errors.push(`ANTIGRAVITY: hook "${hookName}" must keep "enabled" true (or omitted)`);
+        continue;
+      }
       if (MATCHER_EVENTS.has(key)) {
         if (!Array.isArray(value)) {
           errors.push(`ANTIGRAVITY: hook "${hookName}".${key} must be an array of matcher groups`);

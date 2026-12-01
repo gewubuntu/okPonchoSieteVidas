@@ -2,9 +2,12 @@
 // and Google Antigravity (.agents/hooks.json). Keeps each hook's decision logic platform-neutral.
 
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 /** Bound on queued reminders per conversation so a stuck loop never grows a temp file unboundedly (L-106). */
 export const MAX_REMINDERS = 10;
@@ -37,11 +40,23 @@ export function subagentLaunches(input) {
   return [];
 }
 
+/** Picks this repository's workspace from Antigravity's `workspacePaths`, avoiding guessing across unrelated folders (L-112). */
+export function workspaceRoot(input, repoRoot = REPO_ROOT, isRepo = (p) => existsSync(join(p, '.git'))) {
+  if (!Array.isArray(input?.workspacePaths)) return undefined;
+  const paths = input.workspacePaths.filter((p) => typeof p === 'string' && p);
+  const target = resolve(repoRoot);
+  const own = paths.find((p) => resolve(p) === target);
+  if (own) return own;
+  const repos = paths.filter((p) => isRepo(p));
+  if (repos.length === 1) return repos[0];
+  return paths.length === 1 ? paths[0] : undefined;
+}
+
 /** Working directory for a hook invocation across both platforms. */
-export function hookCwd(input, fallback = process.cwd(), projectDir = process.env.CLAUDE_PROJECT_DIR) {
+export function hookCwd(input, fallback = process.cwd(), projectDir = process.env.CLAUDE_PROJECT_DIR, repoRoot = REPO_ROOT) {
   return (
     input?.toolCall?.args?.Cwd ||
-    input?.workspacePaths?.[0] ||
+    workspaceRoot(input, repoRoot) ||
     input?.cwd ||
     projectDir ||
     fallback
@@ -49,8 +64,8 @@ export function hookCwd(input, fallback = process.cwd(), projectDir = process.en
 }
 
 /** Repository root for a hook invocation across both platforms. */
-export function projectRoot(input, fallback = '/', projectDir = process.env.CLAUDE_PROJECT_DIR) {
-  return input?.workspacePaths?.[0] || projectDir || fallback;
+export function projectRoot(input, fallback = '/', projectDir = process.env.CLAUDE_PROJECT_DIR, repoRoot = REPO_ROOT) {
+  return workspaceRoot(input, repoRoot) || projectDir || fallback;
 }
 
 /** Serialized stdout for a PreToolUse hook decision ('deny' | 'ask' | null to allow). */
@@ -93,7 +108,11 @@ export function enqueueReminder(conversationId, text, dir = tmpdir()) {
     // Missing or unreadable queue starts fresh.
   }
   if (!list.includes(text) && list.length < MAX_REMINDERS) list.push(text);
-  writeFileSync(file, `${JSON.stringify(list)}\n`);
+  try {
+    writeFileSync(file, `${JSON.stringify(list)}\n`);
+  } catch {
+    // Best effort: hooks never fail on write errors.
+  }
 }
 
 /** Reads and removes queued Antigravity reminders for one conversation. */
