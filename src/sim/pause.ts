@@ -5,6 +5,7 @@ import type { PlayerInput } from './movement';
 import { DEFAULT_SETTINGS, settingsEvent, type Settings, type SettingsRow } from './settings';
 import type { ResultsItem } from './results';
 import type { TitleItem } from './title';
+import type { PlayerRow } from '../chain/player';
 
 /** The pause menu's three items (GDD-UI-02). */
 export type MenuItem = 'resume' | 'settings' | 'quit';
@@ -30,10 +31,12 @@ export interface Tap {
   readonly title: TitleItem | null;
   readonly results: ResultsItem | null;
   readonly settings: { readonly row: SettingsRow; readonly side: 'left' | 'right' | null } | null;
+  /** GDD-UI-06: the row of the player screen the tap is on. */
+  readonly player: PlayerRow | null;
 }
 
 /** A tap off every row. */
-export const TAP_OFF: Tap = { pause: null, title: null, results: null, settings: null };
+export const TAP_OFF: Tap = { pause: null, title: null, results: null, settings: null, player: null };
 
 /**
  * - `key`: Escape or P. `button`: the touch pause button. Both pause, and resume when paused (leave the settings screen when it is open).

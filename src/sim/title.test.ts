@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent, type Tap } from './pause';
+import { playerEvent } from '../chain/player';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, type TitleState } from './title';
 
@@ -18,7 +19,7 @@ const startOf = (s: TitleState, events: readonly PauseEvent[], down = 0) => titl
 
 describe('GDD-UI-02 title screen', () => {
   it('opens shown, sideways, with no button held, on Start with the settings screen closed', () => {
-    expect(TITLE).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false });
+    expect(TITLE).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
   });
 
   it('Enter, Space or Z on Start starts the level', () => {
@@ -51,7 +52,7 @@ describe('GDD-UI-02 title screen', () => {
   });
 
   it('upright, nothing starts', () => {
-    expect(UPRIGHT).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false });
+    expect(UPRIGHT).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
     expect(frame(UPRIGHT, [TAP_OFF]).shown).toBe(true);
     expect(frame(UPRIGHT, ['pick']).shown).toBe(true);
     expect(frame(UPRIGHT, ['button']).shown).toBe(true);
@@ -225,6 +226,12 @@ describe('GDD-UI-02 title menu', () => {
     expect(frame({ ...TITLE, choice: 'settings' }, [], 16).shown).toBe(false);
   });
 
+  it('a start press earlier in the frame than the pick that opens settings starts nothing', () => {
+    // The frame ends on the settings screen, so the tap that came before the pick is no start (the frame's end decides).
+    expect(startOf({ ...TITLE, choice: 'settings' }, [TAP_OFF, 'pick'])).toBeNull();
+    expect(startOf(TITLE, [TAP_OFF, tap({ title: 'settings' })])).toBeNull();
+  });
+
   it('leaving the settings screen comes back to the title with Settings chosen', () => {
     for (const leave of ['key', tap({ settings: { row: 'back', side: 'left' } })] as const) {
       expect(frame(OPEN, [leave]), JSON.stringify(leave)).toEqual({ ...TITLE, choice: 'settings' });
@@ -274,8 +281,8 @@ describe('GDD-UI-02 title menu', () => {
   });
 
   it('quitting to the title opens on Start with the settings screen closed', () => {
-    expect(titleAfterQuit(false, 2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false });
-    expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false });
+    expect(titleAfterQuit(false, 2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
+    expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
   });
 
   it('the title prompt is empty sideways and asks to turn upright', () => {
@@ -345,7 +352,7 @@ describe('GDD-UI-02 Continue', () => {
   const DOWN3 = frame(WITH, ['menuDown', 'menuDown', 'menuDown']);
 
   it('GDD-UI-02 Continue: with a saved run the title opens on Continue, without one on Start', () => {
-    expect(WITH).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true });
+    expect(WITH).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true, hasChip: false, player: null });
     expect(titleOpen(false)).toEqual(TITLE);
     expect(titleAfterQuit(false, 2, true)).toEqual({ ...WITH, buttonsHeld: 2 });
     expect(titleAfterQuit(true, 0, true)).toEqual({ ...WITH, portrait: true });
@@ -425,5 +432,127 @@ describe('GDD-UI-02 Poncho beside the title', () => {
 
   it('GDD-UI-02 his feet are level with the bottom of "Siete Vidas", 104 px from the top, 8 px from the line', () => {
     expect(TITLE_PONCHO).toEqual({ feetY: 104, gap: 8 });
+  });
+});
+
+const onChip = (s: TitleState): TitleState => ({ ...s, choice: 'chip' });
+/** One frame with the player screen's handler handed in, as the scene does with the switch on. */
+const framePlayer = (s: TitleState, events: readonly PauseEvent[], down = 0) => titleFrame(s, events, down, DEFAULT_SETTINGS, playerEvent);
+
+describe('GDD-UI-06 the player chip on the title', () => {
+  /** The title with the chip, as the scene opens it with the switch on. */
+  const CHIP = titleOpen(false, true);
+  const CHIP_WITH = titleOpen(true, true);
+  it('Up from the first row chooses the chip', () => {
+    expect(frame(CHIP, ['menuUp']).choice).toBe('chip');
+    expect(frame(CHIP_WITH, ['menuUp']).choice).toBe('chip');
+    // Only from the first row: from Tutorial Up goes to Start.
+    expect(frame({ ...CHIP, choice: 'tutorial' }, ['menuUp']).choice).toBe('start');
+  });
+
+  it('Up from the first row stays there without the chip', () => {
+    expect(frame(titleOpen(false), ['menuUp']).choice).toBe('start');
+    expect(frame(titleOpen(true), ['menuUp']).choice).toBe('continue');
+  });
+
+  it('Up on the chip stays, Down goes back to the first row', () => {
+    expect(frame(onChip(CHIP), ['menuUp']).choice).toBe('chip');
+    expect(frame(onChip(CHIP), ['menuDown']).choice).toBe('start');
+    expect(frame(onChip(CHIP_WITH), ['menuDown']).choice).toBe('continue');
+  });
+
+  it('Picking the chip opens the player screen on its first row', () => {
+    const next = framePlayer(onChip(CHIP), ['pick']);
+    expect(next.state).toMatchObject({ shown: true, choice: 'chip', player: 'wallet' });
+    expect(next.start).toBeNull();
+  });
+
+  it('A tap on the chip opens it from any row', () => {
+    const next = framePlayer({ ...CHIP, choice: 'tutorial' }, [{ ...TAP_OFF, title: 'chip' }]);
+    expect(next.state).toMatchObject({ shown: true, player: 'wallet' });
+    expect(next.start).toBeNull();
+  });
+
+  it('Without the handler the chip opens nothing', () => {
+    const next = titleFrame(onChip(CHIP), ['pick'], 0);
+    expect(next.state).toMatchObject({ shown: true, player: null, choice: 'chip' });
+    expect(next.start).toBeNull();
+    const tapped = titleFrame(CHIP, [{ ...TAP_OFF, title: 'chip' }], 0);
+    expect(tapped.state).toMatchObject({ shown: true, player: null });
+    expect(tapped.start).toBeNull();
+    // A state that says the screen is open, with no handler, is closed.
+    expect(titleFrame({ ...onChip(CHIP), player: 'hero' }, [], 0).state.player).toBeNull();
+  });
+
+  it('Back from the player screen chooses the chip', () => {
+    const next = framePlayer({ ...CHIP, choice: 'tutorial', player: 'back' }, ['pick']);
+    expect(next.state).toMatchObject({ shown: true, player: null, choice: 'chip' });
+    expect(next.start).toBeNull();
+  });
+
+  it("Escape and the pad's start leave the player screen, and start nothing", () => {
+    for (const e of ['key', 'start'] as const) {
+      const next = framePlayer({ ...CHIP, choice: 'tutorial', player: 'hero' }, [e]);
+      expect(next.state, e).toMatchObject({ shown: true, player: null, choice: 'chip' });
+      expect(next.start, e).toBeNull();
+    }
+  });
+
+  it("The pause button's place is a plain spot on the player screen, as on the settings screen", () => {
+    const next = framePlayer({ ...onChip(CHIP), player: 'hero' }, ['button']);
+    expect(next.state).toMatchObject({ shown: true, player: 'hero', choice: 'chip' });
+    expect(next.start).toBeNull();
+  });
+
+  it('Down from Hero chooses Back and keeps the screen open, then pick leaves with the chip chosen', () => {
+    const onBack = framePlayer({ ...onChip(CHIP), player: 'hero' }, ['menuDown']);
+    expect(onBack.state).toMatchObject({ shown: true, player: 'back', choice: 'chip' });
+    expect(onBack.start).toBeNull();
+    const left = framePlayer(onBack.state, ['pick']);
+    expect(left.state).toMatchObject({ shown: true, player: null, choice: 'chip' });
+    expect(left.start).toBeNull();
+    // Down, Left and Right on Back keep the screen open.
+    expect(framePlayer(onBack.state, ['menuDown', 'menuLeft', 'menuRight']).state.player).toBe('back');
+  });
+
+  it('The player screen takes its events, and a start press while it is open starts nothing', () => {
+    const open = { ...onChip(CHIP), player: 'wallet' as const };
+    expect(framePlayer(open, ['menuDown']).state.player).toBe('hero');
+    expect(framePlayer(open, [TAP_OFF]).start).toBeNull();
+    expect(framePlayer(open, [], 4).start).toBeNull();
+    // A start press earlier in the frame than the tap that opens it starts nothing: the frame ends on the player screen.
+    expect(framePlayer(onChip(CHIP), [TAP_OFF, { ...TAP_OFF, title: 'chip' }]).start).toBeNull();
+  });
+
+  it('A game button pressed while the player screen was open is no start', () => {
+    const open = { ...onChip(CHIP), player: 'hero' as const };
+    const closed = framePlayer(open, ['key'], 4);
+    expect(closed.state).toMatchObject({ player: null, buttonsHeld: 4 });
+    expect(closed.start).toBeNull();
+    expect(framePlayer(closed.state, [], 4).start).toBeNull();
+    // Opened and left in one frame, the button pressed in it is no start either, by a pick or by a tap.
+    expect(framePlayer(onChip(CHIP), ['pick', 'key'], 4).start).toBeNull();
+    expect(framePlayer(onChip(CHIP), [{ ...TAP_OFF, title: 'chip' }, 'key'], 4).start).toBeNull();
+    // A new press on a later frame starts again.
+    expect(framePlayer(framePlayer(closed.state, [], 0).state, [], 4).start).toBe('start');
+  });
+
+  it('Upright the chip is neither chosen nor opened', () => {
+    const up = frame(CHIP, ['portrait']);
+    expect(frame(up, ['menuUp']).choice).toBe('start');
+    const chosen = onChip(up);
+    expect(framePlayer(chosen, ['pick']).state.player).toBeNull();
+    expect(framePlayer(chosen, [{ ...TAP_OFF, title: 'chip' }]).state.player).toBeNull();
+  });
+
+  it('A start press while the chip is chosen starts Start', () => {
+    expect(framePlayer(onChip(CHIP), [TAP_OFF]).start).toBe('start');
+    expect(framePlayer(onChip(CHIP), [], 8).start).toBe('start');
+  });
+
+  it('the chip survives a frame and quitting to the title', () => {
+    expect(frame(CHIP, []).hasChip).toBe(true);
+    expect(titleAfterQuit(false, 0, false, true).hasChip).toBe(true);
+    expect(titleAfterQuit(false, 0, false).hasChip).toBe(false);
   });
 });

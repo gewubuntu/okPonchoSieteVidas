@@ -104,12 +104,17 @@ for (const key of ['Space', 'KeyZ', 'Enter', 'ArrowLeft', 'ArrowRight', 'KeyX', 
 test('GDD-UI-02 Up and W choose, they do not start the level', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await openGame(page);
+  // GDD-UI-06: Up from the first row chooses the player chip, and Up and W on the chip stay on it.
   await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'chip');
   await page.keyboard.press('KeyW');
   await page.waitForTimeout(300);
   expect(await titleShown(page)).toBe(true);
   expect(await ticks(page)).toBe(0);
-  // Down chooses Tutorial and then Settings (no start), Up chooses them back.
+  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('chip');
+  // Down chooses Start again, then Tutorial and Settings (no start), Up chooses them back.
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
   await page.keyboard.press('ArrowDown');
@@ -121,6 +126,7 @@ test('GDD-UI-02 Up and W choose, they do not start the level', async ({ page, is
   await page.keyboard.press('KeyW');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'chip');
   expect(await titleShown(page)).toBe(true);
 });
 

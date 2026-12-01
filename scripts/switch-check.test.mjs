@@ -7,18 +7,21 @@ describe('GDD-CHAIN-01 switch-check', () => {
     expect(chainTraces(['a', 'b'])).toEqual([]);
     // GDD-TEC-09: the scene's recording has a marker too.
     expect(chainTraces(['x{hiloCount:3}y'])).toEqual(['hiloCount']);
-    expect(chainTraces(['/api/v1/', 'hiloCount'])).toEqual(['/api/v1/', 'hiloCount']);
+    // GDD-UI-06: the player screen's texts have one too, a property name of `CHAIN_TEXT`.
+    expect(chainTraces(['x{connectWallet:"Connect wallet"}y'])).toEqual(['connectWallet']);
+    expect(chainTraces(['/api/v1/', 'hiloCount', 'connectWallet'])).toEqual(['/api/v1/', 'hiloCount', 'connectWallet']);
     expect(chainTraces([])).toEqual([]);
     // The marker ends with its slash.
     expect(chainTraces(['/api/v2/', '/api/v1'])).toEqual([]);
   });
 
   it('GDD-CHAIN-01 the build with the switch on must hold every marker', () => {
-    expect(missingOnProblem(['/api/v1/', 'hiloCount'])).toBeNull();
-    // One marker gone (GDD-TEC-09's renamed, say): the other one alone does not pass.
-    expect(missingOnProblem(['/api/v1/'])).toBe('the build with PONCHO_CHAIN=on lacks hiloCount, so the check cannot see it');
-    expect(missingOnProblem(['hiloCount'])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, so the check cannot see it');
-    expect(missingOnProblem([])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, hiloCount, so the check cannot see it');
+    expect(missingOnProblem(['/api/v1/', 'hiloCount', 'connectWallet'])).toBeNull();
+    // One marker gone (GDD-TEC-09's renamed, say): the others alone do not pass.
+    expect(missingOnProblem(['/api/v1/', 'connectWallet'])).toBe('the build with PONCHO_CHAIN=on lacks hiloCount, so the check cannot see it');
+    expect(missingOnProblem(['hiloCount', 'connectWallet'])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, so the check cannot see it');
+    expect(missingOnProblem(['/api/v1/', 'hiloCount'])).toBe('the build with PONCHO_CHAIN=on lacks connectWallet, so the check cannot see it');
+    expect(missingOnProblem([])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, hiloCount, connectWallet, so the check cannot see it');
   });
 
   it('GDD-CHAIN-01 importing the check runs no build', () => {
