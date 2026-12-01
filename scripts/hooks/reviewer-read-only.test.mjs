@@ -253,15 +253,45 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(readOnlyProblem(null, ROOT)).toBeNull();
   });
 
-  it('resolves relative cd and mutate.mjs targets against Antigravity run_command Cwd (L-100)', () => {
-    const agy = (CommandLine, Cwd) =>
-      readOnlyProblem({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine, Cwd } } }, ROOT);
+  it('resolves relative cd and mutate.mjs targets against Antigravity run_command Cwd and fails closed when Cwd is outside root (L-100)', () => {
+    const agy = (CommandLine, Cwd, root = ROOT) =>
+      readOnlyProblem({ agent_type: 'pr-reviewer', workspacePaths: [root], toolCall: { name: 'run_command', args: { CommandLine, Cwd } } }, root);
     expect(agy('cd .. && git reset --hard', '/repo/scripts')).toMatch(TREE);
     expect(agy('cd .. && git reset --hard', 'scripts')).toMatch(TREE);
     expect(agy('cd .. && node scripts/mutate.mjs m.json', '/repo/scripts')).toMatch(MUTANTS);
     expect(agy('cd /tmp/pr-5 && git reset --hard', '/repo/scripts')).toBeNull();
     expect(agy('cd ../pr-5 && git reset --hard', '')).toBeNull();
     expect(agy('cd ../pr-5 && git reset --hard', 42)).toBeNull();
+
+    // When Cwd lies outside root (such as Antigravity's default /home/antigravity), unexpanded/special targets and non-&& chaining must still fail closed.
+    const outerRoot = '/home/antigravity/repo';
+    const outerCwd = '/home/antigravity';
+    for (const command of [
+      'cd ~/repo && git reset --hard',
+      'cd "$PWD" && git reset --hard',
+      'cd $REPO && git reset --hard',
+      'cd /tmp/$X && git reset --hard',
+      'cd - && git reset --hard',
+      'cd `pwd` && git reset --hard',
+      'cd /tmp/"pr 5" && git reset --hard',
+      "cd /tmp/'pr 5' && git reset --hard",
+      'cd repo && git reset --hard',
+      'git reset --hard',
+    ]) expect(agy(command, outerCwd, outerRoot), command).toMatch(TREE);
+    expect(agy('cd /tmp/a~b && git reset --hard', outerCwd, outerRoot)).toBeNull();
+    expect(agy('cd /tmp/pr-5 && git reset --hard', outerCwd, outerRoot)).toBeNull();
+
+    for (const command of [
+      'cd ~/repo && node scripts/mutate.mjs m.json',
+      'cd /home/antigravity/repo && node scripts/mutate.mjs m.json; true',
+      'cd /home/antigravity/repo; node scripts/mutate.mjs m.json',
+      'cd /home/antigravity/repo\nnode scripts/mutate.mjs m.json',
+      'node repo/scripts/mutate.mjs m.json',
+      'node ../antigravity/repo/scripts/mutate.mjs m.json',
+    ]) expect(agy(command, outerCwd, outerRoot), command).toMatch(MUTANTS);
+    expect(agy('cd /repo; node scripts/mutate.mjs m.json', '/tmp/pr-5', ROOT)).toMatch(MUTANTS);
+    expect(agy('node /tmp/pr-5/scripts/mutate.mjs m.json', outerCwd, outerRoot)).toBeNull();
+    expect(agy('cd /tmp/pr-5 && node scripts/mutate.mjs m.json', outerCwd, outerRoot)).toBeNull();
   });
 
   it('answers deny as a hook, with the main checkout from CLAUDE_PROJECT_DIR or workspacePaths, and nothing on bad input', () => {

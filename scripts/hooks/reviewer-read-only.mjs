@@ -39,11 +39,14 @@ const CHANGES_TREE = new RegExp(`${git('checkout|switch|reset|restore|stash|clea
 const MUTANTS = /node\s+(?:-\S+\s+)*["']?(\S*\/)?["']?scripts\/mutate\.mjs/g;
 const LEADING_CD = new RegExp(String.raw`^\s*cd\s+(${WORD})\s*&&`);
 
+// Unexpanded or special shell path tokens that cannot be proven outside `root`, even when `base` itself is outside `root`.
+const UNSAFE_PATH = /["'`$]|^[~-]/;
+
 /** Whether `dir` lies in the main checkout at `root`, or is the checkout itself. */
 const inside = (root, dir) => !relative(root, dir).startsWith('..');
 
-/** Whether a path, each part written from the one before and the first from `base`, is known to lie outside `root`: no quote left in it, and not inside. */
-const outside = (root, base, ...parts) => !parts.some((part) => /["']/.test(part)) && !inside(root, resolve(base, ...parts));
+/** Whether a path, each part written from the one before and the first from `base`, is known to lie outside `root`: no unsafe shell token left in it, and not inside. */
+const outside = (root, base, ...parts) => !parts.some((part) => UNSAFE_PATH.test(part)) && !inside(root, resolve(base, ...parts));
 
 /**
  * The folder of a leading `cd <dir> &&`, its quotes taken off; undefined when the command does not begin with one, or goes on
@@ -54,20 +57,20 @@ const leadingCd = (text) => (/;|\|\||\n|(?<![&>|])&(?![&>])/.test(text.trim()) ?
 
 /**
  * Whether the command begins with `cd <dir> &&` for a folder outside the main checkout at `root`, resolving relative
- * targets from `base` (the shell's starting directory). A folder is read as written, so `$PWD`, `~/x`, `-` or a backtick
- * is a relative name and lies inside; one that climbs out through a variable (`/tmp/$X`, `../$X`) is taken at its word.
- * One quoted in part (`/"repo"`) is not known to be outside: the shell takes the quotes off, and the strip here only a pair round the whole word.
+ * targets from `base` (the shell's starting directory). Unexpanded or special tokens (`$VAR`, `/tmp/$X`, `~/x`, `-`,
+ * backticks, or quotes left inside the word) are rejected regardless of `base`.
  */
 function leavesMain(text, root, base) {
   const dir = leadingCd(text);
   return dir !== undefined && outside(root, base, dir);
 }
 
-/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written from `base`. */
+/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written from `base` (failing closed when `leadingCd` is undefined). */
 function mutatesMain(text, root, base) {
   const cd = leadingCd(text);
   return [...text.matchAll(MUTANTS)].some(([, before = '']) => {
-    return !outside(root, base, cd ?? '.', before);
+    if (cd === undefined) return !outside(root, root, before) || !outside(root, base, before);
+    return !outside(root, base, cd, before);
   });
 }
 

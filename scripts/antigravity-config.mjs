@@ -57,9 +57,9 @@ function preToolSecondArgs(src) {
         else if (ch === quote) quote = null;
         continue;
       }
-      if (ch === "'" || ch === '"') quote = ch;
-      else if (ch === '(') depth += 1;
-      else if (ch === ')') {
+      if (ch === "'" || ch === '"' || ch === '`') quote = ch;
+      else if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+      else if (ch === ')' || ch === ']' || ch === '}') {
         depth -= 1;
         if (depth === 0) {
           if (argIndex === 1) args.push(src.slice(start, i));

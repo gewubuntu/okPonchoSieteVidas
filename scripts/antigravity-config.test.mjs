@@ -46,6 +46,9 @@ describe('antigravity-config gate checks', () => {
     expect(answersAsk("preToolOutput(input, 'deny', 'ask');")).toBe(false);
     expect(answersAsk("preToolOutput(input, 'a,b' ? 'ask' : null, reason);")).toBe(true);
     expect(answersAsk('preToolOutput(input, "a,b" ? "ask" : null, reason);')).toBe(true);
+    expect(answersAsk("preToolOutput(`a,b`, 'ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput({ a: 1, b: 2 }, 'ask', reason);")).toBe(true);
+    expect(answersAsk("preToolOutput(input, ['deny', 'ask'][i], reason);")).toBe(true);
     expect(answersAsk("preToolOutput(input, 'a\\',b' ? 'ask' : null, reason);")).toBe(true);
     expect(answersAsk("preToolOutput(input, reason ? 'deny' : null, 'ask the user');")).toBe(false);
     expect(answersAsk("preToolOutput(input, 'deny', reason);")).toBe(false);
