@@ -296,6 +296,14 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
   });
 
   it('GDD-CHAIN-02 waits for sign-out response before leaving wallet state', async () => {
+    let guestCalls = 0;
+    // Sign-out from fresh guest state does nothing.
+    await startWalletSignOut(async () => {
+      guestCalls++;
+      return jsonResponse(200, {});
+    });
+    expect(guestCalls).toBe(0);
+
     await loadWalletSession(async () => jsonResponse(200, { wallet: DEV_ADDRESS }));
     expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
 
@@ -340,7 +348,7 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     await pendingSignIn;
     expect(walletSession()).toEqual({ status: 'guest' });
 
-    // Stale sign-out superseded by a fresh session restore does not clear the newer wallet.
+    // Stale sign-out superseded by a fresh session restore does not clear the newer wallet or wedge future sign-outs.
     await loadWalletSession(async () => jsonResponse(200, { wallet: DEV_ADDRESS }));
     const signOutRes = deferred<Response>();
     const pendingSignOut = startWalletSignOut(() => signOutRes.promise);
@@ -348,6 +356,37 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     signOutRes.resolve(jsonResponse(200, {}));
     await pendingSignOut;
     expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+
+    let nextSignOutCalls = 0;
+    await startWalletSignOut(async () => {
+      nextSignOutCalls++;
+      return jsonResponse(200, {});
+    });
+    expect(nextSignOutCalls).toBe(1);
+    expect(walletSession()).toEqual({ status: 'guest' });
+
+    // Starting a new sign-out while an older superseded sign-out is still pending still deduplicates the active one even after the stale one settles.
+    await loadWalletSession(async () => jsonResponse(200, { wallet: DEV_ADDRESS }));
+    const staleRes = deferred<Response>();
+    const staleSignOut = startWalletSignOut(() => staleRes.promise);
+    await loadWalletSession(async () => jsonResponse(200, { wallet: SECOND_ADDRESS }));
+    const activeRes = deferred<Response>();
+    let activeCalls = 0;
+    const activeSignOut = startWalletSignOut(() => {
+      activeCalls++;
+      return activeRes.promise;
+    });
+    staleRes.resolve(jsonResponse(200, {}));
+    await staleSignOut;
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+    await startWalletSignOut(() => {
+      activeCalls++;
+      return activeRes.promise;
+    });
+    expect(activeCalls).toBe(1);
+    activeRes.resolve(jsonResponse(200, {}));
+    await activeSignOut;
+    expect(walletSession()).toEqual({ status: 'guest' });
   });
 
   it('GDD-CHAIN-02 loadWalletSession, setWalletSigner, and cancel return to guest', async () => {

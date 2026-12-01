@@ -758,20 +758,16 @@ test('GDD-UI-06 GDD-CHAIN-02 With no game server picking Connect wallet starts n
   expect(nonceCalls).toBe(0);
 });
 
-test('GDD-UI-06 Wallet and signing-in labels follow the Language row', async ({ page, isMobile }) => {
+test('GDD-UI-06 Wallet labels follow the Language row', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   const errors = await openGame(page);
-  await openScreen(page);
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
-  await page.keyboard.press('Escape');
-  await closed(page);
-
   await stepLanguageRight(page, 'es');
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
   expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Cerrar sesión', value: DEV_SHORT });
   await page.keyboard.press('Escape');
   await closed(page);
@@ -783,26 +779,13 @@ test('GDD-UI-06 Wallet and signing-in labels follow the Language row', async ({ 
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
   expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Abmelden', value: DEV_SHORT });
+  expect(errors).toEqual([]);
+});
 
-  // Sign out, switch back to Spanish (de -> en -> es), and check `signingIn` label on row and chip.
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest');
-  await page.keyboard.press('Escape');
-  await closed(page);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'language');
-  await page.keyboard.press('ArrowLeft');
-  await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'es');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.titleDrawn().shown);
-
+test('GDD-UI-06 Signing-in labels follow the Language row', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await stepLanguageRight(page, 'es');
   await installDeferredSigner(page);
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);

@@ -126,7 +126,7 @@ export async function signOutWallet(fetchFn: SessionFetch): Promise<boolean> {
 
 let current: WalletSession = { status: 'guest' };
 let epoch = 0;
-let signingOut = false;
+let signOutToken: number | null = null;
 let signerOverride: WalletSigner | null = null;
 
 /** The current wallet session state for `PlayerView` and `PlayScene`. */
@@ -143,7 +143,7 @@ export function setWalletSigner(signer: WalletSigner | `0x${string}` | null): vo
 export function resetWalletForTest(): void {
   current = { status: 'guest' };
   epoch++;
-  signingOut = false;
+  signOutToken = null;
   signerOverride = null;
 }
 
@@ -177,17 +177,17 @@ export async function startWalletSignIn(deps: {
 
 /**
  * Signs out from wallet state, waiting for `POST /api/v1/sign-out` (and its cookie clear) before becoming `guest` so a reload right
- * after cannot race the server (L-105). Still leaves `guest` if the server dropped mid-visit.
+ * after cannot race the server (L-105). Still leaves `guest` if the server dropped mid-visit. In-flight deduplication tracks the current
+ * epoch token so a superseding session restore never wedges future sign-outs.
  */
 export async function startWalletSignOut(fetchFn: SessionFetch = (url, init) => fetch(url, init)): Promise<void> {
-  if (current.status !== 'wallet' || signingOut) return;
+  if (current.status !== 'wallet' || signOutToken === epoch) return;
   const token = ++epoch;
-  signingOut = true;
+  signOutToken = token;
   try {
     await signOutWallet(fetchFn);
   } finally {
     if (token === epoch) {
-      signingOut = false;
       current = { status: 'guest' };
     }
   }

@@ -1448,3 +1448,23 @@ Retired IDs: L-046
 - **Rule:** when presenting screenshots for user approval in an Antigravity markdown artifact, copy the PNGs directly into the root of the conversation artifact directory (never a subfolder), compose a single `overview.png` sheet (`node scripts/overview.mjs`) into the artifact root too, and embed them with plain `![caption](/absolute/path.png)` links (no `carousel` wrapper).
 - **Recurrence:** 1
 - **Promoted:** no. Guard: none (Antigravity artifact rendering is outside repository scripts).
+
+## L-116 An in-flight boolean lock cleared only on matching epoch wedged when another action superseded it
+
+- **Date:** 2026-12-01
+- **Area:** tests
+- **What went wrong:** In PR #148 (`src/chain/wallet.ts`), `startWalletSignOut` guarded against double calls with `let signingOut = false` and cleared `signingOut = false` only inside `if (token === epoch)` in its `finally` block. When `loadWalletSession` superseded an in-flight sign-out, `token !== epoch` skipped resetting `signingOut`, wedging it at `true` permanently so no later sign-out could ever run. The `pr-reviewer` caught it on `2cf93d9`.
+- **Root cause:** the stale-epoch test checked that the superseded sign-out did not clear the newer wallet, but never called `startWalletSignOut` again afterward; pairing an epoch counter with a separate boolean lock cleared only on matching epoch leaves the boolean stuck whenever the epoch advances.
+- **Rule:** when an async singleton uses an epoch counter to drop stale completions, never pair it with a separate boolean in-flight flag cleared only when `token === epoch`; store the in-flight action's token (`signOutToken: number | null = null`) and check `signOutToken === epoch` so any superseding epoch automatically unlocks it without letting a stale completion unlock a newer in-flight call, and test a subsequent call after supersession.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: `src/chain/wallet.test.ts` ("stale sign-in or sign-out does not overwrite a newer session epoch").
+
+## L-117 A playtest packing multiple reloads or menu round-trips exceeded Playwright's 30 s default timeout on headless frames
+
+- **Date:** 2026-12-01
+- **Area:** playtest
+- **What went wrong:** In PR #148 (`e2e/player.spec.ts`), `GDD-UI-06 Wallet and signing-in labels follow the Language row` chained three Settings round-trips, four Player screen opens, sign-in, sign-out, and a deferred sign-in in one test and exceeded Playwright's 30 s timeout 4/4 times in the `pr-reviewer`'s checkout (`32.3 s` in suite, `3/3` in `--repeat-each=3`, passing in `36.0 s` with `--timeout 90000`). Earlier in the same PR, a 3-boot sign-in/sign-out test also hit 30 s under `--repeat-each=5`.
+- **Root cause:** each Phaser 4 headless WebGL boot (~5 s) and sequential keyboard/wait menu round-trip (~5–8 s) adds up fast on 2-vCPU software WebGL, and `--repeat-each=3` had only been run on the split reload tests, not on the new Language test.
+- **Rule:** split new Playwright playtests so each stays around 10–20 s on headless SwiftShader (at most one reload or two menu round-trips per test), and run `--repeat-each=3` on every new or edited playtest in the PR before pushing.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: none (playtest duration depends on runner CPU; verified by `--repeat-each=3` before push).
