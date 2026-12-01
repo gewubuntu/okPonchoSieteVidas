@@ -2,7 +2,7 @@
 // Warns when a pull request changes what the player sees but adds no screenshots.
 //   node scripts/pr-screenshots.mjs [base-ref]     default base: origin/main
 // Visible code is anything under src/scenes or src/ui (tests excluded), index.html and art under assets/.
-// Approved screenshots live in docs/screenshots/<slug>/ (see CLAUDE.md). Warns only; it never fails.
+// Approved screenshots live in docs/screenshots/<slug>/ (see AGENTS.md). Warns only; it never fails.
 
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';

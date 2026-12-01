@@ -6,6 +6,7 @@
 
 import { pathToFileURL } from 'node:url';
 import { commandText } from './command-text.mjs';
+import { preToolOutput, shellCommand } from './hook-io.mjs';
 
 // A run of the gate, by path or by its npm alias; a mention in `echo`, `grep` or `sed` is not a run.
 const GATE = /\bnode\s+(?:-\S+\s+)*(?:[^\s;&|<>()]*\/)?scripts\/check\.mjs\b|\bnpm\s+(?:-\S+\s+)*run(?:-script)?\s+(?:-\S+\s+)*check\b/g;
@@ -55,12 +56,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('end', () => {
     try {
       const input = JSON.parse(raw);
-      const reason = input?.tool_name === 'Bash' ? gateProblem(input.tool_input?.command) : null;
-      if (reason) {
-        process.stdout.write(
-          JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
-        );
-      }
+      const cmd = shellCommand(input);
+      const reason = cmd === null ? null : gateProblem(cmd);
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input.
     }

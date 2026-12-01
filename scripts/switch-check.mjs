@@ -15,7 +15,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * property name of the scene's record header (GDD-TEC-09, `src/chain/recording.ts`; a property name survives minifying), and
  * `connectWallet`, a property name of the player screen's texts (GDD-UI-06, `src/chain/text.ts`), and `account`, the first of the player
  * screen's rows (GDD-UI-06, `src/chain/player.ts`), a name in no text, so the check sees that module as well as the texts: a feature of
- * several files needs a marker from each file the build could keep on its own, in what that file would keep, and in no text (L-112).
+ * several files needs a marker from each file the build could keep on its own, in what that file would keep, and in no text (L-114).
  */
 export const MARKERS = ['/api/v1/', 'hiloCount', 'connectWallet', 'account'];
 

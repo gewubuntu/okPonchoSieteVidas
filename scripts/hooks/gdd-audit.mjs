@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandText } from './command-text.mjs';
+import { hookCwd, preToolOutput, shellCommand, subagentLaunches } from './hook-io.mjs';
 
 /** The note's file, at the project's root. */
 export const NOTE = '.gdd-audit.json';
@@ -86,15 +87,15 @@ export function makesCommit(text) {
 // A line the diff adds or removes that is the version, a section's status or a changelog entry.
 const AUDITED_LINE = /^[+-](?:Version: |Status: |- \*\*\d+\.\d+\.\d+\*\* )/m;
 
-// The agents that can run the audit: the `pr-reviewer`, and the general-purpose agent `CLAUDE.md` names for a session that lacks it.
-const AUDITORS = new Set(['pr-reviewer', 'general-purpose']);
+// The agents that can run the audit: `pr-reviewer`, and the fallback agents (`general-purpose` in Claude Code, `self` in Antigravity).
+const AUDITORS = new Set(['pr-reviewer', 'general-purpose', 'self']);
 
 /**
  * Whether the tool call launches the local GDD audit: one of those agents with a prompt that begins with those words, in any case, as
  * they stand in place of a PR number. A review prompt that only mentions them further on is no audit.
  */
 export function isAuditLaunch(input) {
-  return input?.tool_name === 'Agent' && AUDITORS.has(input?.tool_input?.subagent_type) && /^\s*local GDD audit\b/i.test(String(input.tool_input.prompt ?? ''));
+  return subagentLaunches(input).some((s) => AUDITORS.has(s.type) && /^\s*local GDD audit\b/i.test(String(s.prompt ?? '')));
 }
 
 /** The GDD's version from its text (`Version: 0.13.15`), or null. */
@@ -114,7 +115,7 @@ export function auditProblem(command, diff, version, audited) {
   return (
     `L-097: this commit changes a status line, the version or the changelog of docs/GDD.md, and no local GDD audit has been launched for GDD ${version ?? '(no version found)'}` +
     (audited ? ` (the last one was for ${audited})` : '') +
-    '. Launch the pr-reviewer subagent (or, where the session lacks it, a general-purpose agent told to follow .claude/agents/pr-reviewer.md) with a prompt that begins "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
+    '. Launch the pr-reviewer subagent (or, where the session lacks it, a general-purpose / self agent told to follow .claude/agents/pr-reviewer.md or .agents/agents/pr-reviewer.md) with a prompt that begins "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
     'If this command only names a commit and makes none (a search, a comment), launch the audit or run it without the word. None of this command ran: re-run every part of it.'
   );
 }
@@ -145,20 +146,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       const input = JSON.parse(raw);
       // The repository's top, not the folder the session stands in: from `scripts/` the GDD would not be found and every commit would pass.
-      const here = input?.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+      const here = hookCwd(input);
       const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
       const root = top.status === 0 && top.stdout.trim() !== '' ? top.stdout.trim() : here;
       const version = versionOf(read(join(root, 'docs/GDD.md')));
+      let reason = null;
       if (isAuditLaunch(input)) {
         if (version !== null) writeFileSync(join(root, NOTE), `${JSON.stringify({ version })}\n`);
-      } else if (input?.tool_name === 'Bash') {
-        const diff = spawnSync('git', ['diff', 'HEAD', '--', 'docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-        const audited = notedVersion(read(join(root, NOTE)));
-        const reason = auditProblem(input.tool_input?.command, diff, version, audited);
-        if (reason) {
-          process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+      } else {
+        const cmd = shellCommand(input);
+        if (cmd !== null) {
+          const diff = spawnSync('git', ['diff', 'HEAD', '--', 'docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+          const audited = notedVersion(read(join(root, NOTE)));
+          reason = auditProblem(cmd, diff, version, audited);
         }
       }
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input.
     }

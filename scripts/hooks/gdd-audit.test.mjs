@@ -259,4 +259,22 @@ describe('L-097 the hook as it runs', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('supports Antigravity invoke_subagent (pr-reviewer and self) and run_command', () => {
+    const dir = repo();
+    try {
+      const agyRun = (input) =>
+        spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ ...input, workspacePaths: [dir] }), encoding: 'utf8' });
+      const agyCommit = { toolCall: { name: 'run_command', args: { CommandLine: COMMIT, Cwd: dir } } };
+      const agyAudit = { toolCall: { name: 'invoke_subagent', args: { Subagents: [{ TypeName: 'self', Prompt: 'local GDD audit of branch' }] } } };
+      expect(JSON.parse(agyRun(agyCommit).stdout)).toEqual({ decision: 'allow' });
+      writeFileSync(join(dir, 'docs/GDD.md'), '# GDD\n\nVersion: 0.1.1\n\n### GDD-X-01 A thing\n\nStatus: Proposed (built)\n');
+      expect(JSON.parse(agyRun(agyCommit).stdout)).toMatchObject({ decision: 'deny' });
+      expect(JSON.parse(agyRun(agyAudit).stdout)).toEqual({ decision: 'allow' });
+      expect(JSON.parse(readFileSync(join(dir, NOTE), 'utf8'))).toEqual({ version: '0.1.1' });
+      expect(JSON.parse(agyRun(agyCommit).stdout)).toEqual({ decision: 'allow' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

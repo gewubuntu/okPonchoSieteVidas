@@ -8,7 +8,7 @@ import type { ServerConfigRead } from './serverConfig';
  * nothing yet (a placeholder: the sign-in is a later PR), and picking `hero` opens nothing (hero select is not in the first wave).
  */
 export type PlayerRow = 'account' | 'hero' | 'back';
-// The first row's name, `account`, is in no text, so `npm run switch:check` looks for it to see this module in a bundle (L-112).
+// The first row's name, `account`, is in no text, so `npm run switch:check` looks for it to see this module in a bundle (L-114).
 export const PLAYER_ROWS: readonly PlayerRow[] = ['account', 'hero', 'back'];
 
 /** The row the player screen opens on, every time. */

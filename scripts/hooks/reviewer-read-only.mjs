@@ -20,6 +20,7 @@
 import { relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandText, WORD } from './command-text.mjs';
+import { preToolOutput, projectRoot, shellCommand } from './hook-io.mjs';
 
 /** The subagent the hook acts on. */
 export const REVIEWER = 'pr-reviewer';
@@ -38,11 +39,14 @@ const CHANGES_TREE = new RegExp(`${git('checkout|switch|reset|restore|stash|clea
 const MUTANTS = /node\s+(?:-\S+\s+)*["']?(\S*\/)?["']?scripts\/mutate\.mjs/g;
 const LEADING_CD = new RegExp(String.raw`^\s*cd\s+(${WORD})\s*&&`);
 
+// Unexpanded or special shell path tokens that cannot be proven outside `root`, even when `base` itself is outside `root`.
+const UNSAFE_PATH = /["'`$]|^[~-]/;
+
 /** Whether `dir` lies in the main checkout at `root`, or is the checkout itself. */
 const inside = (root, dir) => !relative(root, dir).startsWith('..');
 
-/** Whether a path, each part written from the one before and the first from the main checkout at `root`, is known to lie outside it: no quote left in it, and not inside. */
-const outside = (root, ...parts) => !parts.some((part) => /["']/.test(part)) && !inside(root, resolve(root, ...parts));
+/** Whether a path, each part written from the one before and the first from `base`, is known to lie outside `root`: no unsafe shell token left in it, and not inside. */
+const outside = (root, base, ...parts) => !parts.some((part) => UNSAFE_PATH.test(part)) && !inside(root, resolve(base, ...parts));
 
 /**
  * The folder of a leading `cd <dir> &&`, its quotes taken off; undefined when the command does not begin with one, or goes on
@@ -52,40 +56,43 @@ const outside = (root, ...parts) => !parts.some((part) => /["']/.test(part)) && 
 const leadingCd = (text) => (/;|\|\||\n|(?<![&>|])&(?![&>])/.test(text.trim()) ? undefined : LEADING_CD.exec(text)?.[1].replace(/^(["'])(.*)\1$/, '$2'));
 
 /**
- * Whether the command begins with `cd <dir> &&` for a folder outside the main checkout at `root`. A folder is read as written,
- * so `$PWD`, `~/x`, `-` or a backtick is a relative name and lies inside; one that climbs out through a variable
- * (`/tmp/$X`, `../$X`) is taken at its word. One quoted in part (`/"repo"`) is not known to be outside: the shell takes
- * the quotes off, and the strip here only a pair round the whole word.
+ * Whether the command begins with `cd <dir> &&` for a folder outside the main checkout at `root`, resolving relative
+ * targets from `base` (the shell's starting directory). Unexpanded or special tokens (`$VAR`, `/tmp/$X`, `~/x`, `-`,
+ * backticks, or quotes left inside the word) are rejected regardless of `base`.
  */
-function leavesMain(text, root) {
+function leavesMain(text, root, base) {
   const dir = leadingCd(text);
-  return dir !== undefined && outside(root, dir);
+  return dir !== undefined && outside(root, base, dir);
 }
 
-/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written, as a folder is. */
-function mutatesMain(text, root) {
+/** Whether the command runs a `scripts/mutate.mjs` that lies in the main checkout, its path read as written from `base` (failing closed when `leadingCd` is undefined). */
+function mutatesMain(text, root, base) {
   const cd = leadingCd(text);
   return [...text.matchAll(MUTANTS)].some(([, before = '']) => {
-    return !outside(root, cd ?? '.', before);
+    if (cd === undefined) return !outside(root, root, before) || !outside(root, base, before);
+    return !outside(root, base, cd, before);
   });
 }
 
 /** The reason to deny a tool call of the pr-reviewer, or null when it is fine or is not its call. `root` is the main checkout. */
 export function readOnlyProblem(input, root = '/') {
-  if (input?.agent_type !== REVIEWER || input.tool_name !== 'Bash' || typeof input.tool_input?.command !== 'string') return null;
-  // Here-document bodies no shell reads are text (commandText, shared with the other hooks).
-  const text = commandText(input.tool_input.command);
+  if (input?.agent_type !== REVIEWER) return null;
+  // Here-document bodies no shell reads are text; commandText(null) is '' so non-shell tools match nothing (L-025).
+  const text = commandText(shellCommand(input));
   if (PUBLISHES.test(text) || GH_PR.test(text) || [...text.matchAll(GH_API)].some((call) => DECIDES.test(call[1]))) {
     return 'L-100: the pr-reviewer is read-only. It never commits, pulls, pushes, merges, closes, approves or asks for changes; it posts one review as a comment, and the human decides.';
   }
-  if (CHANGES_TREE.test(text) && !leavesMain(text, root)) {
+  const rawCwd = input?.toolCall?.args?.Cwd;
+  // resolve(root, '') === root, so an empty string needs no separate guard (L-025).
+  const base = typeof rawCwd === 'string' ? resolve(root, rawCwd) : root;
+  if (CHANGES_TREE.test(text) && !leavesMain(text, root, base)) {
     return (
-      'L-100: this command changes a working tree, and every Bash call of the pr-reviewer starts in the main checkout, which ' +
+      'L-100: this command changes a working tree, and every shell call of the pr-reviewer starts in the main checkout, which ' +
       'it never writes to. Begin the command with `cd <the temporary worktree> &&`, its path written out, and chain the rest ' +
       'with `&&` alone (a pipe is fine; no `;`, `||`, single `&` or new line).'
     );
   }
-  if (mutatesMain(text, root)) {
+  if (mutatesMain(text, root, base)) {
     return (
       'L-100: scripts/mutate.mjs mutates the tree its own file is in, and this one is the main checkout\'s, which the ' +
       'pr-reviewer never writes to. Run the temporary worktree\'s copy: `cd <worktree> && node scripts/mutate.mjs ...`, the ' +
@@ -102,13 +109,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('end', () => {
     try {
       const input = JSON.parse(raw);
-      // The hook's own path in .claude/settings.json is built from CLAUDE_PROJECT_DIR; without it every folder counts as the main checkout.
-      const reason = readOnlyProblem(input, process.env.CLAUDE_PROJECT_DIR ?? '/');
-      if (reason) {
-        process.stdout.write(
-          JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
-        );
-      }
+      // The hook's own root comes from workspacePaths (Antigravity) or CLAUDE_PROJECT_DIR (Claude Code); without either every folder counts as the main checkout.
+      const reason = readOnlyProblem(input, projectRoot(input, '/'));
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input.
     }

@@ -1276,7 +1276,9 @@ Retired IDs: L-046
 - **Recurrence 7 (2026-11-29, PR #138, found by the review of e6c467c):** the word-by-word reader split words with the shared `WORD` pattern, which knows no backslash, redirection or `$( )`, so `git -C $(pwd) commit`, `git commit>/dev/null` and `git "commit"` passed, and I had written that it took every spelling. It now reads words as the shell hands them on (`shellWords`: quotes, backslashes, redirections, parentheses, comments), each of its branches with a mutant and a coded test; its comment says what it is, a guard against forgetting the audit and not against getting round it, and names what it does not read (words made by expansion, aliases, scripts). A hook that reads shell commands states which of the two it is before its first line is written: the claim decides what counts as a hole.
 - **Recurrence 8 (2026-11-30, PR #141, found by the review of d3746a1):** the new L-102 check in `before-implementer.mjs` matched a `server/` path by a pattern whose class missed `/`, `.` and `[` (so an absolute path, `./` or a link escaped it), and read "none" anywhere in its section; ten parts of its patterns (the `m` and `i` flags, four class members, `(?:a )?`, `\b`) had no failing test, though I had written that its 12 mutants were each caught. The fix wrote it with few parts, as Recurrence 6 says (the text lowercased once, plain phrases, one test of the character before `server/`, "none" only as the section's one line), and gave each part a mutant (24, all caught); one of them showed a test that looped over the module's own phrase list, which a phrase dropped from the list could not fail. The proposed `--suggest` guard for a hook's own pattern is still the user's to weigh.
 - **Recurrence 9 (2026-11-30, PR #141, two optional findings of the review of 8eae1cd):** the rewritten L-102 check still took "none of the above" as "none" (its `(?![a-z])` let a following word through), and its list of not-of-type phrases left out `non-text`, the wording of `rules/server.md` itself, so a plan written in the rules file's own words was denied. Both fixed in the next PR (GDD-TEC-09 rule 6): "none" passes only before the line's end, `:` or `.`, and the phrase list holds the rules file's wording, each with a fixture. Mutants catch a part dropped from a pattern, not a case the pattern never named; the cases come from the rule's own text, read against the hook.
-- **Recurrence:** 9
+- **Recurrence 10 (2026-12-01, PR #146, found by the pr-reviewer on 8333d0d):** when adapting `scripts/hooks/reviewer-read-only.mjs` to Antigravity's `run_command`, `leavesMain` and `mutatesMain` still resolved relative `cd` targets against `root` instead of `toolCall.args.Cwd`, so `Cwd: '/repo/scripts'` with `cd .. && git reset --hard` or `cd .. && node scripts/mutate.mjs` resolved outside `root` and passed. Both now resolve relative targets from `base = resolve(root, args.Cwd)` (or `root` when unset), with fixtures in `scripts/hooks/reviewer-read-only.test.mjs`.
+- **Recurrence 11 (2026-12-01, PR #146, found by the re-review of 25f1817):** resolving relative targets from `args.Cwd` made `outside` and `mutatesMain` fail open when `Cwd` itself lies outside `root` (as Antigravity's default `/home/antigravity` does), because unexpanded/special `cd` targets (`~`, `$`, `-`, backticks) and `leadingCd === undefined` (`;`, `\n`, `||`, `&`) had previously relied on `base === root` to land inside `root`. `outside` now rejects `UNSAFE_PATH` (`/["'`$]|^[~-]/`) explicitly and `mutatesMain` checks `before` against both `root` and `base` when `leadingCd` is `undefined`, with outside-`root` `Cwd` fixtures and pattern-part mutants in `scripts/hooks/reviewer-read-only.test.mjs`.
+- **Recurrence:** 11
 - **Promoted:** `scripts/hooks/reviewer-read-only.mjs` (denies the reviewer a commit, pull, push, merge, close, approval or request for changes, a tree-changing command that does not begin with `cd` to a folder outside the main checkout, and a run of the main checkout's `scripts/mutate.mjs`), and `docs/HARNESS.md` (Adding a check: a hook that denies takes its spellings from each verb of its rule and each tool that can carry it out, and reads the code of a script it guards for which tree it writes). Guard: `scripts/hooks/reviewer-read-only.test.mjs` (a fixture for each place the hook lists for a command word and each verb; the places it does not read are named in the agent's file) Since Recurrence 4 (2026-11-29): that guard holds its own hook only, and a new hook's pattern was again listed by hand, with one more part found untested by the next review (the repetition of the options before `commit`). No guard for a new hook's own pattern is built: one is proposed to the user (`scripts/mutate.mjs --suggest` listing, for a pattern on a changed line under `scripts/hooks/`, a mutant for each repetition, alternative and class), and how much harness it is worth is theirs to weigh.
 
 ## L-101 A library's parse was trusted to give a valid value whenever it gave one
@@ -1406,7 +1408,27 @@ Retired IDs: L-046
 - **Recurrence:** 1
 - **Promoted:** no. Guard: `scripts/switch-check.test.mjs` ("the build with the switch on must hold every marker").
 
-## L-112 A build switch's marker came from one file of the feature, and the bundler kept another
+## L-112 Hooks assumed Antigravity's `workspacePaths[0]` was always the repository root
+
+- **Date:** 2026-12-01
+- **Area:** harness, tests
+- **What went wrong:** In PR #146, `hookCwd` and `projectRoot` in `scripts/hooks/hook-io.mjs` returned `input.workspacePaths[0]`. In multi-workspace Antigravity devbox sessions (`['/home/antigravity', '/home/antigravity/gewubuntu/okPonchoSieteVidas']`), `workspacePaths[0]` is not the repository root, breaking `before-implementer.mjs` (L-077), `gdd-audit.mjs` (L-097), `reviewer-read-only.mjs` (L-100), and `stale-main.mjs` (L-052). The `pr-reviewer` caught it on 8333d0d.
+- **Root cause:** the adapter assumed `workspacePaths` held one entry and tested only single-element arrays (`['/repo']`), without checking real multi-workspace payloads.
+- **Rule:** a hook helper that reads `workspacePaths` matches the hook's own repository root first (then a unique `.git` workspace, and only falls back to a single-element list; ambiguous multi-workspace inputs return undefined so security hooks fail closed), with multi-workspace fixtures in `scripts/hooks/hook-io.test.mjs`.
+- **Recurrence:** 1
+- **Promoted:** no. Guard: `scripts/hooks/hook-io.test.mjs` ("picks the repository workspace in multi-workspace Antigravity sessions").
+
+## L-113 A PR was opened as ready for review before the gate, CI and `pr-reviewer` passed
+
+- **Date:** 2026-12-01
+- **Area:** process
+- **What went wrong:** PR #146 was created with `gh pr create` without `--draft` while `node scripts/check.mjs` was unchecked in the PR body, CI (`check`, `e2e`) was still running, and `pr-reviewer` had not yet reviewed the head. The `pr-reviewer` flagged it as blocking under `AGENTS.md` (Conventions / Pull requests).
+- **Root cause:** the user prompt said "open a PR against main", and I ran `gh pr create` without `--draft` instead of opening a draft first and marking it ready only after gate, CI, and `pr-reviewer` were green.
+- **Rule:** always open new PRs with `gh pr create --draft`, and run `gh pr ready` only after the gate, CI, and `pr-reviewer` on the current head are green (plus user screenshot approval for visible changes).
+- **Recurrence:** 1
+- **Promoted:** no. Guard: none (PR creation is an external `gh` command; `AGENTS.md` Conventions requires opening as draft first).
+
+## L-114 A build switch's marker came from one file of the feature, and the bundler kept another
 
 - **Date:** 2026-12-01
 - **Area:** harness, tests

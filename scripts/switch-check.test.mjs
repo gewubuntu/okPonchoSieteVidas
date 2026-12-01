@@ -28,7 +28,7 @@ describe('GDD-CHAIN-01 switch-check', () => {
     expect(missingOnProblem([])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, hiloCount, connectWallet, account, so the check cannot see it');
   });
 
-  it("GDD-UI-06 the player module's marker is in no text and in no other marker (L-112)", () => {
+  it("GDD-UI-06 the player module's marker is in no text and in no other marker (L-114)", () => {
     // The English text of `connectWallet` holds `wallet`, so that row name could not prove the build kept `src/chain/player.ts`: its marker
     // is a name that no text, no text key and no other marker holds.
     const texts = [...Object.values(CHAIN_TEXT), ...Object.values(TEXT)].flatMap((table) => [...Object.keys(table), ...Object.values(table).map(String)]);

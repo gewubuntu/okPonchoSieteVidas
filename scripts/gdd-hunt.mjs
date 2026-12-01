@@ -1,6 +1,6 @@
 // gdd-hunt (L-013, L-053): the stale-sentence hunt's search, done the same way every time. From the sections a branch changed
 // (and any IDs and terms the author adds: a feature's ID, a level's name, an old number) it lists the sentences to read, in
-// the GDD (its changelog aside), the backlog and the harness files (CLAUDE.md, docs/HARNESS.md, .claude/): outside the changed sections those that name a changed
+// the GDD (its changelog aside), the backlog and the harness files (AGENTS.md, CLAUDE.md, docs/HARNESS.md, .claude/, .agents/): outside the changed sections those that name a changed
 // ID or hold a term, with the status-word sentences on their line; inside them those with a status word or a term. It finds
 // where to read; whether a sentence is now false still takes reading it.
 //   node scripts/check.mjs --gdd-hunt [GDD-XXX-NN,...] [term,...]
