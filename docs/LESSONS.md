@@ -1438,3 +1438,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-01, PR #145, GDD-UI-06, found by the re-review):** the new marker `wallet` was also in the English text "Connect wallet", so the build with the switch on held it even with the module renamed away; the rule had asked for a marker from each module, not one held by no text. A first replacement, the state name `serverUnreachable`, was dropped before the push: the off build without the mark kept the event function and the rows, not the state function.
 - **Recurrence:** 2
 - **Promoted:** `.claude/skills/harness-feature/rules/server.md` (the switch line). Guard: `scripts/switch-check.mjs` (the marker `account`, the first row of `src/chain/player.ts`, seen failing on the off build without the `/* @__PURE__ */` mark) and `scripts/switch-check.test.mjs` ("the player module's marker is in no text and in no other marker").
+
+## L-115 An art plan gave the builder bands, colours and shares but no silhouette, and the first drawing failed the lineup
+
+- **Date:** 2026-12-01
+- **Area:** art, process
+- **What went wrong:** For 3-3's heights look (GDD-ART-06, GDD-WLD-18), the plan named each strip's bands, colours, shares and boxes, and the builder met every one. The first drawing still failed the main session's lineup against the canyon's approved strips (L-066). The far ridges were smoothed noise that read as rolling hills, and the mid crags were identical flat-topped trapezoids on one flat line, with no strata and a trestle too small to read. One redraw round followed. The lineup caught it before the user saw it.
+- **Root cause:** The plan turned the GDD's words into measurable limits only. It did not say what the approved neighbour does that the new art must match: its angular peaks, lit and shaded faces, ledges, strata and varied heights. The builder saw its own composite and noted "rolling hills", but nothing asked it to judge the picture against the neighbour before reporting.
+- **Rule:** A plan for new scenery art names, from the approved art it sits beside, the features the new drawing must share: the silhouette's kind, how faces are shaded, the texture pattern and how heights vary. It asks the builder to build the `scripts/art-lineup.mjs` sheet with that art and review it against L-066's list before reporting.
+- **Recurrence:** 1
+- **Promoted:** no

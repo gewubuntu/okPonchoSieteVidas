@@ -1,6 +1,6 @@
 // Screenshots of level 3-3 "Las Cumbres" for visual review (GDD-WLD-18, GDD-ART-06, GDD-UI-02). Run with `npm run shots`; images land in shots/
-// (not committed). Where things are comes from `src/levels/level3-3.ts` (L-062). The level is registered after 3-2 and drawn as the canyon, as
-// it is today: these show the registered level, not new art. It is started the device's way (L-045); then Poncho is put on solid ground a few
+// (not committed). Where things are comes from `src/levels/level3-3.ts` (L-062). The level is drawn as the peaks, its own look
+// (`far-cumbres.png`, `mid-cumbres.png`, the low cloud bank). It is started the device's way (L-045); then Poncho is put on solid ground a few
 // tiles before each place and stepped in the paused game (L-042), and the moment each shot is named for is asserted before it (L-016).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { TILE } from '../../src/config/tuning';
@@ -47,13 +47,13 @@ type View = Awaited<ReturnType<typeof view>>;
 /** Whether level point (x, y) is on the screen. */
 const onScreen = (v: View, x: number, y: number) => x >= v.cam.scrollX && x < v.cam.scrollX + 480 && y >= v.cam.scrollY && y < v.cam.scrollY + 270;
 
-test('GDD-WLD-18 3-3: the start, on G0 in the canyon, the camera at the level\'s bottom', async ({ page, isMobile }, info) => {
+test('GDD-WLD-18 3-3: the start, on G0 on the peaks, the camera at the level\'s bottom', async ({ page, isMobile }, info) => {
   await open(page, isMobile);
   const v = await view(page);
   expect(v.s).toMatchObject({ x: L.spawn.x, y: L.spawn.y, grounded: true });
   expect(v.phase).toBe('playing');
   expect(v.cam.scrollY).toBe(320);
-  expect(await page.evaluate(() => window.__PONCHO__!.scenery())).toMatchObject({ place: 'barranca' });
+  expect(await page.evaluate(() => window.__PONCHO__!.scenery())).toMatchObject({ place: 'cumbres' });
   await shot(page, info, 'level3-3-start');
 });
 

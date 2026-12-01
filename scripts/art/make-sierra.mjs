@@ -9,6 +9,8 @@
 // backwall.png (the rock back wall, four versions of 64 x 64). The roof band and the foot (#221D2E) are drawn flat.
 // The engine shed's (3-4 La Casa de Máquinas, `sierra-casa.mjs`): mid-casa.png (the back wall, the screen's width from game y 0 to the
 // floor's top, 1920 x 896); its sky and far strip are the canyon's (no clouds), its ground and decor the mine's.
+// The heights' (3-3 Las Cumbres, `sierra-cumbres.mjs`): far-cumbres.png (the four ridges, 1920 x 464), mid-cumbres.png (the near crags, pine tops
+// and a trestle, 1920 x 304) and cloud-3.png (the low cloud bank); its sky, ground and decor are the canyon's.
 // The PNGs are committed, so only run this after changing the drawing (scripts/art/sierra.test.mjs checks they match).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { drawCloudImages, drawDecor, drawFarBarranca, drawGround, drawLedge, drawMidBarranca, drawSkyStrips } from './sierra.mjs';
 import { drawBackwall, drawDecorMina, drawFarMina, drawGroundMina, drawMidMina, drawMinaSkyStrip } from './sierra-mina.mjs';
 import { drawMidCasa } from './sierra-casa.mjs';
+import { drawBankImage, drawFarCumbres, drawMidCumbres } from './sierra-cumbres.mjs';
 import { encodePng } from './png.mjs';
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'sprites', 'sierra');
@@ -53,9 +56,14 @@ export function buildCasa() {
   return { 'mid-casa.png': png(drawMidCasa()) };
 }
 
+/** The PNG bytes of the heights' images: the low cloud bank, the far ridges and the near crags, by file name. */
+export function buildCumbres() {
+  return { 'cloud-3.png': png(drawBankImage()), 'far-cumbres.png': png(drawFarCumbres()), 'mid-cumbres.png': png(drawMidCumbres()) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(outDir, { recursive: true });
-  for (const [name, bytes] of Object.entries({ ...buildSierra(), ...buildMina(), ...buildCasa() })) {
+  for (const [name, bytes] of Object.entries({ ...buildSierra(), ...buildMina(), ...buildCasa(), ...buildCumbres() })) {
     writeFileSync(join(outDir, name), bytes);
     console.log(`wrote ${join(outDir, name)}`);
   }

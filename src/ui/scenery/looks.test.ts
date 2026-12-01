@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BACKDROP, BACKDROP_ART, PLANTS, SIERRA_MINA, TILE } from '../../config/tuning';
+import { BACKDROP, BACKDROP_ART, PLANTS, SIERRA, SIERRA_MINA, TILE } from '../../config/tuning';
 import { LEVELS } from '../../levels';
 import { cameraLimits } from '../camera';
 import { artSetFor, imageKey, lookFor, LOOKS, midImage, placeFor, riseShift, textureKey, VERTICAL_FACTOR, type BackdropLayer } from './looks';
@@ -150,11 +150,11 @@ describe('GDD-ART-06 a look per world', () => {
 });
 
 describe('GDD-ART-06 a World 3 level chooses its place', () => {
-  it('GDD-ART-06 place of every World 3 level: 3-1, 3-3 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-4 the casa, none outside World 3', () => {
+  it('GDD-ART-06 place of every World 3 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, none outside World 3', () => {
     const places = Object.fromEntries(LEVELS.map((e) => [e.id, placeFor(e.world, e.place)]));
-    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'barranca', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina' });
+    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina' });
     // Left out, a World 3 level's place is the barranca; outside World 3 there is none, whatever is asked.
-    expect([placeFor(3), placeFor(3, 'mina'), placeFor(3, 'casa'), placeFor(2), placeFor(2, 'mina'), placeFor(2, 'casa'), placeFor(1, 'barranca')]).toEqual(['barranca', 'mina', 'casa', null, null, null, null]);
+    expect([placeFor(3), placeFor(3, 'mina'), placeFor(3, 'casa'), placeFor(3, 'cumbres'), placeFor(2), placeFor(2, 'mina'), placeFor(2, 'casa'), placeFor(2, 'cumbres'), placeFor(1, 'barranca')]).toEqual(['barranca', 'mina', 'casa', 'cumbres', null, null, null, null, null]);
   });
 
   it('GDD-ART-06 the canyon look is the Sierra look, every other set keeps its own', () => {
@@ -211,6 +211,44 @@ describe('GDD-ART-06 a World 3 level chooses its place', () => {
   it('GDD-ART-06 casa file size: the back wall is the size the scene loads', () => {
     expect(pngSize('sierra', 'mid-casa.png')).toEqual([1920, 896]);
     expect(pngSize('sierra', 'mid-casa.png')).toEqual([1920, lookFor('sierra', 'casa').midBandArt]);
+  });
+
+  it('GDD-ART-06 cumbres look: the canyon look with the low bank as a fourth cloud and a peak shade foot', () => {
+    const c = lookFor('sierra', 'cumbres');
+    const s = LOOKS.sierra;
+    // The foot is peak shade (#5B7067), hazier than the canyon's pine deep.
+    expect(c.footColour).toBe(0x5b7067);
+    // The canyon's three streaks, then the low bank between y 96 and 106.
+    expect(c.clouds).toHaveLength(4);
+    expect(c.clouds.slice(0, 3)).toEqual(s.clouds);
+    expect(c.clouds[3]!.y).toBeGreaterThanOrEqual(96);
+    expect(c.clouds[3]!.y).toBeLessThanOrEqual(106);
+    // Everything else is the canyon's: the far band from y 84 to 200, the mid band from 148 to the floor's top at 224, its sky, its shares and decor.
+    expect([c.farTop, c.farTop + c.farBandArt / 4]).toEqual([84, 200]);
+    expect([c.midTop, c.midTop + c.midBandArt / 4]).toEqual([148, 224]);
+    expect(c.skyBands).toEqual([0x527391, 0x8aa5b8, 0xbfcdd2]);
+    expect(c.skyEnds).toEqual([240, 440]);
+    expect(c.sun).toBeNull();
+    expect([c.cloudFactor, c.farFactor, c.midFactor]).toEqual([0.1, 0.3, 0.5]);
+    expect(c.decor).toBe(SIERRA.decor);
+  });
+
+  it('GDD-ART-06 cumbres texture keys: its own far and mid, the canyon\'s sky, clouds, ground and decor', () => {
+    const images = ['sky-strips', 'cloud-3', 'far', 'mid', 'ground', 'decor'];
+    expect(images.map((i) => imageKey('sierra', 'cumbres', i))).toEqual(['sierra:sky-strips', 'sierra:cloud-3', 'sierra:far-cumbres', 'sierra:mid-cumbres', 'sierra:ground', 'sierra:decor']);
+    // The canyon keeps its own.
+    expect(imageKey('sierra', 'barranca', 'far')).toBe('sierra:far');
+    expect(imageKey('sierra', 'barranca', 'mid')).toBe('sierra:mid');
+  });
+
+  it('GDD-ART-06 cumbres files are the sizes the scene loads', () => {
+    const c = lookFor('sierra', 'cumbres');
+    expect(pngSize('sierra', 'far-cumbres.png')).toEqual([1920, c.farBandArt]);
+    expect(pngSize('sierra', 'far-cumbres.png')).toEqual([1920, 464]);
+    expect(pngSize('sierra', 'mid-cumbres.png')).toEqual([1920, c.midBandArt]);
+    expect(pngSize('sierra', 'mid-cumbres.png')).toEqual([1920, 304]);
+    // The low bank: 98 x 10 game px as measured on the drawing (`CUMBRES_BANK`, asserted in `sierra-cumbres.test.mjs`), four art px each.
+    expect(pngSize('sierra', 'cloud-3.png')).toEqual([98 * 4, 10 * 4]);
   });
 
   it('GDD-ART-06 mine files are the sizes the scene loads', () => {

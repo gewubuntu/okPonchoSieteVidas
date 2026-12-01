@@ -22,7 +22,7 @@ async function open(page: Page, isMobile: boolean): Promise<string[]> {
 /** Waits for two frames, so what a step changed is drawn (L-033). */
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-test('GDD-WLD-18 3-3 opens at its spawn on G0, drawn as the canyon, the camera at the level\'s bottom', async ({ page, isMobile }) => {
+test('GDD-WLD-18 3-3 opens at its spawn on G0, drawn as the peaks, the camera at the level\'s bottom', async ({ page, isMobile }) => {
   const errors = await open(page, isMobile);
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('3-3');
   await api(page, () => {
@@ -34,8 +34,8 @@ test('GDD-WLD-18 3-3 opens at its spawn on G0, drawn as the canyon, the camera a
   // On G0 at column 2, row 34 (GDD-WLD-18).
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ grounded: true, x: LEVEL_3_3.spawn.x, y: LEVEL_3_3.spawn.y });
   expect(LEVEL_3_3.spawn).toEqual({ x: mid(2), y: LEVEL_3_3_AT.G0.row * TILE });
-  // It names no place: the canyon, as 3-1 (GDD-ART-06).
-  expect(await api(page, () => window.__PONCHO__!.scenery())).toEqual({ set: 'sierra', midKey: 'sierra:mid', place: 'barranca' });
+  // It names the peaks: its own far and mid strips (GDD-ART-06).
+  expect(await api(page, () => window.__PONCHO__!.scenery())).toEqual({ set: 'sierra', midKey: 'sierra:mid-cumbres', place: 'cumbres' });
   // The level is 37 rows: the camera rests at its bottom limit, 37 * 16 - 272 (`level3-3.camera.test.ts`).
   expect(await api(page, () => window.__PONCHO__!.camera().scrollY)).toBe(320);
   expect(errors).toEqual([]);
