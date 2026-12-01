@@ -276,6 +276,11 @@ export class TouchControls {
     if (this.enabled) this.relayout(); // without touch there are no buttons to lay out
   }
 
+  /** GDD-CTL-03: the safe-area insets the buttons were last laid out with (none without touch), for what else keeps clear of a notch (the player chip, GDD-UI-06). */
+  safeInsets(): Insets {
+    return this.insets;
+  }
+
   /**
    * GDD-CTL-03: reads the safe-area insets and lays the buttons out again when they changed. Called every frame. Nothing without touch.
    */

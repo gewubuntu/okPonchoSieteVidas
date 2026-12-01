@@ -9,5 +9,5 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 ## On-screen texts (L-050)
 
-- Every new text the player sees goes into `src/ui/text.ts` in every language and into the GDD-UI-02 language table (the gate's test compares them), never into a helper or the scene; a tutorial tip goes into its level's tip list in `src/levels/` and into GDD-UI-05 (`src/ui/tips.test.ts` compares them).
+- Every new text the player sees goes into `src/ui/text.ts` in every language and into the GDD-UI-02 language table (the gate's test compares them), never into a helper or the scene; a text behind the GDD-CHAIN-01 switch goes into `src/chain/text.ts` and its own section's table instead, so a build with the switch off holds none of it (GDD-UI-06, L-051); a tutorial tip goes into its level's tip list in `src/levels/` and into GDD-UI-05 (`src/ui/tips.test.ts` compares them).
 - List them in the plan with their translations, found by searching all of `src/`, not only the scene.

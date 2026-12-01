@@ -154,18 +154,21 @@ test('GDD-UI-02 Up and Down move over the four rows, with no wrap-around', async
   await seed(page, savedRun());
   await openGame(page, '/');
   const chosen = (item: string) => page.waitForFunction((i) => window.__PONCHO__!.titleDrawn().menu.chosen === i, item);
+  // GDD-UI-06: Up from the first row, Continue, chooses the player chip; Down goes back to Continue.
   await page.keyboard.press('ArrowUp');
-  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('continue');
-  for (const item of ['start', 'tutorial', 'settings']) {
+  await chosen('chip');
+  for (const item of ['continue', 'start', 'tutorial', 'settings']) {
     await page.keyboard.press('ArrowDown');
     await chosen(item);
   }
   await page.keyboard.press('KeyS');
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('settings');
-  for (const item of ['tutorial', 'start', 'continue']) {
+  for (const item of ['tutorial', 'start', 'continue', 'chip']) {
     await page.keyboard.press('KeyW');
     await chosen(item);
   }
+  await page.keyboard.press('KeyW'); // and the chip is the top: no wrap-around
+  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('chip');
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(true);
 });
 

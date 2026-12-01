@@ -3,7 +3,7 @@
 import { BASE_WIDTH, PAUSE_MENU, RESULTS_MENU, TITLE_MENU, TOUCH } from '../config/tuning';
 import type { MenuItem } from '../sim/pause';
 import type { ResultsItem } from '../sim/results';
-import { titleItems, type TitleItem } from '../sim/title';
+import { titleItems, type TitleRowItem } from '../sim/title';
 
 /** A row's rectangle in game pixels. */
 export interface MenuRow<Item extends string = MenuItem> {
@@ -28,7 +28,7 @@ function stackRows<Item extends string>(items: readonly Item[], menu: { width: n
 export const layoutPauseMenu = (cssPerVirtualPx: number): MenuRow[] => stackRows(['resume', 'settings', 'quit'] as const, PAUSE_MENU, cssPerVirtualPx);
 
 /** "Start", "Tutorial" and "Settings", with "Continue" on top while a run is saved (GDD-PRG-02), the first's top at TITLE_MENU.top. */
-export const layoutTitleMenu = (cssPerVirtualPx: number, hasContinue: boolean): MenuRow<TitleItem>[] =>
+export const layoutTitleMenu = (cssPerVirtualPx: number, hasContinue: boolean): MenuRow<TitleRowItem>[] =>
   stackRows(titleItems(hasContinue), TITLE_MENU, cssPerVirtualPx);
 
 /** Three rows, "Next level", "Retry" and "Quit to title", the first's top at RESULTS_MENU.top. */
@@ -40,5 +40,5 @@ function itemAt<Item extends string>(rows: readonly MenuRow<Item>[], x: number, 
 }
 
 export const pauseMenuItemAt = (rows: readonly MenuRow[], x: number, y: number): MenuItem | null => itemAt(rows, x, y);
-export const titleMenuItemAt = (rows: readonly MenuRow<TitleItem>[], x: number, y: number): TitleItem | null => itemAt(rows, x, y);
+export const titleMenuItemAt = (rows: readonly MenuRow<TitleRowItem>[], x: number, y: number): TitleRowItem | null => itemAt(rows, x, y);
 export const resultsMenuItemAt = (rows: readonly MenuRow<ResultsItem>[], x: number, y: number): ResultsItem | null => itemAt(rows, x, y);

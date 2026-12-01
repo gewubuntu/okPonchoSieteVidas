@@ -1428,3 +1428,13 @@ Retired IDs: L-046
 - **Recurrence:** 1
 - **Promoted:** no. Guard: none (PR creation is an external `gh` command; `AGENTS.md` Conventions requires opening as draft first).
 
+## L-114 A build switch's marker came from one file of the feature, and the bundler kept another
+
+- **Date:** 2026-12-01
+- **Area:** harness, tests
+- **What went wrong:** GDD-UI-06's chip and player screen (PR #145) added one marker to `scripts/switch-check.mjs`, `connectWallet`, a key that lives only in `src/chain/text.ts`. `src/chain/player.ts` exported its handler as a top-level `Object.assign(playerEventOf, { first })`, a call the bundler must keep for its side effect, so the build with the switch off held the whole player screen's event code while `switch:check` passed. The review of #145 found it in the bundle.
+- **Root cause:** the plan chose the marker from the feature's texts and took "the scene uses it only under `CHAIN_FEATURES`" as proof that every other file of the feature is dropped; tree shaking drops a module only when nothing at its top level has a side effect, which no check read.
+- **Rule:** a feature behind the switch gives `switch:check` a marker from each of its modules the off build could keep on its own (the texts, the logic, the view), and a module behind the switch keeps no call at its top level unmarked: a call that builds an export is marked `/* @__PURE__ */` or written as a plain literal. The marker is in what that module would keep (the code a kept call reaches, not a function the bundler drops on its own) and in no text, so the build with the switch on cannot hold it from elsewhere. Show the check failing on the off build without the fix before it passes with it.
+- **Recurrence 2 (2026-12-01, PR #145, GDD-UI-06, found by the re-review):** the new marker `wallet` was also in the English text "Connect wallet", so the build with the switch on held it even with the module renamed away; the rule had asked for a marker from each module, not one held by no text. A first replacement, the state name `serverUnreachable`, was dropped before the push: the off build without the mark kept the event function and the rows, not the state function.
+- **Recurrence:** 2
+- **Promoted:** `.claude/skills/harness-feature/rules/server.md` (the switch line). Guard: `scripts/switch-check.mjs` (the marker `account`, the first row of `src/chain/player.ts`, seen failing on the off build without the `/* @__PURE__ */` mark) and `scripts/switch-check.test.mjs` ("the player module's marker is in no text and in no other marker").

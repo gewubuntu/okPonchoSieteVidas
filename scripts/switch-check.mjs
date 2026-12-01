@@ -11,10 +11,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /**
- * Texts only code behind the switch puts into a bundle: the game server's API paths (`src/chain/serverConfig.ts`), and `hiloCount`, a
- * property name of the scene's record header (GDD-TEC-09, `src/chain/recording.ts`; a property name survives minifying).
+ * Texts only code behind the switch puts into a bundle: the game server's API paths (`src/chain/serverConfig.ts`), `hiloCount`, a
+ * property name of the scene's record header (GDD-TEC-09, `src/chain/recording.ts`; a property name survives minifying), and
+ * `connectWallet`, a property name of the player screen's texts (GDD-UI-06, `src/chain/text.ts`), and `account`, the first of the player
+ * screen's rows (GDD-UI-06, `src/chain/player.ts`), a name in no text, so the check sees that module as well as the texts: a feature of
+ * several files needs a marker from each file the build could keep on its own, in what that file would keep, and in no text (L-114).
  */
-export const MARKERS = ['/api/v1/', 'hiloCount'];
+export const MARKERS = ['/api/v1/', 'hiloCount', 'connectWallet', 'account'];
 
 /** The markers found in any of `texts`, in the order of MARKERS. */
 export const chainTraces = (texts) => MARKERS.filter((marker) => texts.some((text) => text.includes(marker)));

@@ -3,6 +3,8 @@
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
 import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
+import { playerEvent } from '../chain/player';
+import { PlayerView, type PlayerDrawn } from '../chain/playerView';
 import { CHAIN_FEATURES } from '../chain/switch';
 import { sceneHeader, type SceneStart } from '../chain/recording';
 import { bossCrown, bossStart } from '../sim/boss';
@@ -96,7 +98,7 @@ import type { TileGrid } from '../sim/tilemap';
 import { isPortrait, pauseFrame, PLAYING, resumeHeld, type MenuItem, type PauseEvent, type PauseState } from '../sim/pause';
 import { checkpointRun, DEFAULT_SAVE, mergeLevels, readSave, recordClear, recordHilos, SAVE_KEY, saveText, type LevelProgress, type SavedRun } from '../sim/save';
 import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, sfxVolume, type Language, type Settings, type SettingsRow } from '../sim/settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, type TitleItem, type TitleState } from '../sim/title';
+import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
 import { hilosCollected } from '../sim/hilo';
 import { hitStopSteps } from '../sim/hitStop';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake } from '../sim/shake';
@@ -350,6 +352,13 @@ export interface PonchoDebug {
   };
   /** The title menu's rows as laid out now, in game px, for tapping them (GDD-UI-02). */
   titleMenu(): MenuRow<TitleItem>[];
+  /**
+   * GDD-UI-06: the player chip and the player screen as drawn (null with the switch off): the chip's shown state, text, whether it is chosen,
+   * its box in game px (null while hidden) and whether its `>` marker and Poncho's face are drawn; the screen's shown state, title line, rows
+   * (label, the hero's name as value, null for the others, colour), chosen row, the no-server line and whether it is shown, and the prompt
+   * upright. The rows are empty and `chosen` null while the screen is hidden or upright.
+   */
+  playerDrawn(): PlayerDrawn | null;
   /** GDD-PRG-02: the saved run as this scene knows it (the storage's, or this visit's where storage is refused), or null. */
   savedRun(): SavedRun | null;
   /** GDD-UI-02: the run's clock in steps (counts the steps in play and in respawn waits, not the pause or title screens). */
@@ -887,10 +896,12 @@ export class PlayScene extends Phaser.Scene {
   private settingsPainted: ReturnType<PonchoDebug['settingsDrawn']> = { shown: false, title: '', prompt: '', from: null, rows: [], chosen: null };
   /** GDD-UI-02: the title screen, and its menu's four item texts, the ">" in front of the chosen one, and the rows as last laid out. */
   private title: TitleState = TITLE;
-  private titleItems!: Record<TitleItem, Phaser.GameObjects.Text>;
+  private titleItems!: Record<TitleRowItem, Phaser.GameObjects.Text>;
   private titleMarker!: Phaser.GameObjects.Text;
-  private titleRows: MenuRow<TitleItem>[] = layoutTitleMenu(1, false);
+  private titleRows: MenuRow<TitleRowItem>[] = layoutTitleMenu(1, false);
   private titleScreen!: Phaser.GameObjects.Container;
+  /** GDD-UI-06: the player chip and the player screen, made only with the switch on (GDD-CHAIN-01). */
+  private playerView: PlayerView | null = null;
   private titleText!: Phaser.GameObjects.Text;
   private titleSubtitle!: Phaser.GameObjects.Text;
   private titlePromptText!: Phaser.GameObjects.Text;
@@ -1394,11 +1405,14 @@ export class PlayScene extends Phaser.Scene {
       const fit = rowsThatFit(all[0]!.h);
       const first = this.settingsFirst;
       const arrow = scrollArrowAt(scrollArrows(all, first, fit, k), at.x, at.y);
+      // GDD-UI-06: the player chip and the rows of the player screen, as drawn last.
+      const tapped = this.playerView?.tapAt(at.x, at.y, k);
       this.pauseEvents.push({
         pause: pauseMenuItemAt(layoutPauseMenu(k), at.x, at.y),
-        title: titleMenuItemAt(layoutTitleMenu(k, this.title.hasContinue), at.x, at.y),
+        title: tapped?.chip ? 'chip' : titleMenuItemAt(layoutTitleMenu(k, this.title.hasContinue), at.x, at.y),
         results: resultsMenuItemAt(layoutResultsMenu(k), at.x, at.y),
         settings: arrow ? { row: arrowTapTarget(arrow, first, fit, all.length).row, side: null } : settingsTapAt(shownSettingsRows(all, first, fit), at.x, at.y),
+        player: tapped?.player ?? null,
       });
     });
     // It pauses by itself when the tab or window loses focus, or a phone is turned upright, and never resumes by itself.
@@ -1452,6 +1466,7 @@ export class PlayScene extends Phaser.Scene {
       .container(0, 0, [veil, this.titleText, this.titleSubtitle, this.titlePoncho, this.titlePromptText, this.titleItems.continue, this.titleItems.start, this.titleItems.tutorial, this.titleItems.settings, this.titleMarker])
       .setScrollFactor(0)
       .setDepth(11);
+    this.playerView = CHAIN_FEATURES ? new PlayerView(this) : null;
     this.drawTitle();
     this.applyLanguage();
 
@@ -1544,7 +1559,9 @@ export class PlayScene extends Phaser.Scene {
         titleDrawn: () => {
           const { start, tutorial, settings } = this.titleItems;
           const texts = (this.title.hasContinue ? [this.titleItems.continue, start, tutorial, settings] : [start, tutorial, settings]);
-          const marked = this.titleMarker.visible;
+          // GDD-UI-06: the player chip's own marker stands for the chip chosen.
+          const chipMarked = this.playerView?.drawn().chip.marker === true;
+          const marked = this.titleMarker.visible || chipMarked;
           return {
             shown: this.titleScreen.visible,
             title: this.titleText.text,
@@ -1559,11 +1576,12 @@ export class PlayScene extends Phaser.Scene {
               items: texts.map((t) => t.text),
               colors: texts.map((t) => colorOf(t)),
               chosen: marked ? this.title.choice : null,
-              markerY: marked ? this.titleMarker.y : null,
+              markerY: chipMarked ? this.playerView!.drawn().chip.box!.textY : marked ? this.titleMarker.y : null,
             },
           };
         },
         titleMenu: () => this.titleRows,
+        playerDrawn: () => this.playerView?.drawn() ?? null,
         savedRun: () => this.savedRun,
         clock: () => this.run.clock,
         settingsDrawn: () => this.settingsPainted,
@@ -2836,7 +2854,7 @@ export class PlayScene extends Phaser.Scene {
     // a tap that starts the level; Escape, P and losing focus do nothing on the menu. The button that started the level counts as
     // already held, as after a resume.
     if (this.title.shown) {
-      const frame = titleFrame(this.title, this.pauseEvents, buttonsDown(input), this.settings);
+      const frame = titleFrame(this.title, this.pauseEvents, buttonsDown(input), this.settings, CHAIN_FEATURES ? playerEvent : null);
       this.title = frame.state;
       this.settings = frame.settings;
       this.pauseEvents = [];
@@ -3247,7 +3265,7 @@ export class PlayScene extends Phaser.Scene {
    * takes the title screen's place.
    */
   private drawTitle(): void {
-    this.titleScreen.setVisible(this.title.shown && this.title.settings === null);
+    this.titleScreen.setVisible(this.title.shown && this.title.settings === null && this.title.player === null);
     // The touch buttons come back on the frame the title goes, not one frame later.
     this.touch.setHidden(this.title.shown);
     const prompt = titlePrompt(this.title.portrait, TEXT[this.settings.language].sideways);
@@ -3258,12 +3276,15 @@ export class PlayScene extends Phaser.Scene {
     this.titlePoncho.setPosition(titlePonchoX(lineLeft, this.titlePonchoSprite.displayWidth), TITLE_PONCHO.feetY);
     this.titleRows = layoutTitleMenu(this.scale.displaySize.width / BASE_WIDTH, this.title.hasContinue);
     this.titleItems.continue.setVisible(false); // the loop shows it again while a run is saved
+    this.titleMarker.setVisible(false); // and the marker, where a row is chosen: the player chip can be, which has a marker of its own
     for (const row of this.titleRows) {
       const text = this.titleItems[row.item];
       const chosen = row.item === this.title.choice;
       text.setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? '#fff3dc' : '#9ba3c4').setVisible(!upright);
       if (chosen) this.titleMarker.setPosition(text.x - text.width / 2 - 8, text.y).setVisible(!upright);
     }
+    // GDD-UI-06: the chip and the player screen, with the safe-area insets and the language of this frame.
+    this.playerView?.draw(this.title, this.settings.language, this.scale.displaySize.width / BASE_WIDTH, this.touch.safeInsets());
   }
 
   /**

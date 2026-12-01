@@ -3,12 +3,21 @@
 import { TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent } from './pause';
 import { DEFAULT_SETTINGS, settingsEvent, type Settings, type SettingsRow } from './settings';
+// Type-only, so this file pulls none of the player screen's code into a build (GDD-CHAIN-01): the scene hands the handler in.
+import type { PlayerHandler, PlayerRow } from '../chain/player';
 
-/** The title menu's items, in order (GDD-UI-02): "Continue" is there only while a run is saved (GDD-PRG-02). */
-export type TitleItem = 'continue' | 'start' | 'tutorial' | 'settings';
+/**
+ * The title menu's items, in order (GDD-UI-02): "Continue" is there only while a run is saved (GDD-PRG-02). `chip` is the player chip
+ * (GDD-UI-06), chosen by Up from the first row: it is no row of the menu, and it is on the title only while the player handler is handed
+ * to `titleFrame` (the scene hands it in only with the switch on), so the build as deployed has no chip to choose.
+ */
+export type TitleItem = 'continue' | 'start' | 'tutorial' | 'settings' | 'chip';
 
-/** The items shown, in menu order: Up chooses the one before, Down the one after. */
-export const titleItems = (hasContinue: boolean): readonly TitleItem[] => (hasContinue ? ['continue', 'start', 'tutorial', 'settings'] : ['start', 'tutorial', 'settings']);
+/** The rows of the title menu: every item but the player chip. */
+export type TitleRowItem = Exclude<TitleItem, 'chip'>;
+
+/** The menu rows shown, in menu order: Up chooses the one before, Down the one after. The player chip is not one of them. */
+export const titleItems = (hasContinue: boolean): readonly TitleRowItem[] => (hasContinue ? ['continue', 'start', 'tutorial', 'settings'] : ['start', 'tutorial', 'settings']);
 
 /** What starts the game from the title (GDD-UI-02): "Start" plays what it plays, "Tutorial" always plays 0-1, "Continue" resumes the saved run. */
 export type TitleStart = 'continue' | 'start' | 'tutorial';
@@ -25,9 +34,11 @@ export interface TitleState {
   readonly hasContinue: boolean;
   /** The chosen row of the settings screen, or null while it is closed. It opens on `master`, every time. */
   readonly settings: SettingsRow | null;
+  /** GDD-UI-06: the chosen row of the player screen, or null while it is closed. It opens on its first row, every time. */
+  readonly player: PlayerRow | null;
 }
 
-export const TITLE: TitleState = { shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false };
+export const TITLE: TitleState = { shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null };
 
 /** The title as it opens when the game opens: on "Continue" while a run is saved (GDD-PRG-02), else on "Start". */
 export const titleOpen = (hasContinue: boolean): TitleState => ({ ...TITLE, choice: hasContinue ? 'continue' : 'start', hasContinue });
@@ -46,22 +57,28 @@ const START_BITS = 2 | 4 | 8 | 16;
  * settings screen closed. When several start events land in one frame the last one decides; a new game-button press counts as Start
  * only when no start event came. Picking Settings or a tap on its row opens the settings screen (see `settingsEvent`). Start on a
  * gamepad starts too, but on the settings screen it leaves it (GDD-CTL-02). Escape, P and losing focus do nothing on the menu.
- * `start` is null while the title stays up.
+ * With the player chip on the title (GDD-UI-06) Up from the first row chooses it and Down goes back; picking it or a tap on it opens
+ * the player screen, which `player` (see `playerEvent`, handed in only with the switch on) reads in the settings screen's way: Escape,
+ * P and the gamepad's start leave it (the pause button's place is a plain spot, as on the settings screen), and so does Back, which chooses the chip again. With no `player` handed in
+ * the chip opens nothing. `start` is null while the title stays up.
  */
 export function titleFrame(
   state: TitleState,
   events: readonly PauseEvent[],
   down: number,
   settings: Settings = DEFAULT_SETTINGS,
+  player: PlayerHandler | null = null,
 ): { state: TitleState; settings: Settings; start: TitleStart | null } {
   if (!state.shown) return { state, settings, start: null };
   let { portrait, choice } = state;
   const items = titleItems(state.hasContinue);
   let row = state.settings;
+  // Without the handler the player screen cannot be open.
+  let playerRow = player === null ? null : state.player;
   let values = settings;
   let pressed: TitleStart | null = null;
-  // Whether the settings screen was open at any time in the frame: a game button pressed while it was open is no start.
-  let opened = row !== null;
+  // Whether the settings or player screen was open at any time in the frame: a game button pressed while it was open is no start.
+  let opened = row !== null || playerRow !== null;
   for (const e of events) {
     if (e === 'portrait') portrait = true;
     else if (e === 'landscape') portrait = false;
@@ -78,24 +95,38 @@ export function titleFrame(
         row = result.row;
         values = result.settings;
       }
-    } else if (e === 'menuUp') choice = items[Math.max(items.indexOf(choice) - 1, 0)]!;
-    else if (e === 'menuDown') choice = items[Math.min(items.indexOf(choice) + 1, items.length - 1)]!;
+    } else if (playerRow !== null) {
+      const result = player!(playerRow, e);
+      if (result === 'back') {
+        playerRow = null;
+        choice = 'chip';
+      } else playerRow = result.row;
+    } else if (e === 'menuUp') {
+      if (choice === 'chip' || (player !== null && choice === items[0])) choice = 'chip';
+      else choice = items[Math.max(items.indexOf(choice) - 1, 0)]!;
+    } else if (e === 'menuDown') choice = choice === 'chip' ? items[0]! : items[Math.min(items.indexOf(choice) + 1, items.length - 1)]!;
     else if (e === 'pick') {
       if (choice === 'settings') row = 'master';
+      else if (choice === 'chip') playerRow = player === null ? null : player.first;
       else pressed = choice;
-      opened ||= row !== null;
+      opened ||= row !== null || playerRow !== null;
     } else if (typeof e === 'object') {
       if (e.title === 'settings') row = 'master';
+      else if (e.title === 'chip') playerRow = player === null ? null : player.first;
       else pressed = e.title === 'tutorial' || e.title === 'continue' ? e.title : 'start';
-      opened ||= row !== null;
+      opened ||= row !== null || playerRow !== null;
     } else if (e === 'button' || e === 'start') pressed = 'start';
   }
   // A start counts only in a frame that ends sideways with the settings screen closed, so a tap and a turn upright in one
   // frame do not start the level, and a game button held through the settings screen, or pressed while it was open in this frame,
   // is no new press after it.
   const newPress = !opened && (down & ~state.buttonsHeld & START_BITS) !== 0;
-  const start = portrait || row !== null ? null : (pressed ?? (newPress ? 'start' : null));
-  return { state: { shown: start === null, portrait, buttonsHeld: down, choice, settings: row, hasContinue: state.hasContinue }, settings: values, start };
+  const start = portrait || row !== null || playerRow !== null ? null : (pressed ?? (newPress ? 'start' : null));
+  return {
+    state: { shown: start === null, portrait, buttonsHeld: down, choice, settings: row, hasContinue: state.hasContinue, player: playerRow },
+    settings: values,
+    start,
+  };
 }
 
 /**
