@@ -1,7 +1,7 @@
 // GDD-CHAIN-01 ("Behind a switch"): a production build holds none of the lives, wallet and Pal features. `npm run switch:check` builds
 // the game twice into folders of its own under the system's temporary folder, removed afterwards (so `dist/` is left as it is): once
 // with PONCHO_CHAIN unset, as CI and the deploy build it, whose JavaScript must hold no trace of the features; and once with
-// PONCHO_CHAIN=on, whose JavaScript must hold one, the control that shows the check can see what it looks for. Each feature added
+// PONCHO_CHAIN=on, whose JavaScript must hold every marker, the control that shows the check can see what it looks for. Each feature added
 // behind the switch adds its marker to MARKERS.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -18,6 +18,15 @@ export const MARKERS = ['/api/v1/', 'hiloCount'];
 
 /** The markers found in any of `texts`, in the order of MARKERS. */
 export const chainTraces = (texts) => MARKERS.filter((marker) => texts.some((text) => text.includes(marker)));
+
+/**
+ * The line that fails the build with the switch on, or null: it must hold every marker, or the off build's check stops seeing the code that
+ * marker stands for (a renamed property, a minifier that drops it) and still passes.
+ */
+export const missingOnProblem = (onTraces) => {
+  const missing = MARKERS.filter((marker) => !onTraces.includes(marker));
+  return missing.length > 0 ? `the build with PONCHO_CHAIN=on lacks ${missing.join(', ')}, so the check cannot see it` : null;
+};
 
 /** The text of every `.js` file under `dir` (a build, which holds no folder of that name). */
 const scripts = (dir) =>
@@ -39,7 +48,7 @@ function build(chain) {
   }
 }
 
-/** Exit 0 with two `ok` lines when the build with the switch off holds no trace and the one with it on does; otherwise 1 and one line. */
+/** Exit 0 with two `ok` lines when the build with the switch off holds no marker and the one with it on holds every one; otherwise 1 and one line. */
 function main() {
   const off = build(undefined);
   if (off === null) return fail('the build with PONCHO_CHAIN unset failed');
@@ -49,7 +58,8 @@ function main() {
   const on = build('on');
   if (on === null) return fail('the build with PONCHO_CHAIN=on failed');
   const onTraces = chainTraces(on);
-  if (onTraces.length === 0) return fail(`the build with PONCHO_CHAIN=on holds none of ${MARKERS.join(', ')}, so the check cannot see them`);
+  const problem = missingOnProblem(onTraces);
+  if (problem !== null) return fail(problem);
   console.log(`ok    the build with PONCHO_CHAIN=on holds ${onTraces.join(', ')}`);
   return 0;
 }

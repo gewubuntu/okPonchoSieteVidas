@@ -64,6 +64,48 @@ test('GDD-TEC-09 a level played by keys replays from the scene\'s record to the 
   expect(r.hashes.at(-1)).toBe(now.hash);
 });
 
+/** The centre of a touch button on the page, in CSS px (as `e2e/touch.spec.ts` finds it). */
+async function buttonAt(page: Page, id: 'right' | 'jump' | 'pause'): Promise<{ x: number; y: number; id: number }> {
+  const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === id)!;
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480; // CSS px per virtual px
+  return { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k, id: { right: 1, jump: 2, pause: 3 }[id] };
+}
+
+test('GDD-TEC-09 GDD-CTL-03 a level played by touch replays from the scene\'s record, a pause with fingers down included', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await start(page, true); // 0-1 the phone way
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
+  const [right, jump, pause] = [await buttonAt(page, 'right'), await buttonAt(page, 'jump'), await buttonAt(page, 'pause')];
+  // Real fingers held across frames (L-032): a touchStart lists every finger down, a touchEnd the fingers that lift. Right held, then Jump added.
+  const cdp = await page.context().newCDPSession(page);
+  const touches = (type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await touches('touchStart', [right]);
+  await stepsMore(page, 40);
+  await touches('touchStart', [right, jump]);
+  await stepsMore(page, 5);
+  // The pause button tapped with Right and Jump still down, and tapped again to resume: both are marked held as the pause ends.
+  await touches('touchStart', [right, jump, pause]);
+  await touches('touchEnd', [pause]);
+  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
+  await frames(page);
+  await touches('touchStart', [right, jump, pause]);
+  await touches('touchEnd', [pause]);
+  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  await stepsMore(page, 5);
+  await touches('touchEnd', []);
+  await page.waitForFunction(() => !window.__PONCHO__!.state().jumpWasHeld); // a step has seen the release (L-022)
+  await stepsMore(page, 20);
+  await api(page, () => window.__PONCHO__!.pause(true));
+  const now = await seen(page);
+  const r = replayed(now.record);
+  expect(r.record.header).toMatchObject({ start: 'start', level: '0-1', lives: 7, resume: null });
+  expect(r.held).toBeGreaterThanOrEqual(1);
+  expect(r.record.entries.some((e) => !e.held && e.input.move === 1)).toBe(true); // Right was read from the touch button
+  expect(r.steps).toBe(now.ticks);
+  expect(r.hashes.at(-1)).toBe(now.hash);
+});
+
 test('GDD-TEC-09 Quit to title begins a new record', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await boot(page, '/?level=1-1');

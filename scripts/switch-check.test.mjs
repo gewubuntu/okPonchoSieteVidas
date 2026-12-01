@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chainTraces } from './switch-check.mjs';
+import { chainTraces, missingOnProblem } from './switch-check.mjs';
 
 describe('GDD-CHAIN-01 switch-check', () => {
   it('GDD-CHAIN-01 finds the marker in any text', () => {
@@ -11,6 +11,14 @@ describe('GDD-CHAIN-01 switch-check', () => {
     expect(chainTraces([])).toEqual([]);
     // The marker ends with its slash.
     expect(chainTraces(['/api/v2/', '/api/v1'])).toEqual([]);
+  });
+
+  it('GDD-CHAIN-01 the build with the switch on must hold every marker', () => {
+    expect(missingOnProblem(['/api/v1/', 'hiloCount'])).toBeNull();
+    // One marker gone (GDD-TEC-09's renamed, say): the other one alone does not pass.
+    expect(missingOnProblem(['/api/v1/'])).toBe('the build with PONCHO_CHAIN=on lacks hiloCount, so the check cannot see it');
+    expect(missingOnProblem(['hiloCount'])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, so the check cannot see it');
+    expect(missingOnProblem([])).toBe('the build with PONCHO_CHAIN=on lacks /api/v1/, hiloCount, so the check cannot see it');
   });
 
   it('GDD-CHAIN-01 importing the check runs no build', () => {
