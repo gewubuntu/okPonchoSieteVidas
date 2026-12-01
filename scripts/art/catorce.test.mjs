@@ -51,7 +51,7 @@ const lampsOf = (look) => LAMPS.map(([x, y]) => frame(look).get(BOX.x0 + x + 1, 
 describe('GDD-BOS-04 La Catorce art', { timeout: 120_000 }, () => {
   it('GDD-BOS-04 art sheet: the committed PNGs are the ones the script makes, the sheet under the phone\'s texture limit', () => {
     const built = buildCatorce();
-    expect(Object.keys(built).sort()).toEqual(['catorce-plume.png', 'la-catorce.png']);
+    expect(Object.keys(built).sort()).toEqual(['catorce-fx.png', 'catorce-plume.png', 'la-catorce.png']);
     for (const [name, bytes] of Object.entries(built)) expect(bytes.equals(readFileSync(join(dir, name))), name).toBe(true);
     // A PNG's width and height are the IHDR's first two words.
     const size = (bytes) => [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];

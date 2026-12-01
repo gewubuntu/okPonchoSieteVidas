@@ -185,3 +185,99 @@ test('GDD-BOS-04 catorce: defeated, no lamp lit, three outlines on the bar', asy
   await drawnAs(page, { look: 'wreck', flash: null, lamps: 0, plume: null });
   await shot(page, info, 'catorce-defeated');
 });
+
+// GDD-BOS-04: her tells (la purga, her rock, the sparks under her wheels, the puffs of her charge, her slam's burst, her smoke rings, the studs'
+// white, the shed's shake in phases 2 and 3). Each is reached by the debug steps from her phase's start (L-045) and asserts its state right
+// before the picture (L-016), her state and what was drawn read in one callback (L-033).
+
+test('GDD-BOS-04 catorce: her telegraph, la purga along the floor ahead of her, rocked back, studs white', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  await page.evaluate(() => window.__PONCHO__!.step(2));
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'telegraph', age: 2, x: 400, armoured: true });
+  // Age 2: la purga's first frame from her front edge (368) 48 px out; rocked 1 px back; her studs drawn; the sparks under her three wheels.
+  await page.waitForFunction(() => {
+    const d = window.__PONCHO__!;
+    const fx = d.catorceFxDrawn()!;
+    return fx.purga !== null && fx.purga.x0 === 320 && fx.purga.x1 === 368 && fx.studs !== null && fx.sparks.length === 3 && Math.abs(d.catorceDrawn()!.rock - 1) < 0.01;
+  });
+  await shot(page, info, 'catorce-telegraph-purga');
+});
+
+test('GDD-BOS-04 catorce: her charge, a trail of puffs left behind her, sparks under her wheels', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  expect(await stepToMode(page, 'charge')).toBeLessThan(100);
+  await page.evaluate(() => window.__PONCHO__!.step(45));
+  // Charge age 45 at 80 px/s: a chuff at ages 19 and 38 (a turn of her wheels, 25.13 px), so two puffs on screen (they live 30 steps: the one
+  // at 57 is not born yet, and an older one would be gone).
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'charge', age: 45, dir: -1 });
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.particles.filter((p) => p.kind === 'puff').length === 2 && fx.sparks.length === 3 && fx.purga === null;
+  });
+  await shot(page, info, 'catorce-charge-trail');
+});
+
+test('GDD-BOS-04 catorce: phase 3, her faster charge, three puffs in 30 steps, sparks under her wheels', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 2);
+  expect(await stepToMode(page, 'charge')).toBeLessThan(100);
+  await page.evaluate(() => window.__PONCHO__!.step(40));
+  // Charge age 40 at 150 px/s (2.5 px a step): a chuff every 10 steps, at ages 11, 21 and 31, all three alive.
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'charge', age: 40, hits: 2, dir: -1 });
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.particles.filter((p) => p.kind === 'puff').length === 3 && fx.sparks.length === 3 && fx.purga === null;
+  });
+  await shot(page, info, 'catorce-charge-trail-phase3');
+});
+
+test('GDD-BOS-04 catorce: her slam at the left stop, a fountain of brake sparks and dust either side', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Her first slam is step 270 of a fresh phase 1: three steps on, her rest's age 3.
+  await page.evaluate(() => window.__PONCHO__!.step(273));
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'rest', age: 3, x: 80, armoured: false });
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.particles.filter((p) => p.kind === 'brake').length >= 4 && fx.particles.filter((p) => p.kind === 'dust').length === 2 && fx.studs === null;
+  });
+  await shot(page, info, 'catorce-slam-burst');
+});
+
+test('GDD-BOS-04 catorce: at rest, a ring of smoke from her stack', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Her first rest, 45 steps in (age 45): the ring born at age 30 is 15 steps up, on its first frame; the burst of her slam is gone.
+  await page.evaluate(() => window.__PONCHO__!.step(315));
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'rest', age: 45, x: 80, armoured: false });
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.particles.length === 1 && fx.particles[0]!.kind === 'ring';
+  });
+  await shot(page, info, 'catorce-rest-ring');
+});
+
+test("GDD-BOS-04 catorce: phase 2's slam shakes the shed 1 px down, then 1 px up", async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 1);
+  // Poncho on home's right tile (x 248), so the left tile that her slam shakes down does not take him with it.
+  await page.evaluate(() => window.__PONCHO__!.teleport(248, 160));
+  const slam = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let prev = d.catorce()!.mode;
+    for (let n = 0; n < 400; n++) {
+      d.step(1);
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') return n;
+      prev = mode;
+    }
+    return 400;
+  });
+  expect(slam).toBeLessThan(400);
+  // The shake's age 0: the world drawn 1 px lower (the camera 1 px up), the brake sparks at her wheel.
+  expect(await page.evaluate(() => window.__PONCHO__!.shake())).toMatchObject({ px: 1, age: 0, offset: 1 });
+  await page.waitForFunction(() => window.__PONCHO__!.cameraScrollY() === -1);
+  await page.waitForFunction(() => window.__PONCHO__!.catorceFxDrawn()!.particles.filter((p) => p.kind === 'brake').length === 10);
+  await shot(page, info, 'catorce-phase2-shake-down');
+  await page.evaluate(() => window.__PONCHO__!.step(2));
+  expect(await page.evaluate(() => window.__PONCHO__!.shake())).toMatchObject({ px: 1, age: 2, offset: -1 });
+  await page.waitForFunction(() => window.__PONCHO__!.cameraScrollY() === 1);
+  await page.waitForFunction(() => window.__PONCHO__!.catorceFxDrawn()!.particles.filter((p) => p.kind === 'brake').length >= 4);
+  await shot(page, info, 'catorce-phase2-shake-up');
+});

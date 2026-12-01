@@ -182,7 +182,7 @@ describe('GDD-ART-06 the heights set, 3-3 Las Cumbres', () => {
     const gaps = [];
     for (let x = 0; x < 1920; x++) for (let y = (200 - 148) * 4; y < 304; y++) if (mid.get(x, y) === null) gaps.push(`${x},${y}`);
     expect(gaps).toEqual([]);
-    // The foot: the last four game rows (art rows 288 to 303) all peak shade, as the strip goes into it through a checker above.
+    // The foot: the last four game rows (art rows 288 to 303) all peak shade, the crags' body above them peak shade too, so the strip goes into it flat (no checker).
     for (let x = 0; x < 1920; x++) for (let y = 288; y < 304; y++) expect(mid.get(x, y), `foot ${x},${y}`).toBe(PEAK_SHADE);
     // The crags' tops between y 160 and 200.
     const tops = Array.from({ length: 480 }, (_, x) => firstPainted(mid, x * 4) / 4 + 148);

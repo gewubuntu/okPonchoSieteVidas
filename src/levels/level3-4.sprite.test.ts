@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { catorceFxLook, catorceTells, stepCatorceFx, type CatorceFx } from '../ui/catorceFx';
 import { catorcePose } from '../ui/catorcePose';
-import { CATORCE_LOOKS } from '../ui/catorceLooks';
+import { CATORCE_FX_LOOKS, CATORCE_LOOKS } from '../ui/catorceLooks';
 import { runBot } from './bots';
 import { base, fightTasks } from './level3-4.drive';
 import { LEVEL_3_4 } from './level3-4';
@@ -37,5 +38,33 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
     const kinds = new Set([...looks].map((l) => l.replace(/\d.*$/, '')));
     expect(kinds).toEqual(new Set(['defeated', 'defeatedWhite', 'hurt', 'hurtWhite', 'rest', 'run', 'slam', 'slamRed', 'spin', 'spinRed', 'wreck']));
     expect(looks.has('slamRed1')).toBe(true);
+  });
+
+  it('GDD-BOS-04 her effects stay on screen and few over the whole fight', () => {
+    // The tells' particles and la purga, over the bot's whole fight (L-059): each look is one of the effects sheet's, its middle (dust and la purga by
+    // their bottoms, on the floor) is on the screen, there are never more than 24 at once, and every kind is seen.
+    const b = runBot(fightTasks(), base(), LEVEL_3_4, 4000);
+    expect(b.states).toHaveLength(1367);
+    const all = [base(), ...b.states];
+    let fx: readonly CatorceFx[] = [];
+    let most = 0;
+    const kinds = new Set<string>();
+    for (const [i, r] of all.entries()) {
+      if (i > 0) fx = stepCatorceFx(fx, all[i - 1]!, r, LEVEL_3_4);
+      most = Math.max(most, fx.length);
+      for (const p of fx) {
+        const look = catorceFxLook(p);
+        const at = `step ${i} ${p.kind} ${p.i} age ${p.age}`;
+        kinds.add(p.kind);
+        expect(CATORCE_FX_LOOKS, at).toContain(look.look);
+        expect([look.y >= 0, look.y <= FLOOR], at).toEqual([true, true]);
+        // The shed's walls stop them (`stepCatorceFx`): every middle inside x 0 to 480, phase 3's wall slams included.
+        expect([look.x >= 0, look.x <= 480], at).toEqual([true, true]);
+      }
+      const tells = catorceTells(DEF, r.catorce!);
+      if (tells.purga) expect([tells.purga.box.x0 >= 0, tells.purga.box.x1 <= 480, tells.purga.box.y1], `step ${i} purga`).toEqual([true, true, FLOOR]);
+    }
+    expect(most).toBeLessThanOrEqual(24);
+    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust']));
   });
 });

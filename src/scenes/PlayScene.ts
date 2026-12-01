@@ -30,6 +30,7 @@ import estrellaRopePng from '../../assets/sprites/boss/rope.png';
 import estrellaCablePng from '../../assets/sprites/boss/cable.png';
 import laCatorcePng from '../../assets/sprites/boss/la-catorce.png';
 import catorcePlumePng from '../../assets/sprites/boss/catorce-plume.png';
+import catorceFxPng from '../../assets/sprites/boss/catorce-fx.png';
 import alacranPng from '../../assets/sprites/enemies/alacran.png';
 import zopilotePng from '../../assets/sprites/enemies/zopilote.png';
 import cactusPng from '../../assets/sprites/enemies/cactus.png';
@@ -85,7 +86,8 @@ import { catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
-import { lookInfo } from '../ui/catorceLooks';
+import { catorceFxLook, catorceTells, stepCatorceFx, studsBox, type CatorceFx } from '../ui/catorceFx';
+import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, lookInfo } from '../ui/catorceLooks';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
 import { blockAt } from '../sim/block';
@@ -612,7 +614,14 @@ export interface PonchoDebug {
    * it faces left, the lamps it shows lit (0 defeated), its flash ('red' or 'white' by the look, else null), and the plume's drawn box and
    * frame (null when not shown).
    */
-  catorceDrawn(): { body: { x0: number; x1: number; y0: number; y1: number }; look: string; left: boolean; lamps: number; flash: 'red' | 'white' | null; plume: { x0: number; x1: number; y0: number; y1: number; frame: number } | null } | null;
+  catorceDrawn(): { body: { x0: number; x1: number; y0: number; y1: number }; look: string; left: boolean; lamps: number; flash: 'red' | 'white' | null; plume: { x0: number; x1: number; y0: number; y1: number; frame: number } | null; rock: number } | null;
+  /**
+   * GDD-BOS-04: La Catorce's tells as last drawn, or null in a level without her, read back from the images (the visible ones only): the
+   * particles (`kind` 'ring', 'puff', 'brake' or 'dust', the frame's name in `look`, the image's x and y, whether it is mirrored), la purga's
+   * drawn box (from the image's corners) with its frame and whether it is mirrored, the sparks under her wheels (x, y, frame, mirrored) and the
+   * white studs' drawn box and whether it is mirrored; null for la purga and the studs when not shown. `catorceDrawn().rock` is how far her body was drawn from its box (rock, px across).
+   */
+  catorceFxDrawn(): { particles: { kind: string; look: string; x: number; y: number; flip: boolean }[]; purga: { x0: number; x1: number; y0: number; y1: number; look: string; flip: boolean } | null; sparks: { x: number; y: number; look: string; flip: boolean }[]; studs: { x0: number; x1: number; y0: number; y1: number; flip: boolean } | null } | null;
   /**
    * GDD-BOS-04: La Catorce's home tiles as last drawn, read from what was drawn (as `crumbles`): their state at that draw, `look` ('ledge' or
    * 'placeholder'), `x` the drawn tile's left edge (its column's edge, 1 px either side while it shakes in its warning), `frame` (1 in its
@@ -680,6 +689,13 @@ let worldLivesThisVisit: Readonly<Record<string, number>> = {};
 
 /** GDD-UI-02, GDD-PRG-02: the level each world's run has reached as last set in this visit, so a new scene has it where the browser refuses storage. It wins over the storage's. */
 let worldAtThisVisit: Readonly<Record<string, string>> = {};
+
+
+/** An image's drawn box, from its corners (L-010: what was drawn, not what was asked). */
+const drawnBox = (image: Phaser.GameObjects.Image) => {
+  const [topLeft, bottomRight] = [image.getTopLeft(), image.getBottomRight()];
+  return { x0: topLeft.x, x1: bottomRight.x, y0: topLeft.y, y1: bottomRight.y };
+};
 
 /**
  * GDD-UI-02, GDD-PRG-02, GDD-LIFE-05: how the game opens: on the title over the level "Start" plays, with the lives it gives (`startLevel`:
@@ -819,6 +835,17 @@ export class PlayScene extends Phaser.Scene {
   private catorceSprite!: Phaser.GameObjects.Image;
   private catorcePlumeSprite!: Phaser.GameObjects.Image;
   private catorcePainted: ReturnType<PonchoDebug['catorceDrawn']> = null;
+  /**
+   * GDD-BOS-04: her tells' effects (`catorceFx`, `src/ui/catorceFx.ts`): the particles of her smoke, sparks and dust (`catorceFx`, one image
+   * each from a pool), la purga's steam, the three sparks under her wheels and the studs' white overlay, and what was last drawn of them
+   * (`PonchoDebug.catorceFxDrawn`).
+   */
+  private catorceFx: readonly CatorceFx[] = [];
+  private catorceFxImages: Phaser.GameObjects.Image[] = [];
+  private catorcePurgaImage!: Phaser.GameObjects.Image;
+  private catorceSparkImages: Phaser.GameObjects.Image[] = [];
+  private catorceStudsImage!: Phaser.GameObjects.Image;
+  private catorceFxPainted: ReturnType<PonchoDebug['catorceFxDrawn']> = null;
   private homeGfx!: Phaser.GameObjects.Graphics;
   private homeImages: Phaser.GameObjects.Image[] | null = null;
   private homePainted: ReturnType<PonchoDebug['homeDrawn']> = [];
@@ -1064,6 +1091,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.level.catorce) {
       this.load.spritesheet('catorce', laCatorcePng, { frameWidth: CATORCE_ART.frameW * ART_SCALE, frameHeight: CATORCE_ART.frameH * ART_SCALE });
       this.load.spritesheet('catorce-plume', catorcePlumePng, { frameWidth: CATORCE_ART.plume.w * ART_SCALE, frameHeight: CATORCE_ART.plume.h * ART_SCALE });
+      this.load.image('catorce-fx', catorceFxPng);
     }
     // GDD-ENM-02: the enemies and the defeat poof, one row of frames each (`ENEMY_LOOKS`). Every level loads them, they are small, but the
     // Armadillo's and the Cacomixtle's, each only in a level that has one (GDD-ENM-04, GDD-TEC-03; `sheetsFor`).
@@ -1196,6 +1224,15 @@ export class PlayScene extends Phaser.Scene {
     if (this.level.catorce) {
       this.catorceSprite = this.add.image(0, 0, 'catorce', 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(3);
       this.catorcePlumeSprite = this.add.image(0, 0, 'catorce-plume', 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(2.9);
+      // Her tells' sheet is one image: each frame is cut by name, its cell in art px.
+      for (const look of CATORCE_FX_LOOKS) {
+        const { x, y, w, h } = CATORCE_FX_FRAMES[look];
+        this.textures.get('catorce-fx').add(look, 0, x * ART_SCALE, y * ART_SCALE, w * ART_SCALE, h * ART_SCALE);
+      }
+      const fxImage = (frame: string, depth: number) => this.add.image(0, 0, 'catorce-fx', frame).setScale(1 / ART_SCALE).setDepth(depth).setVisible(false);
+      this.catorcePurgaImage = fxImage('purga0', 2.95).setOrigin(0, 1);
+      this.catorceSparkImages = [0, 1, 2].map(() => fxImage('spark0', 3.1).setOrigin(0.5, 1));
+      this.catorceStudsImage = fxImage('studs', 3.05).setOrigin(0);
       this.homeGfx = this.add.graphics().setDepth(1);
       this.homeImages = this.drawsLedges() ? this.level.catorce.home.map((h) => this.add.image(h.col * TILE, h.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
       this.drawCatorce();
@@ -1705,10 +1742,12 @@ export class PlayScene extends Phaser.Scene {
           return c ? { x: c.x, mode: c.mode, age: c.age, hits: c.hits, dir: c.dir, armoured: c.armoured, home: c.home.map((h) => h.phase) } : null;
         },
         catorceDrawn: () => this.catorcePainted,
+        catorceFxDrawn: () => this.catorceFxPainted,
         homeDrawn: () => this.homePainted,
         setCatorce: (hits) => {
           if (!this.level.catorce) return;
           this.devRun({ ...this.run, catorce: catorceStart(this.level.catorce, hits) });
+          this.catorceFx = [];
         },
         setCart: (i, phase, m) => {
           if (this.run.carts[i] === undefined) return;
@@ -1840,6 +1879,7 @@ export class PlayScene extends Phaser.Scene {
     this.catorcePainted = null;
     this.homePainted = [];
     const c = this.run.catorce;
+    const def = this.level.catorce!;
     const sprite = this.catorceSprite;
     const plume = this.catorcePlumeSprite;
     sprite.setVisible(c !== null);
@@ -1847,21 +1887,63 @@ export class PlayScene extends Phaser.Scene {
     this.homeImages?.forEach((im) => im.setVisible(false));
     if (!c) {
       plume.setVisible(false);
+      this.drawCatorceFx(null);
       return;
     }
     this.drawHome(c.home);
-    const pose = catorcePose(this.level.catorce!, c);
-    sprite.setPosition(pose.body.x0 - CATORCE_ART.boxX, pose.body.y0 - CATORCE_ART.boxY).setFrame(pose.frame);
-    plume.setPosition(pose.plume?.box.x0 ?? 0, pose.plume?.box.y0 ?? 0).setFrame(pose.plume?.frame ?? 0).setVisible(pose.plume !== null);
+    const pose = catorcePose(def, c);
+    // GDD-BOS-04: she rocks back in her telegraph's first steps, drawn only: her sprite and her plume move, her box does not.
+    const { rock } = catorceTells(def, c);
+    sprite.setPosition(pose.body.x0 - CATORCE_ART.boxX + rock, pose.body.y0 - CATORCE_ART.boxY).setFrame(pose.frame);
+    plume.setPosition((pose.plume?.box.x0 ?? 0) + rock, pose.plume?.box.y0 ?? 0).setFrame(pose.plume?.frame ?? 0).setVisible(pose.plume !== null);
     // L-010: what was drawn is read back from the images (their drawn corners, their frames, the plume's visibility), not from the pose.
     // Her box is boxX in from her frame's left and right edges and boxY down from its top, its bottom the frame's: read from the drawn corners, so
-    // a changed origin or scale is caught too.
+    // a changed origin or scale is caught too. The rock is how far that is from the box.
     const [top, bottom] = [sprite.getTopLeft(), sprite.getBottomRight()];
     const [plumeTop, plumeBottom] = [plume.getTopLeft(), plume.getBottomRight()];
+    const body = { x0: top.x + CATORCE_ART.boxX, x1: bottom.x - CATORCE_ART.boxX, y0: top.y + CATORCE_ART.boxY, y1: bottom.y };
     this.catorcePainted = {
-      body: { x0: top.x + CATORCE_ART.boxX, x1: bottom.x - CATORCE_ART.boxX, y0: top.y + CATORCE_ART.boxY, y1: bottom.y },
+      body,
       ...lookInfo(Number(sprite.frame.name)),
       plume: plume.visible ? { x0: plumeTop.x, x1: plumeBottom.x, y0: plumeTop.y, y1: plumeBottom.y, frame: Number(plume.frame.name) } : null,
+      rock: body.x0 - pose.body.x0,
+    };
+    this.drawCatorceFx(c);
+  }
+
+  /**
+   * La Catorce's tells (GDD-BOS-04), after her sprite: each particle (`catorceFxLook`) from a pool of images, la purga's steam along the floor
+   * ahead of her, the three sparks under her wheels and the studs' white overlay, from `catorceTells` and `studsBox`. Each image has its frame,
+   * origin, depth, mirroring, position and visibility set every frame (L-069); `c` is null when the run has no state for her. What was drawn
+   * is read back from the images (`PonchoDebug.catorceFxDrawn`, L-010).
+   */
+  private drawCatorceFx(c: NonNullable<RunState['catorce']> | null): void {
+    const def = this.level.catorce!;
+    this.catorceFx.forEach((fx, i) => {
+      const look = catorceFxLook(fx);
+      while (this.catorceFxImages.length <= i) this.catorceFxImages.push(this.add.image(0, 0, 'catorce-fx', 'puff0').setScale(1 / ART_SCALE));
+      // A ring and a puff are smoke behind her, with her plume; the brake sparks and the dust in front of her wheels. The dust stands on its bottom.
+      const smoke = fx.kind === 'ring' || fx.kind === 'puff';
+      this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, fx.kind === 'dust' ? 1 : 0.5).setDepth(smoke ? 2.9 : 3.1).setFlipX(look.flip).setPosition(look.x, look.y);
+    });
+    this.catorceFxImages.forEach((image, i) => image.setVisible(i < this.catorceFx.length));
+    const tells = c ? catorceTells(def, c) : null;
+    const purga = this.catorcePurgaImage.setVisible(tells?.purga != null);
+    if (tells?.purga) purga.setFrame(`purga${tells.purga.frame}`).setFlipX(tells.purga.flip).setPosition(tells.purga.box.x0, tells.purga.box.y1);
+    this.catorceSparkImages.forEach((image, i) => {
+      const spark = tells?.sparks[i];
+      image.setVisible(spark !== undefined);
+      if (spark) image.setFrame(`spark${spark.frame}`).setFlipX(spark.flip).setPosition(spark.x, spark.y);
+    });
+    const studs = c ? studsBox(def, c) : null;
+    this.catorceStudsImage.setVisible(studs !== null);
+    if (studs) this.catorceStudsImage.setFlipX(c!.dir < 0).setPosition(studs.x0, studs.y0);
+    this.catorceFxPainted = {
+      // Every visible image of the pool, so one left showing past the particles' end is read too (named 'stale': no particle has it).
+      particles: this.catorceFxImages.flatMap((image, i) => (image.visible ? [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, flip: image.flipX }] : [])),
+      purga: purga.visible ? { ...drawnBox(purga), look: purga.frame.name, flip: purga.flipX } : null,
+      sparks: this.catorceSparkImages.filter((image) => image.visible).map((image) => ({ x: image.x, y: image.y, look: image.frame.name, flip: image.flipX })),
+      studs: this.catorceStudsImage.visible ? { ...drawnBox(this.catorceStudsImage), flip: this.catorceStudsImage.flipX } : null,
     };
   }
 
@@ -2702,6 +2784,7 @@ export class PlayScene extends Phaser.Scene {
     this.recorder?.step(input); // GDD-TEC-09: the step the run took, with the input it read
     this.shake = nextShake(this.shake, shakeStarts(before, after, this.level)); // GDD-BOS-01: also on the debug `step()`, which is a real step
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
+    this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.rangLeft = stepRang(this.rangLeft, this.run);
     const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo);
     this.hiloCombo = combo;
@@ -3157,6 +3240,7 @@ export class PlayScene extends Phaser.Scene {
     this.beginRecord('resume', savedHilos, undefined, saved);
     this.prevCarts = this.run.carts;
     this.defeats = [];
+    // No effects of La Catorce to clear here: no step runs under the title, and the ways to it (`create`, `backToTitle`) leave none (L-025).
     this.rangLeft = [];
     this.drawnLives = this.run.lives.lives;
     this.cracks = [];
@@ -3214,6 +3298,7 @@ export class PlayScene extends Phaser.Scene {
     this.peak = 0;
     this.hiloCombo = NO_COMBO;
     this.defeats = [];
+    this.catorceFx = [];
     this.rangLeft = [];
     this.tipFade = NO_TIP;
     this.tipsDoneNow = (this.entry.tips ?? []).map(() => false);

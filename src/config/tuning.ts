@@ -743,6 +743,30 @@ export const CATORCE_ART = {
 } as const;
 
 /**
+ * GDD-BOS-04: La Catorce's tells, drawn only (the simulation reads none of them; `src/ui/catorceFx.ts`). At rest a smoke ring leaves her stack
+ * every `ringSteps` steps (0.5 s), rises `ringRise` px a step and lives `ringLife` steps, a frame every 20. In her charge a puff leaves it
+ * on every chuff, one per turn of her wheels (`chuffPx` of run, four quarter turns of `CATORCE_ART.turnPx`), stays where it left, rises
+ * `puffRise` px a step and fades in `puffLife` steps (0.5 s), a frame every 10. Sparks fly under her wheels, a frame every `sparkSteps`
+ * steps, centred `sparkBack` px behind each wheel's middle. Her slam throws `brake.count` brake sparks (their launch speeds are a table in
+ * `catorceFx.ts`) that live `brake.life` steps under `brake.gravity` px/s squared, and two floor dust puffs, each `dust.gap` px outside her
+ * box, drifting outwards `dust.spread` px a step for `dust.life` steps. La purga's steam is `purga.w` x `purga.h` px ahead of her front edge, a
+ * frame every `purga.steps` steps; she rocks back `rock.px` px for the first `rock.steps` steps of a telegraph. Her stack's top is `stack.ahead`
+ * px ahead of her box's middle and `stack.top` px under its top, and the white studs' overlay is `studs.x`, `studs.y` px into her box (an art
+ * test measures the stack and the studs from the drawing).
+ */
+export const CATORCE_FX = {
+  ringSteps: 30, ringLife: 60, ringRise: 0.25,
+  chuffPx: 8 * Math.PI, puffLife: 30, puffRise: 0.5,
+  sparkSteps: 2, sparkBack: 4,
+  brake: { count: 10, life: 24, gravity: 900 },
+  dust: { life: 24, spread: 0.5, gap: 6 },
+  purga: { w: 48, h: 12, steps: 4 },
+  rock: { steps: 4, px: 1 },
+  stack: { ahead: 18, top: 0 },
+  studs: { x: 30, y: 3 },
+} as const;
+
+/**
  * GDD-BOS-01: the hit-stop. On the step a hit lands on a boss the scene's loop runs no step for `hurtSteps` (67 ms) after a hit that
  * leaves him hurt and `defeatSteps` (200 ms) after the hit that defeats him, so everything waits and the hit's frame stays on screen.
  */
@@ -752,7 +776,7 @@ export const HIT_STOP = { hurtSteps: 4, defeatSteps: 12 } as const;
  * GDD-BOS-01: the screen shake, drawn only: the world is drawn `px` down for `flipSteps` steps, then `px` up for as many, and so on, for
  * `steps` steps from the step the shake starts; a `dying` shake has the size `ceil(px * (1 - age / steps))` instead. La Estrella: landing on
  * an awning, thudding on the floor, the tear, her empty pot reaching the floor at her defeat. Don Zopilote: a dive sticking him in the
- * sand, his body reaching the floor at his defeat (GDD-BOS-02).
+ * sand, his body reaching the floor at his defeat (GDD-BOS-02). La Catorce: her slam at a stop in phases 2 and 3 (GDD-BOS-04).
  */
 export const SHAKE = {
   flipSteps: 2,
@@ -762,6 +786,7 @@ export const SHAKE = {
   estrellaDefeat: { px: 3, steps: 16, dying: false },
   bossStuck: { px: 2, steps: 10, dying: false },
   bossDefeat: { px: 3, steps: 16, dying: false },
+  catorceSlam: { px: 1, steps: 6, dying: false },
 } as const;
 
 /** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. */

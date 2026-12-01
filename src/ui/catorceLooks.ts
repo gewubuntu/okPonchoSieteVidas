@@ -29,3 +29,49 @@ export function lookInfo(frame: number): { look: CatorceLook; left: boolean; lam
   const digit = /\d/.exec(look);
   return { look, left: frame >= CATORCE_LEFT, lamps: digit ? Number(digit[0]) : 0, flash: look.includes('Red') ? 'red' : look.includes('White') ? 'white' : null };
 }
+
+/**
+ * How far a look draws her body from its plain place on her sheet's frame, in game px (a drawing px is half), her wheels staying on the rail:
+ * `dx` forward (the way she faces), `dy` down. The squash 1 forward and 2 down, a run frame's bob 0.5 down on an odd quarter turn, hurt 0.5,
+ * defeated 1 and the wreck 1.5. `scripts/art/catorce.mjs` is the source (`catorce-fx.test.mjs` compares them over every look).
+ */
+export function lookOffset(look: CatorceLook): { dx: number; dy: number } {
+  if (look === 'defeated' || look === 'defeatedWhite') return { dx: 0, dy: 1 };
+  if (look === 'wreck') return { dx: 0, dy: 1.5 };
+  if (look.startsWith('slam')) return { dx: 1, dy: 2 };
+  if (look.startsWith('hurt')) return { dx: 0, dy: 0.5 };
+  if (look.startsWith('run')) return { dx: 0, dy: (Number(look.slice(-1)) % 2) * 0.5 };
+  return { dx: 0, dy: 0 };
+}
+
+/**
+ * The frames of her effects' sheet (`assets/sprites/boss/catorce-fx.png`, `scripts/art/catorce-fx.mjs`), in its order (a test compares them):
+ * her stack's smoke ring (three frames), a chuff's puff, the sparks under her wheels, a brake spark, the floor dust, la purga's steam and the
+ * overlay that whitens her three studs.
+ */
+export const CATORCE_FX_LOOKS = ['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs'] as const;
+export type CatorceFxLook = (typeof CATORCE_FX_LOOKS)[number];
+
+/**
+ * Each effect frame's cell in the sheet, in game px (`FX_FRAMES` of `scripts/art/catorce-fx.mjs`, which the scene cannot import; a test compares
+ * them): a row for each family, its frames side by side.
+ */
+export const CATORCE_FX_FRAMES: Record<CatorceFxLook, { readonly x: number; readonly y: number; readonly w: number; readonly h: number }> = {
+  ring0: { x: 0, y: 0, w: 18, h: 9 },
+  ring1: { x: 18, y: 0, w: 18, h: 9 },
+  ring2: { x: 36, y: 0, w: 18, h: 9 },
+  puff0: { x: 0, y: 9, w: 16, h: 16 },
+  puff1: { x: 16, y: 9, w: 16, h: 16 },
+  puff2: { x: 32, y: 9, w: 16, h: 16 },
+  spark0: { x: 0, y: 25, w: 6, h: 4 },
+  spark1: { x: 6, y: 25, w: 6, h: 4 },
+  brake0: { x: 0, y: 29, w: 3, h: 3 },
+  brake1: { x: 3, y: 29, w: 3, h: 3 },
+  dust0: { x: 0, y: 32, w: 22, h: 12 },
+  dust1: { x: 22, y: 32, w: 22, h: 12 },
+  dust2: { x: 44, y: 32, w: 22, h: 12 },
+  purga0: { x: 0, y: 44, w: 48, h: 12 },
+  purga1: { x: 48, y: 44, w: 48, h: 12 },
+  purga2: { x: 96, y: 44, w: 48, h: 12 },
+  studs: { x: 0, y: 56, w: 7, h: 4 },
+};

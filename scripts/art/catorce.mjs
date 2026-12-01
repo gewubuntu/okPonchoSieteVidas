@@ -41,6 +41,11 @@ export const HEADLAMP = [113, 31];
 export const STUDS = [61, 66, 71];
 /** The studs' top row (box px); each stud is 3 px wide from its `STUDS` column less 1, and 5 tall. */
 export const STUD_TOP = 8;
+/**
+ * Her funnel stack's top (box drawing px, facing right), where her smoke leaves (GDD-BOS-04): the middle across of the top row's painted run
+ * (its outline, row 0: the flared top's polygon starts a row lower) and that row. Measured on the drawn `rest3` frame (`catorce.test.mjs`).
+ */
+export const STACK = { x: 100, top: 0 };
 
 // prettier-ignore
 const DIGITS = {
@@ -213,7 +218,7 @@ export const LOOKS = [
 ];
 
 /** What `drawCatorce` is given for a look, and the flash laid over it. A lamp count of 1 is phase 3: her firebox open. */
-function lookParts(look) {
+export function lookParts(look) {
   if (look === 'defeated') return [{ lamps: 0, eye: 'squint', dy: 2, plate: false }, null];
   if (look === 'defeatedWhite') return [{ lamps: 0, eye: 'squint', dy: 2, plate: false }, WHITE];
   if (look === 'wreck') return [{ lamps: 0, eye: 'amber', dy: 3, plate: false }, null];
