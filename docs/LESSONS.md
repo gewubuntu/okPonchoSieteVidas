@@ -1405,3 +1405,13 @@ Retired IDs: L-046
 - **Rule:** when an entry is added to a list a check reads, read every use of the list for "any" against "each" (`length === 0`, `some`, `find`, a first match) and make each one say which it means, with a test where one entry is missing and the others are there.
 - **Recurrence:** 1
 - **Promoted:** no. Guard: `scripts/switch-check.test.mjs` ("the build with the switch on must hold every marker").
+
+## L-112 A build switch's marker came from one file of the feature, and the bundler kept another
+
+- **Date:** 2026-12-01
+- **Area:** harness, tests
+- **What went wrong:** GDD-UI-06's chip and player screen (PR #145) added one marker to `scripts/switch-check.mjs`, `connectWallet`, a key that lives only in `src/chain/text.ts`. `src/chain/player.ts` exported its handler as a top-level `Object.assign(playerEventOf, { first })`, a call the bundler must keep for its side effect, so the build with the switch off held the whole player screen's event code while `switch:check` passed. The review of #145 found it in the bundle.
+- **Root cause:** the plan chose the marker from the feature's texts and took "the scene uses it only under `CHAIN_FEATURES`" as proof that every other file of the feature is dropped; tree shaking drops a module only when nothing at its top level has a side effect, which no check read.
+- **Rule:** a feature behind the switch gives `switch:check` a marker from each of its modules the off build could keep on its own (the texts, the logic, the view), and a module behind the switch keeps no call at its top level unmarked: a call that builds an export is marked `/* @__PURE__ */` or written as a plain literal. Show the check failing on the off build without the fix before it passes with it.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/server.md` (the switch line). Guard: `scripts/switch-check.mjs` (the marker `wallet` from `src/chain/player.ts`, seen failing on the off build without the `/* @__PURE__ */` mark).

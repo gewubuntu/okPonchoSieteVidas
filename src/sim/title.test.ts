@@ -19,7 +19,7 @@ const startOf = (s: TitleState, events: readonly PauseEvent[], down = 0) => titl
 
 describe('GDD-UI-02 title screen', () => {
   it('opens shown, sideways, with no button held, on Start with the settings screen closed', () => {
-    expect(TITLE).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
+    expect(TITLE).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null });
   });
 
   it('Enter, Space or Z on Start starts the level', () => {
@@ -52,7 +52,7 @@ describe('GDD-UI-02 title screen', () => {
   });
 
   it('upright, nothing starts', () => {
-    expect(UPRIGHT).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
+    expect(UPRIGHT).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null });
     expect(frame(UPRIGHT, [TAP_OFF]).shown).toBe(true);
     expect(frame(UPRIGHT, ['pick']).shown).toBe(true);
     expect(frame(UPRIGHT, ['button']).shown).toBe(true);
@@ -281,8 +281,8 @@ describe('GDD-UI-02 title menu', () => {
   });
 
   it('quitting to the title opens on Start with the settings screen closed', () => {
-    expect(titleAfterQuit(false, 2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
-    expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null });
+    expect(titleAfterQuit(false, 2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false, player: null });
+    expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null });
   });
 
   it('the title prompt is empty sideways and asks to turn upright', () => {
@@ -352,7 +352,7 @@ describe('GDD-UI-02 Continue', () => {
   const DOWN3 = frame(WITH, ['menuDown', 'menuDown', 'menuDown']);
 
   it('GDD-UI-02 Continue: with a saved run the title opens on Continue, without one on Start', () => {
-    expect(WITH).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true, hasChip: false, player: null });
+    expect(WITH).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true, player: null });
     expect(titleOpen(false)).toEqual(TITLE);
     expect(titleAfterQuit(false, 2, true)).toEqual({ ...WITH, buttonsHeld: 2 });
     expect(titleAfterQuit(true, 0, true)).toEqual({ ...WITH, portrait: true });
@@ -438,16 +438,18 @@ describe('GDD-UI-02 Poncho beside the title', () => {
 const onChip = (s: TitleState): TitleState => ({ ...s, choice: 'chip' });
 /** One frame with the player screen's handler handed in, as the scene does with the switch on. */
 const framePlayer = (s: TitleState, events: readonly PauseEvent[], down = 0) => titleFrame(s, events, down, DEFAULT_SETTINGS, playerEvent);
+/** A frame with the player handler handed in, as the scene does with the switch on: that is what puts the chip on the title. */
+const chipFrame = (st: TitleState, events: readonly PauseEvent[]) => framePlayer(st, events).state;
 
 describe('GDD-UI-06 the player chip on the title', () => {
   /** The title with the chip, as the scene opens it with the switch on. */
-  const CHIP = titleOpen(false, true);
-  const CHIP_WITH = titleOpen(true, true);
+  const CHIP = titleOpen(false);
+  const CHIP_WITH = titleOpen(true);
   it('Up from the first row chooses the chip', () => {
-    expect(frame(CHIP, ['menuUp']).choice).toBe('chip');
-    expect(frame(CHIP_WITH, ['menuUp']).choice).toBe('chip');
+    expect(chipFrame(CHIP, ['menuUp']).choice).toBe('chip');
+    expect(chipFrame(CHIP_WITH, ['menuUp']).choice).toBe('chip');
     // Only from the first row: from Tutorial Up goes to Start.
-    expect(frame({ ...CHIP, choice: 'tutorial' }, ['menuUp']).choice).toBe('start');
+    expect(chipFrame({ ...CHIP, choice: 'tutorial' }, ['menuUp']).choice).toBe('start');
   });
 
   it('Up from the first row stays there without the chip', () => {
@@ -456,9 +458,9 @@ describe('GDD-UI-06 the player chip on the title', () => {
   });
 
   it('Up on the chip stays, Down goes back to the first row', () => {
-    expect(frame(onChip(CHIP), ['menuUp']).choice).toBe('chip');
-    expect(frame(onChip(CHIP), ['menuDown']).choice).toBe('start');
-    expect(frame(onChip(CHIP_WITH), ['menuDown']).choice).toBe('continue');
+    expect(chipFrame(onChip(CHIP), ['menuUp']).choice).toBe('chip');
+    expect(chipFrame(onChip(CHIP), ['menuDown']).choice).toBe('start');
+    expect(chipFrame(onChip(CHIP_WITH), ['menuDown']).choice).toBe('continue');
   });
 
   it('Picking the chip opens the player screen on its first row', () => {
@@ -538,7 +540,7 @@ describe('GDD-UI-06 the player chip on the title', () => {
   });
 
   it('Upright the chip is neither chosen nor opened', () => {
-    const up = frame(CHIP, ['portrait']);
+    const up = chipFrame(CHIP, ['portrait']);
     expect(frame(up, ['menuUp']).choice).toBe('start');
     const chosen = onChip(up);
     expect(framePlayer(chosen, ['pick']).state.player).toBeNull();
@@ -550,9 +552,4 @@ describe('GDD-UI-06 the player chip on the title', () => {
     expect(framePlayer(onChip(CHIP), [], 8).start).toBe('start');
   });
 
-  it('the chip survives a frame and quitting to the title', () => {
-    expect(frame(CHIP, []).hasChip).toBe(true);
-    expect(titleAfterQuit(false, 0, false, true).hasChip).toBe(true);
-    expect(titleAfterQuit(false, 0, false).hasChip).toBe(false);
-  });
 });

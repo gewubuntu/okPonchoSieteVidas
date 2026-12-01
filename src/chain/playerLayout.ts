@@ -34,8 +34,19 @@ export function chipBox(textWidth: number, insets: Insets = NO_INSETS): ChipBox 
   return { x, y, w: textX + textWidth + padRight - x, h: height, faceX, faceY: y + (height - face) / 2, textX, textY: y + height / 2 };
 }
 
-/** Whether the point is on the chip. It covers its left and top edge but not its right and bottom edge, like a touch button. */
-export const chipAt = (box: ChipBox, x: number, y: number): boolean => x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
+/**
+ * Whether the point is on the chip, at `cssPerVirtualPx` CSS px per game px. The tap area is the box grown about its middle to at least
+ * `PLAYER_CHIP.tapCssPx` CSS px each way, never smaller than the box (GDD-CTL-03's 48 CSS px, as the settings screen's scroll arrows do);
+ * it covers its left and top edge but not its right and bottom edge, like a touch button.
+ */
+export function chipAt(box: ChipBox, x: number, y: number, cssPerVirtualPx: number): boolean {
+  const side = PLAYER_CHIP.tapCssPx / cssPerVirtualPx;
+  const w = Math.max(box.w, side);
+  const h = Math.max(box.h, side);
+  const left = box.x + (box.w - w) / 2;
+  const top = box.y + (box.h - h) / 2;
+  return x >= left && x < left + w && y >= top && y < top + h;
+}
 
 /**
  * The player screen's rows, "Connect wallet", the hero and "Back", at the places and in the size the settings screen's first three rows

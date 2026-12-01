@@ -282,11 +282,11 @@ export const SETTINGS_MENU = {
 
 // GDD-UI-06 (placeholder layout): the player chip on the title, under the HUD's lives row (`LIVES_HUD`, `src/ui/livesLayout.ts`: y 8 to 17), which
 // shows dimmed under the title's veil; `left` leaves room for its `>` marker, whose right edge is the chip's left edge, and the marker's
-// left edge then lines up with the lives' left edge (x 8).
+// left edge then lines up with the lives' left edge (x 8). A tap is read in at least `tapCssPx` CSS px each way about the box (GDD-CTL-03).
 // `faceCrop` is Poncho's head in his idle frame (`assets/sprites/poncho.png`, frame 0, 192 px square), in frame pixels, cut on the sheet's
 // 4 px art pixels: measured from the sheet, the hat's top row is y 50, his face (cheek to nose) spans x 76 to 147 and his chin ends at
 // y 131, where the poncho's collar starts at y 132; the box is 84 px square, centred on the face, from the hat's top down to the chin.
-export const PLAYER_CHIP = { left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, fontSize: 10, faceCrop: { x: 68, y: 48, w: 84, h: 84 } } as const;
+export const PLAYER_CHIP = { left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, fontSize: 10, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } } as const;
 
 // GDD-UI-06 (placeholder layout): the player screen's rows have the settings screen's geometry (`SETTINGS_MENU`); the no-server line sits
 // `noteGap` px under the last row.

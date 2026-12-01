@@ -3,12 +3,13 @@
 import { TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent } from './pause';
 import { DEFAULT_SETTINGS, settingsEvent, type Settings, type SettingsRow } from './settings';
-// Type-only, so a build with the switch off holds none of the player screen's code (GDD-CHAIN-01): the scene hands the handler in.
+// Type-only, so this file pulls none of the player screen's code into a build (GDD-CHAIN-01): the scene hands the handler in.
 import type { PlayerHandler, PlayerRow } from '../chain/player';
 
 /**
  * The title menu's items, in order (GDD-UI-02): "Continue" is there only while a run is saved (GDD-PRG-02). `chip` is the player chip
- * (GDD-UI-06), chosen by Up from the first row: it is no row of the menu.
+ * (GDD-UI-06), chosen by Up from the first row: it is no row of the menu, and it is on the title only while the player handler is handed
+ * to `titleFrame` (the scene hands it in only with the switch on), so the build as deployed has no chip to choose.
  */
 export type TitleItem = 'continue' | 'start' | 'tutorial' | 'settings' | 'chip';
 
@@ -33,16 +34,14 @@ export interface TitleState {
   readonly hasContinue: boolean;
   /** The chosen row of the settings screen, or null while it is closed. It opens on `master`, every time. */
   readonly settings: SettingsRow | null;
-  /** GDD-UI-06: whether the player chip is on the title (the scene passes the switch `CHAIN_FEATURES`). */
-  readonly hasChip: boolean;
   /** GDD-UI-06: the chosen row of the player screen, or null while it is closed. It opens on its first row, every time. */
   readonly player: PlayerRow | null;
 }
 
-export const TITLE: TitleState = { shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, hasChip: false, player: null };
+export const TITLE: TitleState = { shown: true, portrait: false, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null };
 
 /** The title as it opens when the game opens: on "Continue" while a run is saved (GDD-PRG-02), else on "Start". */
-export const titleOpen = (hasContinue: boolean, hasChip = false): TitleState => ({ ...TITLE, choice: hasContinue ? 'continue' : 'start', hasContinue, hasChip });
+export const titleOpen = (hasContinue: boolean): TitleState => ({ ...TITLE, choice: hasContinue ? 'continue' : 'start', hasContinue });
 
 /**
  * The game buttons whose new press starts the level (GDD-UI-02), as `buttonsDown` bits: left 2, right 4, claw 8, Fuego 16. Not
@@ -103,7 +102,7 @@ export function titleFrame(
         choice = 'chip';
       } else playerRow = result.row;
     } else if (e === 'menuUp') {
-      if (choice === 'chip' || (state.hasChip && choice === items[0])) choice = 'chip';
+      if (choice === 'chip' || (player !== null && choice === items[0])) choice = 'chip';
       else choice = items[Math.max(items.indexOf(choice) - 1, 0)]!;
     } else if (e === 'menuDown') choice = choice === 'chip' ? items[0]! : items[Math.min(items.indexOf(choice) + 1, items.length - 1)]!;
     else if (e === 'pick') {
@@ -124,7 +123,7 @@ export function titleFrame(
   const newPress = !opened && (down & ~state.buttonsHeld & START_BITS) !== 0;
   const start = portrait || row !== null || playerRow !== null ? null : (pressed ?? (newPress ? 'start' : null));
   return {
-    state: { shown: start === null, portrait, buttonsHeld: down, choice, settings: row, hasContinue: state.hasContinue, hasChip: state.hasChip, player: playerRow },
+    state: { shown: start === null, portrait, buttonsHeld: down, choice, settings: row, hasContinue: state.hasContinue, player: playerRow },
     settings: values,
     start,
   };
@@ -134,8 +133,8 @@ export function titleFrame(
  * Quitting to the title from the pause menu (GDD-UI-02): shown again, on Continue if a run is saved, else on Start, waiting for a press.
  * The buttons down now count as held, so the one that picked does not start the level.
  */
-export function titleAfterQuit(portrait: boolean, down: number, hasContinue: boolean, hasChip = false): TitleState {
-  return { ...titleOpen(hasContinue, hasChip), portrait, buttonsHeld: down };
+export function titleAfterQuit(portrait: boolean, down: number, hasContinue: boolean): TitleState {
+  return { ...titleOpen(hasContinue), portrait, buttonsHeld: down };
 }
 
 /** GDD-UI-02: where Poncho's middle is on the title: his right edge `TITLE_PONCHO.gap` px left of the wider title line's left edge `lineLeft`. */

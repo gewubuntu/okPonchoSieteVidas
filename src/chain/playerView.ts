@@ -163,7 +163,7 @@ export class PlayerView {
 
   /** What a tap at the game point means as last drawn: on the chip while it is shown, on a row of the player screen while its rows are. */
   tapAt(x: number, y: number, k: number): { chip: boolean; player: PlayerRow | null } {
-    return { chip: this.box !== null && chipAt(this.box, x, y), player: this.rowsShown ? playerMenuItemAt(layoutPlayerMenu(k), x, y) : null };
+    return { chip: this.box !== null && chipAt(this.box, x, y, k), player: this.rowsShown ? playerMenuItemAt(layoutPlayerMenu(k), x, y) : null };
   }
 
   /** What was drawn in the last `draw`. */

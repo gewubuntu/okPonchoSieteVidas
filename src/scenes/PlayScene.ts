@@ -1126,7 +1126,7 @@ export class PlayScene extends Phaser.Scene {
     this.worldAt = { ...save.worldAt, ...worldAtThisVisit };
     // GDD-PRG-02: the saved run, this visit's winning where the browser refuses storage. The game's title opens on "Continue" if there is one.
     this.savedRun = runThisVisit === undefined ? save.run : runThisVisit;
-    if (this.opensTitle) this.title = titleOpen(this.savedRun !== null, CHAIN_FEATURES);
+    if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
     const savedHilos = this.progress[this.entry.id]?.hilos;
     this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, this.startLives);
     this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, this.startLives, this.resumeFrom);
@@ -3202,7 +3202,7 @@ export class PlayScene extends Phaser.Scene {
   private backToTitle(input: PlayerInput, portrait: boolean): boolean {
     const start = startLevel(window.location.search, this.startSave());
     if (start.entry.id !== this.entry.id) {
-      this.replaceWith({ entry: start.entry, lives: start.lives, title: titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null, CHAIN_FEATURES) });
+      this.replaceWith({ entry: start.entry, lives: start.lives, title: titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null) });
       return true;
     }
     const savedHilos = this.progress[this.entry.id]?.hilos;
@@ -3228,7 +3228,7 @@ export class PlayScene extends Phaser.Scene {
     this.cracks = [];
     this.pulseStart = null;
     this.drawHud();
-    this.title = titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null, CHAIN_FEATURES);
+    this.title = titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null);
     this.pauseState = PLAYING;
     this.consumeLatches();
     // The finger that picked Quit is held back too, and the fingers and keys down at the pause are forgotten: on the title screen

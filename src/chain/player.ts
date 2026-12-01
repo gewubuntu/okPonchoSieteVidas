@@ -41,7 +41,9 @@ function playerEventOf(row: PlayerRow, event: PauseEvent): { row: PlayerRow } | 
 }
 
 /** The handler `titleFrame` is handed: the player screen's event function, with the row it opens on. */
-export const playerEvent = Object.assign(playerEventOf, { first: PLAYER_FIRST });
+// Marked pure: `Object.assign` changes its first argument, so without the mark the bundler keeps this module in a build with the switch off
+// even though nothing there uses it (GDD-CHAIN-01; `npm run switch:check` looks for this module's row `wallet`).
+export const playerEvent = /* @__PURE__ */ Object.assign(playerEventOf, { first: PLAYER_FIRST });
 export type PlayerHandler = typeof playerEvent;
 
 /** What the screen shows of the server: `noServer` when its config could not be read, else a guest (the only player built). */

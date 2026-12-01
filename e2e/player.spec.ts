@@ -217,6 +217,21 @@ test('GDD-UI-06 A click on the chip opens it', async ({ page, isMobile }) => {
   expect((await titleDrawn(page)).shown).toBe(false);
 });
 
+test('GDD-UI-06 GDD-CTL-03 On a phone a tap just above the drawn chip still opens it: its tap area is 48 CSS px high', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  const errors = await openGame(page);
+  const box = (await drawn(page)).chip.box!;
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  const k = canvas.width / 480; // CSS px per game px
+  // The tap area is 48 CSS px about the box's middle, so it reaches (48 / k - h) / 2 game px above the drawn box: 6.6 on this phone.
+  const reach = (48 / k - box.h) / 2;
+  expect(reach).toBeGreaterThan(4);
+  await page.touchscreen.tap(canvas.x + (box.x + box.w / 2) * k, canvas.y + (box.y - 4) * k);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  expect(await ticks(page)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('GDD-UI-06 A click off the chip starts the level and opens no player screen', async ({ page, isMobile }) => {
   await openGame(page);
   await tapAt(page, 240, 60, isMobile); // off the chip and every row: a tap anywhere starts the level (GDD-UI-02)
