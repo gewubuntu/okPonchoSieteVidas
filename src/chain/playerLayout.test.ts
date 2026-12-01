@@ -52,7 +52,7 @@ describe('GDD-UI-06 the chip and the player screen laid out', () => {
     for (const css of [4, 1]) {
       const rows = layoutPlayerMenu(css);
       const first = layoutSettingsMenu(css)[0]!;
-      expect(rows.map((r) => r.item)).toEqual(['wallet', 'hero', 'back']);
+      expect(rows.map((r) => r.item)).toEqual(['account', 'hero', 'back']);
       rows.forEach((r, i) => {
         expect(r.x, `x ${i}`).toBe(first.x);
         expect(r.w, `w ${i}`).toBe(first.w);
@@ -61,7 +61,7 @@ describe('GDD-UI-06 the chip and the player screen laid out', () => {
       });
     }
     // The values of the settings screen (GDD-UI-02): 260 wide, centred in 480, 28 tall where a row is big enough, the first at 62.
-    expect(layoutPlayerMenu(4)[0]).toEqual({ item: 'wallet', x: 110, y: 62, w: 260, h: 28 });
+    expect(layoutPlayerMenu(4)[0]).toEqual({ item: 'account', x: 110, y: 62, w: 260, h: 28 });
   });
 
   it('playerMenuItemAt picks each row by its middle, null above the first and below the last', () => {
@@ -73,8 +73,8 @@ describe('GDD-UI-06 the chip and the player screen laid out', () => {
     expect(playerMenuItemAt(rows, last.x + 10, last.y + last.h)).toBeNull();
     expect(playerMenuItemAt(rows, first.x - 1, first.y + 1)).toBeNull();
     // The left and top edges are in, the right and bottom edges out.
-    expect(playerMenuItemAt(rows, first.x, first.y)).toBe('wallet');
-    expect(playerMenuItemAt(rows, first.x + first.w - 1, first.y + first.h - 1)).toBe('wallet');
+    expect(playerMenuItemAt(rows, first.x, first.y)).toBe('account');
+    expect(playerMenuItemAt(rows, first.x + first.w - 1, first.y + first.h - 1)).toBe('account');
     expect(playerMenuItemAt(rows, first.x + first.w, first.y + 1)).toBeNull();
     expect(playerMenuItemAt(rows, first.x + 1, first.y + first.h)).toBe('hero');
   });

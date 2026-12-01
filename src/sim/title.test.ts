@@ -465,13 +465,13 @@ describe('GDD-UI-06 the player chip on the title', () => {
 
   it('Picking the chip opens the player screen on its first row', () => {
     const next = framePlayer(onChip(CHIP), ['pick']);
-    expect(next.state).toMatchObject({ shown: true, choice: 'chip', player: 'wallet' });
+    expect(next.state).toMatchObject({ shown: true, choice: 'chip', player: 'account' });
     expect(next.start).toBeNull();
   });
 
   it('A tap on the chip opens it from any row', () => {
     const next = framePlayer({ ...CHIP, choice: 'tutorial' }, [{ ...TAP_OFF, title: 'chip' }]);
-    expect(next.state).toMatchObject({ shown: true, player: 'wallet' });
+    expect(next.state).toMatchObject({ shown: true, player: 'account' });
     expect(next.start).toBeNull();
   });
 
@@ -518,7 +518,7 @@ describe('GDD-UI-06 the player chip on the title', () => {
   });
 
   it('The player screen takes its events, and a start press while it is open starts nothing', () => {
-    const open = { ...onChip(CHIP), player: 'wallet' as const };
+    const open = { ...onChip(CHIP), player: 'account' as const };
     expect(framePlayer(open, ['menuDown']).state.player).toBe('hero');
     expect(framePlayer(open, [TAP_OFF]).start).toBeNull();
     expect(framePlayer(open, [], 4).start).toBeNull();

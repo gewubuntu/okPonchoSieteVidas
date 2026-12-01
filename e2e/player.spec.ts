@@ -45,7 +45,7 @@ async function pressAt(page: Page, x: number, y: number, touch: boolean): Promis
   else await page.mouse.click(canvas.x + x * k, canvas.y + y * k);
 }
 /** The middle of a player screen row in game px, laid out for the page's canvas. */
-async function rowMiddle(page: Page, item: 'wallet' | 'hero' | 'back'): Promise<{ x: number; y: number }> {
+async function rowMiddle(page: Page, item: 'account' | 'hero' | 'back'): Promise<{ x: number; y: number }> {
   const canvas = (await page.locator('canvas').boundingBox())!;
   const row = layoutPlayerMenu(canvas.width / 480).find((r) => r.item === item)!;
   return { x: row.x + row.w / 2, y: row.y + row.h / 2 };
@@ -86,9 +86,9 @@ test('GDD-UI-06 Up from the first row chooses the chip, Enter opens the player s
   const screen = (await drawn(page)).screen;
   expect(screen.title).toBe('Player');
   expect(screen.rows.map((r) => r.label)).toEqual(['Connect wallet', 'Hero', 'Back']);
-  expect(screen.rows.map((r) => r.item)).toEqual(['wallet', 'hero', 'back']);
+  expect(screen.rows.map((r) => r.item)).toEqual(['account', 'hero', 'back']);
   expect(screen.rows.map((r) => r.value)).toEqual([null, 'Poncho', null]);
-  expect(screen.chosen).toBe('wallet');
+  expect(screen.chosen).toBe('account');
   expect(screen.prompt).toBe('');
   // The title screen gives way to it, as it does to the settings screen, and the chip goes with it.
   expect((await titleDrawn(page)).shown).toBe(false);
@@ -114,10 +114,10 @@ test('GDD-UI-06 Down and Up move on the player screen, Back leaves to the chip',
   await page.keyboard.press('ArrowUp');
   await chosenRow(page, 'hero');
   await page.keyboard.press('ArrowUp');
-  await chosenRow(page, 'wallet');
+  await chosenRow(page, 'account');
   await page.keyboard.press('ArrowUp'); // nor at the top
   await frames(page);
-  expect((await drawn(page)).screen.chosen).toBe('wallet');
+  expect((await drawn(page)).screen.chosen).toBe('account');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await chosenRow(page, 'back');
@@ -131,7 +131,7 @@ test('GDD-UI-06 Down and Up move on the player screen, Back leaves to the chip',
   expect(await ticks(page)).toBe(0);
   // It opens on its first row, every time.
   await page.keyboard.press('KeyZ'); // Z picks like Enter
-  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown && window.__PONCHO__!.playerDrawn()!.screen.chosen === 'wallet');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown && window.__PONCHO__!.playerDrawn()!.screen.chosen === 'account');
 });
 
 test('GDD-UI-06 Escape and P leave the player screen, Enter on Connect wallet and on Hero opens nothing', async ({ page, isMobile }) => {
@@ -140,7 +140,7 @@ test('GDD-UI-06 Escape and P leave the player screen, Enter on Connect wallet an
   await openScreen(page);
   await page.keyboard.press('Enter'); // Connect wallet: the sign-in is a later PR
   await frames(page, 3);
-  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'wallet' } });
+  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'account' } });
   await page.keyboard.press('ArrowDown');
   await chosenRow(page, 'hero');
   await page.keyboard.press('Enter'); // Hero: hero select is not in the first wave
@@ -186,14 +186,14 @@ test('GDD-UI-06 A tap on the chip opens the player screen, a tap on Back leaves,
   const at = await chipMiddle(page);
   await page.touchscreen.tap(at.x, at.y);
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
-  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'wallet' } });
+  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'account' } });
   await frames(page, 3);
   expect(await ticks(page)).toBe(0); // the tap on the chip starts no level
   expect((await api(page, () => window.__PONCHO__!.touch())).visible).toBe(false);
   // A tap off every row (below the three) does nothing: the screen stays and the choice with it.
   await pressAt(page, 240, 250, true);
   await frames(page, 3);
-  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'wallet' } });
+  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'account' } });
   expect(await ticks(page)).toBe(0);
   // A tap on a row chooses it and opens nothing.
   const hero = await rowMiddle(page, 'hero');
@@ -424,7 +424,7 @@ test('GDD-UI-06 Upright the chip and the player screen are hidden', async ({ pag
   // Sideways again: the rows are back, on the row it was on.
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.rows.length === 3);
-  expect((await drawn(page)).screen).toMatchObject({ shown: true, prompt: '', chosen: 'wallet' });
+  expect((await drawn(page)).screen).toMatchObject({ shown: true, prompt: '', chosen: 'account' });
   // The screen closed by Back, and turned upright again: the chip is hidden and nothing started.
   const back = await rowMiddle(page, 'back');
   await pressAt(page, back.x, back.y, true);

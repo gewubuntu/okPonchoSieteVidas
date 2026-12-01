@@ -54,7 +54,7 @@ test('GDD-UI-06 the player screen of a guest', async ({ page, isMobile }, info) 
   await openGame(page);
   await openScreen(page, isMobile);
   const { screen } = await drawn(page);
-  expect(screen).toMatchObject({ shown: true, title: 'Player', chosen: 'wallet', noteShown: false });
+  expect(screen).toMatchObject({ shown: true, title: 'Player', chosen: 'account', noteShown: false });
   expect(screen.rows.map((r) => r.label)).toEqual(['Connect wallet', 'Hero', 'Back']);
   await shot(page, info, 'player-guest');
 });
@@ -100,7 +100,7 @@ test('GDD-UI-06 the player screen in Spanish', async ({ page, isMobile }, info) 
     await openScreen(page, false);
   }
   const { screen } = await drawn(page);
-  expect(screen).toMatchObject({ shown: true, title: 'Jugador', chosen: 'wallet' });
+  expect(screen).toMatchObject({ shown: true, title: 'Jugador', chosen: 'account' });
   expect(screen.rows.map((r) => r.label)).toEqual(['Conectar billetera', 'Héroe', 'Volver']);
   await shot(page, info, 'player-es');
 });

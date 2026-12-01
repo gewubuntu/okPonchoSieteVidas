@@ -4,14 +4,14 @@ import { PLAYER_ROWS, playerEvent, playerState, rowGreyed } from './player';
 
 describe('GDD-UI-06 the player screen', () => {
   it('the rows are the wallet, the hero and Back, the wallet first', () => {
-    expect(PLAYER_ROWS).toEqual(['wallet', 'hero', 'back']);
-    expect(playerEvent.first).toBe('wallet');
+    expect(PLAYER_ROWS).toEqual(['account', 'hero', 'back']);
+    expect(playerEvent.first).toBe('account');
   });
 
   it('Up and Down move with no wrap-around', () => {
-    expect(playerEvent('wallet', 'menuUp')).toEqual({ row: 'wallet' });
-    expect(playerEvent('wallet', 'menuDown')).toEqual({ row: 'hero' });
-    expect(playerEvent('hero', 'menuUp')).toEqual({ row: 'wallet' });
+    expect(playerEvent('account', 'menuUp')).toEqual({ row: 'account' });
+    expect(playerEvent('account', 'menuDown')).toEqual({ row: 'hero' });
+    expect(playerEvent('hero', 'menuUp')).toEqual({ row: 'account' });
     expect(playerEvent('hero', 'menuDown')).toEqual({ row: 'back' });
     expect(playerEvent('back', 'menuUp')).toEqual({ row: 'hero' });
     expect(playerEvent('back', 'menuDown')).toEqual({ row: 'back' });
@@ -20,7 +20,7 @@ describe('GDD-UI-06 the player screen', () => {
   it('Pick on Back leaves, on another row stays', () => {
     expect(playerEvent('back', 'pick')).toBe('back');
     expect(playerEvent('hero', 'pick')).toEqual({ row: 'hero' });
-    expect(playerEvent('wallet', 'pick')).toEqual({ row: 'wallet' });
+    expect(playerEvent('account', 'pick')).toEqual({ row: 'account' });
   });
 
   it('Escape and start leave', () => {
@@ -36,9 +36,9 @@ describe('GDD-UI-06 the player screen', () => {
   });
 
   it('A tap chooses its row, Back leaves, off the rows nothing', () => {
-    expect(playerEvent('wallet', { ...TAP_OFF, player: 'hero' })).toEqual({ row: 'hero' });
-    expect(playerEvent('wallet', { ...TAP_OFF, player: 'back' })).toBe('back');
-    expect(playerEvent('hero', { ...TAP_OFF, player: 'wallet' })).toEqual({ row: 'wallet' });
+    expect(playerEvent('account', { ...TAP_OFF, player: 'hero' })).toEqual({ row: 'hero' });
+    expect(playerEvent('account', { ...TAP_OFF, player: 'back' })).toBe('back');
+    expect(playerEvent('hero', { ...TAP_OFF, player: 'account' })).toEqual({ row: 'account' });
     expect(playerEvent('hero', TAP_OFF)).toEqual({ row: 'hero' });
     expect(playerEvent('back', TAP_OFF)).toEqual({ row: 'back' });
     const other: PauseEvent = { ...TAP_OFF, title: 'chip' };
@@ -52,8 +52,8 @@ describe('GDD-UI-06 the player screen', () => {
   });
 
   it('Only the wallet row greys, and only with no server', () => {
-    expect(rowGreyed('wallet', 'noServer')).toBe(true);
-    expect(rowGreyed('wallet', 'guest')).toBe(false);
+    expect(rowGreyed('account', 'noServer')).toBe(true);
+    expect(rowGreyed('account', 'guest')).toBe(false);
     expect(rowGreyed('hero', 'noServer')).toBe(false);
     expect(rowGreyed('back', 'noServer')).toBe(false);
   });

@@ -4,11 +4,12 @@ import type { PauseEvent } from '../sim/pause';
 import type { ServerConfigRead } from './serverConfig';
 
 /**
- * The player screen's rows, top to bottom (GDD-UI-06): "Connect wallet" for a guest, the hero (Poncho), and Back. Picking `wallet` opens
+ * The player screen's rows, top to bottom (GDD-UI-06): "Connect wallet" for a guest, the hero (Poncho), and Back. Picking `account` opens
  * nothing yet (a placeholder: the sign-in is a later PR), and picking `hero` opens nothing (hero select is not in the first wave).
  */
-export type PlayerRow = 'wallet' | 'hero' | 'back';
-export const PLAYER_ROWS: readonly PlayerRow[] = ['wallet', 'hero', 'back'];
+export type PlayerRow = 'account' | 'hero' | 'back';
+// The first row's name, `account`, is in no text, so `npm run switch:check` looks for it to see this module in a bundle (L-112).
+export const PLAYER_ROWS: readonly PlayerRow[] = ['account', 'hero', 'back'];
 
 /** The row the player screen opens on, every time. */
 const PLAYER_FIRST: PlayerRow = PLAYER_ROWS[0]!;
@@ -42,7 +43,7 @@ function playerEventOf(row: PlayerRow, event: PauseEvent): { row: PlayerRow } | 
 
 /** The handler `titleFrame` is handed: the player screen's event function, with the row it opens on. */
 // Marked pure: `Object.assign` changes its first argument, so without the mark the bundler keeps this module in a build with the switch off
-// even though nothing there uses it (GDD-CHAIN-01; `npm run switch:check` looks for this module's row `wallet`).
+// even though nothing there uses it (GDD-CHAIN-01; `npm run switch:check` looks for this module's row `account`).
 export const playerEvent = /* @__PURE__ */ Object.assign(playerEventOf, { first: PLAYER_FIRST });
 export type PlayerHandler = typeof playerEvent;
 
@@ -57,6 +58,6 @@ export const playerState = (read: ServerConfigRead | null): PlayerState => (read
 
 /**
  * Whether a row is drawn greyed (GDD-UI-06: with no server "everything of the wallet is greyed with one line that says why"): of the rows
- * built, `wallet` only. A greyed row can still be chosen; it only changes how it is drawn and shows the line.
+ * built, `account` (the "Connect wallet" row) only. A greyed row can still be chosen; it only changes how it is drawn and shows the line.
  */
-export const rowGreyed = (row: PlayerRow, state: PlayerState): boolean => state === 'noServer' && row === 'wallet';
+export const rowGreyed = (row: PlayerRow, state: PlayerState): boolean => state === 'noServer' && row === 'account';

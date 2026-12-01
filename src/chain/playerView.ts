@@ -78,7 +78,7 @@ export class PlayerView {
     this.screenTitle = scene.add.text(BASE_WIDTH / 2, SETTINGS_MENU.titleY, '', style(16, CHOSEN)).setOrigin(0.5);
     this.prompt = scene.add.text(BASE_WIDTH / 2, 146, '', style(12, PALE)).setOrigin(0.5);
     this.labels = {
-      wallet: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
+      account: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
       hero: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
       back: scene.add.text(0, 0, '', menuStyle).setOrigin(0.5),
     };
@@ -86,7 +86,7 @@ export class PlayerView {
     this.marker = scene.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
     this.note = scene.add.text(BASE_WIDTH / 2, 0, '', style(10, GREYED)).setOrigin(0.5);
     this.screen = scene.add
-      .container(0, 0, [veil, this.screenTitle, this.prompt, this.labels.wallet, this.labels.hero, this.labels.back, this.heroValue, this.marker, this.note])
+      .container(0, 0, [veil, this.screenTitle, this.prompt, this.labels.account, this.labels.hero, this.labels.back, this.heroValue, this.marker, this.note])
       .setScrollFactor(0)
       .setDepth(11)
       .setVisible(false);
@@ -121,7 +121,7 @@ export class PlayerView {
     this.screenTitle.setText(t.player);
     const prompt = open && upright ? TEXT[language].sideways : '';
     if (this.prompt.text !== prompt) this.prompt.setText(prompt);
-    this.labels.wallet.setText(t.connectWallet);
+    this.labels.account.setText(t.connectWallet);
     this.labels.hero.setText(t.hero);
     this.labels.back.setText(TEXT[language].back);
     const rows = layoutPlayerMenu(k);
