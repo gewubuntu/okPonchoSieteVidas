@@ -1438,3 +1438,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-01, PR #145, GDD-UI-06, found by the re-review):** the new marker `wallet` was also in the English text "Connect wallet", so the build with the switch on held it even with the module renamed away; the rule had asked for a marker from each module, not one held by no text. A first replacement, the state name `serverUnreachable`, was dropped before the push: the off build without the mark kept the event function and the rows, not the state function.
 - **Recurrence:** 2
 - **Promoted:** `.claude/skills/harness-feature/rules/server.md` (the switch line). Guard: `scripts/switch-check.mjs` (the marker `account`, the first row of `src/chain/player.ts`, seen failing on the off build without the `/* @__PURE__ */` mark) and `scripts/switch-check.test.mjs` ("the player module's marker is in no text and in no other marker").
+
+## L-115 Screenshot review PNGs nested in an artifact subfolder inside carousels did not open for the user
+
+- **Date:** 2026-12-01
+- **Area:** process, ui
+- **What went wrong:** In the Antigravity session for `GDD-UI-06` / `GDD-CHAIN-02` (PR 1), the screenshot review artifact embedded PNGs copied into a subdirectory (`wallet-signin-shots/`) of the conversation artifact directory and wrapped them in `carousel` blocks. The user reported "I cannot open the screenshots in the artifact."
+- **Root cause:** `AGENTS.md` says to copy PNGs to the conversation artifact directory and embed them in a user-facing markdown artifact, without specifying flat root placement and plain image embeds (no subfolder or carousel) or including a composed `overview.png`.
+- **Rule:** when presenting screenshots for user approval in an Antigravity markdown artifact, copy the PNGs directly into the root of the conversation artifact directory (never a subfolder), compose a single `overview.png` sheet (`node scripts/overview.mjs`) into the artifact root too, and embed them with plain `![caption](/absolute/path.png)` links (no `carousel` wrapper).
+- **Recurrence:** 1
+- **Promoted:** no. Guard: none (Antigravity artifact rendering is outside repository scripts).

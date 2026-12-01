@@ -1,9 +1,22 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { privateKeyToAccount } from 'viem/accounts';
 import { layoutPlayerMenu } from '../src/chain/playerLayout';
+import { DEV_WALLET_KEY } from '../src/chain/wallet';
 import { boot, openGame, tapAt } from './helpers';
 
-// GDD-UI-06: the player chip on the title and the player screen it opens, in the states guest and no server (the switch is on in the
-// playtests, GDD-CHAIN-01). Nothing runs on the title, so things wait on the drawn state and on frames, never on real time (L-042).
+// GDD-UI-06, GDD-CHAIN-02: the player chip on the title and the player screen it opens, across guest, signingIn, wallet and noServer
+// states (the switch is on in the playtests, GDD-CHAIN-01). Nothing runs on the title, so things wait on the drawn state and on frames,
+// never on real time (L-042).
+const DEV_ADDRESS = '0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A' as const;
+const DEV_SHORT = '0x19e7\u2026ff2a';
+const SECOND_KEY = '0x2222222222222222222222222222222222222222222222222222222222222222' as const;
+const SECOND_SHORT = '0x1563\u20265508';
+
+declare global {
+  interface Window {
+    __signTest?: { calls: number; message: string | null; resolve?: (sig: string) => void };
+  }
+}
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
 const frames = (page: Page, n = 2) =>
@@ -134,13 +147,10 @@ test('GDD-UI-06 Down and Up move on the player screen, Back leaves to the chip',
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown && window.__PONCHO__!.playerDrawn()!.screen.chosen === 'account');
 });
 
-test('GDD-UI-06 Escape and P leave the player screen, Enter on Connect wallet and on Hero opens nothing', async ({ page, isMobile }) => {
+test('GDD-UI-06 Escape and P leave the player screen, Enter on Hero opens nothing', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await openGame(page);
   await openScreen(page);
-  await page.keyboard.press('Enter'); // Connect wallet: the sign-in is a later PR
-  await frames(page, 3);
-  expect(await drawn(page)).toMatchObject({ screen: { shown: true, chosen: 'account' } });
   await page.keyboard.press('ArrowDown');
   await chosenRow(page, 'hero');
   await page.keyboard.press('Enter'); // Hero: hero select is not in the first wave
@@ -499,4 +509,348 @@ test('GDD-UI-06 After Quit to title into a new scene the chip is still chosen by
   await chooseChip(page);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+});
+
+/** Installs a deferred wallet signer on the page so tests can observe `signingIn` before resolving. */
+async function installDeferredSigner(page: Page): Promise<void> {
+  await page.evaluate((address) => {
+    const state: NonNullable<Window['__signTest']> = { calls: 0, message: null };
+    window.__signTest = state;
+    window.__PONCHO__!.setWalletSigner({
+      address,
+      signMessage: (message: string) => {
+        state.calls++;
+        state.message = message;
+        return new Promise<string>((resolve) => {
+          state.resolve = resolve;
+        });
+      },
+    });
+  }, DEV_ADDRESS);
+}
+
+/** Switches the Language setting one step right from the title (with chip or Start chosen). */
+async function stepLanguageRight(page: Page, target: 'es' | 'de'): Promise<void> {
+  // Navigate down to Settings from either chip or Start.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'language');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction((lang) => window.__PONCHO__!.settings().language === lang, target);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.titleDrawn().shown);
+}
+
+test('GDD-UI-06 GDD-CHAIN-02 Connect wallet signs in via SIWE, updates player screen and chip, and restores across reload with no prompt', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  const signedIn = await drawn(page);
+  expect(signedIn.state).toBe('wallet');
+  expect(signedIn.screen.rows[0]).toEqual({ item: 'account', label: 'Sign out', value: DEV_SHORT, color: CHOSEN });
+  expect(signedIn.screen.noteShown).toBe(false);
+  expect(await ticks(page)).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip).toMatchObject({ shown: true, text: DEV_SHORT, chosen: true });
+  const cookies = (await page.context().cookies()).filter((c) => c.name === 'poncho_session');
+  expect(cookies).toHaveLength(1);
+  expect(cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/api' });
+
+  // Reload restores the wallet session on the chip with no prompt and no level started.
+  await page.reload();
+  await page.waitForFunction(() => window.__PONCHO__ !== undefined);
+  await page.waitForFunction((short) => window.__PONCHO__!.playerDrawn()!.state === 'wallet' && window.__PONCHO__!.playerDrawn()!.chip.text === short, DEV_SHORT);
+  expect(await ticks(page)).toBe(0);
+  expect((await titleDrawn(page)).shown).toBe(true);
+  expect((await drawn(page)).screen.shown).toBe(false);
+  // Reloading in dev can abort Vite's HMR WebSocket mid-handshake; no game error may appear.
+  expect(errors.filter((e) => !e.startsWith('WebSocket connection'))).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 Sign out clears the wallet address, chip, and cookie, and stays guest across reload', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Sign out', value: DEV_SHORT });
+
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest' && window.__PONCHO__!.playerDrawn()!.screen.rows[0]?.label === 'Connect wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Connect wallet', value: null });
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe('Guest');
+
+  // Reload stays guest and the session cookie is gone.
+  const sessionAnswered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/session');
+  await page.reload();
+  expect((await sessionAnswered).status()).toBe(200);
+  await page.waitForFunction(() => window.__PONCHO__ !== undefined);
+  await frames(page, 3);
+  expect(await drawn(page)).toMatchObject({ state: 'guest', chip: { shown: true, text: 'Guest' } });
+  expect((await page.context().cookies()).filter((c) => c.name === 'poncho_session')).toEqual([]);
+  // Reloading in dev can abort Vite's HMR WebSocket mid-handshake; no game error may appear.
+  expect(errors.filter((e) => !e.startsWith('WebSocket connection'))).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 Touch tap on Connect wallet signs in and tap on Sign out signs out', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  const errors = await openGame(page);
+  const chip = await chipMiddle(page);
+  await page.touchscreen.tap(chip.x, chip.y);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  const account = await rowMiddle(page, 'account');
+  await pressAt(page, account.x, account.y, true);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Sign out', value: DEV_SHORT });
+
+  const back = await rowMiddle(page, 'back');
+  await pressAt(page, back.x, back.y, true);
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe(DEV_SHORT);
+
+  const chipWallet = await chipMiddle(page);
+  await page.touchscreen.tap(chipWallet.x, chipWallet.y);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  await pressAt(page, account.x, account.y, true);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Connect wallet', value: null });
+  await pressAt(page, back.x, back.y, true);
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe('Guest');
+  expect(await ticks(page)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 Gamepad south picks Connect wallet and Sign out', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'gamepad test');
+  await withPad(page);
+  const errors = await openGame(page);
+  await tap(page, UP);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
+  await tap(page, SOUTH);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  await tap(page, SOUTH);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Sign out', value: DEV_SHORT });
+  await tap(page, SOUTH);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Connect wallet', value: null });
+  expect(await ticks(page)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 Signing in state greys the row with no no-server note, shows on the chip, ignores a second pick, and runs on the very first frame', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await installDeferredSigner(page);
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+
+  // Read state, row, and note in one waitForFunction so the very first frame entering `signingIn` is verified (L-033).
+  const firstFrame = await page.waitForFunction(() => {
+    const d = window.__PONCHO__!.playerDrawn()!;
+    return d.state === 'signingIn'
+      ? { state: d.state, row0: d.screen.rows[0] ?? null, noteShown: d.screen.noteShown, note: d.screen.note }
+      : null;
+  });
+  expect(await firstFrame.jsonValue()).toEqual({
+    state: 'signingIn',
+    row0: { item: 'account', label: 'Signing in\u2026', value: null, color: CHOSEN },
+    noteShown: false,
+    note: '',
+  });
+
+  await page.waitForFunction(() => window.__signTest?.calls === 1 && window.__signTest.message !== null);
+
+  // Move off the row: `Signing in…` is drawn greyed, with no no-server note.
+  await page.keyboard.press('ArrowDown');
+  await chosenRow(page, 'hero');
+  const offRow = (await drawn(page)).screen;
+  expect(offRow.rows[0]).toEqual({ item: 'account', label: 'Signing in\u2026', value: null, color: GREYED });
+  expect(offRow.noteShown).toBe(false);
+  expect(offRow.note).toBe('');
+
+  // Return and pick again: ignored, signer call count stays 1.
+  await page.keyboard.press('ArrowUp');
+  await chosenRow(page, 'account');
+  await page.keyboard.press('Enter');
+  await frames(page, 3);
+  expect(await page.evaluate(() => window.__signTest?.calls)).toBe(1);
+
+  // Leave screen: chip shows `Signing in…`.
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe('Signing in\u2026');
+
+  // Resolve signature with real viem dev wallet: transitions cleanly to `wallet` on the chip.
+  const message = await page.evaluate(() => window.__signTest!.message!);
+  const signature = await privateKeyToAccount(DEV_WALLET_KEY).signMessage({ message });
+  await page.evaluate((sig) => window.__signTest!.resolve!(sig), signature);
+  await page.waitForFunction((short) => window.__PONCHO__!.playerDrawn()!.state === 'wallet' && window.__PONCHO__!.playerDrawn()!.chip.text === short, DEV_SHORT);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 Cancelled or failed sign-in returns to guest with no error, and tests can swap accounts', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await openScreen(page);
+
+  // (a) Cancelled signature returns cleanly to guest with no page errors.
+  await page.evaluate((address) => {
+    window.__PONCHO__!.setWalletSigner({
+      address,
+      signMessage: () => Promise.reject(new Error('User rejected')),
+    });
+  }, DEV_ADDRESS);
+  const cancelNonce = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/sign-in/nonce');
+  await page.keyboard.press('Enter');
+  await cancelNonce;
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest' && window.__PONCHO__!.playerDrawn()!.screen.rows[0]?.label === 'Connect wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Connect wallet', value: null });
+  expect(errors).toEqual([]);
+
+  // (b) Server 403 on sign-in returns cleanly to guest.
+  await page.evaluate(() => window.__PONCHO__!.setWalletSigner(null));
+  await page.route('**/api/v1/sign-in', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'denied' }) }));
+  const failedSignIn = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/sign-in');
+  await page.keyboard.press('Enter');
+  expect((await failedSignIn).status()).toBe(403);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest' && window.__PONCHO__!.playerDrawn()!.screen.rows[0]?.label === 'Connect wallet');
+
+  // (c) Swap to a second dev account and sign in.
+  await page.unroute('**/api/v1/sign-in');
+  await page.evaluate((key) => window.__PONCHO__!.setWalletSigner(key), SECOND_KEY);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Sign out', value: SECOND_SHORT });
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe(SECOND_SHORT);
+  expect(errors.filter((e) => !e.includes('403'))).toEqual([]);
+});
+
+test('GDD-UI-06 GDD-CHAIN-02 With no game server picking Connect wallet starts no sign-in', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await page.route('**/api/v1/config', (r) => r.fulfill({ status: 500 }));
+  let nonceCalls = 0;
+  await page.route('**/api/v1/sign-in/nonce', (r) => {
+    nonceCalls++;
+    return r.continue();
+  });
+  await openGame(page);
+  await openScreen(page);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.noteShown);
+  await page.keyboard.press('Enter');
+  await frames(page, 4);
+  expect((await drawn(page)).state).toBe('noServer');
+  expect(nonceCalls).toBe(0);
+});
+
+test('GDD-UI-06 Wallet and signing-in labels follow the Language row', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  await page.keyboard.press('Escape');
+  await closed(page);
+
+  await stepLanguageRight(page, 'es');
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Cerrar sesión', value: DEV_SHORT });
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe(DEV_SHORT);
+
+  await stepLanguageRight(page, 'de');
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Abmelden', value: DEV_SHORT });
+
+  // Sign out, switch back to Spanish (de -> en -> es), and check `signingIn` label on row and chip.
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'guest');
+  await page.keyboard.press('Escape');
+  await closed(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'language');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'es');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.titleDrawn().shown);
+
+  await installDeferredSigner(page);
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'signingIn');
+  expect((await drawn(page)).screen.rows[0]).toMatchObject({ item: 'account', label: 'Iniciando sesión\u2026', value: null });
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe('Iniciando sesión\u2026');
+  expect(errors).toEqual([]);
+});
+
+test('GDD-UI-06 After Quit to title in the same scene the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  // Same-scene path: `/?level=0-1` keeps the scene in `backToTitle` (L-109).
+  await openGame(page, '/?level=0-1');
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe(DEV_SHORT);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  await quitToTitle(page);
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('0-1');
+  expect(await drawn(page)).toMatchObject({ state: 'wallet', chip: { shown: true, text: DEV_SHORT } });
+});
+
+test('GDD-UI-06 After Quit to title into a new scene the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  // New-scene path: `/` starts 0-1 and `backToTitle` replaces the scene with 1-1 (L-109).
+  await openGame(page, '/');
+  await openScreen(page);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await drawn(page)).chip.text).toBe(DEV_SHORT);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  await quitToTitle(page);
+  await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1');
+  expect(await drawn(page)).toMatchObject({ state: 'wallet', chip: { shown: true, text: DEV_SHORT } });
 });

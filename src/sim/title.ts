@@ -68,13 +68,14 @@ export function titleFrame(
   down: number,
   settings: Settings = DEFAULT_SETTINGS,
   player: PlayerHandler | null = null,
-): { state: TitleState; settings: Settings; start: TitleStart | null } {
-  if (!state.shown) return { state, settings, start: null };
+): { state: TitleState; settings: Settings; start: TitleStart | null; playerAction: 'account' | null } {
+  if (!state.shown) return { state, settings, start: null, playerAction: null };
   let { portrait, choice } = state;
   const items = titleItems(state.hasContinue);
   let row = state.settings;
   // Without the handler the player screen cannot be open.
   let playerRow = player === null ? null : state.player;
+  let playerAction: 'account' | null = null;
   let values = settings;
   let pressed: TitleStart | null = null;
   // Whether the settings or player screen was open at any time in the frame: a game button pressed while it was open is no start.
@@ -100,7 +101,11 @@ export function titleFrame(
       if (result === 'back') {
         playerRow = null;
         choice = 'chip';
-      } else playerRow = result.row;
+        playerAction = null;
+      } else {
+        playerRow = result.row;
+        if (result.action) playerAction = result.action;
+      }
     } else if (e === 'menuUp') {
       if (choice === 'chip' || (player !== null && choice === items[0])) choice = 'chip';
       else choice = items[Math.max(items.indexOf(choice) - 1, 0)]!;
@@ -126,6 +131,8 @@ export function titleFrame(
     state: { shown: start === null, portrait, buttonsHeld: down, choice, settings: row, hasContinue: state.hasContinue, player: playerRow },
     settings: values,
     start,
+    // playerRow === null already clears playerAction in the 'back' branch above (L-025).
+    playerAction: portrait ? null : playerAction,
   };
 }
 
