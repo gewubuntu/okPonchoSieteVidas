@@ -11,6 +11,7 @@ tools:
   - list_dir
   - run_command
   - manage_task
+  - send_message
 subagent: true
 mainAgent: false
 ---

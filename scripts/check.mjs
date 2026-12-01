@@ -16,7 +16,7 @@ import { changelogRange, gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors
 import { sheetsOf, spriteFitErrors } from './sprite-fit.mjs';
 import { determinismErrors } from './sim-determinism.mjs';
 import { serverImportErrors } from './server-one-way.mjs';
-import { checkAgentParity, checkAntigravityHooks, checkRulebookBridge, checkSkillsManifest } from './antigravity-config.mjs';
+import { answersAsk, checkAgentParity, checkAntigravityHooks, checkHookParity, checkRulebookBridge, checkSkillsManifest } from './antigravity-config.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -339,7 +339,7 @@ function checkAgents() {
     if (!get('tools')) errors.push(`AGENT: ${file} lists no tools; an agent without a tools line inherits everything`);
     const model = get('model');
     if (model && model.replace(/["']/g, '') !== 'inherit') {
-      errors.push(`AGENT: ${file} model must be "inherit": repository files do not name models (CLAUDE.md)`);
+      errors.push(`AGENT: ${file} model must be "inherit": repository files do not name models (AGENTS.md)`);
     }
     // The reviewer must stay on the main session's model; only the implementer is launched on a cheaper one (HARNESS.md).
     if (name === 'pr-reviewer' && model?.replace(/["']/g, '') !== 'inherit') {
@@ -383,7 +383,7 @@ function checkClaudeSettings() {
           }
           // L-053: a hook that answers `ask` on shell commands reads them through command-text.mjs, as docs/HARNESS.md says,
           // so a change to how commands are read reaches every such hook at once.
-          else if (m[1].endsWith('.mjs') && readsShell(group.matcher) && /(?:permissionDecision:\s*['"]ask['"]|preToolOutput\([^)]*['"]ask['"])/.test(read(m[1])) && !/from '\.\/command-text\.mjs'/.test(read(m[1]))) {
+          else if (m[1].endsWith('.mjs') && readsShell(group.matcher) && answersAsk(read(m[1])) && !/from '\.\/command-text\.mjs'/.test(read(m[1]))) {
             errors.push(`SETTINGS: ${event} hook ${m[1]} answers ask on shell commands but does not read them through scripts/hooks/command-text.mjs (docs/HARNESS.md, Adding a check; L-053)`);
           }
         }
@@ -393,7 +393,7 @@ function checkClaudeSettings() {
   return errors;
 }
 
-// Antigravity customization parity: AGENTS.md + CLAUDE.md import, .agents/skills.json, .agents/hooks.json, and .agents/agents/*.md.
+// Antigravity customization parity: AGENTS.md + CLAUDE.md import, .agents/skills.json, .agents/hooks.json, hook parity, and .agents/agents/*.md.
 function checkAntigravityConfig() {
   const errors = [];
   errors.push(...checkRulebookBridge({
@@ -405,8 +405,15 @@ function checkAntigravityConfig() {
   else errors.push(...checkSkillsManifest(read(skillsManifest), exists));
 
   const hooksFile = join('.agents', 'hooks.json');
+  const claudeSettings = join('.claude', 'settings.json');
   if (!exists(hooksFile)) errors.push(`ANTIGRAVITY: ${hooksFile} is missing`);
-  else errors.push(...checkAntigravityHooks(read(hooksFile), { exists, read }));
+  else {
+    const agyHooksText = read(hooksFile);
+    errors.push(...checkAntigravityHooks(agyHooksText, { exists, read }));
+    if (exists(claudeSettings)) {
+      errors.push(...checkHookParity({ claudeText: read(claudeSettings), antigravityText: agyHooksText }));
+    }
+  }
 
   const readAgentDir = (dir) => {
     if (!exists(dir)) return {};
@@ -462,7 +469,7 @@ function checkServerOneWay() {
 
 // Repository files must not name AI models (see AGENTS.md conventions).
 function checkNoModelIds() {
-  const re = /\b(claude-(opus|sonnet|haiku|fable)[\w.-]*|gemini-\d[\w.-]*|(opus|sonnet|haiku|fable)\s+\d|model:\s*["']?(opus|sonnet|haiku|fable|flash|flash_lite|pro)\b)/i;
+  const re = /\b(claude-(opus|sonnet|haiku|fable)[\w.-]*|gemini[\s-]+\d[\w.-]*|(opus|sonnet|haiku|fable)\s+\d|model:\s*["']?(opus|sonnet|haiku|fable|flash|flash_lite|pro)\b)/i;
   const errors = [];
   for (const f of textFiles()) {
     read(f).split('\n').forEach((line, i) => {

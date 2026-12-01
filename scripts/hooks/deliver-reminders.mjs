@@ -10,7 +10,7 @@ import { takeReminders } from './hook-io.mjs';
 export function buildPreInvocation(input, take = takeReminders) {
   if (!input || typeof input.conversationId !== 'string' || !input.conversationId) return '{}';
   const reminders = take(input.conversationId);
-  if (!Array.isArray(reminders) || reminders.length === 0) return '{}';
+  if (reminders.length === 0) return '{}';
   return JSON.stringify({
     injectSteps: reminders.map((text) => ({ systemMessage: { systemMessage: text } })),
   });

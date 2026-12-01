@@ -31,8 +31,9 @@ export function isCreatePr(command) {
 /** Does this tool call publish the branch (a push, or a new PR)? */
 export function publishes(input) {
   if (CREATE_TOOL.test(input?.tool_name ?? '')) return true;
+  // commandText(null) returns '', so isPush(null) and isCreatePr(null) are both false (L-025).
   const cmd = shellCommand(input);
-  return cmd !== null && (isPush(cmd) || isCreatePr(cmd));
+  return isPush(cmd) || isCreatePr(cmd);
 }
 
 /** Why to ask before publishing, or null when the branch already contains origin/main. */

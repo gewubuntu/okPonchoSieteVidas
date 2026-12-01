@@ -13,16 +13,15 @@ const MERGE_TOOL = /^mcp__.*github.*__(merge_pull_request|enable_pr_auto_merge)$
 
 /** The reason shown in the permission prompt before a merge, or null when the call is not a merge. */
 export function mergeQuestion(input) {
-  const cmd = shellCommand(input);
   // A here-document's body is text, not commands, unless a shell reads it (a commit message may name `gh pr merge`).
-  const raw = commandText(cmd);
+  // commandText(null) returns '', so `merge.test('')` is false (L-025).
+  const raw = commandText(shellCommand(input));
   // `gh pr merge`, or a REST merge through `gh api` (`.../pulls/<n>/merge`, which works where `gh pr` is refused), read in the
   // command as written: quoted text is not emptied, because quotes inside quotes, comments and operators in arguments made
   // that hide real merges. A quoted mention after a separator asks too; an extra question costs a click where a missed one
   // costs an unreviewed merge (L-008, L-043).
   const merge = new RegExp(String.raw`(?:^\s*|[;&|\n(]\s*)(?:[A-Za-z_]\w*=(?:${WORD})?\s+)*gh\s+(?:pr\s+merge\b|api\b[^\n]*\/pulls\/\d+\/merge\b)`);
-  const viaGh = cmd !== null && merge.test(raw);
-  if (!input || !(MERGE_TOOL.test(input.tool_name ?? '') || viaGh)) return null;
+  if (!input || !(MERGE_TOOL.test(input.tool_name ?? '') || merge.test(raw))) return null;
   return (
     'L-043: a pull request is merged only after the pr-reviewer subagent has posted its review on its current head commit. ' +
     'Approve if that review is posted, or if you choose to merge without it.'

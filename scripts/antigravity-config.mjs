@@ -1,6 +1,6 @@
 // Validates the Antigravity customization layer (.agents/skills.json, .agents/hooks.json, .agents/agents/*.md)
-// and its parity with Claude Code (AGENTS.md + CLAUDE.md, .claude/agents/*.md). Pure functions so unit tests
-// and mutants pin every rule (docs/HARNESS.md, Adding a check; L-008, L-010, L-053, L-111).
+// and its parity with Claude Code (AGENTS.md + CLAUDE.md, .claude/agents/*.md, .claude/settings.json).
+// Pure functions so unit tests and mutants pin every rule (docs/HARNESS.md, Adding a check; L-008, L-010, L-053, L-111).
 
 /** Exact tool names documented for Antigravity custom subagents (an unknown tool name can hang a subagent). */
 export const ANTIGRAVITY_TOOLS = new Set([
@@ -33,14 +33,24 @@ export const ANTIGRAVITY_WRITE_TOOLS = new Set([
   'multi_replace_file_content',
 ]);
 
+/** Antigravity-only hook scripts that have no Claude Code equivalent (PostToolUse reminders delivered via PreInvocation). */
+export const ANTIGRAVITY_ONLY_HOOKS = new Set(['scripts/hooks/deliver-reminders.mjs']);
+
 const MATCHER_EVENTS = new Set(['PreToolUse', 'PostToolUse']);
 const DIRECT_EVENTS = new Set(['SessionStart', 'PreInvocation', 'PostInvocation', 'Stop']);
+const HOOK_SCRIPT_RE = /\bnode\s+(?:-\S+\s+)*["']?(?:\.\/)?(scripts\/[^\s"']+)["']?/g;
+
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Whether hook source code answers `ask` / `force_ask` (including nested calls inside `preToolOutput(...)`). */
+export function answersAsk(src) {
+  return /permissionDecision:\s*['"]ask['"]|\bpreToolOutput\([^;]*,\s*(?:[^,;]*\?\s*)?['"](?:force_)?ask['"]/.test(String(src ?? ''));
+}
 
 /** Splits a Markdown file with YAML frontmatter into `{ frontmatter, body }`, or null if missing. */
 export function parseAgentDoc(text) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(String(text ?? ''));
-  if (!m) return null;
-  return { frontmatter: m[1], body: m[2] };
+  return m ? { frontmatter: m[1], body: m[2] } : null;
 }
 
 /** Parses YAML list items under `tools:` in an Antigravity agent's frontmatter, or null when absent. */
@@ -61,21 +71,27 @@ export function parseToolsList(frontmatter) {
   return items;
 }
 
-/** Whether a hook matcher (exact name, `|` alternatives, regex, empty, or `*`) matches `run_command`. */
-export function readsAntigravityShell(matcher) {
-  if (!matcher || matcher === '*') return true;
+/** Compiles a matcher regex (empty or `*` matches all). Returns `{ regex, error }`. */
+export function compileMatcher(matcher) {
+  if (!matcher || matcher === '*') return { regex: /^[\s\S]*$/, error: null };
   try {
-    return new RegExp(`^(?:${matcher})$`).test('run_command');
-  } catch {
-    return false;
+    return { regex: new RegExp(`^(?:${matcher})$`), error: null };
+  } catch (e) {
+    return { regex: null, error: e.message };
   }
+}
+
+/** Whether a valid hook matcher matches `run_command`. */
+export function readsAntigravityShell(matcher) {
+  const { regex } = compileMatcher(matcher);
+  return regex !== null && regex.test('run_command');
 }
 
 /** Checks that AGENTS.md exists and CLAUDE.md imports it with `@AGENTS.md`. */
 export function checkRulebookBridge({ agentsExists, claudeText }) {
   const errors = [];
   if (!agentsExists) errors.push('RULEBOOK: AGENTS.md is missing (shared rulebook for Antigravity and Claude Code)');
-  if (typeof claudeText !== 'string' || !/^@AGENTS\.md\s*$/m.test(claudeText)) {
+  if (!/^@AGENTS\.md\s*$/m.test(String(claudeText ?? ''))) {
     errors.push('RULEBOOK: CLAUDE.md must import AGENTS.md via "@AGENTS.md" so both harnesses share one rulebook');
   }
   return errors;
@@ -89,12 +105,12 @@ export function checkSkillsManifest(text, exists) {
   } catch (e) {
     return [`ANTIGRAVITY: .agents/skills.json is not valid JSON: ${e.message}`];
   }
-  if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.entries) || manifest.entries.length === 0) {
+  if (!isRecord(manifest) || !Array.isArray(manifest.entries) || manifest.entries.length === 0) {
     return ['ANTIGRAVITY: .agents/skills.json must have a non-empty "entries" array'];
   }
   const errors = [];
   manifest.entries.forEach((entry, i) => {
-    if (!entry || typeof entry !== 'object' || typeof entry.path !== 'string' || entry.path.trim() === '') {
+    if (!isRecord(entry) || typeof entry.path !== 'string' || entry.path.trim() === '') {
       errors.push(`ANTIGRAVITY: .agents/skills.json entries[${i}] must have a non-empty string "path"`);
     } else if (!exists(entry.path)) {
       errors.push(`ANTIGRAVITY: .agents/skills.json entries[${i}] path "${entry.path}" does not exist`);
@@ -103,7 +119,7 @@ export function checkSkillsManifest(text, exists) {
   return errors;
 }
 
-/** Checks `.agents/hooks.json` schema, script existence, sibling tests, L-008 here-doc test, and L-053 command-text import. */
+/** Checks `.agents/hooks.json` schema, matcher validity, script existence, sibling tests, L-008 here-doc test, and L-053 command-text import. */
 export function checkAntigravityHooks(text, { exists, read }) {
   let hooks;
   try {
@@ -111,16 +127,16 @@ export function checkAntigravityHooks(text, { exists, read }) {
   } catch (e) {
     return [`ANTIGRAVITY: .agents/hooks.json is not valid JSON: ${e.message}`];
   }
-  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) {
+  if (!isRecord(hooks)) {
     return ['ANTIGRAVITY: .agents/hooks.json must be an object mapping hook names to event configurations'];
   }
   const errors = [];
   const checkHandler = (hookName, event, matcher, handler) => {
-    if (!handler || typeof handler !== 'object' || Array.isArray(handler) || typeof handler.command !== 'string' || handler.command.trim() === '') {
+    if (!isRecord(handler) || typeof handler.command !== 'string' || handler.command.trim() === '') {
       errors.push(`ANTIGRAVITY: hook "${hookName}" (${event}) handler must be an object with a non-empty string "command"`);
       return;
     }
-    for (const m of handler.command.matchAll(/\bnode\s+(?:-\S+\s+)*["']?(scripts\/[^\s"']+)["']?/g)) {
+    for (const m of handler.command.matchAll(HOOK_SCRIPT_RE)) {
       const script = m[1];
       if (!exists(script)) {
         errors.push(`ANTIGRAVITY: hook "${hookName}" (${event}) points at ${script}, which does not exist`);
@@ -132,8 +148,7 @@ export function checkAntigravityHooks(text, { exists, read }) {
           if (!/<<-?\s*\\?['"]?EOF/.test(read(testFile))) {
             errors.push(`ANTIGRAVITY: hook "${hookName}" (${event}) script ${script} reads shell commands, but its test holds no here-document (<<'EOF') (L-008)`);
           }
-          const src = read(script);
-          if (event === 'PreToolUse' && /(?:permissionDecision:\s*['"]ask['"]|preToolOutput\([^)]*['"]ask['"])/.test(src) && !/from '\.\/command-text\.mjs'/.test(src)) {
+          if (event === 'PreToolUse' && answersAsk(read(script)) && !/from '\.\/command-text\.mjs'/.test(read(script))) {
             errors.push(`ANTIGRAVITY: hook "${hookName}" (${event}) script ${script} answers ask on shell commands without importing ./command-text.mjs (L-053)`);
           }
         }
@@ -142,7 +157,7 @@ export function checkAntigravityHooks(text, { exists, read }) {
   };
 
   for (const [hookName, def] of Object.entries(hooks)) {
-    if (!def || typeof def !== 'object' || Array.isArray(def)) {
+    if (!isRecord(def)) {
       errors.push(`ANTIGRAVITY: hook "${hookName}" must be an object`);
       continue;
     }
@@ -154,8 +169,13 @@ export function checkAntigravityHooks(text, { exists, read }) {
           continue;
         }
         for (const group of value) {
-          if (!group || !Array.isArray(group.hooks)) {
+          if (!isRecord(group) || !Array.isArray(group.hooks)) {
             errors.push(`ANTIGRAVITY: hook "${hookName}".${key} group must have a "hooks" array`);
+            continue;
+          }
+          const { error: matcherErr } = compileMatcher(group.matcher);
+          if (matcherErr) {
+            errors.push(`ANTIGRAVITY: hook "${hookName}".${key} has invalid matcher "${group.matcher}": ${matcherErr}`);
             continue;
           }
           for (const handler of group.hooks) checkHandler(hookName, key, group.matcher, handler);
@@ -174,7 +194,23 @@ export function checkAntigravityHooks(text, { exists, read }) {
   return errors;
 }
 
-/** Validates `.agents/agents/*.md` frontmatter/tools and checks name + body parity against `.claude/agents/*.md`. */
+/** Checks that every hook script registered in `.claude/settings.json` is also registered in `.agents/hooks.json` and vice versa (L-053). */
+export function checkHookParity({ claudeText, antigravityText }) {
+  const claudeScripts = new Set([...String(claudeText ?? '').matchAll(/scripts\/hooks\/[^\s"']+\.mjs/g)].map((m) => m[0]));
+  const agyScripts = new Set([...String(antigravityText ?? '').matchAll(/scripts\/hooks\/[^\s"']+\.mjs/g)].map((m) => m[0]));
+  const errors = [];
+  for (const s of [...claudeScripts].sort()) {
+    if (!agyScripts.has(s)) errors.push(`ANTIGRAVITY: hook script ${s} is wired in .claude/settings.json but missing from .agents/hooks.json`);
+  }
+  for (const s of [...agyScripts].sort()) {
+    if (!ANTIGRAVITY_ONLY_HOOKS.has(s) && !claudeScripts.has(s)) {
+      errors.push(`ANTIGRAVITY: hook script ${s} is wired in .agents/hooks.json but missing from .claude/settings.json`);
+    }
+  }
+  return errors;
+}
+
+/** Validates `.agents/agents/*.md` frontmatter/tools (including send_message for subagents) and checks parity against `.claude/agents/*.md`. */
 export function checkAgentParity({ claudeFiles, antigravityFiles }) {
   const errors = [];
   const claudeNames = Object.keys(claudeFiles).sort();
@@ -199,22 +235,22 @@ export function checkAgentParity({ claudeFiles, antigravityFiles }) {
       continue;
     }
     for (const line of doc.frontmatter.split('\n')) {
-      const m = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
-      if (m && m[2] && !/^["']/.test(m[2]) && /: | #/.test(m[2])) {
+      const m = /^([A-Za-z-]+):\s*(.+)$/.exec(line);
+      if (m && !/^["']/.test(m[2]) && /: | #/.test(m[2])) {
         errors.push(`ANTIGRAVITY AGENT: ${file} value of "${m[1]}" has ": " or " #" and must be quoted (invalid YAML otherwise)`);
       }
     }
     const get = (key) => new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(doc.frontmatter)?.[1].trim();
-    const name = get('name')?.replace(/^["']|["']$/g, '');
-    if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+    const name = get('name')?.replace(/^["']|["']$/g, '') ?? '';
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
       errors.push(`ANTIGRAVITY AGENT: ${file} needs a name of lowercase letters, digits and dashes`);
     } else if (`${name}.md` !== entry) {
       errors.push(`ANTIGRAVITY AGENT: ${file} name "${name}" must match the file name`);
     }
     if (!get('description')) errors.push(`ANTIGRAVITY AGENT: ${file} has no description`);
     if (get('subagent') !== 'true') errors.push(`ANTIGRAVITY AGENT: ${file} must set subagent: true`);
-    const tools = parseToolsList(doc.frontmatter);
-    if (!tools || tools.length === 0) {
+    const tools = parseToolsList(doc.frontmatter) ?? [];
+    if (tools.length === 0) {
       errors.push(`ANTIGRAVITY AGENT: ${file} lists no tools`);
     } else {
       for (const tool of tools) {
@@ -224,6 +260,9 @@ export function checkAgentParity({ claudeFiles, antigravityFiles }) {
         if (name === 'pr-reviewer' && ANTIGRAVITY_WRITE_TOOLS.has(tool)) {
           errors.push(`ANTIGRAVITY AGENT: ${file} must stay read-only and omit write tool "${tool}"`);
         }
+      }
+      if (!tools.includes('send_message')) {
+        errors.push(`ANTIGRAVITY AGENT: ${file} must include "send_message" in tools so it can report results back to its parent`);
       }
     }
     const model = get('model')?.replace(/["']/g, '');

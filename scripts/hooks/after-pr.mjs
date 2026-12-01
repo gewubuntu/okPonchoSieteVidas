@@ -54,8 +54,8 @@ const CREATE_TOOL = /^mcp__.*github.*__create_pull_request$/;
 /** Builds the context text for a hook input, or null when the event is not a created pull request. */
 export function buildContext(input) {
   if (!input || (typeof input.error === 'string' && input.error !== '')) return null;
-  const cmd = shellCommand(input);
-  const viaGh = cmd !== null && isCreatePr(cmd);
+  // commandText(null) returns '', so isCreatePr(null) is false (L-025).
+  const viaGh = isCreatePr(shellCommand(input));
   if (!(CREATE_TOOL.test(input.tool_name ?? '') || viaGh)) return null;
   const n = findPullNumber(input.tool_response);
   const which = n === null ? 'A pull request' : `Pull request #${n}`;

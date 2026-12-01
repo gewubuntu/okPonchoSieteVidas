@@ -38,26 +38,28 @@ export function subagentLaunches(input) {
 }
 
 /** Working directory for a hook invocation across both platforms. */
-export function hookCwd(input, fallback = process.cwd()) {
+export function hookCwd(input, fallback = process.cwd(), projectDir = process.env.CLAUDE_PROJECT_DIR) {
   return (
     input?.toolCall?.args?.Cwd ||
     input?.workspacePaths?.[0] ||
     input?.cwd ||
-    process.env.CLAUDE_PROJECT_DIR ||
+    projectDir ||
     fallback
   );
 }
 
 /** Repository root for a hook invocation across both platforms. */
-export function projectRoot(input, fallback = '/') {
-  return input?.workspacePaths?.[0] || process.env.CLAUDE_PROJECT_DIR || fallback;
+export function projectRoot(input, fallback = '/', projectDir = process.env.CLAUDE_PROJECT_DIR) {
+  return input?.workspacePaths?.[0] || projectDir || fallback;
 }
 
 /** Serialized stdout for a PreToolUse hook decision ('deny' | 'ask' | null to allow). */
 export function preToolOutput(input, decision, reason) {
   if (isAntigravity(input)) {
     if (!decision) return JSON.stringify({ decision: 'allow' });
-    return JSON.stringify(reason ? { decision, reason } : { decision });
+    // In Antigravity, `force_ask` always prompts even when the user cached Always Allow for git/gh.
+    const mapped = decision === 'ask' ? 'force_ask' : decision;
+    return JSON.stringify(reason ? { decision: mapped, reason } : { decision: mapped });
   }
   if (!decision) return '';
   return JSON.stringify({
@@ -75,14 +77,18 @@ export function reminderFile(conversationId, dir = tmpdir()) {
   return join(dir, `poncho-hook-reminder-${hash}.json`);
 }
 
+function readQueue(file) {
+  const parsed = JSON.parse(readFileSync(file, 'utf8'));
+  return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item !== '') : [];
+}
+
 /** Queues a reminder for Antigravity's next PreInvocation turn; never throws. */
 export function enqueueReminder(conversationId, text, dir = tmpdir()) {
   if (typeof conversationId !== 'string' || !conversationId || typeof text !== 'string' || !text) return;
   const file = reminderFile(conversationId, dir);
   let list = [];
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8'));
-    if (Array.isArray(parsed)) list = parsed.filter((item) => typeof item === 'string' && item !== '');
+    list = readQueue(file);
   } catch {
     // Missing or unreadable queue starts fresh.
   }
@@ -96,8 +102,7 @@ export function takeReminders(conversationId, dir = tmpdir()) {
   const file = reminderFile(conversationId, dir);
   let list = [];
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8'));
-    if (Array.isArray(parsed)) list = parsed.filter((item) => typeof item === 'string' && item !== '');
+    list = readQueue(file);
   } catch {
     return [];
   }

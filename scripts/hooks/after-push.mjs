@@ -9,8 +9,8 @@ import { isPush } from './stale-main.mjs';
 
 /** Builds the context text after a shell command, or null when it was not a push that sent commits. */
 export function buildContext(input) {
-  const cmd = shellCommand(input);
-  if (cmd === null || !isPush(cmd)) return null;
+  // commandText(null) returns '', so isPush(null) is false (L-025).
+  if (!isPush(shellCommand(input))) return null;
   if (typeof input.error === 'string' && input.error !== '') return null;
   const r = input.tool_response ?? {};
   const out = typeof r === 'string' ? r : `${r.stdout ?? ''}\n${r.stderr ?? ''}`;

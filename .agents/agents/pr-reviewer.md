@@ -8,6 +8,7 @@ tools:
   - list_dir
   - run_command
   - manage_task
+  - send_message
 model: inherit
 subagent: true
 mainAgent: false

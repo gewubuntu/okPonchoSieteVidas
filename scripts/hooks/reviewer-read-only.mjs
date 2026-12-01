@@ -73,10 +73,9 @@ function mutatesMain(text, root) {
 
 /** The reason to deny a tool call of the pr-reviewer, or null when it is fine or is not its call. `root` is the main checkout. */
 export function readOnlyProblem(input, root = '/') {
-  const cmd = shellCommand(input);
-  if (input?.agent_type !== REVIEWER || cmd === null) return null;
-  // Here-document bodies no shell reads are text (commandText, shared with the other hooks).
-  const text = commandText(cmd);
+  if (input?.agent_type !== REVIEWER) return null;
+  // Here-document bodies no shell reads are text; commandText(null) is '' so non-shell tools match nothing (L-025).
+  const text = commandText(shellCommand(input));
   if (PUBLISHES.test(text) || GH_PR.test(text) || [...text.matchAll(GH_API)].some((call) => DECIDES.test(call[1]))) {
     return 'L-100: the pr-reviewer is read-only. It never commits, pulls, pushes, merges, closes, approves or asks for changes; it posts one review as a comment, and the human decides.';
   }

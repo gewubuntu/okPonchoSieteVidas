@@ -7,7 +7,7 @@ import { enqueueReminder } from './hook-io.mjs';
 const HOOK = fileURLToPath(new URL('./deliver-reminders.mjs', import.meta.url));
 
 describe('deliver-reminders PreInvocation hook (Antigravity)', () => {
-  it('injects queued reminders as systemMessage steps and returns {} when none exist', () => {
+  it('injects queued reminders as systemMessage steps and returns {} when none exist or conversationId is invalid', () => {
     const out = JSON.parse(buildPreInvocation({ conversationId: 'conv-1' }, () => ['Check PR #4', 'Rewrite PR body']));
     expect(out).toEqual({
       injectSteps: [
@@ -16,6 +16,8 @@ describe('deliver-reminders PreInvocation hook (Antigravity)', () => {
       ],
     });
     expect(buildPreInvocation({ conversationId: 'conv-1' }, () => [])).toBe('{}');
+    expect(buildPreInvocation({ conversationId: '' }, () => ['ignored'])).toBe('{}');
+    expect(buildPreInvocation({ conversationId: 42 }, () => ['ignored'])).toBe('{}');
     expect(buildPreInvocation({}, () => ['ignored'])).toBe('{}');
     expect(buildPreInvocation(null, () => ['ignored'])).toBe('{}');
   });
