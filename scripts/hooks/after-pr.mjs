@@ -4,6 +4,8 @@
 // It never blocks and never fails: any problem prints nothing and exits 0.
 
 import { pathToFileURL } from 'node:url';
+import { postToolOutput, shellCommand } from './hook-io.mjs';
+import { isCreatePr } from './stale-main.mjs';
 
 /**
  * Calls visit(key, value, depth) for every string and number in a value. `depth` is how many objects deep the value
@@ -51,15 +53,17 @@ const CREATE_TOOL = /^mcp__.*github.*__create_pull_request$/;
 
 /** Builds the context text for a hook input, or null when the event is not a created pull request. */
 export function buildContext(input) {
-  const viaGh = input?.tool_name === 'Bash' && /\bgh\s+pr\s+create\b/.test(input.tool_input?.command ?? '');
-  if (!input || !(CREATE_TOOL.test(input.tool_name ?? '') || viaGh)) return null;
+  if (!input || (typeof input.error === 'string' && input.error !== '')) return null;
+  // commandText(null) returns '', so isCreatePr(null) is false (L-025).
+  const viaGh = isCreatePr(shellCommand(input));
+  if (!(CREATE_TOOL.test(input.tool_name ?? '') || viaGh)) return null;
   const n = findPullNumber(input.tool_response);
   const which = n === null ? 'A pull request' : `Pull request #${n}`;
   return (
-    `${which} was just created. CLAUDE.md requires every new pull request to be reviewed by the pr-reviewer subagent ` +
-    'before it is reported as ready, and that review has not run yet. The subagent is launched with the Agent tool ' +
-    `(subagent_type pr-reviewer) and the PR number${n === null ? '' : ` ${n}`}, or, if that type is not available, as a ` +
-    'general-purpose agent told to follow .claude/agents/pr-reviewer.md exactly. Its blocking findings are fixed with a push, ' +
+    `${which} was just created. AGENTS.md / CLAUDE.md requires every new pull request to be reviewed by the pr-reviewer subagent ` +
+    'before it is reported as ready, and that review has not run yet. Launch it with the Agent tool (subagent_type pr-reviewer) ' +
+    `or invoke_subagent (TypeName pr-reviewer) and the PR number${n === null ? '' : ` ${n}`}, or, if that type is not available, as a ` +
+    'general-purpose agent / self subagent told to follow .claude/agents/pr-reviewer.md (.agents/agents/pr-reviewer.md) exactly. Its blocking findings are fixed with a push, ' +
     'and the review result is part of the report to the user. The PR is not merged before the review is posted: if the user ' +
     'asks to merge first, say the review is still running and ask whether to wait (L-043).'
   );
@@ -71,12 +75,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('data', (chunk) => (raw += chunk));
   process.stdin.on('end', () => {
     try {
-      const context = buildContext(JSON.parse(raw));
-      if (context) {
-        process.stdout.write(
-          JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: context } }),
-        );
-      }
+      const input = JSON.parse(raw);
+      const out = postToolOutput(input, buildContext(input));
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a reminder.
     }

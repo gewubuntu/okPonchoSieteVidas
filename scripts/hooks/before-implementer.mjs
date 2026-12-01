@@ -13,6 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { hookCwd, preToolOutput, subagentLaunches } from './hook-io.mjs';
 
 /** The heading the plan must carry. */
 export const HEADING = '## Worked cases';
@@ -83,33 +84,35 @@ export function sectionLines(plan, heading) {
 
 /**
  * The reason to deny a launch of the implementer, or null. `read` reads a file's text (it throws if the file is missing); a relative plan
- * path is read under `cwd`. Only an Agent call with `subagent_type` "implementer" whose prompt names a plan file is checked, and a plan it
- * names that cannot be read is denied too (a typo would otherwise skip the check).
+ * path is read under `cwd`. Checks every implementer launch in a Claude Code Agent call or an Antigravity invoke_subagent call whose
+ * prompt names a plan file (L-111); a plan it names that cannot be read is denied too (a typo would otherwise skip the check).
  */
-export function workedCasesProblem(input, read = (p) => readFileSync(p, 'utf8'), cwd = input?.cwd ?? process.env.CLAUDE_PROJECT_DIR) {
-  if (input?.tool_name !== 'Agent' || input?.tool_input?.subagent_type !== 'implementer') return null;
-  const path = planPath(input.tool_input.prompt);
-  if (path === null) return null;
-  let plan;
-  try {
-    plan = read(planFile(path, cwd));
-  } catch {
-    return `L-077: the plan ${path} named in the launch cannot be read from ${cwd ?? 'the working directory'}. Name a plan file that exists, with its "${HEADING}" section (harness-feature step 5).`;
-  }
-  const worked = workedLines(plan);
-  if (worked === null) return `L-077: the plan ${path} has no "${HEADING}" section. Work two cases of each new rule through its definition, one that must pass and one that must fail, with the numbers, before the implementer starts (harness-feature step 5).`;
-  if (worked.length < 2) return `L-077: the "${HEADING}" section of ${path} has fewer than two lines with numbers. Each case is worked with its numbers (harness-feature step 5).`;
-  const fixtures = sectionLines(plan, FIXTURES);
-  if (fixtures === null || !fixtures.some((l) => l.trim() !== '')) {
-    return `L-077: the plan ${path} has no "${FIXTURES}" section with a line in it. Grep the test files each new rule lands in for fixtures it would newly fail (the same world, kind or flag) and say what happens to each, or that none fail and why (harness-feature step 5).`;
-  }
-  const families = sectionLines(plan, FAMILIES);
-  if (families === null || !families.some((l) => l.trim() !== '')) {
-    return `L-080: the plan ${path} has no "${FAMILIES}" section with a line in it. For each word in its rules that names a family (ground, buttons, enemies, a floor), list the members from the code that builds it and say which the rule includes; or write "none" (harness-feature step 5).`;
-  }
-  const client = clientInputMissing(plan);
-  if (client !== null) {
-    return `L-102: the plan ${path} names a server/ file, and its "${CLIENT}" section lacks ${client.join(', ')}. List the fixtures for what a client sends: a value that is not text or not of its type, a value far over the usual size and a clock that is not a time; or write "none" when the change reads no client input (.claude/skills/harness-feature/rules/server.md).`;
+export function workedCasesProblem(input, read = (p) => readFileSync(p, 'utf8'), cwd = hookCwd(input, undefined)) {
+  for (const launch of subagentLaunches(input)) {
+    if (launch.type !== 'implementer') continue;
+    const path = planPath(launch.prompt);
+    if (path === null) continue;
+    let plan;
+    try {
+      plan = read(planFile(path, cwd));
+    } catch {
+      return `L-077: the plan ${path} named in the launch cannot be read from ${cwd ?? 'the working directory'}. Name a plan file that exists, with its "${HEADING}" section (harness-feature step 5).`;
+    }
+    const worked = workedLines(plan);
+    if (worked === null) return `L-077: the plan ${path} has no "${HEADING}" section. Work two cases of each new rule through its definition, one that must pass and one that must fail, with the numbers, before the implementer starts (harness-feature step 5).`;
+    if (worked.length < 2) return `L-077: the "${HEADING}" section of ${path} has fewer than two lines with numbers. Each case is worked with its numbers (harness-feature step 5).`;
+    const fixtures = sectionLines(plan, FIXTURES);
+    if (fixtures === null || !fixtures.some((l) => l.trim() !== '')) {
+      return `L-077: the plan ${path} has no "${FIXTURES}" section with a line in it. Grep the test files each new rule lands in for fixtures it would newly fail (the same world, kind or flag) and say what happens to each, or that none fail and why (harness-feature step 5).`;
+    }
+    const families = sectionLines(plan, FAMILIES);
+    if (families === null || !families.some((l) => l.trim() !== '')) {
+      return `L-080: the plan ${path} has no "${FAMILIES}" section with a line in it. For each word in its rules that names a family (ground, buttons, enemies, a floor), list the members from the code that builds it and say which the rule includes; or write "none" (harness-feature step 5).`;
+    }
+    const client = clientInputMissing(plan);
+    if (client !== null) {
+      return `L-102: the plan ${path} names a server/ file, and its "${CLIENT}" section lacks ${client.join(', ')}. List the fixtures for what a client sends: a value that is not text or not of its type, a value far over the usual size and a clock that is not a time; or write "none" when the change reads no client input (.claude/skills/harness-feature/rules/server.md).`;
+    }
   }
   return null;
 }
@@ -120,12 +123,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('data', (chunk) => (raw += chunk));
   process.stdin.on('end', () => {
     try {
-      const reason = workedCasesProblem(JSON.parse(raw));
-      if (reason) {
-        process.stdout.write(
-          JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
-        );
-      }
+      const input = JSON.parse(raw);
+      const reason = workedCasesProblem(input);
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input.
     }

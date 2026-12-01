@@ -253,7 +253,48 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(readOnlyProblem(null, ROOT)).toBeNull();
   });
 
-  it('answers deny as a hook, with the main checkout from CLAUDE_PROJECT_DIR, and nothing on bad input', () => {
+  it('resolves relative cd and mutate.mjs targets against Antigravity run_command Cwd and fails closed when Cwd is outside root (L-100)', () => {
+    const agy = (CommandLine, Cwd, root = ROOT) =>
+      readOnlyProblem({ agent_type: 'pr-reviewer', workspacePaths: [root], toolCall: { name: 'run_command', args: { CommandLine, Cwd } } }, root);
+    expect(agy('cd .. && git reset --hard', '/repo/scripts')).toMatch(TREE);
+    expect(agy('cd .. && git reset --hard', 'scripts')).toMatch(TREE);
+    expect(agy('cd .. && node scripts/mutate.mjs m.json', '/repo/scripts')).toMatch(MUTANTS);
+    expect(agy('cd /tmp/pr-5 && git reset --hard', '/repo/scripts')).toBeNull();
+    expect(agy('cd ../pr-5 && git reset --hard', '')).toBeNull();
+    expect(agy('cd ../pr-5 && git reset --hard', 42)).toBeNull();
+
+    // When Cwd lies outside root (such as Antigravity's default /home/antigravity), unexpanded/special targets and non-&& chaining must still fail closed.
+    const outerRoot = '/home/antigravity/repo';
+    const outerCwd = '/home/antigravity';
+    for (const command of [
+      'cd ~/repo && git reset --hard',
+      'cd "$PWD" && git reset --hard',
+      'cd $REPO && git reset --hard',
+      'cd /tmp/$X && git reset --hard',
+      'cd - && git reset --hard',
+      'cd `pwd` && git reset --hard',
+      'cd /tmp/"pr 5" && git reset --hard',
+      "cd /tmp/'pr 5' && git reset --hard",
+      'cd repo && git reset --hard',
+      'git reset --hard',
+    ]) expect(agy(command, outerCwd, outerRoot), command).toMatch(TREE);
+    expect(agy('cd /tmp/a~b && git reset --hard', outerCwd, outerRoot)).toBeNull();
+    expect(agy('cd /tmp/pr-5 && git reset --hard', outerCwd, outerRoot)).toBeNull();
+
+    for (const command of [
+      'cd ~/repo && node scripts/mutate.mjs m.json',
+      'cd /home/antigravity/repo && node scripts/mutate.mjs m.json; true',
+      'cd /home/antigravity/repo; node scripts/mutate.mjs m.json',
+      'cd /home/antigravity/repo\nnode scripts/mutate.mjs m.json',
+      'node repo/scripts/mutate.mjs m.json',
+      'node ../antigravity/repo/scripts/mutate.mjs m.json',
+    ]) expect(agy(command, outerCwd, outerRoot), command).toMatch(MUTANTS);
+    expect(agy('cd /repo; node scripts/mutate.mjs m.json', '/tmp/pr-5', ROOT)).toMatch(MUTANTS);
+    expect(agy('node /tmp/pr-5/scripts/mutate.mjs m.json', outerCwd, outerRoot)).toBeNull();
+    expect(agy('cd /tmp/pr-5 && node scripts/mutate.mjs m.json', outerCwd, outerRoot)).toBeNull();
+  });
+
+  it('answers deny as a hook, with the main checkout from CLAUDE_PROJECT_DIR or workspacePaths, and nothing on bad input', () => {
     const run = (stdin, env = { CLAUDE_PROJECT_DIR: ROOT }) => {
       const { CLAUDE_PROJECT_DIR: _unset, ...rest } = process.env;
       return spawnSync('node', [fileURLToPath(new URL('./reviewer-read-only.mjs', import.meta.url))], { input: stdin, encoding: 'utf8', env: { ...rest, ...env } });
@@ -268,5 +309,15 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(JSON.parse(run(call('cd /tmp/pr-5 && git stash'), {}).stdout).hookSpecificOutput.permissionDecisionReason).toMatch(TREE);
     expect(run('not json')).toMatchObject({ status: 0, stdout: '' });
     expect(run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push' } })).stdout).toBe('');
+    // Antigravity run_command with single and multi-workspace paths (L-112).
+    const agyDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'git push' } } }), {});
+    expect(JSON.parse(agyDeny.stdout)).toMatchObject({ decision: 'deny' });
+    const agyAllow = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'cd /tmp/pr-5 && git stash' } } }), {});
+    expect(JSON.parse(agyAllow.stdout)).toEqual({ decision: 'allow' });
+    const repoRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+    const multiDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: ['/other', repoRoot], toolCall: { name: 'run_command', args: { CommandLine: `cd ${repoRoot} && git stash` } } }), {});
+    expect(JSON.parse(multiDeny.stdout)).toMatchObject({ decision: 'deny' });
+    const ambiguousDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: ['/other', '/another'], toolCall: { name: 'run_command', args: { CommandLine: 'cd /tmp/pr-5 && git stash' } } }), {});
+    expect(JSON.parse(ambiguousDeny.stdout)).toMatchObject({ decision: 'deny' });
   });
 });

@@ -1,0 +1,123 @@
+{
+  "gate-pipe": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/gate-pipe.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "reviewer-read-only": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/reviewer-read-only.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "stale-main": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/stale-main.mjs",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "before-merge": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/before-merge.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "before-implementer": {
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/before-implementer.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "gdd-audit": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/gdd-audit.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "after-pr": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/after-pr.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "after-push": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/after-push.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "deliver-reminders": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node scripts/hooks/deliver-reminders.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

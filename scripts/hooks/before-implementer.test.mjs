@@ -100,12 +100,32 @@ describe('L-077 launching the implementer', () => {
     expect(seen).toEqual(['/work/.plans/a.md']);
   });
 
-  it('checks only the implementer, through the Agent tool, with a plan named', () => {
+  it('checks only the implementer, through Agent or invoke_subagent, with a plan named, checking every entry (L-111)', () => {
     const bad = files('# Plan');
     expect(workedCasesProblem(launch('Build .plans/a.md', 'pr-reviewer'), bad)).toBeNull();
     expect(workedCasesProblem(launch('Build .plans/a.md', 'implementer', 'Bash'), bad)).toBeNull();
     expect(workedCasesProblem(launch('Build it from memory'), bad)).toBeNull();
     expect(workedCasesProblem(null, bad)).toBeNull();
+    // Antigravity invoke_subagent with multiple entries: second entry's bad plan is still denied (L-111).
+    const multi = {
+      workspacePaths: ['/repo'],
+      toolCall: {
+        name: 'invoke_subagent',
+        args: {
+          Subagents: [
+            { TypeName: 'implementer', Prompt: 'Build .plans/good.md' },
+            { TypeName: 'implementer', Prompt: 'Build .plans/bad.md' },
+          ],
+        },
+      },
+    };
+    const readByPath = (p) => (p.endsWith('good.md') ? WORKED : '# Plan without sections');
+    expect(workedCasesProblem(multi, readByPath)).toMatch(/^L-077: .*\.plans\/bad\.md/);
+    const ok = {
+      workspacePaths: ['/repo'],
+      toolCall: { name: 'invoke_subagent', args: { Subagents: [{ TypeName: 'implementer', Prompt: 'Build .plans/good.md' }] } },
+    };
+    expect(workedCasesProblem(ok, readByPath)).toBeNull();
   });
 });
 

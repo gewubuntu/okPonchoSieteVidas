@@ -29,7 +29,7 @@ describe('harness-paths (L-013)', () => {
   });
 
   it('reads a path under each root, and nothing outside them', () => {
-    const roots = ['src/a', 'server/a', 'e2e/a', 'scripts/a', 'docs/a', 'assets/a', '.claude/a', '.github/a'];
+    const roots = ['src/a', 'server/a', 'e2e/a', 'scripts/a', 'docs/a', 'assets/a', '.claude/a', '.agents/a', '.github/a'];
     expect(pathsIn(roots.map((r) => `\`${r}\``).join(' ')).map((p) => p.path)).toEqual(roots);
     expect(pathsIn('`node_modules/a` `dist/a` `xsrc/a` `servers/a` `npm run test` src/not/in/backticks.ts')).toEqual([]);
   });

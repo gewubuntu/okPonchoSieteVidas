@@ -1,13 +1,13 @@
 // harness-paths: a repository path that a harness file or the design documents name in backticks must exist, so a renamed
 // or deleted file cannot leave a sentence pointing at nothing (L-013: "checked by" a test that moved). The gate runs it over
-// CLAUDE.md, the skills and the subagents, and over docs/GDD.md (its changelog aside, which is history) and docs/BACKLOG.md.
+// AGENTS.md, CLAUDE.md, the skills and the subagents, and over docs/GDD.md (its changelog aside, which is history) and docs/BACKLOG.md.
 // In the two documents a file that is designed and not built yet is marked ` (planned)` right after its backticks; the
 // mark fails once the path exists, so "planned" cannot outlive the build.
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, sep } from 'node:path';
 
-const ROOTS = /^(src|server|e2e|scripts|docs|assets|\.claude|\.github)\//;
+const ROOTS = /^(src|server|e2e|scripts|docs|assets|\.claude|\.agents|\.github)\//;
 const PLANNED = ' (planned)';
 
 /** The repository paths a line names in backticks, each with whether its span is marked ` (planned)`. A placeholder such as `docs/screenshots/<slug>/` is no path. */

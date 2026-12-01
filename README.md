@@ -4,7 +4,7 @@ A pixel-art platformer starring **Poncho**, a cat in a Mexican poncho. Seven liv
 
 - Game design: [`docs/GDD.md`](docs/GDD.md) (the anchor for every feature)
 - Work plan: [`docs/BACKLOG.md`](docs/BACKLOG.md)
-- How we work: [`CLAUDE.md`](CLAUDE.md) and [`docs/HARNESS.md`](docs/HARNESS.md)
+- How we work: [`AGENTS.md`](AGENTS.md) (imported by [`CLAUDE.md`](CLAUDE.md)) and [`docs/HARNESS.md`](docs/HARNESS.md)
 
 ## Run it
 

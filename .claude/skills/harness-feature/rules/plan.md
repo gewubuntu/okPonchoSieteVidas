@@ -34,4 +34,4 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 - Count the plan's independent parts (an art build, pure logic, scene wiring, playtests, rewritten specs, a second drawn thing, screenshots each count as one; count what is delivered, not the plan's headings: a headed part that holds a sheet set, a level and a scene rule counts as three).
 - More than four: split it into phases, each its own plan file and implementer run with its own report, and check each before the next starts.
-- A run that ends at its turn limit with no report is resumed with SendMessage and a list of what to finish first.
+- A run that ends at its turn limit with no report is resumed with `SendMessage` (Claude Code) or `send_message` (Antigravity) and a list of what to finish first.
