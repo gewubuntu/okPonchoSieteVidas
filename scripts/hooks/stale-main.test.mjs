@@ -46,6 +46,10 @@ describe('L-052 stale-main hook', () => {
     expect(publishes({ tool_name: 'mcp__plugin_engineering_github__create_pull_request' })).toBe(true);
     expect(publishes({ tool_name: 'mcp__github__update_pull_request' })).toBe(false);
     expect(publishes({ tool_name: 'Bash', tool_input: { command: 'git push' } })).toBe(true);
+    expect(publishes({ tool_name: 'Bash', tool_input: { command: 'gh pr create --draft' } })).toBe(true);
+    expect(publishes({ toolCall: { name: 'run_command', args: { CommandLine: 'git push -u origin feat' } } })).toBe(true);
+    expect(publishes({ toolCall: { name: 'run_command', args: { CommandLine: 'gh pr create --title x --body y' } } })).toBe(true);
+    expect(publishes({ toolCall: { name: 'run_command', args: { CommandLine: "cat <<'EOF'\ngh pr create\nEOF" } } })).toBe(false);
     expect(publishes({ tool_name: 'Bash', tool_input: { command: 'git status' } })).toBe(false);
     expect(publishes(null)).toBe(false);
   });
@@ -56,12 +60,18 @@ describe('L-052 stale-main hook', () => {
     expect(staleReason(3)).toMatch(/L-052: origin\/main has 3 commit/);
   });
 
-  it('prints nothing, and fetches nothing, for a call that does not publish', () => {
+  it('prints nothing (or allow in Antigravity), and fetches nothing, for a call that does not publish', () => {
     const out = spawnSync(process.execPath, [fileURLToPath(new URL('./stale-main.mjs', import.meta.url))], {
       input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }),
       encoding: 'utf8',
     });
     expect(out.status).toBe(0);
     expect(out.stdout).toBe('');
+    const agy = spawnSync(process.execPath, [fileURLToPath(new URL('./stale-main.mjs', import.meta.url))], {
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }),
+      encoding: 'utf8',
+    });
+    expect(agy.status).toBe(0);
+    expect(JSON.parse(agy.stdout)).toEqual({ decision: 'allow' });
   });
 });

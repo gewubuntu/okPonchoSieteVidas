@@ -20,6 +20,7 @@
 import { relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandText, WORD } from './command-text.mjs';
+import { preToolOutput, projectRoot, shellCommand } from './hook-io.mjs';
 
 /** The subagent the hook acts on. */
 export const REVIEWER = 'pr-reviewer';
@@ -72,15 +73,16 @@ function mutatesMain(text, root) {
 
 /** The reason to deny a tool call of the pr-reviewer, or null when it is fine or is not its call. `root` is the main checkout. */
 export function readOnlyProblem(input, root = '/') {
-  if (input?.agent_type !== REVIEWER || input.tool_name !== 'Bash' || typeof input.tool_input?.command !== 'string') return null;
+  const cmd = shellCommand(input);
+  if (input?.agent_type !== REVIEWER || cmd === null) return null;
   // Here-document bodies no shell reads are text (commandText, shared with the other hooks).
-  const text = commandText(input.tool_input.command);
+  const text = commandText(cmd);
   if (PUBLISHES.test(text) || GH_PR.test(text) || [...text.matchAll(GH_API)].some((call) => DECIDES.test(call[1]))) {
     return 'L-100: the pr-reviewer is read-only. It never commits, pulls, pushes, merges, closes, approves or asks for changes; it posts one review as a comment, and the human decides.';
   }
   if (CHANGES_TREE.test(text) && !leavesMain(text, root)) {
     return (
-      'L-100: this command changes a working tree, and every Bash call of the pr-reviewer starts in the main checkout, which ' +
+      'L-100: this command changes a working tree, and every shell call of the pr-reviewer starts in the main checkout, which ' +
       'it never writes to. Begin the command with `cd <the temporary worktree> &&`, its path written out, and chain the rest ' +
       'with `&&` alone (a pipe is fine; no `;`, `||`, single `&` or new line).'
     );
@@ -102,13 +104,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdin.on('end', () => {
     try {
       const input = JSON.parse(raw);
-      // The hook's own path in .claude/settings.json is built from CLAUDE_PROJECT_DIR; without it every folder counts as the main checkout.
-      const reason = readOnlyProblem(input, process.env.CLAUDE_PROJECT_DIR ?? '/');
-      if (reason) {
-        process.stdout.write(
-          JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
-        );
-      }
+      // The hook's own root comes from workspacePaths (Antigravity) or CLAUDE_PROJECT_DIR (Claude Code); without either every folder counts as the main checkout.
+      const reason = readOnlyProblem(input, projectRoot(input, '/'));
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
+      if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input.
     }

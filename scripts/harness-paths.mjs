@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, sep } from 'node:path';
 
-const ROOTS = /^(src|server|e2e|scripts|docs|assets|\.claude|\.github)\//;
+const ROOTS = /^(src|server|e2e|scripts|docs|assets|\.claude|\.agents|\.github)\//;
 const PLANNED = ' (planned)';
 
 /** The repository paths a line names in backticks, each with whether its span is marked ` (planned)`. A placeholder such as `docs/screenshots/<slug>/` is no path. */

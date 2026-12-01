@@ -89,5 +89,12 @@ describe('L-012 gate-pipe hook', () => {
     expect(bad.status).toBe(0);
     expect(JSON.parse(bad.stdout).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
     expect(run('node scripts/check.mjs && git commit -m x').stdout).toBe('');
+    const runAgy = (CommandLine) =>
+      spawnSync(process.execPath, [fileURLToPath(new URL('./gate-pipe.mjs', import.meta.url))], {
+        input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine } } }),
+        encoding: 'utf8',
+      });
+    expect(JSON.parse(runAgy('node scripts/check.mjs | tail -1 && git commit -m x').stdout)).toMatchObject({ decision: 'deny' });
+    expect(JSON.parse(runAgy('node scripts/check.mjs && git commit -m x').stdout)).toEqual({ decision: 'allow' });
   });
 });

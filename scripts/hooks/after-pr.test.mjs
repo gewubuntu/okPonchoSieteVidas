@@ -75,4 +75,22 @@ describe('after-pr hook', () => {
     expect(JSON.parse(out.stdout).hookSpecificOutput.additionalContext).toContain('#5');
     expect(run({ tool_name: 'Bash', tool_input: { command: 'ls' } }).stdout).toBe('');
   });
+
+  it('supports Antigravity run_command, ignores failed commands and here-documents, and queues reminders for PreInvocation', async () => {
+    const { takeReminders } = await import('./hook-io.mjs');
+    const id = `after-pr-test-${process.pid}-${Date.now()}`;
+    const heredoc = "git commit -m \"$(cat <<'EOF'\nchore: gh pr create reminder\nEOF\n)\"";
+    expect(buildContext({ toolCall: { name: 'run_command', args: { CommandLine: heredoc } }, error: '' })).toBeNull();
+    expect(buildContext({ toolCall: { name: 'run_command', args: { CommandLine: 'echo gh pr create' } }, error: '' })).toBeNull();
+    expect(buildContext({ toolCall: { name: 'run_command', args: { CommandLine: 'gh pr create --fill' } }, error: 'exit status 1' })).toBeNull();
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('./after-pr.mjs', import.meta.url))], {
+      input: JSON.stringify({ conversationId: id, toolCall: { name: 'run_command', args: { CommandLine: 'gh pr create --draft' } }, error: '' }),
+      encoding: 'utf8',
+    });
+    expect(out.status).toBe(0);
+    expect(out.stdout).toBe('{}');
+    const reminders = takeReminders(id);
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]).toContain('pr-reviewer');
+  });
 });

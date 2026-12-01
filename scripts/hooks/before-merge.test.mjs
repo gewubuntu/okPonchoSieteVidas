@@ -50,5 +50,10 @@ describe('L-043 before-merge hook', () => {
     expect(out.status).toBe(0);
     expect(JSON.parse(out.stdout).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'ask' });
     expect(run({ tool_name: 'Bash', tool_input: { command: 'ls' } }).stdout).toBe('');
+    const agyAsk = run({ toolCall: { name: 'run_command', args: { CommandLine: 'gh pr merge 62 --squash' } } });
+    expect(agyAsk.status).toBe(0);
+    expect(JSON.parse(agyAsk.stdout)).toMatchObject({ decision: 'ask' });
+    const agyAllow = run({ toolCall: { name: 'run_command', args: { CommandLine: 'gh pr view 62' } } });
+    expect(JSON.parse(agyAllow.stdout)).toEqual({ decision: 'allow' });
   });
 });

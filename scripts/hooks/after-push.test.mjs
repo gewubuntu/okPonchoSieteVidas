@@ -39,4 +39,19 @@ describe('L-043 after-push hook', () => {
     expect(JSON.parse(out.stdout).hookSpecificOutput).toMatchObject({ hookEventName: 'PostToolUse' });
     expect(run({ tool_name: 'Bash', tool_input: { command: 'ls' } }).stdout).toBe('');
   });
+
+  it('queues a reminder for Antigravity run_command pushes and skips errored ones', async () => {
+    const { takeReminders } = await import('./hook-io.mjs');
+    const id = `after-push-test-${process.pid}-${Date.now()}`;
+    expect(buildContext({ toolCall: { name: 'run_command', args: { CommandLine: 'git push' } }, error: 'exit status 1' })).toBeNull();
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('./after-push.mjs', import.meta.url))], {
+      input: JSON.stringify({ conversationId: id, toolCall: { name: 'run_command', args: { CommandLine: 'git push -u origin feat' } }, error: '' }),
+      encoding: 'utf8',
+    });
+    expect(out.status).toBe(0);
+    expect(out.stdout).toBe('{}');
+    const reminders = takeReminders(id);
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]).toContain('L-043');
+  });
 });

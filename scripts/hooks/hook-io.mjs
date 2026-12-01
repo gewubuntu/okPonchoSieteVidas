@@ -1,0 +1,127 @@
+// Shared stdin/stdout adapter for project hooks, supporting both Claude Code (.claude/settings.json)
+// and Google Antigravity (.agents/hooks.json). Keeps each hook's decision logic platform-neutral.
+
+import { createHash } from 'node:crypto';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Bound on queued reminders per conversation so a stuck loop never grows a temp file unboundedly (L-106). */
+export const MAX_REMINDERS = 10;
+
+/** Whether a parsed hook payload came from Antigravity rather than Claude Code. */
+export function isAntigravity(input) {
+  if (!input || typeof input !== 'object' || 'tool_name' in input) return false;
+  return 'toolCall' in input || 'conversationId' in input || 'workspacePaths' in input;
+}
+
+/** The shell command text from a Bash (Claude Code) or run_command (Antigravity) tool call, or null. */
+export function shellCommand(input) {
+  if (input?.tool_name === 'Bash' && typeof input.tool_input?.command === 'string') return input.tool_input.command;
+  if (input?.toolCall?.name === 'run_command' && typeof input.toolCall?.args?.CommandLine === 'string') {
+    return input.toolCall.args.CommandLine;
+  }
+  return null;
+}
+
+/** Subagent launches in a Claude Code Agent call or an Antigravity invoke_subagent call. */
+export function subagentLaunches(input) {
+  if (input?.tool_name === 'Agent') {
+    return [{ type: input.tool_input?.subagent_type, prompt: input.tool_input?.prompt }];
+  }
+  if (input?.toolCall?.name === 'invoke_subagent' && Array.isArray(input.toolCall?.args?.Subagents)) {
+    return input.toolCall.args.Subagents
+      .filter((s) => s && typeof s === 'object')
+      .map((s) => ({ type: s.TypeName, prompt: s.Prompt }));
+  }
+  return [];
+}
+
+/** Working directory for a hook invocation across both platforms. */
+export function hookCwd(input, fallback = process.cwd()) {
+  return (
+    input?.toolCall?.args?.Cwd ||
+    input?.workspacePaths?.[0] ||
+    input?.cwd ||
+    process.env.CLAUDE_PROJECT_DIR ||
+    fallback
+  );
+}
+
+/** Repository root for a hook invocation across both platforms. */
+export function projectRoot(input, fallback = '/') {
+  return input?.workspacePaths?.[0] || process.env.CLAUDE_PROJECT_DIR || fallback;
+}
+
+/** Serialized stdout for a PreToolUse hook decision ('deny' | 'ask' | null to allow). */
+export function preToolOutput(input, decision, reason) {
+  if (isAntigravity(input)) {
+    if (!decision) return JSON.stringify({ decision: 'allow' });
+    return JSON.stringify(reason ? { decision, reason } : { decision });
+  }
+  if (!decision) return '';
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
+    },
+  });
+}
+
+/** Temp file path holding pending Antigravity PostToolUse reminders for one conversation. */
+export function reminderFile(conversationId, dir = tmpdir()) {
+  const hash = createHash('sha256').update(String(conversationId)).digest('hex').slice(0, 24);
+  return join(dir, `poncho-hook-reminder-${hash}.json`);
+}
+
+/** Queues a reminder for Antigravity's next PreInvocation turn; never throws. */
+export function enqueueReminder(conversationId, text, dir = tmpdir()) {
+  if (typeof conversationId !== 'string' || !conversationId || typeof text !== 'string' || !text) return;
+  const file = reminderFile(conversationId, dir);
+  let list = [];
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    if (Array.isArray(parsed)) list = parsed.filter((item) => typeof item === 'string' && item !== '');
+  } catch {
+    // Missing or unreadable queue starts fresh.
+  }
+  if (!list.includes(text) && list.length < MAX_REMINDERS) list.push(text);
+  writeFileSync(file, `${JSON.stringify(list)}\n`);
+}
+
+/** Reads and removes queued Antigravity reminders for one conversation. */
+export function takeReminders(conversationId, dir = tmpdir()) {
+  if (typeof conversationId !== 'string' || !conversationId) return [];
+  const file = reminderFile(conversationId, dir);
+  let list = [];
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    if (Array.isArray(parsed)) list = parsed.filter((item) => typeof item === 'string' && item !== '');
+  } catch {
+    return [];
+  }
+  try {
+    rmSync(file, { force: true });
+  } catch {
+    // Best effort cleanup.
+  }
+  return list;
+}
+
+/** Serialized stdout for a PostToolUse reminder hook (Antigravity queues for PreInvocation and returns {}). */
+export function postToolOutput(input, context, queue = enqueueReminder) {
+  if (isAntigravity(input)) {
+    if (context && typeof input.conversationId === 'string' && input.conversationId) {
+      queue(input.conversationId, context);
+    }
+    return '{}';
+  }
+  if (!context) return '';
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PostToolUse',
+      additionalContext: context,
+    },
+  });
+}

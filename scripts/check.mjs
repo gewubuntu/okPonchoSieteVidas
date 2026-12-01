@@ -16,6 +16,7 @@ import { changelogRange, gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors
 import { sheetsOf, spriteFitErrors } from './sprite-fit.mjs';
 import { determinismErrors } from './sim-determinism.mjs';
 import { serverImportErrors } from './server-one-way.mjs';
+import { checkAgentParity, checkAntigravityHooks, checkRulebookBridge, checkSkillsManifest } from './antigravity-config.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -382,7 +383,7 @@ function checkClaudeSettings() {
           }
           // L-053: a hook that answers `ask` on shell commands reads them through command-text.mjs, as docs/HARNESS.md says,
           // so a change to how commands are read reaches every such hook at once.
-          else if (m[1].endsWith('.mjs') && readsShell(group.matcher) && /permissionDecision: 'ask'/.test(read(m[1])) && !/from '\.\/command-text\.mjs'/.test(read(m[1]))) {
+          else if (m[1].endsWith('.mjs') && readsShell(group.matcher) && /(?:permissionDecision:\s*['"]ask['"]|preToolOutput\([^)]*['"]ask['"])/.test(read(m[1])) && !/from '\.\/command-text\.mjs'/.test(read(m[1]))) {
             errors.push(`SETTINGS: ${event} hook ${m[1]} answers ask on shell commands but does not read them through scripts/hooks/command-text.mjs (docs/HARNESS.md, Adding a check; L-053)`);
           }
         }
@@ -392,12 +393,40 @@ function checkClaudeSettings() {
   return errors;
 }
 
-// Skills, agents and CLAUDE.md tell the model which files to read, run or edit, and like the GDD (L-013) that text goes
+// Antigravity customization parity: AGENTS.md + CLAUDE.md import, .agents/skills.json, .agents/hooks.json, and .agents/agents/*.md.
+function checkAntigravityConfig() {
+  const errors = [];
+  errors.push(...checkRulebookBridge({
+    agentsExists: exists('AGENTS.md'),
+    claudeText: exists('CLAUDE.md') ? read('CLAUDE.md') : null,
+  }));
+  const skillsManifest = join('.agents', 'skills.json');
+  if (!exists(skillsManifest)) errors.push(`ANTIGRAVITY: ${skillsManifest} is missing`);
+  else errors.push(...checkSkillsManifest(read(skillsManifest), exists));
+
+  const hooksFile = join('.agents', 'hooks.json');
+  if (!exists(hooksFile)) errors.push(`ANTIGRAVITY: ${hooksFile} is missing`);
+  else errors.push(...checkAntigravityHooks(read(hooksFile), { exists, read }));
+
+  const readAgentDir = (dir) => {
+    if (!exists(dir)) return {};
+    return Object.fromEntries(
+      readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.md')).map((f) => [f, read(join(dir, f))]),
+    );
+  };
+  errors.push(...checkAgentParity({
+    claudeFiles: readAgentDir(join('.claude', 'agents')),
+    antigravityFiles: readAgentDir(join('.agents', 'agents')),
+  }));
+  return errors;
+}
+
+// Skills, agents, AGENTS.md and CLAUDE.md tell the model which files to read, run or edit, and like the GDD (L-013) that text goes
 // stale when the code moves. A renamed or deleted file fails here instead of sending a session to a path that is gone.
 // Every word in backticks that starts with a top-level folder of the repository is checked; a placeholder such as
 // `docs/screenshots/<slug>/` is skipped, and so is a `:line` suffix.
 function checkHarnessPaths() {
-  const files = ['CLAUDE.md', ...[join('.claude', 'skills'), join('.claude', 'agents')].filter(exists).flatMap((d) => walk(d))]
+  const files = ['AGENTS.md', 'CLAUDE.md', ...[join('.claude', 'skills'), join('.claude', 'agents'), join('.agents', 'agents')].filter(exists).flatMap((d) => walk(d))]
     .filter((f) => f.endsWith('.md') && exists(f));
   const documents = ['docs/GDD.md', 'docs/BACKLOG.md'].filter(exists);
   // L-083: a path git ignores (a build output) is missing from a fresh checkout, so it counts as missing here too.
@@ -431,9 +460,9 @@ function checkServerOneWay() {
   }
 }
 
-// Repository files must not name AI models (see CLAUDE.md conventions).
+// Repository files must not name AI models (see AGENTS.md conventions).
 function checkNoModelIds() {
-  const re = /\b(claude-(opus|sonnet|haiku|fable)[\w.-]*|(opus|sonnet|haiku|fable)\s+\d|model:\s*["']?(opus|sonnet|haiku|fable)\b)/i;
+  const re = /\b(claude-(opus|sonnet|haiku|fable)[\w.-]*|gemini-\d[\w.-]*|(opus|sonnet|haiku|fable)\s+\d|model:\s*["']?(opus|sonnet|haiku|fable|flash|flash_lite|pro)\b)/i;
   const errors = [];
   for (const f of textFiles()) {
     read(f).split('\n').forEach((line, i) => {
@@ -606,6 +635,7 @@ const checks = [
   ['skill-size', checkSkillSize],
   ['agents', checkAgents],
   ['claude-settings', checkClaudeSettings],
+  ['antigravity-config', checkAntigravityConfig],
   ['harness-paths', checkHarnessPaths],
   ['no-model-ids', checkNoModelIds],
   ['toolchain', checkToolchain],
@@ -645,7 +675,7 @@ if (huntArg !== -1) {
   const changed = gddVersionErrors(gitText, gdd, false, (base, head) => { compared = true; return changedSections(base, head); });
   const ids = [...new Set([...changed, ...named])];
   const log = changelogRange(gdd.split('\n'));
-  const harness = ['CLAUDE.md', ...[join('.claude', 'skills'), join('.claude', 'agents')].filter(exists).flatMap((d) => walk(d))].filter((f) => f.endsWith('.md') && exists(f));
+  const harness = ['AGENTS.md', 'CLAUDE.md', ...[join('.claude', 'skills'), join('.claude', 'agents'), join('.agents', 'agents')].filter(exists).flatMap((d) => walk(d))].filter((f) => f.endsWith('.md') && exists(f));
   const found = hunt({
     ids,
     terms,

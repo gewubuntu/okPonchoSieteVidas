@@ -268,5 +268,10 @@ describe('L-100 reviewer-read-only hook', () => {
     expect(JSON.parse(run(call('cd /tmp/pr-5 && git stash'), {}).stdout).hookSpecificOutput.permissionDecisionReason).toMatch(TREE);
     expect(run('not json')).toMatchObject({ status: 0, stdout: '' });
     expect(run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push' } })).stdout).toBe('');
+    // Antigravity run_command with workspacePaths
+    const agyDeny = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'git push' } } }), {});
+    expect(JSON.parse(agyDeny.stdout)).toMatchObject({ decision: 'deny' });
+    const agyAllow = run(JSON.stringify({ agent_type: 'pr-reviewer', workspacePaths: [ROOT], toolCall: { name: 'run_command', args: { CommandLine: 'cd /tmp/pr-5 && git stash' } } }), {});
+    expect(JSON.parse(agyAllow.stdout)).toEqual({ decision: 'allow' });
   });
 });
