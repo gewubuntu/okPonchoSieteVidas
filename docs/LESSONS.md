@@ -1448,3 +1448,13 @@ Retired IDs: L-046
 - **Rule:** A plan for new scenery art names, from the approved art it sits beside, the features the new drawing must share: the silhouette's kind, how faces are shaded, the texture pattern and how heights vary. It asks the builder to build the `scripts/art-lineup.mjs` sheet with that art and review it against L-066's list before reporting.
 - **Recurrence:** 1
 - **Promoted:** no
+
+## L-116 A plan for new effects broke the art rules and the one-tuning-file rule it never read
+
+- **Date:** 2026-12-02
+- **Area:** art, process
+- **What went wrong:** The plan for La Catorce's tells (GDD-BOS-04, PR #149) designed the effects' frames to fade by a checker. GDD-ART-05 allows dither only in skies and far scenery. The plan also put the brake sparks' launch table, the frames' cadences and her wheels' middles in `src/ui/catorceFx.ts`, against `AGENTS.md`'s rule that tuning numbers live in `src/config/tuning.ts`. The `pr-reviewer` found both after the push. The user then decided to allow the checker for drawn-only effects, and the numbers moved into `CATORCE_FX`.
+- **Root cause:** The plan took its rules from the feature's own GDD section and the lessons. It did not read GDD-ART-05, the section that holds the rules every drawing keeps (outline, dither, light, palette). It also treated numbers it invented as local detail rather than tuning.
+- **Rule:** A plan that draws new art lists GDD-ART-05's rules and says how the new art keeps each one, or asks the user for an exception before the build. Every number a plan invents for a feature (a size, a life, a cadence, a table) goes into `src/config/tuning.ts`, and the GDD's section names it. A number measured from a drawing goes there too, with an art test that compares the two.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the art rules line)

@@ -186,22 +186,9 @@ test('GDD-BOS-04 catorce: defeated, no lamp lit, three outlines on the bar', asy
   await shot(page, info, 'catorce-defeated');
 });
 
-// GDD-BOS-04: her tells (la purga, her rock, the sparks under her wheels, the puffs of her charge, her slam's burst, her smoke rings, the studs'
+// GDD-BOS-04: her tells (la purga, her rock and the sparks under her wheels are in `catorce-telegraph-red` above, taken at the same step; the puffs of her charge, her slam's burst, her smoke rings, the studs'
 // white, the shed's shake in phases 2 and 3). Each is reached by the debug steps from her phase's start (L-045) and asserts its state right
 // before the picture (L-016), her state and what was drawn read in one callback (L-033).
-
-test('GDD-BOS-04 catorce: her telegraph, la purga along the floor ahead of her, rocked back, studs white', async ({ page, isMobile }, info) => {
-  await fight(page, isMobile, 0);
-  await page.evaluate(() => window.__PONCHO__!.step(2));
-  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'telegraph', age: 2, x: 400, armoured: true });
-  // Age 2: la purga's first frame from her front edge (368) 48 px out; rocked 1 px back; her studs drawn; the sparks under her three wheels.
-  await page.waitForFunction(() => {
-    const d = window.__PONCHO__!;
-    const fx = d.catorceFxDrawn()!;
-    return fx.purga !== null && fx.purga.x0 === 320 && fx.purga.x1 === 368 && fx.studs !== null && fx.sparks.length === 3 && Math.abs(d.catorceDrawn()!.rock - 1) < 0.01;
-  });
-  await shot(page, info, 'catorce-telegraph-purga');
-});
 
 test('GDD-BOS-04 catorce: her charge, a trail of puffs left behind her, sparks under her wheels', async ({ page, isMobile }, info) => {
   await fight(page, isMobile, 0);

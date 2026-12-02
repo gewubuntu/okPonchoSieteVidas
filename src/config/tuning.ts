@@ -752,18 +752,22 @@ export const CATORCE_ART = {
  * box, drifting outwards `dust.spread` px a step for `dust.life` steps. La purga's steam is `purga.w` x `purga.h` px ahead of her front edge, a
  * frame every `purga.steps` steps; she rocks back `rock.px` px for the first `rock.steps` steps of a telegraph. Her stack's top is `stack.ahead`
  * px ahead of her box's middle and `stack.top` px under its top, and the white studs' overlay is `studs.x`, `studs.y` px into her box (an art
- * test measures the stack and the studs from the drawing).
+ * test measures the stack and the studs from the drawing). A ring takes a new frame every `ringFrame` steps, a puff every `puffFrame`, a dust
+ * cloud every `dustFrame`, and a brake spark dims after `brake.dimAge`; the brake sparks' launch speeds, px/s, are `brake.vx` across (the way she
+ * ran) and `brake.vy` up, a table and not chance so a run comes out the same; her wheels' middles are `wheels` px from her box's left, facing
+ * right (`WHEELS` of `scripts/art/catorce.mjs`, half; an art test compares them).
  */
 export const CATORCE_FX = {
-  ringSteps: 30, ringLife: 60, ringRise: 0.25,
-  chuffPx: 8 * Math.PI, puffLife: 30, puffRise: 0.5,
+  ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,
+  chuffPx: 8 * Math.PI, puffLife: 30, puffRise: 0.5, puffFrame: 10,
   sparkSteps: 2, sparkBack: 4,
-  brake: { count: 10, life: 24, gravity: 900 },
-  dust: { life: 24, spread: 0.5, gap: 6 },
+  brake: { count: 10, life: 24, gravity: 900, dimAge: 10, vx: [60, 90, 120, 150, 75, 135, 45, 165, 105, 130], vy: [150, 120, 90, 60, 135, 105, 180, 75, 165, 95] },
+  dust: { life: 24, spread: 0.5, gap: 6, dustFrame: 8 },
   purga: { w: 48, h: 12, steps: 4 },
   rock: { steps: 4, px: 1 },
   stack: { ahead: 18, top: 0 },
   studs: { x: 30, y: 3 },
+  wheels: [15, 27.5, 40],
 } as const;
 
 /**

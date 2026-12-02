@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { OUTLINE } from './enemies1/kit.mjs';
-import { BOX, drawLook, FRAME, LOOKS, lookParts, STACK, STUD_TOP, STUDS } from './catorce.mjs';
+import { BOX, drawLook, FRAME, LOOKS, lookParts, STACK, STUD_TOP, STUDS, WHEELS } from './catorce.mjs';
 import { drawFxSheet, FX_LOOKS, STUDS_AT } from './catorce-fx.mjs';
 import { buildCatorce, FX_FRAMES } from './make-catorce.mjs';
 import { SIERRA_PALETTE } from './sierra.mjs';
@@ -50,6 +50,8 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     // The tuning is the drawing's, in game px from her box's middle (32 px in) and top: as the plume's `ahead`.
     expect(CATORCE_FX.stack).toEqual({ ahead: STACK.x / 2 - 32, top: STACK.top / 2 });
     expect(CATORCE_FX.stack).toEqual({ ahead: 18, top: 0 });
+    // Her wheels' middles, where the sparks under them are drawn: the drawing's, in game px.
+    expect(CATORCE_FX.wheels).toEqual(WHEELS.map((w) => w / 2));
   });
 
   it('GDD-BOS-04 the fx sheet', () => {

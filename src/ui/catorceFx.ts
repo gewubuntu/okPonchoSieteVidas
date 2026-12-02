@@ -27,17 +27,15 @@ export interface CatorceFx {
   readonly i: number;
 }
 
-/** The brake sparks' launch speeds, px/s: across the way she ran and up, one pair per spark. A table, not chance: a run comes out the same. */
-const BRAKE_VX = [60, 90, 120, 150, 75, 135, 45, 165, 105, 130] as const;
-const BRAKE_VY = [150, 120, 90, 60, 135, 105, 180, 75, 165, 95] as const;
-/** The frames a ring, a puff and a dust puff go through as they age: every 20, 10 and 8 steps. */
+/** The frames a ring, a puff and a dust puff go through as they age: a new one every `CATORCE_FX.ringFrame`, `puffFrame` and `dust.dustFrame` steps. */
 const RING = ['ring0', 'ring1', 'ring2'] as const;
 const PUFF = ['puff0', 'puff1', 'puff2'] as const;
 const DUST = ['dust0', 'dust1', 'dust2'] as const;
 const FRAME3 = [0, 1, 2] as const;
 const FRAME2 = [0, 1] as const;
-/** Her three wheels' middles (box px from the left, facing right): `WHEELS` of `scripts/art/catorce.mjs`, half. */
-const WHEEL_X = [15, 27.5, 40] as const;
+/** Her three wheels' middles (box px from the left, facing right; `CATORCE_FX.wheels`). */
+const WHEEL_X = CATORCE_FX.wheels;
+const { vx: BRAKE_VX, vy: BRAKE_VY } = CATORCE_FX.brake;
 /** How many steps each kind lives. */
 const LIFE: Record<CatorceFxKind, number> = { ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life };
 
@@ -77,7 +75,8 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: Pick<RunState, '
   }
   // A slam is an arrival while playing: the step a respawn ends resets her from a frozen charge to her phase's telegraph, which is no slam.
   if (before.phase === 'playing' && b.mode === 'charge' && (a.mode === 'rest' || a.mode === 'telegraph')) {
-    // Her front wheel (the way she ran, 8 px from her middle) on the floor, the sparks flying on the way she ran.
+    // Where her front wheel was as she ran in (8 px ahead of her middle the way she ran; drawn, she has turned round by then), on the floor,
+    // the sparks flying on the way she ran.
     for (let i = 0; i < CATORCE_FX.brake.count; i++) {
       fresh.push({ kind: 'brake', x: a.x + b.dir * (WHEEL_X[2] - CATORCE.width / 2), y: def.floor, vx: b.dir * BRAKE_VX[i]!, vy: -BRAKE_VY[i]!, age: 0, dir: b.dir, i });
     }
@@ -96,10 +95,10 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: Pick<RunState, '
  */
 export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y: number; flip: boolean } {
   const rise = (p.vy * p.age) / TICK_HZ;
-  if (p.kind === 'ring') return { look: RING[Math.min(2, Math.floor(p.age / 20))]!, x: p.x, y: p.y + rise, flip: false };
-  if (p.kind === 'puff') return { look: PUFF[Math.min(2, Math.floor(p.age / 10))]!, x: p.x, y: p.y + rise, flip: false };
-  if (p.kind === 'brake') return { look: p.age < 10 ? 'brake0' : 'brake1', x: p.x + (p.vx * p.age) / TICK_HZ, y: brakeY(p, p.age), flip: p.dir < 0 };
-  return { look: DUST[Math.min(2, Math.floor(p.age / 8))]!, x: p.x + p.dir * CATORCE_FX.dust.spread * p.age, y: p.y, flip: p.dir < 0 };
+  if (p.kind === 'ring') return { look: RING[Math.min(2, Math.floor(p.age / CATORCE_FX.ringFrame))]!, x: p.x, y: p.y + rise, flip: false };
+  if (p.kind === 'puff') return { look: PUFF[Math.min(2, Math.floor(p.age / CATORCE_FX.puffFrame))]!, x: p.x, y: p.y + rise, flip: false };
+  if (p.kind === 'brake') return { look: p.age < CATORCE_FX.brake.dimAge ? 'brake0' : 'brake1', x: p.x + (p.vx * p.age) / TICK_HZ, y: brakeY(p, p.age), flip: p.dir < 0 };
+  return { look: DUST[Math.min(2, Math.floor(p.age / CATORCE_FX.dust.dustFrame))]!, x: p.x + p.dir * CATORCE_FX.dust.spread * p.age, y: p.y, flip: p.dir < 0 };
 }
 
 /** What her state alone says to draw this step. */
