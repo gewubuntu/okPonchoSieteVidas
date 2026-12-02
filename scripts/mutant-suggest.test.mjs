@@ -24,6 +24,33 @@ describe('mutant-suggest (L-010)', () => {
     expect([...files.get('src/b.ts')]).toEqual([1, 2, 3]);
   });
 
+  it('drops each statement on a changed line that sets a field of this, and no other statement (L-010)', () => {
+    const text = [
+      'class A {',
+      '  f() {',
+      '    this.stops = fresh;',
+      '    this.fx = [];',
+      '    stops = fresh;',
+      '    other.stops = fresh;',
+      '    this.reset();',
+      '    const y = (this.z = 1);',
+      '    this.w += 2;',
+      '    this.ready && go();',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    const changed = new Set([3, 5, 6, 7, 8, 9, 10]);
+    const mutants = suggest('src/a.ts', text, changed).filter((m) => m.name.includes('assignment dropped'));
+    // Line 4 sets a field of this but is not changed; 5 to 8 and 10 set no field of this in a statement of their own (10 only reads one).
+    expect(mutants.map((m) => m.name)).toEqual(['src/a.ts:3:5 assignment dropped: this.stops = fresh;', 'src/a.ts:9:5 assignment dropped: this.w += 2;']);
+    expect(applied(text, mutants[0])).toBe(text.replace('    this.stops = fresh;', '    '));
+    const long = `class A { f() { this.${'a'.repeat(70)} = 1; } }\n`;
+    expect(suggest('src/a.ts', long, all(long)).find((m) => m.name.includes('assignment dropped')).name).toMatch(/assignment dropped: .{59}…$/);
+    const sixty = `class A { f() { this.${'a'.repeat(50)} = 1; } }\n`;
+    expect(suggest('src/a.ts', sixty, all(sixty)).find((m) => m.name.includes('assignment dropped')).name).toBe(`src/a.ts:1:17 assignment dropped: this.${'a'.repeat(50)} = 1;`);
+  });
+
   it('moves each bound one step, and back', () => {
     expect(BOUNDS).toEqual({ '<': '<=', '<=': '<', '>': '>=', '>=': '>' });
     const text = 'const a = x < 1;\nconst b = x <= 2;\nconst c = x > 3;\nconst d = x >= 4;\nconst e = x === 5;\n';

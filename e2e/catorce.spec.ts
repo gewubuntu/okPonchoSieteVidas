@@ -573,20 +573,25 @@ test('GDD-BOS-04 3-4 a lost life clears her effects', async ({ page }) => {
 test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await arena(page);
-  // Her slam's burst on screen (the sparks last 20 steps, the dust 24), the game left paused by the debug pause for the quit to start from.
+  // Her slam's burst on screen (the sparks last 20 steps, the dust 24) and both wheel stops broken, the game left paused by the debug pause for the
+  // quit to start from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), and her slam at the left
+  // wall (x 32) is the step her charge ends. Poncho is kept out of her lane (her slams drop the home tile he stands on).
   const onScreen = await page.evaluate(() => {
     const d = window.__PONCHO__!;
-    d.setCatorce(0);
+    d.setCatorce(2);
     let prev = d.catorce()!.mode;
     for (let n = 0; n < 400; n++) {
+      d.teleport(240, 40);
       d.step(1);
       const mode = d.catorce()!.mode;
-      if (prev === 'charge' && mode === 'rest') break;
+      if (prev === 'charge' && mode !== 'charge') break;
       prev = mode;
     }
-    return d.catorceFxDrawn()!.particles.length;
+    return { particles: d.catorceFxDrawn()!.particles.length, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()! };
   });
-  expect(onScreen).toBeGreaterThanOrEqual(8);
+  expect(onScreen.run).toMatchObject({ x: 32, hits: 2 });
+  expect(onScreen.particles).toBeGreaterThanOrEqual(8);
+  expect(onScreen.stops).toEqual(['stopBroken', 'stopBroken']);
   const seen = await page.evaluate(async () => {
     const d = window.__PONCHO__!;
     // Key taps in one task (L-006), and the next frame, as in the hit-stop test.
@@ -606,13 +611,14 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
     for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
     await io.frame();
     await io.frame();
-    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles };
+    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look) };
   });
   expect(seen.menu).toBeGreaterThan(0);
-  // The title over a fresh run: her phase 1 at its start, none of the burst.
+  // The title over a fresh run: her phase 1 at its start, none of the burst, and both wheel stops whole again.
   expect(seen.title).toBe(true);
   expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
   expect(seen.particles).toEqual([]);
+  expect(seen.stops).toEqual(['stop', 'stop']);
 });
 
 // GDD-BOS-04: the shed's floor and phase 3's turn (phase D3b), drawn only (the main session's readings, Proposed): the low rail wall to wall with a buffer
@@ -710,7 +716,8 @@ test("GDD-BOS-04 3-4 phase 3's first charge breaks the wheel stop ahead of her, 
     }
     const falling = out;
     // On to her charge's age 128: her box ends at 432, sharing only the stop's left edge, so the right stop still stands.
-    while (!(d.catorce()!.mode === 'charge' && d.catorce()!.age === 128)) go();
+    for (let n = 0; n < 400 && !(d.catorce()!.mode === 'charge' && d.catorce()!.age === 128); n++) go();
+    if (!(d.catorce()!.mode === 'charge' && d.catorce()!.age === 128)) throw new Error('her charge never reached age 128');
     const before = { run: d.catorce()!, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), shake: d.shake(), shoes: shoes() };
     // Age 129: x 402.5, her box to 434.5: the right stop breaks, and the shed shakes 2 px from this step (down, so the camera scrolls up).
     go();
