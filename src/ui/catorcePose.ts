@@ -21,14 +21,17 @@ export interface CatorcePose {
 /** The look named `name`: every name the rules below build is one of her looks (`level3-4.sprite.test.ts` checks it at every step of the fight). */
 const named = (name: string): CatorceLook => CATORCE_LOOKS[(CATORCE_LOOKS as readonly string[]).indexOf(name)]!;
 
+/**
+ * Just slammed: her rest starts with her slam; in phase 3, which has no rest, so does her telegraph, but not the armoured first one of the
+ * phase (no slam came before it). Her squash shows for `CATORCE_ART.slamSteps` steps then; she does not rock back (`catorceTells`).
+ */
+export const catorceSlammed = (c: CatorceState): boolean => c.age < CATORCE_ART.slamSteps && (c.mode === 'rest' || (c.mode === 'telegraph' && CATORCE.restSteps[catorcePhaseIndex(c.hits)] === 0 && !c.armoured));
+
 /** Her look in `c`: by her mode, the lamps still lit, her flash (on for `CATORCE.flashSteps` and off for as many) and her wheels' turn. */
 function lookOf(c: CatorceState, left: boolean): CatorceLook {
-  const p = catorcePhaseIndex(c.hits);
   const lamps = CATORCE.hits - c.hits;
   const on = Math.floor(c.age / CATORCE.flashSteps) % 2 === 0;
-  // Just slammed: her rest starts with her slam; in phase 3, which has no rest, so does her telegraph, but not the armoured first one of the
-  // phase (no slam came before it).
-  const slammed = c.age < CATORCE_ART.slamSteps && (c.mode === 'rest' || (c.mode === 'telegraph' && CATORCE.restSteps[p] === 0 && !c.armoured));
+  const slammed = catorceSlammed(c);
   switch (c.mode) {
     case 'rest':
       return named(slammed ? `slam${lamps}` : `rest${lamps}`);

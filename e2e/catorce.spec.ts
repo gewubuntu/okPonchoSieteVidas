@@ -55,18 +55,20 @@ test('GDD-BOS-04 3-4 opens by its address and plays La Catorce: bar, pips, her f
   const frames = await page.evaluate((tiles) => tiles.map(({ tx, ty }) => window.__PONCHO__!.groundFrame(tx, ty)), FLOOR);
   expect(frames).toEqual(FLOOR.map((t) => t.frame));
   expect(FLOOR.find((t) => t.tx === 0 && t.ty === 15)?.frame).toBe(31);
-  // She starts phase 1 at the right stop (x 400), armoured, facing left: her drawn body is her box, 64 x 32 on the floor (y 192 to 224), to 0.5 px.
+  // She starts phase 1 at the right stop (x 400), armoured, facing left: her drawn body is her box, 64 x 32 on the floor (y 192 to 224), to 0.5 px,
+  // but one step into her telegraph she rocks 1 px back on her springs (GDD-BOS-04, the first 4 steps of a telegraph): she faces left, so back is
+  // right, and she is drawn at 369 to 433 (her box does not move).
   expect(seen.run).toMatchObject({ x: 400, hits: 0, armoured: true, dir: -1 });
-  expect(seen.drawn.body.x0).toBeCloseTo(368, 0);
-  expect(seen.drawn.body.x1).toBeCloseTo(432, 0);
+  expect(seen.drawn.body.x0).toBeCloseTo(369, 0);
+  expect(seen.drawn.body.x1).toBeCloseTo(433, 0);
   expect(seen.drawn.body.y0).toBeCloseTo(192, 0);
   expect(seen.drawn.body.y1).toBeCloseTo(224, 0);
-  const box = catorceBox(DEF, { ...catorceStart(DEF, 0), x: seen.run.x });
+  const box = catorceBox(DEF, { ...catorceStart(DEF, 0), x: seen.run.x + 1 });
   for (const key of ['x0', 'x1', 'y0', 'y1'] as const) expect(Math.abs(seen.drawn.body[key] - box[key]), key).toBeLessThanOrEqual(0.5);
   // Her telegraph's first look one step in (age 1: floor(1 / 4) is even, so red; floor(1 / 2) % 4 = 0, her wheels' first quarter), facing left,
-  // three lamps lit; her plume over her middle stud while armoured, 1.25 px left of her middle (398.75), 6 x 10 px, its foot 4 px under her
-  // top (y 196), its first frame.
-  expect(seen.drawn).toMatchObject({ look: 'spinRed3_0', left: true, lamps: 3, flash: 'red', plume: { x0: 395.75, x1: 401.75, y0: 186, y1: 196, frame: 0 } });
+  // three lamps lit; her plume over her middle stud while armoured, 1.25 px left of her middle (398.75), rocked 1 px right with her (399.75), 6 x
+  // 10 px, its foot 4 px under her top (y 196), its first frame.
+  expect(seen.drawn).toMatchObject({ look: 'spinRed3_0', left: true, lamps: 3, flash: 'red', plume: { x0: 396.75, x1: 402.75, y0: 186, y1: 196, frame: 0 } });
   expect(await api(page, () => window.__PONCHO__!.hilos())).toMatchObject({ taken: 0, total: 0 });
   expect(await api(page, () => window.__PONCHO__!.exitDrawn())).toBe(false);
   // Home's two tiles drawn whole at columns 14 and 15, row 10 (x 224 and 240).
@@ -264,12 +266,21 @@ test('GDD-BOS-04 3-4 a lost life keeps her hits and starts her phase at its righ
   expect(await api(page, () => window.__PONCHO__!.catorce())).toMatchObject({ x: 400, hits: 1, mode: 'telegraph', age: 0, dir: -1, armoured: true, home: ['idle', 'idle'] });
   expect(await api(page, () => window.__PONCHO__!.catorce()!.x)).toBe(catorceStart(DEF, 1).x);
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160 });
-  // Drawn there (L-033): her body at x 368 to 432, her telegraph's spinning wheels, two lamps lit, two pips, her plume.
+  // Drawn there (L-033): her body at x 369 to 433, 1 px right of her box (368 to 432): she rocks back in the first 4 steps of her telegraph, this
+  // armoured first one of the phase too (GDD-BOS-04); her telegraph's spinning wheels, two lamps lit, two pips, her plume.
   await page.waitForFunction(() => {
     const d = window.__PONCHO__!;
     const c = d.catorceDrawn()!;
-    return d.catorce()!.age === 0 && c.body.x0 === 368 && c.body.x1 === 432 && c.look.startsWith('spin') && c.lamps === 2 && c.plume !== null && d.bossBar().pips === 2 && d.bossBar().outlines === 1;
+    return d.catorce()!.age === 0 && c.body.x0 === 369 && c.body.x1 === 433 && c.look.startsWith('spin') && c.lamps === 2 && c.plume !== null && d.bossBar().pips === 2 && d.bossBar().outlines === 1;
   });
+});
+
+test('GDD-BOS-04 a level without her draws none of her tells', async ({ page }) => {
+  const errors = await boot(page, '/?level=3-3');
+  expect(await api(page, () => window.__PONCHO__!.catorce())).toBeNull();
+  expect(await api(page, () => window.__PONCHO__!.catorceDrawn())).toBeNull();
+  expect(await api(page, () => window.__PONCHO__!.catorceFxDrawn())).toBeNull();
+  expect(errors).toEqual([]);
 });
 
 test('GDD-BOS-04 3-4 no warning post is drawn', async ({ page }) => {
@@ -315,4 +326,291 @@ test('GDD-BOS-04 3-4 a home tile her slam starts is drawn warning, then gone', a
   expect(read.tiles.slice(30).every((t) => t.phase === 'gone' && !t.visible)).toBe(true);
   // The other tile stays whole at x 240 through all of it.
   expect(read.tiles.every((t) => t.other[0] === 240 && t.other[1] === 0 && t.other[2] === true)).toBe(true);
+});
+
+// GDD-BOS-04: her tells (phase D3a), drawn from `catorceFx` and `catorceTells` and read back through `catorceFxDrawn()` and `catorceDrawn()`. The
+// numbers are the GDD's and its plan's: her stack's top 18 px ahead of her middle and level with her box's top (y 192), her wheels 15, 27.5 and 40
+// px in from her box's left facing right, 80, 110 and 150 px/s, a chuff per turn of her wheels (8 pi px), a ring every 30 steps at rest. Each test
+// pauses the game and steps it in one `page.evaluate`, reading state and drawing together (L-033).
+const near = (got: number, want: number, digits = 0) => expect(got).toBeCloseTo(want, digits);
+
+test('GDD-BOS-04 3-4 her telegraph: la purga ahead of her, her rock back, sparks under her wheels, her studs white', async ({ page }) => {
+  const errors = await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const read = () => ({ run: d.catorce()!, drawn: d.catorceDrawn()!, fx: d.catorceFxDrawn()! });
+    d.setCatorce(0);
+    d.step(1);
+    const one = read();
+    d.step(1);
+    const two = read();
+    d.step(3);
+    return { one, two, five: read() };
+  });
+  // Age 1 of phase 1's telegraph (x 400, facing left, her box 368 to 432): la purga from her front edge (368) 48 px out (320), 12 tall on the floor
+  // (212 to 224), mirrored for the left, its first frame.
+  expect(seen.one.run).toMatchObject({ x: 400, mode: 'telegraph', age: 1, dir: -1, armoured: true });
+  const purga = seen.one.fx.purga!;
+  expect(purga).toMatchObject({ look: 'purga0', flip: true });
+  near(purga.x0, 320);
+  near(purga.x1, 368);
+  near(purga.y0, 212);
+  near(purga.y1, 224);
+  // Three sparks under her wheels, 4 px behind each (her wheels are 49, 36.5 and 24 px in from her left, mirrored: 421, 408.5 and 396), on the
+  // floor, mirrored, the first frame at age 1 and the second at age 2.
+  expect(seen.one.fx.sparks).toHaveLength(3);
+  for (const x of [396, 408.5, 421]) {
+    const spark = seen.one.fx.sparks.find((s) => Math.abs(s.x - x) < 0.01);
+    expect(spark, `a spark at ${x}`).toBeDefined();
+    near(spark!.y, 224);
+    expect([spark!.look, spark!.flip], `spark at ${x}`).toEqual(['spark0', true]);
+  }
+  expect(seen.two.fx.sparks.map((s) => s.look)).toEqual(['spark1', 'spark1', 'spark1']);
+  // Her studs white, over her frame, 30 px in from her right edge less their 7 px, rocked 1 px with her: x 396 to 403, y 195 to 199.
+  const studs = seen.one.fx.studs!;
+  near(studs.x0, 396);
+  near(studs.x1, 403);
+  near(studs.y0, 195);
+  near(studs.y1, 199);
+  expect(studs.flip).toBe(true);
+  // The rock: 1 px back (to the right, she runs left), her sprite and her plume with it (plume x0 395.75 + 1), her box still where it was.
+  near(seen.one.drawn.rock, 1, 3);
+  near(seen.one.drawn.plume!.x0, 396.75);
+  expect(seen.one.fx.particles).toEqual([]);
+  // Age 5 (past the first 4 steps): no rock, drawn on her box (368 to 432), her studs 1 px nearer, la purga's second frame.
+  expect(seen.five.run).toMatchObject({ mode: 'telegraph', age: 5 });
+  near(seen.five.drawn.rock, 0, 3);
+  near(seen.five.drawn.body.x0, 368);
+  near(seen.five.fx.studs!.x0, 395);
+  expect(seen.five.fx.purga!.look).toBe('purga1');
+  expect(seen.five.fx.studs!.flip).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-BOS-04 3-4 her charge leaves a trail of puffs that stay where they left her', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const read = () => ({ run: d.catorce()!, fx: d.catorceFxDrawn()! });
+    d.setCatorce(0);
+    let n = 0;
+    while (n < 100 && d.catorce()!.mode !== 'charge') {
+      d.step(1);
+      n++;
+    }
+    d.step(40);
+    const first = read();
+    d.step(5);
+    return { first, later: read() };
+  });
+  // Charge age 40 at 80 px/s (1.333 px a step): a chuff on every turn of her wheels (25.13 px), so the first puff at age 19 (x 374.67, 18 px behind
+  // her middle: 356.67) and the second at 38 (x 349.33: 331.33), born at her stack's top (y 192) and rising 0.5 px a step: 21 and 2 steps old.
+  expect(seen.first.run).toMatchObject({ mode: 'charge', age: 40, hits: 0 });
+  const puffs = seen.first.fx.particles.filter((p) => p.kind === 'puff');
+  expect(puffs).toHaveLength(2);
+  near(puffs[0]!.x, 356.667, 1);
+  near(puffs[0]!.y, 181.5, 1);
+  near(puffs[1]!.x, 331.333, 1);
+  near(puffs[1]!.y, 191, 1);
+  expect(puffs.map((p) => p.look)).toEqual(['puff2', 'puff0']);
+  // Five steps on they have stayed where they left her and risen 2.5 px.
+  expect(seen.later.run.age).toBe(45);
+  const later = seen.later.fx.particles.filter((p) => p.kind === 'puff');
+  expect(later).toHaveLength(2);
+  for (const [i, p] of later.entries()) {
+    near(p.x, puffs[i]!.x, 3);
+    near(p.y, puffs[i]!.y - 2.5, 3);
+  }
+  // Sparks under her wheels while she runs, no la purga.
+  expect(seen.first.fx.sparks).toHaveLength(3);
+  expect(seen.first.fx.purga).toBeNull();
+});
+
+test('GDD-BOS-04 3-4 her slam throws brake sparks and dust, and her armour\'s studs go', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    let prev = d.catorce()!.mode;
+    let n = 0;
+    while (n < 400) {
+      d.step(1);
+      n++;
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') break;
+      prev = mode;
+    }
+    const slam = { n, run: d.catorce()!, fx: d.catorceFxDrawn()!, shake: d.shake() };
+    // Her phase set again: the effects of the slam are gone from the picture at once.
+    d.setCatorce(0);
+    d.step(0);
+    return { slam, again: d.catorceFxDrawn()! };
+  });
+  // Phase 1's first slam, step 270 (30 of telegraph, 240 of charge), at the left stop (x 80): her armour ended, no shake in phase 1.
+  expect(seen.slam.n).toBe(270);
+  expect(seen.slam.run).toMatchObject({ x: 80, mode: 'rest', age: 0, hits: 0, armoured: false, dir: 1 });
+  expect(seen.slam.shake).toBeNull();
+  const { particles } = seen.slam.fx;
+  // Ten brake sparks at her front wheel's floor contact (she ran left: 80 - 8 = 72), flying left; two dust puffs on the floor 6 px outside her box
+  // (80 - 38 = 42 and 80 + 38 = 118), each drifting outwards.
+  const brake = particles.filter((p) => p.kind === 'brake');
+  expect(brake).toHaveLength(10);
+  for (const p of brake) {
+    near(p.x, 72);
+    near(p.y, 224);
+    expect([p.look, p.flip]).toEqual(['brake0', true]);
+  }
+  const dust = particles.filter((p) => p.kind === 'dust');
+  expect(dust).toHaveLength(2);
+  const [left, right] = [dust.find((p) => p.x < 80)!, dust.find((p) => p.x > 80)!];
+  near(left.x, 42);
+  near(right.x, 118);
+  expect([left, right].map((p) => [p.look, p.flip, Math.round(p.y)])).toEqual([['dust0', true, 224], ['dust0', false, 224]]);
+  // Nothing else is new: the last puff of her charge (it lives 30 steps) is still there, and no ring.
+  expect(particles.filter((p) => p.kind !== 'brake' && p.kind !== 'dust').map((p) => p.kind)).toEqual(['puff']);
+  // Her armour's studs are gone with it, and no la purga or sparks at rest.
+  expect(seen.slam.fx.studs).toBeNull();
+  expect(seen.slam.fx.purga).toBeNull();
+  expect(seen.slam.fx.sparks).toEqual([]);
+  // The debug setter that puts her back at the phase's start clears them.
+  expect(seen.again.particles).toEqual([]);
+});
+
+test('GDD-BOS-04 3-4 a smoke ring leaves her stack every 0.5 s at rest', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    let prev = d.catorce()!.mode;
+    for (let n = 0; n < 400; n++) {
+      d.step(1);
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') break;
+      prev = mode;
+    }
+    d.step(29);
+    const before = d.catorceFxDrawn()!.particles.length;
+    d.step(1);
+    const one = { run: d.catorce()!, particles: d.catorceFxDrawn()!.particles };
+    d.step(30);
+    return { before, one, two: { run: d.catorce()!, particles: d.catorceFxDrawn()!.particles } };
+  });
+  // From the slam (rest age 0) 30 steps on: nothing before (the burst is gone, the chuffs' puffs too), then one ring, born at her stack (she faces
+  // right after turning: 80 + 18 = 98, the top of her box, y 192).
+  expect(seen.before).toBe(0);
+  expect(seen.one.run).toMatchObject({ mode: 'rest', age: 30, x: 80, dir: 1 });
+  expect(seen.one.particles).toHaveLength(1);
+  const ring = seen.one.particles[0]!;
+  expect([ring.kind, ring.look, ring.flip]).toEqual(['ring', 'ring0', false]);
+  near(ring.x, 98);
+  near(ring.y, 192);
+  // 30 steps later a second ring, and the first has risen 7.5 px (15 px a second) and moved to its second frame (every 20 steps).
+  expect(seen.two.run).toMatchObject({ mode: 'rest', age: 60 });
+  expect(seen.two.particles.map((p) => [p.kind, p.look])).toEqual([['ring', 'ring1'], ['ring', 'ring0']]);
+  near(seen.two.particles[0]!.y, 184.5, 1);
+  near(seen.two.particles[1]!.y, 192);
+});
+
+test('GDD-BOS-04 3-4 phase 2\'s slam shakes the shed 1 px for 6 steps', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(1);
+    let prev = d.catorce()!.mode;
+    for (let n = 0; n < 400; n++) {
+      d.step(1);
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') break;
+      prev = mode;
+    }
+    const run = d.catorce()!;
+    // The shake on the slam's step and on each of the 6 steps after it.
+    const shakes = [d.shake()];
+    for (let i = 0; i < 6; i++) {
+      d.step(1);
+      shakes.push(d.shake());
+    }
+    return { run, shakes };
+  });
+  expect(seen.run).toMatchObject({ hits: 1, mode: 'rest', age: 0, x: 80 });
+  // 1 px, the size it holds (it does not die away), down for 2 steps then up for 2 and so on; gone once it has run its 6 steps.
+  expect(seen.shakes.map((s) => s && [s.px, s.age, s.dying, s.size, s.offset])).toEqual([
+    [1, 0, false, 1, 1],
+    [1, 1, false, 1, 1],
+    [1, 2, false, 1, -1],
+    [1, 3, false, 1, -1],
+    [1, 4, false, 1, 1],
+    [1, 5, false, 1, 1],
+    null,
+  ]);
+});
+
+test('GDD-BOS-04 3-4 a lost life clears her effects', async ({ page }) => {
+  await arena(page);
+  // Phase 2 from its start, Poncho in her lane (as the lost-life test above): the puffs of her charge are on screen when she hits him.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(1);
+    d.teleport(300, 224);
+    let last = 0;
+    let n = 0;
+    while (n < 400 && d.phase() !== 'respawning') {
+      last = d.catorceFxDrawn()!.particles.length;
+      d.step(1);
+      n++;
+    }
+    const lost = { phase: d.phase(), particles: d.catorceFxDrawn()!.particles };
+    for (let i = 0; i < 100 && d.phase() !== 'playing'; i++) d.step(1);
+    return { n, last, lost, back: { phase: d.phase(), particles: d.catorceFxDrawn()!.particles } };
+  });
+  expect(seen.n).toBeLessThan(400);
+  // Puffs on screen on the step before the hit, none on the step that takes the life, and none once she is back.
+  expect(seen.last).toBeGreaterThan(0);
+  expect(seen.lost).toEqual({ phase: 'respawning', particles: [] });
+  expect(seen.back).toEqual({ phase: 'playing', particles: [] });
+});
+
+test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await arena(page);
+  // Her slam's burst on screen (the sparks last 20 steps, the dust 24), the game left paused by the debug pause for the quit to start from.
+  const onScreen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    let prev = d.catorce()!.mode;
+    for (let n = 0; n < 400; n++) {
+      d.step(1);
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') break;
+      prev = mode;
+    }
+    return d.catorceFxDrawn()!.particles.length;
+  });
+  expect(onScreen).toBeGreaterThanOrEqual(8);
+  const seen = await page.evaluate(async () => {
+    const d = window.__PONCHO__!;
+    // Key taps in one task (L-006), and the next frame, as in the hit-stop test.
+    const io = {
+      frame: () => new Promise<void>((r) => requestAnimationFrame(() => r())),
+      press: (code: string, keyCode: number) => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, keyCode, bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
+      },
+    };
+    d.pause(false);
+    io.press('Escape', 27);
+    for (let i = 0; i < 300 && !d.pauseDrawn().menu.shown; i++) await io.frame();
+    // The menu is up: no step runs, her burst is as it was.
+    const menu = d.catorceFxDrawn()!.particles.length;
+    for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) io.press(code, keyCode);
+    for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
+    await io.frame();
+    await io.frame();
+    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles };
+  });
+  expect(seen.menu).toBeGreaterThan(0);
+  // The title over a fresh run: her phase 1 at its start, none of the burst.
+  expect(seen.title).toBe(true);
+  expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
+  expect(seen.particles).toEqual([]);
 });

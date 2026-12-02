@@ -1,4 +1,5 @@
 import { BOSS, SHAKE } from '../config/tuning';
+import { catorcePhaseIndex } from './catorce';
 import type { Level, RunState } from './run';
 
 /** GDD-BOS-01: what starts a shake: its size in px, how many steps it lasts, and whether it dies away over them. */
@@ -18,7 +19,8 @@ export interface Shake extends ShakeDef {
  * bounce) or on the floor (drop to rest), the tear (`tore` turning true), her defeated pot reaching the floor (her bottom, `y`, at
  * `floor`). Don Zopilote: a dive that sticks (dive to stuck), his defeated body reaching the floor (his middle, `y`, at `floor` less half
  * his height), or, when the hit that defeats him found him lying there (stuck in the sand), the step after that hit (his defeat's age 0). A hit on
- * a boss starts none. A step that starts two (no real arena can) starts the bigger. Drawn only: the simulation never
+ * a boss starts none. La Catorce: her slam, a charge that ends at a stop (charge to rest, or to telegraph in phase 3) in phases 2 and 3 (GDD-BOS-04);
+ * a charge that ends in a hit (hurt or defeated) is not a slam, and phase 1's slam shakes nothing. A step that starts two (no real arena can) starts the bigger. Drawn only: the simulation never
  * reads a shake.
  */
 export function shakeStarts(before: RunState, after: RunState, level: Level): ShakeDef | null {
@@ -40,6 +42,11 @@ export function shakeStarts(before: RunState, after: RunState, level: Level): Sh
     // The hit that defeats him while he is stuck in the sand: he already lies on the floor, so there is no landing; he slumps on the step after the hit.
     if (b0.mode === 'defeated' && b0.age === 0 && b0.y >= lying) found.push(SHAKE.bossDefeat);
   }
+  const c0 = before.catorce;
+  const c1 = after.catorce;
+  // No `level.catorce` test: a level without her has no `catorce` states, so `c0` and `c1` are null (the same rule as every state above).
+  // While playing: the step a respawn ends puts her from a frozen charge back to her phase's telegraph, which is no slam.
+  if (c0 && c1 && before.phase === 'playing' && c0.mode === 'charge' && (c1.mode === 'rest' || c1.mode === 'telegraph') && catorcePhaseIndex(c1.hits) >= 1) found.push(SHAKE.catorceSlam);
   return found.reduce<ShakeDef | null>((best, s) => (best === null || s.px > best.px ? s : best), null);
 }
 

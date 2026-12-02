@@ -3,7 +3,9 @@ import { SHAKE } from '../config/tuning';
 import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_1_4 } from '../levels/level1-4';
 import { LEVEL_2_4 } from '../levels/level2-4';
+import { LEVEL_3_4 } from '../levels/level3-4';
 import { bossStart, hitBoss, type BossState, type RockState } from './boss';
+import { catorceStart, type CatorceState } from './catorce';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { spawn, type PlayerInput } from './movement';
 import { startRun, stepRun, type Level, type RunState } from './run';
@@ -45,6 +47,12 @@ const posed = (mode: EstrellaMode, x: number, y: number, hits: number, tx = x, t
 
 /** A run of 1-4 with both a boss and La Estrella, which no real arena has. */
 const both = (boss: BossState, estrella: EstrellaState): RunState => ({ ...startRun(LEVEL_1_4), boss, estrella });
+/** A run of 3-4 with her in `catorce`. */
+const train = (catorce: CatorceState): RunState => ({ ...startRun(LEVEL_3_4), catorce });
+/** She charging left at 82 in phase `hits + 1`. */
+const charge = (hits: number): CatorceState => ({ ...catorceStart(LEVEL_3_4.catorce!, hits), mode: 'charge', armoured: false, age: 100, x: 82, dir: -1 });
+const after = (hits: number, mode: CatorceState['mode']): CatorceState => ({ ...charge(hits), mode, age: 0, x: 80, dir: 1 });
+
 /** A shake of `def` that has run `age` steps. */
 const shake = (def: ShakeDef, age: number): Shake => ({ ...def, age });
 
@@ -205,6 +213,38 @@ describe('GDD-BOS-01 shake starts', () => {
     expect(shakeStarts(both(dive, tearing), both({ ...dive, mode: 'stuck' }, { ...posed('drop', 240, 178, 2), tore: true }), level)).toEqual(TEAR);
     // His defeat's 3 px against her awning's 1 px.
     expect(shakeStarts(both(air, dropping), both({ ...air, y: 209 }, posed('bounce', 80, 176, 0)), level)).toEqual(BOSS_DEFEAT);
+  });
+
+  it('GDD-BOS-04 her slam shakes the shed 1 px for 6 steps in phases 2 and 3', () => {
+    // GDD-BOS-04: "1 px for 6 steps at each slam in phases 2 and 3": a charge that ends at a stop. In phases 1 and 2 she rests there, in phase 3 she
+    // telegraphs at once; a hit in the charge (hurt) is no slam.
+    const SLAM: ShakeDef = { px: 1, steps: 6, dying: false };
+    expect(SHAKE.catorceSlam).toEqual(SLAM);
+    // Phase 2 (hits 1): charge to rest.
+    expect(shakeStarts(train(charge(1)), train(after(1, 'rest')), LEVEL_3_4)).toEqual(SLAM);
+    // Phase 3 (hits 2): charge to telegraph.
+    expect(shakeStarts(train(charge(2)), train(after(2, 'telegraph')), LEVEL_3_4)).toEqual(SLAM);
+    // Phase 1 (hits 0): no shake.
+    expect(shakeStarts(train(charge(0)), train(after(0, 'rest')), LEVEL_3_4)).toBeNull();
+    // A hit in the charge, and a rest that goes on into her telegraph, start none.
+    expect(shakeStarts(train(charge(1)), train(after(1, 'hurt')), LEVEL_3_4)).toBeNull();
+    expect(shakeStarts(train(charge(2)), train(after(2, 'defeated')), LEVEL_3_4)).toBeNull();
+    expect(shakeStarts(train(after(1, 'rest')), train(after(1, 'telegraph')), LEVEL_3_4)).toBeNull();
+    // The step a respawn ends: she was frozen in her charge and is put back to her phase's telegraph. No slam, so no shake.
+    expect(shakeStarts({ ...train(charge(1)), phase: 'respawning' }, train(catorceStart(LEVEL_3_4.catorce!, 1)), LEVEL_3_4)).toBeNull();
+    expect(shakeStarts(train(charge(1)), train(charge(1)), LEVEL_3_4)).toBeNull();
+    // Her whole fight, from her phase 2 start: one shake at each of her slams, none else, until the run is over.
+    let r = { ...train(catorceStart(LEVEL_3_4.catorce!, 1)), invulnerable: 1e9 };
+    const found: number[] = [];
+    const slams: number[] = [];
+    for (let i = 1; i <= 1200; i++) {
+      const before = r;
+      r = stepRun(r, STILL, LEVEL_3_4);
+      if (shakeStarts(before, r, LEVEL_3_4) !== null) found.push(i);
+      if (before.catorce!.mode === 'charge' && r.catorce!.mode !== 'charge') slams.push(i);
+    }
+    expect(slams.length).toBeGreaterThan(2);
+    expect(found).toEqual(slams);
   });
 });
 
