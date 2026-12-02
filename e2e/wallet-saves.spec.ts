@@ -156,6 +156,14 @@ test('GDD-PRG-02 GDD-CHAIN-02 GDD-TEC-10 Sign-in merges guest progress to /api/v
   // Guest save must still have no 1-2!
   const guestAfterClear = await readStorage(page, SAVE_KEY);
   expect(guestAfterClear?.levels?.['1-2']).toBeUndefined();
+
+  // Picking Retry from the clear screen while signed in enters 1-2 directly (`opensTitle: false`) and must preserve the 5 carried lives
+  // rather than resetting to LIVES_MAX because `worldAt['1']` is now '1-3' (GDD-LIFE-05, GDD-UI-02).
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'retry');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.level() === '1-2' && window.__PONCHO__!.ticks() > 2);
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
   expect(errors).toEqual([]);
 });
 
