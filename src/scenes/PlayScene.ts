@@ -3,10 +3,12 @@
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
 import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
-import { playerEvent } from '../chain/player';
+import { accountAction, playerEvent, playerState } from '../chain/player';
 import { PlayerView, type PlayerDrawn } from '../chain/playerView';
+import { serverConfig } from '../chain/serverConfig';
 import { CHAIN_FEATURES } from '../chain/switch';
 import { sceneHeader, type SceneStart } from '../chain/recording';
+import { setWalletSigner, startWalletSignIn, startWalletSignOut, walletSession, type WalletSigner } from '../chain/wallet';
 import { bossCrown, bossStart } from '../sim/boss';
 import { isBossLevel, levelBoss } from '../sim/bossLevel';
 import { centre, enemyPhase, feetOf, type EnemyKind } from '../sim/enemy';
@@ -361,6 +363,8 @@ export interface PonchoDebug {
    * upright. The rows are empty and `chosen` null while the screen is hidden or upright.
    */
   playerDrawn(): PlayerDrawn | null;
+  /** GDD-CHAIN-02: dev/test hook to swap the built-in fake wallet signer, simulate cancel/failure, or reset to default (`null`). */
+  setWalletSigner(signer: WalletSigner | `0x${string}` | null): void;
   /** GDD-PRG-02: the saved run as this scene knows it (the storage's, or this visit's where storage is refused), or null. */
   savedRun(): SavedRun | null;
   /** GDD-UI-02: the run's clock in steps (counts the steps in play and in respawn waits, not the pause or title screens). */
@@ -1619,6 +1623,9 @@ export class PlayScene extends Phaser.Scene {
         },
         titleMenu: () => this.titleRows,
         playerDrawn: () => this.playerView?.drawn() ?? null,
+        setWalletSigner: (signer) => {
+          if (CHAIN_FEATURES) setWalletSigner(signer);
+        },
         savedRun: () => this.savedRun,
         clock: () => this.run.clock,
         settingsDrawn: () => this.settingsPainted,
@@ -2941,6 +2948,11 @@ export class PlayScene extends Phaser.Scene {
       this.title = frame.state;
       this.settings = frame.settings;
       this.pauseEvents = [];
+      if (CHAIN_FEATURES && frame.playerAction === 'account') {
+        const action = accountAction(playerState(serverConfig(), walletSession()));
+        if (action === 'signIn') void startWalletSignIn({ site: { domain: window.location.host, uri: window.location.origin } });
+        else if (action === 'signOut') void startWalletSignOut();
+      }
       if (!this.title.shown) {
         // GDD-UI-02: "Tutorial" plays 0-1; "Start" plays what the address or the save says; "Continue" resumes the saved run in its
         // level (GDD-PRG-02). 0-1 counts as played the moment it starts. A level other than the one behind the title starts at once as
