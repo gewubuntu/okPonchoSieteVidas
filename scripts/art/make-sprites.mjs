@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { sheet } from './enemies1/kit.mjs';
 import { encodePng } from './png.mjs';
 import * as actions from './poncho/actions.mjs';
+import * as glide from './poncho/glide.mjs';
 import * as moves from './poncho/moves.mjs';
 import { pose, POSE_FRAME, RUN, STANDING } from './poncho/rig.mjs';
 import * as victory from './poncho/victory.mjs';
@@ -21,15 +22,15 @@ export const SHEET_COLUMNS = 8;
 
 /** The run frames' names, frames 1 to 4. */
 export const RUN_LOOKS = ['run0', 'run1', 'run2', 'run3'];
-/** The sheet's looks in frame order: the standing frame (moves' idle), the run cycle, the other movement poses, the action poses, the victory. */
-export const PONCHO_LOOKS = ['idle', ...RUN_LOOKS, ...moves.LOOKS.filter((l) => l !== 'idle'), ...actions.LOOKS, ...victory.LOOKS];
+/** The sheet's looks in frame order: the standing frame (moves' idle), the run cycle, the other movement poses, the action poses, the glide, the victory. */
+export const PONCHO_LOOKS = ['idle', ...RUN_LOOKS, ...moves.LOOKS.filter((l) => l !== 'idle'), ...actions.LOOKS, ...glide.LOOKS, ...victory.LOOKS];
 
 /**
  * Every frame in sheet order: `{ look, grid, hand, holds, mouth? }` (`holds` and `mouth` as actions.mjs says). The run frames hold
  * like the standing frame: a held taco or chile at the hand, nudged from the rig's default as the standing frame's is.
  */
 export function ponchoFrames() {
-  const m = moves.drawFrames(), a = actions.drawFrames(), v = victory.drawFrames();
+  const m = moves.drawFrames(), a = actions.drawFrames(), g = glide.drawFrames(), v = victory.drawFrames();
   const idle = m.find((f) => f.look === 'idle');
   const standing = pose(STANDING);
   const nudge = { dx: idle.hand.x - standing.hand.x, dy: idle.hand.y - standing.hand.y };
@@ -37,7 +38,7 @@ export function ponchoFrames() {
     const grid = pose({ ...spec, hand: nudge });
     return { look: RUN_LOOKS[i], grid, hand: grid.hand, holds: idle.holds };
   });
-  const byLook = new Map([...m, ...run, ...a, ...v].map((f) => [f.look, f]));
+  const byLook = new Map([...m, ...run, ...a, ...g, ...v].map((f) => [f.look, f]));
   return PONCHO_LOOKS.map((look) => byLook.get(look));
 }
 
