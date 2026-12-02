@@ -54,9 +54,9 @@ test('GDD-ART-04 a jump shows jump0, then jump1, the apex and the fall by his sp
   const air = await page.evaluate(() => {
     const d = window.__PONCHO__!;
     const out: { look: string; vy: number; grounded: boolean }[] = [];
-    // Jump held while he rises and let go at the top: held on the way down it would glide (GDD-MOV-07, on in the sandbox).
+    // Jump held while he rises and let go just before the top (so the step that crosses vy = 0 does not start a glide, GDD-MOV-07, on in the sandbox).
     for (let i = 0; i < 120 && (i === 0 || !d.state().grounded); i++) {
-      d.step(1, { move: 0, jumpHeld: i === 0 || d.state().vy < 0 });
+      d.step(1, { move: 0, jumpHeld: i === 0 || d.state().vy < -20 });
       out.push({ look: d.ponchoSprite().look, vy: d.state().vy, grounded: d.state().grounded });
     }
     return out;
