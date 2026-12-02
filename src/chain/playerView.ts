@@ -9,13 +9,15 @@ import { ponchoFrame } from '../ui/ponchoLooks';
 import type { Insets } from '../ui/safeArea';
 import { languageValueX } from '../ui/settingsMenu';
 import { TEXT } from '../ui/text';
-import { PLAYER_ROWS, playerState, rowGreyed, type PlayerRow } from './player';
+import { accountRowDisplay, chipLabel, playerState, rowGreyed, type PlayerRow, type PlayerState } from './player';
 import { chipAt, chipBox, layoutPlayerMenu, noteY, playerMenuItemAt, type ChipBox } from './playerLayout';
 import { serverConfig } from './serverConfig';
 import { CHAIN_TEXT } from './text';
+import { walletSession } from './wallet';
 
 /** What `PlayerView` drew, for the playtests (`PonchoDebug.playerDrawn`). */
 export interface PlayerDrawn {
+  state: PlayerState;
   chip: { shown: boolean; text: string; chosen: boolean; box: ChipBox | null; marker: boolean; faceShown: boolean };
   screen: {
     shown: boolean;
@@ -48,6 +50,7 @@ export class PlayerView {
   private readonly screenTitle: Phaser.GameObjects.Text;
   private readonly prompt: Phaser.GameObjects.Text;
   private readonly labels: Record<PlayerRow, Phaser.GameObjects.Text>;
+  private readonly accountValue: Phaser.GameObjects.Text;
   private readonly heroValue: Phaser.GameObjects.Text;
   private readonly marker: Phaser.GameObjects.Text;
   private readonly note: Phaser.GameObjects.Text;
@@ -55,6 +58,7 @@ export class PlayerView {
   private box: ChipBox | null = null;
   private rowsShown = false;
   private painted: PlayerDrawn = {
+    state: 'guest',
     chip: { shown: false, text: '', chosen: false, box: null, marker: false, faceShown: false },
     screen: { shown: false, title: '', rows: [], chosen: null, note: '', noteShown: false, prompt: '' },
   };
@@ -82,11 +86,23 @@ export class PlayerView {
       hero: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
       back: scene.add.text(0, 0, '', menuStyle).setOrigin(0.5),
     };
+    this.accountValue = scene.add.text(0, 0, '', menuStyle).setOrigin(0.5);
     this.heroValue = scene.add.text(0, 0, HERO, menuStyle).setOrigin(0.5);
     this.marker = scene.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
     this.note = scene.add.text(BASE_WIDTH / 2, 0, '', style(10, GREYED)).setOrigin(0.5);
     this.screen = scene.add
-      .container(0, 0, [veil, this.screenTitle, this.prompt, this.labels.account, this.labels.hero, this.labels.back, this.heroValue, this.marker, this.note])
+      .container(0, 0, [
+        veil,
+        this.screenTitle,
+        this.prompt,
+        this.labels.account,
+        this.labels.hero,
+        this.labels.back,
+        this.accountValue,
+        this.heroValue,
+        this.marker,
+        this.note,
+      ])
       .setScrollFactor(0)
       .setDepth(11)
       .setVisible(false);
@@ -99,11 +115,13 @@ export class PlayerView {
    */
   draw(title: TitleState, language: Language, k: number, insets: Insets): void {
     const t = CHAIN_TEXT[language];
-    const state = playerState(serverConfig());
+    const session = walletSession();
+    const state = playerState(serverConfig(), session);
     // The chip.
     const chipShown = title.shown && title.settings === null && title.player === null && !title.portrait;
     const chosen = title.choice === 'chip';
-    if (this.chipText.text !== t.guest) this.chipText.setText(t.guest);
+    const chipTextValue = chipLabel(state, session, t);
+    if (this.chipText.text !== chipTextValue) this.chipText.setText(chipTextValue);
     this.chip.setVisible(chipShown);
     this.face.setVisible(chipShown);
     const box = chipBox(this.chipText.width, insets);
@@ -121,13 +139,15 @@ export class PlayerView {
     this.screenTitle.setText(t.player);
     const prompt = open && upright ? TEXT[language].sideways : '';
     if (this.prompt.text !== prompt) this.prompt.setText(prompt);
-    this.labels.account.setText(t.connectWallet);
+    const acct = accountRowDisplay(state, session, t);
+    this.labels.account.setText(acct.label);
     this.labels.hero.setText(t.hero);
     this.labels.back.setText(TEXT[language].back);
     const rows = layoutPlayerMenu(k);
     const row = open ? title.player : null;
     const painted: PlayerDrawn['screen']['rows'] = [];
     this.marker.setVisible(false);
+    this.accountValue.setVisible(false);
     this.heroValue.setVisible(false);
     for (const r of rows) {
       const label = this.labels[r.item];
@@ -140,17 +160,23 @@ export class PlayerView {
       else label.setPosition(r.x + SETTINGS_MENU.labelInset, r.y + r.h / 2);
       if (show && isChosen) this.marker.setPosition(r.item === 'back' ? label.x - label.width / 2 - 8 : label.x - 8, label.y).setVisible(true);
       let value: string | null = null;
-      if (r.item === 'hero') {
+      if (r.item === 'account') {
+        if (acct.value !== null) {
+          this.accountValue.setText(acct.value).setPosition(languageValueX({ ...r, item: 'language' }), r.y + r.h / 2).setColor(colour).setVisible(show);
+        }
+        value = this.accountValue.visible ? this.accountValue.text : null;
+      } else if (r.item === 'hero') {
         // The hero's name where the settings rows show their value (the Language row's place).
         this.heroValue.setText(HERO).setPosition(languageValueX({ ...r, item: 'language' }), r.y + r.h / 2).setColor(colour).setVisible(show);
         value = HERO;
       }
       if (show) painted.push({ item: r.item, label: label.text, value, color: colour });
     }
-    const noteShown = show && PLAYER_ROWS.some((r) => rowGreyed(r, state));
+    const noteShown = show && state === 'noServer';
     this.note.setText(t.noServer).setPosition(BASE_WIDTH / 2, noteY(rows)).setVisible(noteShown);
     this.rowsShown = show;
     this.painted = {
+      state,
       chip: { shown: chipShown, text: this.chipText.text, chosen: chipShown && chosen, box: this.box, marker: this.chipMarker.visible, faceShown: this.face.visible },
       screen: { shown: open, title: this.screenTitle.text, rows: painted, chosen: this.markedRow(rows), note: noteShown ? this.note.text : '', noteShown, prompt: this.prompt.text },
     };

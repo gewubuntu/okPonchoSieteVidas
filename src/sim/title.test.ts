@@ -89,7 +89,7 @@ describe('GDD-UI-02 title screen', () => {
   it('once started it stays gone', () => {
     const started = frame(TITLE, [TAP_OFF]);
     expect(frame(started, []).shown).toBe(false);
-    expect(titleFrame(started, ['portrait'], 0)).toEqual({ state: started, settings: DEFAULT_SETTINGS, start: null });
+    expect(titleFrame(started, ['portrait'], 0)).toEqual({ state: started, settings: DEFAULT_SETTINGS, start: null, playerAction: null });
   });
 });
 
@@ -272,7 +272,7 @@ describe('GDD-UI-02 title menu', () => {
     // Upright, the settings screen takes nothing either.
     const screenUp = frame(OPEN, ['portrait']);
     expect(screenUp).toMatchObject({ settings: 'master', portrait: true });
-    expect(titleFrame(screenUp, ['menuDown', 'menuLeft', 'key'], 0, { master: 5, effects: 5, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' })).toEqual({ state: screenUp, settings: { master: 5, effects: 5, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, start: null });
+    expect(titleFrame(screenUp, ['menuDown', 'menuLeft', 'key'], 0, { master: 5, effects: 5, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' })).toEqual({ state: screenUp, settings: { master: 5, effects: 5, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, start: null, playerAction: null });
     expect(frame(screenUp, ['landscape', 'menuDown'])).toMatchObject({ settings: 'effects', portrait: false });
   });
 
@@ -552,4 +552,32 @@ describe('GDD-UI-06 the player chip on the title', () => {
     expect(framePlayer(onChip(CHIP), [], 8).start).toBe('start');
   });
 
+  it('Picking account reports playerAction unless cancelled by Back or portrait', () => {
+    const open = { ...onChip(CHIP), player: 'account' as const };
+    const picked = framePlayer(open, ['pick']);
+    expect(picked.state).toMatchObject({ shown: true, player: 'account' });
+    expect(picked.start).toBeNull();
+    expect(picked.playerAction).toBe('account');
+
+    const tapped = framePlayer({ ...onChip(CHIP), player: 'hero' }, [{ ...TAP_OFF, player: 'account' }]);
+    expect(tapped.state).toMatchObject({ shown: true, player: 'account' });
+    expect(tapped.playerAction).toBe('account');
+
+    // Picking hero or leaving cancels/produces no playerAction.
+    expect(framePlayer(open, ['menuDown', 'pick']).playerAction).toBeNull();
+    const cancelledByBack = framePlayer(open, ['pick', 'key']);
+    expect(cancelledByBack.state.player).toBeNull();
+    expect(cancelledByBack.playerAction).toBeNull();
+    // Picking account, leaving, and reopening in the same frame clears the cancelled action.
+    const reopened = framePlayer(open, ['pick', 'key', 'pick']);
+    expect(reopened.state.player).toBe('account');
+    expect(reopened.playerAction).toBeNull();
+
+    const cancelledByPortrait = framePlayer(open, ['pick', 'portrait']);
+    expect(cancelledByPortrait.state.portrait).toBe(true);
+    expect(cancelledByPortrait.playerAction).toBeNull();
+
+    // Closed title reports no playerAction.
+    expect(titleFrame({ ...TITLE, shown: false }, ['pick'], 0, DEFAULT_SETTINGS, playerEvent).playerAction).toBeNull();
+  });
 });

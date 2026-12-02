@@ -9,7 +9,7 @@
   folder, the scripts, the session cookie, where the config lives, the chain interface and its dev routes, the Node
   version) is the main session's proposal, built as a placeholder (GDD-CHAIN-01) where the GDD holds the point open.
   What is listed under "Not decided here" stays open.
-- **Built:** nothing when this record was written; since built, phases A to D5 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
+- **Built:** nothing when this record was written; since built, phases A to D5 (GDD-TEC-10's status line says which) and, behind the build switch, the game's read of the config (`src/chain/serverConfig.ts`) and client wallet sign-in, session restore on boot and sign-out against the built-in dev fake wallet (`src/chain/wallet.ts`) through the dev server's `/api` proxy, with these placeholders of this record named at their code: the session cookie `poncho_session` with the routes `/api/v1/sign-in`, `/api/v1/session` and `/api/v1/sign-out`, `Secure` only when the game's origin is https (this record proposed it always; the default origin is plain http); the API on 127.0.0.1 at `PONCHO_SERVER_PORT` (8787 by default) and the game's origin `PONCHO_SITE_ORIGIN` (`http://localhost:5173` by default), a SQLite file only where `PONCHO_STORE` names one, `CHAIN.mode: "base"` refused at boot until the real chain source exists, and the simulation version of the build (`SIM_VERSION`) in place of the token's stand-in. The server's own socket settings are in `server/http/node.ts` (`SOCKET_LIMITS`: 5 s for headers, 10 s for a request, 30 s with no progress and for each answer to be taken once written, 5 s from an answer to a kept connection's next request; and `UNANSWERED_LIMIT`, 16 requests waiting on one connection); RFC 9112's lingering close is not built. The files, scripts and line counts it names are the plan's; "is
   written" and "built as" say what the plan builds.
 - **GDD:** GDD-TEC-10, GDD-LIFE-06, GDD-CHAIN-02, GDD-CHAIN-03, GDD-CHAIN-04, GDD-TEC-09, GDD-TEC-07
 
@@ -53,7 +53,7 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 - **Dependencies:** one, `viem` `^2.58.4` (added with the wallet sessions, 2026-11-26, as `^2.58.7`, the registry's `latest` that day): reading and checking Sign-In with Ethereum messages, recovering a plain
   key's signature, checking a contract wallet's signature on Base (ERC-1271, and ERC-6492 for a wallet not yet
   deployed, which is what "Coinbase Smart Wallet first" needs), and reading event logs and a token's owner. It is
-  imported only by `server/sessions.ts` and `server/chain/viem.ts`, and by tests (to sign and write the messages they send).
+  imported only by `server/sessions.ts` and `server/chain/viem.ts`, by `src/chain/wallet.ts` behind the `CHAIN_FEATURES` build switch for the first-wave built-in dev fake wallet (Decided, user, 2026-12-01; dropped by tree-shaking when `PONCHO_CHAIN` is unset, checked by `npm run switch:check`), and by tests (to sign and write the messages they send).
 - **Storage:** Node's own `node:sqlite`, one file, behind a five-method `Store` interface (`get`, `put`, `delete`,
   `entries`, `transaction`) with two implementations, memory (tests, local runs) and SQLite, held to the same
   contract tests. Rows are JSON text under a table name and a key. The interface is synchronous, as both
@@ -135,8 +135,9 @@ What was checked for this record (2026-11-21, in a throwaway copy of the reposit
 
 ## Consequences
 
-- The repository has its first runtime dependency beside Phaser. viem brings 13 packages into the lock file; the
-  game's bundle changes only if client code imports it.
+- The repository has its first runtime dependency beside Phaser. viem brings 13 packages into the lock file;
+  `src/chain/wallet.ts` imports `viem/accounts` and `viem/siwe` behind the `CHAIN_FEATURES` build switch (bundled
+  when `PONCHO_CHAIN=on`, dropped by tree-shaking when `PONCHO_CHAIN` is unset, checked by `npm run switch:check`).
 - `engines.node` moves from `>=22.12.0` to `>=22.13.0` (`node:sqlite` without a flag). On Node 22 the first use of
   SQLite prints an experimental warning; it is not an error.
 - `node:sqlite` is not yet stable. If its API changes, `server/store/sqlite.ts` (about 40 lines) changes and the
@@ -173,6 +174,6 @@ Deploying is its own step, with the user's approval and its own ADR or an additi
 - a dry run that reproduces what differs on the runner and on the server (L-083): Node 24, a fresh install, two
   deploys at once, a restart in the middle of a batch of events, an RPC that fails.
 
-Upgrading: viem 3 when it is stable (the calls used are few: `parseSiweMessage`, `createSiweMessage` (the sign-in's write-back, and the client's writer), `recoverMessageAddress`,
+Upgrading: viem 3 when it is stable (the calls used are few: `parseSiweMessage`, `createSiweMessage` (the sign-in's write-back, and the client's writer), `privateKeyToAccount` and `account.signMessage` (in `src/chain/wallet.ts` for the first-wave dev fake wallet), `recoverMessageAddress`,
 `createPublicClient`, `getLogs`, `readContract`, `verifyMessage`); `node:sqlite` when Node marks it stable; and
 GDD-TEC-09's simulation version in place of the token's stand-in once the replay work has one.
