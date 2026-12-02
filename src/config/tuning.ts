@@ -756,6 +756,16 @@ export const CATORCE_ART = {
  * cloud every `dustFrame`, and a brake spark dims after `brake.dimAge`; the brake sparks' launch speeds, px/s, are `brake.vx` across (the way she
  * ran) and `brake.vy` up, a table and not chance so a run comes out the same; her wheels' middles are `wheels` px from her box's left, facing
  * right (`WHEELS` of `scripts/art/catorce.mjs`, half; an art test compares them).
+ * Her phase 3's turn and the shed's floor (drawn only too): the wheel `stops` are `w` x `h` px chocks on the low rail, the left one's box from
+ * `x[0]` and the right one's from `x[1]` across (just outside her box at her phase 1 and 2 stops), their bottom on the floor; the pair of pale
+ * sleepers that marks each drop spot is centred on `dropSleepers.x`, its two sleepers `gap` px apart (middle to middle; an art test compares
+ * the drawing). On the step phase 3 starts, a brake `shoe` drops from her wheels' middle `shoe.drop` px over the floor to lie on it in
+ * `shoe.fallSteps` steps, under her wheels `shoe.wheels` (indexes into `wheels`: the rear and the front). At each slam once a stop is
+ * broken, `truss.count` motes of dust leave the roof's tie beam's underside (`truss.y`, which `ROOF` of `scripts/art/sierra-casa.mjs` gives,
+ * an art test compares) spread along her box's width, mote i born `truss.dy[i]` px below it, falling `truss.fall[i]` px/s and drifting sideways at
+ * `truss.sway[i]` px/s (tables, not chance, so they fall loose and not in a line), are drawn in their second frame from step `truss.frame` and live
+ * `truss.life` steps. While a home tile warns, a grain of grit
+ * falls from its underside every `grit.every` warning steps, `grit.at[k]` px from its left (the cycle's k-th), at `grit.fall` px/s.
  */
 export const CATORCE_FX = {
   ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,
@@ -768,6 +778,11 @@ export const CATORCE_FX = {
   stack: { ahead: 18, top: 0 },
   studs: { x: 30, y: 3 },
   wheels: [15, 27.5, 40],
+  stops: { x: [40, 432], w: 8, h: 7 },
+  dropSleepers: { x: [54.5, 425.5], gap: 8 },
+  shoe: { fallSteps: 6, wheels: [0, 2], drop: 4 },
+  truss: { y: 45, count: 8, dy: [0, 6, 2, 9, 4, 1, 7, 3], fall: [34, 46, 40, 50, 36, 44, 38, 48], sway: [-4, 3, -2, 4, -3, 2, -4, 3], life: 150, frame: 75 },
+  grit: { every: 6, at: [3, 7, 11, 14], fall: 120 },
 } as const;
 
 /**
@@ -780,7 +795,7 @@ export const HIT_STOP = { hurtSteps: 4, defeatSteps: 12 } as const;
  * GDD-BOS-01: the screen shake, drawn only: the world is drawn `px` down for `flipSteps` steps, then `px` up for as many, and so on, for
  * `steps` steps from the step the shake starts; a `dying` shake has the size `ceil(px * (1 - age / steps))` instead. La Estrella: landing on
  * an awning, thudding on the floor, the tear, her empty pot reaching the floor at her defeat. Don Zopilote: a dive sticking him in the
- * sand, his body reaching the floor at his defeat (GDD-BOS-02). La Catorce: her slam at a stop in phases 2 and 3 (GDD-BOS-04).
+ * sand, his body reaching the floor at his defeat (GDD-BOS-02). La Catorce: her slam at a stop in phases 2 and 3, and her first charge in phase 3 breaking a wheel stop (GDD-BOS-04).
  */
 export const SHAKE = {
   flipSteps: 2,
@@ -791,6 +806,7 @@ export const SHAKE = {
   bossStuck: { px: 2, steps: 10, dying: false },
   bossDefeat: { px: 3, steps: 16, dying: false },
   catorceSlam: { px: 1, steps: 6, dying: false },
+  catorceStop: { px: 2, steps: 10, dying: false },
 } as const;
 
 /** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. */

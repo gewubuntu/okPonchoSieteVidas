@@ -1488,3 +1488,13 @@ Retired IDs: L-046
 - **Rule:** A plan that draws new art lists GDD-ART-05's rules and says how the new art keeps each one, or asks the user for an exception before the build. Every number a plan invents for a feature (a size, a life, a cadence, a table) goes into `src/config/tuning.ts`, and the GDD's section names it. A number measured from a drawing goes there too, with an art test that compares the two.
 - **Recurrence:** 1
 - **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the art rules line)
+
+## L-120 A burst of particles born in one row at one speed read as a pattern of the backdrop
+
+- **Date:** 2026-12-02
+- **Area:** art, process
+- **What went wrong:** The plan for La Catorce's trusses' dust (GDD-BOS-04, phase D3b) had 8 motes born on one row, evenly spaced, all falling at one speed. Each mote was a pale fleck with a dark middle. In the game the burst stayed a level, evenly spaced line, and it read as the shed wall's bolts. The lineup had passed it: the lineup shows frames alone, never the burst in motion over its backdrop. The main session's review of the screenshots caught it before the user saw them, and a fix staggered the birth heights and speeds from tables and dropped the dark middle.
+- **Root cause:** The plan designed a particle burst by its count and spread only. It never asked how the whole burst reads over the backdrop it falls past, where a regular row of identical flecks matches the backdrop's own regular details (bolts, rivets, studs).
+- **Rule:** A plan for a burst of particles gives each particle its own birth offset and speed (a fixed table, not chance) so that the burst never forms a regular row or grid, and names the backdrop details it must not look like. Its shot scenario asserts that the particles' positions differ, and the main session judges the burst over its backdrop in the game's screenshot, not only in the lineup.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the particle bursts line)

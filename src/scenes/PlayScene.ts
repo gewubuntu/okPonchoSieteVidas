@@ -88,7 +88,7 @@ import { catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
-import { catorceFxLook, catorceTells, stepCatorceFx, studsBox, type CatorceFx } from '../ui/catorceFx';
+import { catorceFxLook, catorceTells, dropSleeperLooks, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, lookInfo } from '../ui/catorceLooks';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
@@ -621,18 +621,21 @@ export interface PonchoDebug {
   catorceDrawn(): { body: { x0: number; x1: number; y0: number; y1: number }; look: string; left: boolean; lamps: number; flash: 'red' | 'white' | null; plume: { x0: number; x1: number; y0: number; y1: number; frame: number } | null; rock: number } | null;
   /**
    * GDD-BOS-04: La Catorce's tells as last drawn, or null in a level without her, read back from the images (the visible ones only): the
-   * particles (`kind` 'ring', 'puff', 'brake' or 'dust', the frame's name in `look`, the image's x and y, whether it is mirrored), la purga's
+   * particles (`kind` 'ring', 'puff', 'brake', 'dust', 'shoe', 'mote' or 'grit', the frame's name in `look`, the image's x and y, `y1` the bottom of its drawn box
+   * (what an origin changes and `y` does not), whether it is mirrored), la purga's
    * drawn box (from the image's corners) with its frame and whether it is mirrored, the sparks under her wheels (x, y, frame, mirrored) and the
    * white studs' drawn box and whether it is mirrored; null for la purga and the studs when not shown. `catorceDrawn().rock` is how far her body was drawn from its box (rock, px across).
+   * And the shed's floor, as drawn: the two wheel stops (the frame's name, `stop` or `stopBroken`, and the image's bottom middle), the two pairs of pale
+   * sleepers (the bottom middle of each), and the low rail's images: how many, each buffer's left edge and whether it is mirrored, and the rails' top y (NaN if they differ).
    */
-  catorceFxDrawn(): { particles: { kind: string; look: string; x: number; y: number; flip: boolean }[]; purga: { x0: number; x1: number; y0: number; y1: number; look: string; flip: boolean } | null; sparks: { x: number; y: number; look: string; flip: boolean }[]; studs: { x0: number; x1: number; y0: number; y1: number; flip: boolean } | null } | null;
+  catorceFxDrawn(): { particles: { kind: string; look: string; x: number; y: number; y1: number; flip: boolean }[]; purga: { x0: number; x1: number; y0: number; y1: number; look: string; flip: boolean } | null; sparks: { x: number; y: number; look: string; flip: boolean }[]; studs: { x0: number; x1: number; y0: number; y1: number; flip: boolean } | null; stops: { look: string; x: number; y: number }[]; sleepers: { x: number; y: number }[]; floor: { rails: number; buffers: { x: number; flip: boolean }[]; y: number } } | null;
   /**
    * GDD-BOS-04: La Catorce's home tiles as last drawn, read from what was drawn (as `crumbles`): their state at that draw, `look` ('ledge' or
    * 'placeholder'), `x` the drawn tile's left edge (its column's edge, 1 px either side while it shakes in its warning), `frame` (1 in its
    * pale flash) and `visible` (false once it is gone). Empty in a level without her.
    */
   homeDrawn(): { col: number; row: number; phase: string; steps: number; look: 'ledge' | 'placeholder'; x: number; frame: number; visible: boolean }[];
-  /** Test hook: La Catorce at the start of phase `hits + 1` (`catorceStart`), as after a lost life. Nothing in a level without her. */
+  /** Test hook: La Catorce at the start of phase `hits + 1` (`catorceStart`), as after a lost life, her wheel stops as the next step would have them (no shake). Nothing in a level without her. */
   setCatorce(hits: number): void;
   /** Test hook: the cart of rail `i` in `phase` ('waiting' or 'rolling') at `m` px along its rail, as boarded or just back; Poncho is not put in it. */
   setCart(i: number, phase: 'waiting' | 'rolling', m: number): void;
@@ -845,6 +848,14 @@ export class PlayScene extends Phaser.Scene {
    * (`PonchoDebug.catorceFxDrawn`).
    */
   private catorceFx: readonly CatorceFx[] = [];
+  /**
+   * GDD-BOS-04: the shed's floor and her phase 3's turn, drawn only: the images of the low rail and the two buffers (`shedFloorLooks`; kept
+   * apart from `railImages`, whose counts are the rails' own), the two pairs of pale sleepers, the two wheel stops and which of them are broken (`stepCatorceStops`).
+   */
+  private catorceStops: CatorceStops = stopsFresh;
+  private shedFloorImages: Phaser.GameObjects.Image[] = [];
+  private sleeperImages: Phaser.GameObjects.Image[] = [];
+  private stopImages: Phaser.GameObjects.Image[] = [];
   private catorceFxImages: Phaser.GameObjects.Image[] = [];
   private catorcePurgaImage!: Phaser.GameObjects.Image;
   private catorceSparkImages: Phaser.GameObjects.Image[] = [];
@@ -1119,8 +1130,8 @@ export class PlayScene extends Phaser.Scene {
     if (this.drawsLedges()) this.load.spritesheet(textureKey('sierra', 'ledge'), ledgePng, { frameWidth: TILE * ART_SCALE, frameHeight: TILE * ART_SCALE });
     // GDD-WLD-17: the rock back wall, its four versions a tile each, only in a level that has back walls (GDD-TEC-03).
     if ((this.level.backWalls ?? []).length > 0) this.load.spritesheet(textureKey('sierra', 'backwall'), backwallPng, { frameWidth: TILE * ART_SCALE, frameHeight: TILE * ART_SCALE });
-    // GDD-WLD-15, GDD-ART-06: World 3's railway sheets, only in a level with rails (GDD-TEC-03).
-    if ((this.level.rails ?? []).length > 0) {
+    // GDD-WLD-15, GDD-ART-06: World 3's railway sheets, only in a level with rails (GDD-TEC-03), and in La Catorce's shed, whose floor is a low rail (GDD-BOS-04).
+    if ((this.level.rails ?? []).length > 0 || this.level.catorce) {
       const sheet = (name: string, png: string, size: { w: number; h: number }) => this.load.spritesheet(textureKey('sierra', name), png, { frameWidth: size.w * ART_SCALE, frameHeight: size.h * ART_SCALE });
       sheet('rail', railPng, RAIL_ART);
       sheet('buffer', bufferPng, BUFFER_SIZE);
@@ -1237,6 +1248,13 @@ export class PlayScene extends Phaser.Scene {
       this.catorcePurgaImage = fxImage('purga0', 2.95).setOrigin(0, 1);
       this.catorceSparkImages = [0, 1, 2].map(() => fxImage('spark0', 3.1).setOrigin(0.5, 1));
       this.catorceStudsImage = fxImage('studs', 3.05).setOrigin(0);
+      // The shed's floor (GDD-BOS-04): the low rail wall to wall and a buffer at each wall, as `drawRails` draws a rail's; over it the pale sleepers of the
+      // drop spots, and the wheel stops over those (set whole or broken on every draw, `drawCatorceFx`).
+      this.shedFloorImages = shedFloorLooks(this.level.catorce).map((l) =>
+        this.add.image(l.x, l.y, textureKey('sierra', l.sheet), l.sheet === 'rail' ? (RAIL_FRAMES as readonly string[]).indexOf(l.frame) : 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1).setFlipX(l.flip),
+      );
+      this.sleeperImages = dropSleeperLooks(this.level.catorce).map((l) => fxImage(l.look, 1.05).setOrigin(0.5, 1).setPosition(l.x, l.y).setVisible(true));
+      this.stopImages = stopLooks(this.catorceStops, this.level.catorce).map((l) => fxImage(l.look, 1.1).setOrigin(0.5, 1).setPosition(l.x, l.y).setVisible(true));
       this.homeGfx = this.add.graphics().setDepth(1);
       this.homeImages = this.drawsLedges() ? this.level.catorce.home.map((h) => this.add.image(h.col * TILE, h.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
       this.drawCatorce();
@@ -1754,6 +1772,8 @@ export class PlayScene extends Phaser.Scene {
         setCatorce: (hits) => {
           if (!this.level.catorce) return;
           this.devRun({ ...this.run, catorce: catorceStart(this.level.catorce, hits) });
+          // The stops as the next step would have them (a phase 3 restart shows the right one broken at once, an earlier phase makes them whole), with no shake.
+          this.catorceStops = stepCatorceStops(this.catorceStops, this.run, this.level.catorce).stops;
           this.catorceFx = [];
         },
         setCart: (i, phase, m) => {
@@ -1929,10 +1949,14 @@ export class PlayScene extends Phaser.Scene {
     this.catorceFx.forEach((fx, i) => {
       const look = catorceFxLook(fx);
       while (this.catorceFxImages.length <= i) this.catorceFxImages.push(this.add.image(0, 0, 'catorce-fx', 'puff0').setScale(1 / ART_SCALE));
-      // A ring and a puff are smoke behind her, with her plume; the brake sparks and the dust in front of her wheels. The dust stands on its bottom.
+      // A ring and a puff are smoke behind her, with her plume; the brake sparks and the dust in front of her wheels, the motes and the grit in front of her
+      // too, a shoe on the floor behind her wheels (she runs over it). The dust, a shoe and a grain of grit stand on their bottom.
       const smoke = fx.kind === 'ring' || fx.kind === 'puff';
-      this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, fx.kind === 'dust' ? 1 : 0.5).setDepth(smoke ? 2.9 : 3.1).setFlipX(look.flip).setPosition(look.x, look.y);
+      const stands = fx.kind === 'dust' || fx.kind === 'shoe' || fx.kind === 'grit';
+      this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : 0.5).setDepth(smoke ? 2.9 : fx.kind === 'shoe' ? 2.95 : 3.1).setFlipX(look.flip).setPosition(look.x, look.y);
     });
+    // The wheel stops, whole or broken (the pairs of sleepers and the floor are made once and never change).
+    stopLooks(this.catorceStops, def).forEach((l, i) => this.stopImages[i]!.setFrame(l.look));
     this.catorceFxImages.forEach((image, i) => image.setVisible(i < this.catorceFx.length));
     const tells = c ? catorceTells(def, c) : null;
     const purga = this.catorcePurgaImage.setVisible(tells?.purga != null);
@@ -1945,12 +1969,20 @@ export class PlayScene extends Phaser.Scene {
     const studs = c ? studsBox(def, c) : null;
     this.catorceStudsImage.setVisible(studs !== null);
     if (studs) this.catorceStudsImage.setFlipX(c!.dir < 0).setPosition(studs.x0, studs.y0);
+    const floorRails = this.shedFloorImages.filter((image) => image.texture.key === textureKey('sierra', 'rail'));
     this.catorceFxPainted = {
       // Every visible image of the pool, so one left showing past the particles' end is read too (named 'stale': no particle has it).
-      particles: this.catorceFxImages.flatMap((image, i) => (image.visible ? [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, flip: image.flipX }] : [])),
+      particles: this.catorceFxImages.flatMap((image, i) => (image.visible ? [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, y1: drawnBox(image).y1, flip: image.flipX }] : [])),
       purga: purga.visible ? { ...drawnBox(purga), look: purga.frame.name, flip: purga.flipX } : null,
       sparks: this.catorceSparkImages.filter((image) => image.visible).map((image) => ({ x: image.x, y: image.y, look: image.frame.name, flip: image.flipX })),
       studs: this.catorceStudsImage.visible ? { ...drawnBox(this.catorceStudsImage), flip: this.catorceStudsImage.flipX } : null,
+      stops: this.stopImages.map((image) => ({ look: image.frame.name, x: image.x, y: image.y })),
+      sleepers: this.sleeperImages.map((image) => ({ x: image.x, y: image.y })),
+      floor: {
+        rails: floorRails.length,
+        buffers: this.shedFloorImages.filter((image) => image.texture.key === textureKey('sierra', 'buffer')).map((image) => ({ x: image.x, flip: image.flipX })),
+        y: floorRails.every((image) => image.y === floorRails[0]!.y) ? floorRails[0]!.y : NaN, // the floor always has its 30 rails (`shedFloorLooks`; a playtest pins the count)
+      },
     };
   }
 
@@ -2789,9 +2821,16 @@ export class PlayScene extends Phaser.Scene {
     }
     this.run = after;
     this.recorder?.step(input); // GDD-TEC-09: the step the run took, with the input it read
-    this.shake = nextShake(this.shake, shakeStarts(before, after, this.level)); // GDD-BOS-01: also on the debug `step()`, which is a real step
+    // GDD-BOS-04: the wheel stops after the step, then everything that reads them (the shake of one breaking, the dust of her slams).
+    // Her state is in the run through every step of her level (`stepRun`), so only the level is asked.
+    const stops = this.level.catorce ? stepCatorceStops(this.catorceStops, this.run, this.level.catorce) : { stops: this.catorceStops, shake: null };
+    this.catorceStops = stops.stops;
+    // GDD-BOS-01: also on the debug `step()`, which is a real step. The bigger of a slam's shake (1 px) and a stop's (2 px): a stop breaks mid-charge and a slam is at
+    // her stop, so no step has both in her fight (unreachable in 3-4 today).
+    const slam = shakeStarts(before, after, this.level);
+    this.shake = nextShake(this.shake, slam !== null && (stops.shake === null || slam.px >= stops.shake.px) ? slam : stops.shake);
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
-    this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
+    this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.rangLeft = stepRang(this.rangLeft, this.run);
     const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo);
     this.hiloCombo = combo;
@@ -3311,6 +3350,7 @@ export class PlayScene extends Phaser.Scene {
     this.hiloCombo = NO_COMBO;
     this.defeats = [];
     this.catorceFx = [];
+    this.catorceStops = stopsFresh; // the fresh run's fight starts whole
     this.rangLeft = [];
     this.tipFade = NO_TIP;
     this.tipsDoneNow = (this.entry.tips ?? []).map(() => false);

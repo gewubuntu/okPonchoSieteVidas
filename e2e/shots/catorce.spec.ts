@@ -268,3 +268,170 @@ test("GDD-BOS-04 catorce: phase 2's slam shakes the shed 1 px down, then 1 px up
   await page.waitForFunction(() => window.__PONCHO__!.catorceFxDrawn()!.particles.filter((p) => p.kind === 'brake').length >= 4);
   await shot(page, info, 'catorce-phase2-shake-up');
 });
+
+// GDD-BOS-04: the shed's floor and phase 3's turn (phase D3b): the low rail wall to wall with a buffer at each wall, the wheel stops and the pale sleepers of
+// the drop spots, her brake shoes and the stops breaking in phase 3, the dust from the trusses, the home tile's grit. Phase 3 is reached the way the fight
+// goes (phase 2's hurt by a cart, `hitHer` above), her state and what was drawn read in one callback (L-033) and asserted right before each picture (L-016).
+
+/** The wheel stops' drawn frames and the shoes lying or falling (their drawn bottoms), read in one callback with what else a shot asserts. */
+const floorNow = (page: Page) =>
+  page.evaluate(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return { stops: fx.stops.map((s) => s.look), shoes: fx.particles.filter((p) => p.kind === 'shoe').map((p) => p.y1), motes: fx.particles.filter((p) => p.kind === 'mote'), grit: fx.particles.filter((p) => p.kind === 'grit') };
+  });
+
+/** Phase 2's hurt by the cart (`hitHer`), and on to the first step of phase 3 (her telegraph, hits 2). Poncho stays on home. */
+async function intoPhase3(page: Page, isMobile: boolean): Promise<void> {
+  await fight(page, isMobile, 1);
+  expect(await hitHer(page, 2)).toBe(55);
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'hurt', hits: 2, x: 80 });
+  expect(await stepToMode(page, 'telegraph')).toBeLessThan(100);
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'telegraph', age: 0, hits: 2, x: 80, dir: 1 });
+}
+
+/** Steps the paused game until the wheel stop `i` is drawn broken (checked before each step); the steps it took. */
+const stepToBreak = (page: Page, i: number) =>
+  page.evaluate((k) => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    while (n < 600 && d.catorceFxDrawn()!.stops[k]!.look === 'stop') {
+      d.step(1);
+      n++;
+    }
+    return n;
+  }, i);
+
+test('GDD-BOS-04 catorce: the floor, the low rail wall to wall, a buffer at each wall, the stops and the drop spots sleepers', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  await page.evaluate(() => window.__PONCHO__!.step(1));
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ x: 400, mode: 'telegraph', age: 1, hits: 0 });
+  expect(await page.evaluate(() => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160, grounded: true });
+  const fx = (await page.evaluate(() => window.__PONCHO__!.catorceFxDrawn()))!;
+  expect(fx.floor).toEqual({ rails: 30, y: 204, buffers: [{ x: 0, flip: true }, { x: 464, flip: false }] });
+  expect(fx.stops).toEqual([{ look: 'stop', x: 44, y: 224 }, { look: 'stop', x: 436, y: 224 }]);
+  expect(fx.sleepers).toEqual([{ x: 54.5, y: 224 }, { x: 425.5, y: 224 }]);
+  await shot(page, info, 'catorce-floor');
+});
+
+test("GDD-BOS-04 catorce: phase 3's start, her brake shoes falling, her firebox open", async ({ page, isMobile }, info) => {
+  await intoPhase3(page, isMobile);
+  await page.evaluate(() => window.__PONCHO__!.step(2));
+  // Age 2 of her telegraph: red (floor(2 / 4) is even), her wheels' second quarter, one lamp, the door open. The shoes are 2 of 6 steps down, 224 - 4 x (1 - 2/6) = 221.33.
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'telegraph', age: 2, hits: 2, x: 80 });
+  expect(await page.evaluate(() => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160, grounded: true });
+  await drawnAs(page, { look: 'spinRed1_1', flash: 'red', lamps: 1, left: false });
+  const now = await floorNow(page);
+  expect(now.shoes).toHaveLength(2);
+  for (const y of now.shoes) expect(y).toBeCloseTo(221.333, 2);
+  expect(now.stops).toEqual(['stop', 'stop']);
+  await shot(page, info, 'catorce-phase3-start');
+});
+
+test('GDD-BOS-04 catorce: the right wheel stop breaks, the shed shaken 2 px down, then 2 px up', async ({ page, isMobile }, info) => {
+  await intoPhase3(page, isMobile);
+  // Her first charge runs right: at age 129 her box (x 402.5, to 434.5) first covers the right stop, 432 to 440.
+  expect(await stepToBreak(page, 1)).toBeLessThan(600);
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'charge', age: 129, hits: 2, dir: 1 });
+  expect(await page.evaluate(() => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160, grounded: true });
+  expect(await page.evaluate(() => window.__PONCHO__!.shake())).toMatchObject({ px: 2, age: 0, offset: 2 });
+  await page.waitForFunction(() => window.__PONCHO__!.cameraScrollY() === -2);
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.stops[0]!.look === 'stop' && fx.stops[1]!.look === 'stopBroken' && fx.particles.filter((p) => p.kind === 'shoe' && p.y1 === 224).length === 2;
+  });
+  await shot(page, info, 'catorce-stop-break-down');
+  await page.evaluate(() => window.__PONCHO__!.step(2));
+  expect(await page.evaluate(() => window.__PONCHO__!.shake())).toMatchObject({ px: 2, age: 2, offset: -2 });
+  await page.waitForFunction(() => window.__PONCHO__!.cameraScrollY() === 2);
+  await page.waitForFunction(() => window.__PONCHO__!.catorceFxDrawn()!.stops[1]!.look === 'stopBroken');
+  await shot(page, info, 'catorce-stop-break-up');
+});
+
+test("GDD-BOS-04 catorce: phase 3's first slam with a stop broken, dust sifting from the trusses over her", async ({ page, isMobile }, info) => {
+  await intoPhase3(page, isMobile);
+  expect(await stepToBreak(page, 1)).toBeLessThan(600);
+  // On to her first slam since: at the right wall (x 448), her charge's age 148, which turns her round into her telegraph; 20 steps on the motes are
+  // 20 steps old, each at 45 + its own px (0, 6, 2, 9, 4, 1, 7, 3) + its own speed (34, 46, 40, 50, 36, 44, 38, 48 px/s) x 20 / 60 down from the tie beam. Only the right stop
+  // is broken by then: she has not run left yet.
+  const slam = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    while (n < 100 && d.catorce()!.x < 448) {
+      d.step(1);
+      n++;
+    }
+    return n;
+  });
+  expect(slam).toBeLessThan(100);
+  await page.evaluate(() => window.__PONCHO__!.step(20));
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'telegraph', age: 20, hits: 2, x: 448, dir: -1 });
+  expect(await page.evaluate(() => window.__PONCHO__!.phase())).toBe('playing');
+  await page.waitForFunction(() => {
+    const fx = window.__PONCHO__!.catorceFxDrawn()!;
+    return fx.stops[0]!.look === 'stop' && fx.stops[1]!.look === 'stopBroken' && fx.particles.filter((p) => p.kind === 'mote').length === 8;
+  });
+  const now = await floorNow(page);
+  expect(now.motes).toHaveLength(8);
+  const dy = [0, 6, 2, 9, 4, 1, 7, 3];
+  const fall = [34, 46, 40, 50, 36, 44, 38, 48];
+  for (const [i, m] of now.motes.entries()) expect(m.y, `mote ${i}`).toBeCloseTo(45 + dy[i]! + (fall[i]! * 20) / 60, 2);
+  expect(new Set(now.motes.map((m) => m.y)).size).toBe(8);
+  await shot(page, info, 'catorce-truss-dust');
+});
+
+test("GDD-BOS-04 catorce: phase 2's slam, the home tile's grit falling under its warning", async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 1);
+  // Poncho on home's right tile (x 248), so the left tile that her slam shakes down does not take him with it.
+  await page.evaluate(() => window.__PONCHO__!.teleport(248, 160));
+  await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    while (n < 400 && d.catorce()!.home[0] !== 'warning') {
+      d.step(1);
+      n++;
+    }
+    d.step(13);
+  });
+  // 13 steps into the 30 of its warning (a grain born at steps 0, 6 and 12 of it): three grains, 26, 14 and 2 px down from the tile's underside (y 176).
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ hits: 1, x: 80, home: ['warning', 'idle'] });
+  expect(await page.evaluate(() => window.__PONCHO__!.homeDrawn()[0])).toMatchObject({ phase: 'warning', steps: 17 });
+  await page.waitForFunction(() => window.__PONCHO__!.catorceFxDrawn()!.particles.filter((p) => p.kind === 'grit').length === 3);
+  const grit = (await floorNow(page)).grit;
+  expect(grit.map((g) => g.y1)).toEqual([202, 190, 178]);
+  await shot(page, info, 'catorce-home-grit');
+});
+
+test('GDD-BOS-04 catorce: phase 3 again after a lost life, both stops still broken, her shoes gone', async ({ page, isMobile }, info) => {
+  await intoPhase3(page, isMobile);
+  // Both stops broken on her two charges (Poncho kept off her lane above the floor until then, as a player on the perch would be), then he steps into her lane.
+  const broken = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    while (n < 600 && d.catorceFxDrawn()!.stops.some((s) => s.look === 'stop')) {
+      d.teleport(240, 40);
+      d.step(1);
+      n++;
+    }
+    d.teleport(300, 224);
+    while (n < 1200 && d.phase() !== 'respawning') {
+      d.step(1);
+      n++;
+    }
+    while (n < 1300 && d.phase() !== 'playing') {
+      d.step(1);
+      n++;
+    }
+    d.step(3);
+    return n;
+  });
+  expect(broken).toBeLessThan(1200);
+  // Back on home, phase 3 at the right wall: her third step of the telegraph, red, one lamp, facing left.
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ x: 448, mode: 'telegraph', age: 3, hits: 2, dir: -1 });
+  expect(await page.evaluate(() => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160, grounded: true });
+  expect(await page.evaluate(() => window.__PONCHO__!.phase())).toBe('playing');
+  await drawnAs(page, { look: 'spinRed1_1', flash: 'red', lamps: 1, left: true });
+  const now = await floorNow(page);
+  expect(now.stops).toEqual(['stopBroken', 'stopBroken']);
+  expect(now.shoes).toEqual([]);
+  await shot(page, info, 'catorce-phase3-after-loss');
+});

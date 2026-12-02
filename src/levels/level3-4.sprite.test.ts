@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catorceFxLook, catorceTells, stepCatorceFx, type CatorceFx } from '../ui/catorceFx';
+import { catorceFxLook, catorceTells, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { catorcePose } from '../ui/catorcePose';
 import { CATORCE_FX_LOOKS, CATORCE_LOOKS } from '../ui/catorceLooks';
 import { runBot } from './bots';
@@ -41,16 +41,21 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
   });
 
   it('GDD-BOS-04 her effects stay on screen and few over the whole fight', () => {
-    // The tells' particles and la purga, over the bot's whole fight (L-059): each look is one of the effects sheet's, its middle (dust and la purga by
-    // their bottoms, on the floor) is on the screen, there are never more than 24 at once, and every kind is seen.
+    // The tells' particles and la purga, over the bot's whole fight (L-059): each look is one of the effects sheet's, its middle (dust, shoes, grit and la purga
+    // by their bottoms, on the floor) is on the screen, there are never more than 26 at once, and every kind is seen: the shoes and the motes (the bot reaches
+    // phase 3, so the stops break) and the grit (phase 2's slams warn the home tiles). The peak was 24 before the shoes, motes and grit; measured over this fight it is now 26 (3 puffs, 10 brake sparks, 1 dust, 2 shoes, 8 motes, 2 grit), the bound as far as needed.
     const b = runBot(fightTasks(), base(), LEVEL_3_4, 4000);
     expect(b.states).toHaveLength(1367);
     const all = [base(), ...b.states];
     let fx: readonly CatorceFx[] = [];
+    let stops: CatorceStops = stopsFresh;
     let most = 0;
     const kinds = new Set<string>();
     for (const [i, r] of all.entries()) {
-      if (i > 0) fx = stepCatorceFx(fx, all[i - 1]!, r, LEVEL_3_4);
+      if (i > 0) {
+        stops = stepCatorceStops(stops, r, DEF).stops;
+        fx = stepCatorceFx(fx, all[i - 1]!, r, LEVEL_3_4, stops);
+      }
       most = Math.max(most, fx.length);
       for (const p of fx) {
         const look = catorceFxLook(p);
@@ -64,7 +69,9 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
       const tells = catorceTells(DEF, r.catorce!);
       if (tells.purga) expect([tells.purga.box.x0 >= 0, tells.purga.box.x1 <= 480, tells.purga.box.y1], `step ${i} purga`).toEqual([true, true, FLOOR]);
     }
-    expect(most).toBeLessThanOrEqual(24);
-    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust']));
+    expect(most, 'the most at once').toBeLessThanOrEqual(26);
+    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit']));
+    // Her phase 3 breaks both wheel stops by the end of the fight, and they stay broken.
+    expect(stops).toEqual([true, true]);
   });
 });
