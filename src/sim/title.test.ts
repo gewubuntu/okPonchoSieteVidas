@@ -3,7 +3,7 @@ import { TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent, type Tap } from './pause';
 import { playerEvent } from '../chain/player';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, type TitleState } from './title';
+import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, titleWithContinue, type TitleState } from './title';
 
 // Bits of `buttonsDown` (src/sim/run.ts): jump 1, left 2, right 4, claw 8, Fuego 16.
 /** One frame, the state only. */
@@ -579,5 +579,32 @@ describe('GDD-UI-06 the player chip on the title', () => {
 
     // Closed title reports no playerAction.
     expect(titleFrame({ ...TITLE, shown: false }, ['pick'], 0, DEFAULT_SETTINGS, playerEvent).playerAction).toBeNull();
+  });
+});
+
+describe('GDD-PRG-02 titleWithContinue', () => {
+  it('GDD-PRG-02 titleWithContinue moves choice from continue to start when saved run disappears', () => {
+    const withRun = titleOpen(true);
+    expect(titleWithContinue(withRun, false)).toEqual({ ...withRun, hasContinue: false, choice: 'start' });
+    const onTutorial = { ...withRun, choice: 'tutorial' as const };
+    expect(titleWithContinue(onTutorial, false)).toEqual({ ...onTutorial, hasContinue: false, choice: 'tutorial' });
+  });
+
+  it('GDD-PRG-02 titleWithContinue moves choice from start to continue on boot restore when no sub-screen is open, and leaves chip/player/settings/tutorial alone', () => {
+    expect(titleWithContinue(TITLE, true)).toEqual({ ...TITLE, hasContinue: true, choice: 'continue' });
+    const chipChosen = { ...TITLE, choice: 'chip' as const };
+    expect(titleWithContinue(chipChosen, true)).toEqual({ ...chipChosen, hasContinue: true, choice: 'chip' });
+    const onTutorial = { ...TITLE, choice: 'tutorial' as const };
+    expect(titleWithContinue(onTutorial, true)).toEqual({ ...onTutorial, hasContinue: true, choice: 'tutorial' });
+    const playerOpen = { ...TITLE, choice: 'start' as const, player: 'account' as const };
+    expect(titleWithContinue(playerOpen, true)).toEqual({ ...playerOpen, hasContinue: true, choice: 'start' });
+    const settingsOpen = { ...TITLE, choice: 'start' as const, settings: 'master' as const };
+    expect(titleWithContinue(settingsOpen, true)).toEqual({ ...settingsOpen, hasContinue: true, choice: 'start' });
+  });
+
+  it('GDD-PRG-02 titleWithContinue returns the same state when hasContinue is unchanged', () => {
+    expect(titleWithContinue(TITLE, false)).toBe(TITLE);
+    const withRun = titleOpen(true);
+    expect(titleWithContinue(withRun, true)).toBe(withRun);
   });
 });

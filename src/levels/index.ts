@@ -209,6 +209,13 @@ export function worldAtAfter(saved: Readonly<Record<string, string>>, entry: Lev
   return { ...saved, [entry.world]: (next ?? inWorld[0]!).id };
 }
 
+/**
+ * GDD-PRG-02, GDD-TEC-10 (Open Question 53 (c)): stamps the device time `now` (in ms, handed in by the scene so simulation stays pure)
+ * for a saved world's run after a clear or game over. Tutorial world 0 writes nothing.
+ */
+export const worldSavedAtAfter = (saved: Readonly<Record<string, number>>, entry: LevelEntry, now: number): Readonly<Record<string, number>> =>
+  entry.world >= 1 ? { ...saved, [entry.world]: now } : saved;
+
 /** GDD-PRG-01: the level whose clear unlocks the glide, World 2's boss arena. */
 export const GLIDE_UNLOCK_ID = '2-4';
 

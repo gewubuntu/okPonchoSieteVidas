@@ -4,7 +4,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 ## Mutants (L-010)
 
-- Once the code is written, `node scripts/mutate.mjs --suggest` lists a mutant for every bound (`<`, `<=`, `>`, `>=`) and every operand of an `&&` or `||` on the lines the branch changed. Each one gets its test and is killed, or is taken out with the reason it changes nothing; none is left unanswered.
+- Once the code is written, `node scripts/mutate.mjs --suggest` lists a mutant for every bound (`<`, `<=`, `>`, `>=`) and every operand of an `&&` or `||` on the lines the branch changed, including `src/scenes/` lines (never limit `--suggest` to pure unit modules alone). Each one gets its test and is killed, or is taken out with the reason it changes nothing; none is left unanswered.
 - Every code change the plan lists (each call added to a scene path too) gets its own mutant, and every mutant a test in the same plan (L-029).
 - A number the scene computes and hands to Phaser (a playback rate, a position, a colour) gets a mutant too: move the computation into a pure helper with a unit test, and have the scene log what it passed so a playtest can check it.
 - Go sentence by sentence through the GDD text, not bullet by bullet: split each new bullet into its clauses ("A or B wins over C" is two rules; a warning or a pose drawn on screen is a rule too) and give each clause its own mutant (remove the rule, move a threshold by one).
@@ -14,6 +14,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - A rule that rests on a definition with a simpler or shifted neighbour (which row or column a range starts and ends on, which distance, where a moving thing is: a cart on its rail, a platform on its path) is tested where the two give different answers (a fixture that differs only in the range's first element and one only in its last; off level ground; off the start), with a mutant that takes the neighbour (L-028).
 - Before planning a new event, state field or branch, check that it does something no existing one does; one that behaves exactly like another only adds a mutant nothing can kill (L-025).
 - For each planned mutant, write the value its named test reads without it and the different value it reads with it, worked from the code and the body sizes (a 32 px box overlaps two rows); a mutant whose test would read the same value is retargeted or dropped before the plan goes out (L-081).
+- A playtest planned for a scene path that can keep or replace the scene (`resumeHere`, `backToTitle`, `create` vs `syncActiveWalletSave`, anything behind a `replaceWith` branch) names the address and save under which both arms run (including the keep-scene arm where opening and target levels match), with a mutant on each arm (L-109).
 
 ## Work the cases through (L-077)
 
@@ -22,6 +23,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - Work the expected values too: a speed against a speed, a line the camera or a body must reach against the limits that clamp it.
 - Take every formula from the function that computes it, opened, never from memory (L-077: a camera limit 16 px off), and check a rail's line against the tiles it crosses.
 - Then grep the test files each new rule lands in for fixtures it would newly fail (the same world, kind or flag; a level a new validator clause now reads) and write under an `## Existing fixtures` heading what happens to each, or that none fail and why.
+- When adding a staleness guard, post-`await` cache re-read, or state recomputation to one async helper or scene branch, check every sibling helper or scene init arm in the same file for the same shape and cover each in the same commit with its own test (L-107).
 - A hook denies the implementer's launch without either section (`scripts/hooks/before-implementer.mjs`), and a plan that names a `server/` file without its `## Client input` section (L-102, `rules/server.md`).
 
 ## Name every family (L-080)

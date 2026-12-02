@@ -41,11 +41,13 @@ export interface SaveData {
   readonly tutorialPlayed: boolean;
   readonly worldLives: Readonly<Record<string, number>>;
   readonly worldAt: Readonly<Record<string, string>>;
+  /** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's run was last saved, by world number as text. */
+  readonly worldSavedAt: Readonly<Record<string, number>>;
   readonly levels: Readonly<Record<string, LevelProgress>>;
   readonly run: SavedRun | null;
 }
 
-export const DEFAULT_SAVE: SaveData = { settings: DEFAULT_SETTINGS, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+export const DEFAULT_SAVE: SaveData = { settings: DEFAULT_SETTINGS, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
 
 const MEDALS: readonly Medal[] = ['bronze', 'silver', 'gold'];
 
@@ -112,7 +114,7 @@ function savedRun(value: unknown, hiloCounts: Readonly<Record<string, number>>, 
  * levels of each of them, by the world's number as text (the levels' `SAVED_WORLD_LEVELS`): a `worldAt` entry naming any other level is dropped.
  */
 export function readSave(raw: string | null, fallback: Language = 'en', hiloCounts: Readonly<Record<string, number>> = {}, ofrendaCounts: Readonly<Record<string, number>> = {}, worlds: readonly number[] = [], worldLevelIds: Readonly<Record<string, readonly string[]>> = {}): SaveData {
-  const defaults: SaveData = { settings: { ...DEFAULT_SETTINGS, language: fallback }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+  const defaults: SaveData = { settings: { ...DEFAULT_SETTINGS, language: fallback }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
   if (raw === null) return defaults;
   let data: unknown;
   try {
@@ -141,6 +143,14 @@ export function readSave(raw: string | null, fallback: Language = 'en', hiloCoun
     const at = reachedTable.get(String(w));
     if (typeof at === 'string' && worldLevelIds[String(w)]?.includes(at)) worldAt[String(w)] = at;
   }
+  // GDD-PRG-02, GDD-TEC-10: device time in ms when each world's run was last saved, a non-negative safe integer; anything else is dropped.
+  const stamped = typeof progress === 'object' && progress !== null ? (progress as { worldSavedAt?: unknown }).worldSavedAt : undefined;
+  const stampedTable = typeof stamped === 'object' && stamped !== null && !Array.isArray(stamped) ? new Map<string, unknown>(Object.entries(stamped)) : new Map<string, unknown>();
+  const worldSavedAt: Record<string, number> = {};
+  for (const w of worlds) {
+    const t = whole(stampedTable.get(String(w)), 0, Number.MAX_SAFE_INTEGER);
+    if (t !== undefined) worldSavedAt[String(w)] = t;
+  }
   // An array, like any non-object, has no level id among its keys: the counts drop them.
   const table = typeof levels === 'object' && levels !== null ? new Map<string, unknown>(Object.entries(levels)) : new Map<string, unknown>();
   const read: Record<string, LevelProgress> = {};
@@ -153,21 +163,45 @@ export function readSave(raw: string | null, fallback: Language = 'en', hiloCoun
     tutorialPlayed,
     worldLives,
     worldAt,
+    worldSavedAt,
     levels: read,
     run: savedRun(run, hiloCounts, ofrendaCounts),
   };
 }
+
+/** GDD-PRG-02: saved levels serialized with hilos as strings of 0 and 1, shared by browser saves and wallet sync. */
+export const levelsToJson = (
+  levels: Readonly<Record<string, LevelProgress>>,
+): Record<string, { hilos: string; medal: Medal | null; bestSteps: number | null; cleared: boolean }> =>
+  Object.fromEntries(
+    Object.entries(levels).map(([id, p]) => [
+      id,
+      { hilos: p.hilos.map((h) => (h ? '1' : '0')).join(''), medal: p.medal, bestSteps: p.bestSteps, cleared: p.cleared },
+    ]),
+  );
+
+/** GDD-PRG-02: the saved run serialized with hilos as a string of 0 and 1, or null. */
+export const runToJson = (run: SavedRun | null) =>
+  run === null
+    ? null
+    : {
+        level: run.level,
+        checkpoint: run.checkpoint,
+        lives: run.lives,
+        livesIn: run.livesIn,
+        used: run.used,
+        hilos: run.hilos.map((h) => (h ? '1' : '0')).join(''),
+        clock: run.clock,
+      };
 
 /** The text to save (version 1). */
 export const saveText = (data: SaveData): string =>
   JSON.stringify({
     version: 1,
     settings: { master: data.settings.master, effects: data.settings.effects, language: data.settings.language, buttonOpacity: data.settings.buttonOpacity, layout: data.settings.layout, shake: data.settings.shake },
-    progress: { tutorialPlayed: data.tutorialPlayed, worldLives: data.worldLives, worldAt: data.worldAt },
-    levels: Object.fromEntries(
-      Object.entries(data.levels).map(([id, p]) => [id, { hilos: p.hilos.map((h) => (h ? '1' : '0')).join(''), medal: p.medal, bestSteps: p.bestSteps, cleared: p.cleared }]),
-    ),
-    run: data.run && { level: data.run.level, checkpoint: data.run.checkpoint, lives: data.run.lives, livesIn: data.run.livesIn, used: data.run.used, hilos: data.run.hilos.map((h) => (h ? '1' : '0')).join(''), clock: data.run.clock },
+    progress: { tutorialPlayed: data.tutorialPlayed, worldLives: data.worldLives, worldAt: data.worldAt, worldSavedAt: data.worldSavedAt },
+    levels: levelsToJson(data.levels),
+    run: runToJson(data.run),
   });
 
 /** GDD-PRG-02: the run as saved at a checkpoint: the checkpoint reached, the lives after its touch and those the run started with, the used ofrendas and veladora, the hilos and the clock. */

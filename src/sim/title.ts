@@ -44,6 +44,17 @@ export const TITLE: TitleState = { shown: true, portrait: false, buttonsHeld: 0,
 export const titleOpen = (hasContinue: boolean): TitleState => ({ ...TITLE, choice: hasContinue ? 'continue' : 'start', hasContinue });
 
 /**
+ * GDD-PRG-02: updates whether the title shows "Continue" when the active save switches (sign-in, boot restore, sign-out) without
+ * hijacking focus off the player screen, settings screen, player chip, or another menu row.
+ */
+export function titleWithContinue(state: TitleState, hasContinue: boolean): TitleState {
+  if (state.hasContinue === hasContinue) return state;
+  if (!hasContinue) return { ...state, hasContinue: false, choice: state.choice === 'continue' ? 'start' : state.choice };
+  const choice = state.choice === 'start' && state.player === null && state.settings === null ? 'continue' : state.choice;
+  return { ...state, hasContinue: true, choice };
+}
+
+/**
  * The game buttons whose new press starts the level (GDD-UI-02), as `buttonsDown` bits: left 2, right 4, claw 8, Fuego 16. Not
  * jump (bit 1): Space and Z pick, Up and W choose.
  */
