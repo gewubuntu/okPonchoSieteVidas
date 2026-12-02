@@ -44,7 +44,14 @@ describe('mutant-suggest (L-010)', () => {
     const mutants = suggest('src/a.ts', text, changed).filter((m) => m.name.includes('assignment dropped'));
     // Line 4 sets a field of this but is not changed; 5 to 8 and 10 set no field of this in a statement of their own (10 only reads one).
     expect(mutants.map((m) => m.name)).toEqual(['src/a.ts:3:5 assignment dropped: this.stops = fresh;', 'src/a.ts:9:5 assignment dropped: this.w += 2;']);
-    expect(applied(text, mutants[0])).toBe(text.replace('    this.stops = fresh;', '    '));
+    expect(applied(text, mutants[0])).toBe(text.replace('    this.stops = fresh;', '    ;'));
+    // The whole body of a braceless if, else or loop: the mutant leaves an empty statement there, so the file still parses and the next
+    // statement stays out of the body (L-103).
+    const braceless = 'class A {\n  f(a) {\n    if (a) this.x = 1;\n    else this.y = 2;\n    this.z = 3;\n  }\n}\n';
+    const bodies = suggest('src/a.ts', braceless, all(braceless)).filter((m) => m.name.includes('assignment dropped'));
+    expect(bodies).toHaveLength(3);
+    expect(applied(braceless, bodies[0])).toBe(braceless.replace('if (a) this.x = 1;', 'if (a) ;'));
+    for (const m of bodies) expect(breaksSyntax('src/a.ts', braceless, applied(braceless, m)), m.name).toBe(false);
     const long = `class A { f() { this.${'a'.repeat(70)} = 1; } }\n`;
     expect(suggest('src/a.ts', long, all(long)).find((m) => m.name.includes('assignment dropped')).name).toMatch(/assignment dropped: .{59}…$/);
     const sixty = `class A { f() { this.${'a'.repeat(50)} = 1; } }\n`;

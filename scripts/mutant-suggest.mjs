@@ -146,7 +146,9 @@ export function suggest(path, text, lines, parse = viteParse) {
     // Only a member expression has an object, so `this.x` is the one left side whose object is `this`.
     if (set?.object?.type === 'ThisExpression' && lines.has(lineOf(node.start))) {
       const shown = text.slice(node.start, node.end).replace(/\s+/g, ' ');
-      add(node.start, node.start, node.end, '', `assignment dropped: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
+      // An empty statement in its place, never nothing: an assignment that is the whole body of a braceless `if`, `else` or loop would
+      // otherwise break the file or pull the next statement into that body (L-103).
+      add(node.start, node.start, node.end, ';', `assignment dropped: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
     }
     // Only a binary expression has one of these operators. It stands between the two sides, after any comment.
     if (node.operator in BOUNDS) {
