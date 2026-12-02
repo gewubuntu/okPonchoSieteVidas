@@ -2,20 +2,21 @@
 // Poncho is drawn from his sprite sheet (GDD-ART-02, GDD-ART-04), and the backdrop, the decor and the ground tiles are the level's
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, LIVES_MAX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
 import { accountAction, playerEvent, playerState } from '../chain/player';
 import { PlayerView, type PlayerDrawn } from '../chain/playerView';
 import { serverConfig } from '../chain/serverConfig';
 import { CHAIN_FEATURES } from '../chain/switch';
 import { sceneHeader, type SceneStart } from '../chain/recording';
-import { setWalletSigner, startWalletSignIn, startWalletSignOut, walletSession, type WalletSigner } from '../chain/wallet';
+import { setWalletSigner, startWalletSignIn, startWalletSignOut, walletEpoch, walletSession, type WalletSigner } from '../chain/wallet';
+import { readWalletSlotCached, registerGuestFallback, saveWalletSlotLocal, syncWalletInSession, syncWalletOnAuth, walletSaveRevision, type SaveStorage, type WalletSlot } from '../chain/walletSave';
 import { bossCrown, bossStart } from '../sim/boss';
 import { isBossLevel, levelBoss } from '../sim/bossLevel';
 import { centre, enemyPhase, feetOf, type EnemyKind } from '../sim/enemy';
 import { defeatLook, stepDefeats, type DefeatFx } from '../ui/defeatFx';
 import { frameLook, sheetOf, sheetsFor, type EnemyLook, type Sheet } from '../ui/enemyLooks';
 import { enemyPose, stepRang } from '../ui/enemyPose';
-import { levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
+import { levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
 import { FixedStepper } from '../sim/fixedStep';
 import { RunRecorder, writeRecord } from '../sim/replay';
 import { stateHash } from '../sim/stateHash';
@@ -102,7 +103,7 @@ import type { TileGrid } from '../sim/tilemap';
 import { isPortrait, pauseFrame, PLAYING, resumeHeld, type MenuItem, type PauseEvent, type PauseState } from '../sim/pause';
 import { checkpointRun, DEFAULT_SAVE, mergeLevels, readSave, recordClear, recordHilos, SAVE_KEY, saveText, type LevelProgress, type SavedRun } from '../sim/save';
 import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, sfxVolume, type Language, type Settings, type SettingsRow } from '../sim/settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
+import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, titleWithContinue, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
 import { hilosCollected } from '../sim/hilo';
 import { hitStopSteps } from '../sim/hitStop';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake } from '../sim/shake';
@@ -697,12 +698,42 @@ let worldLivesThisVisit: Readonly<Record<string, number>> = {};
 /** GDD-UI-02, GDD-PRG-02: the level each world's run has reached as last set in this visit, so a new scene has it where the browser refuses storage. It wins over the storage's. */
 let worldAtThisVisit: Readonly<Record<string, string>> = {};
 
-
 /** An image's drawn box, from its corners (L-010: what was drawn, not what was asked). */
 const drawnBox = (image: Phaser.GameObjects.Image) => {
   const [topLeft, bottomRight] = [image.getTopLeft(), image.getBottomRight()];
   return { x0: topLeft.x, x1: bottomRight.x, y0: topLeft.y, y1: bottomRight.y };
 };
+
+/** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's guest run was last saved in this visit, for storage refusal fallback. */
+let worldSavedAtThisVisit: Readonly<Record<string, number>> = {};
+
+/** Returns `window.localStorage` or null if the browser refuses access. */
+function safeStorage(): SaveStorage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** GDD-PRG-02: current guest progress slot (localStorage merged with this visit's guest fallback globals). */
+function guestVisitSlot(): WalletSlot {
+  let raw: string | null = null;
+  try {
+    raw = safeStorage()?.getItem(SAVE_KEY) ?? null;
+  } catch {
+    // storage refused
+  }
+  const save = readSave(raw, 'en', SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLDS, SAVED_WORLD_LEVELS);
+  return {
+    tutorialPlayed: save.tutorialPlayed || playedThisVisit,
+    worldLives: { ...save.worldLives, ...worldLivesThisVisit },
+    worldAt: { ...save.worldAt, ...worldAtThisVisit },
+    worldSavedAt: { ...save.worldSavedAt, ...worldSavedAtThisVisit },
+    levels: mergeLevels(save.levels, progressThisVisit),
+    run: runThisVisit === undefined ? save.run : runThisVisit,
+  };
+}
 
 /**
  * GDD-UI-02, GDD-PRG-02, GDD-LIFE-05: how the game opens: on the title over the level "Start" plays, with the lives it gives (`startLevel`:
@@ -917,6 +948,12 @@ export class PlayScene extends Phaser.Scene {
   private worldLives: Readonly<Record<string, number>> = {};
   /** GDD-UI-02, GDD-PRG-02: the level each world's run has reached (read when the scene was made, with this visit's). */
   private worldAt: Readonly<Record<string, string>> = {};
+  /** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's run was last saved. */
+  private worldSavedAt: Readonly<Record<string, number>> = {};
+  /** GDD-PRG-02, GDD-CHAIN-02: currently active signed-in wallet address (lowercase), or null for guest save. */
+  private activeWallet: string | null = null;
+  /** GDD-PRG-02, GDD-CHAIN-02: last `walletSaveRevision()` applied to this scene. */
+  private walletRevision = 0;
   private settingsScreen!: Phaser.GameObjects.Container;
   private settingsVeil!: Phaser.GameObjects.Rectangle;
   private settingsTitle!: Phaser.GameObjects.Text;
@@ -1157,22 +1194,45 @@ export class PlayScene extends Phaser.Scene {
       // storage refused
     }
     this.settings = settingsThisVisit ?? save.settings;
-    this.tutorialPlayed = save.tutorialPlayed || playedThisVisit;
-    // GDD-PRG-02, GDD-WLD-04: the hilos saved in an earlier run count from the start. The sandbox has no saved progress.
-    this.progress = mergeLevels(save.levels, progressThisVisit);
+    if (CHAIN_FEATURES) registerGuestFallback(guestVisitSlot);
+    const session = CHAIN_FEATURES ? walletSession() : null;
+    const wallet = session?.status === 'wallet' ? session.wallet : null;
+    this.activeWallet = wallet;
+    this.walletRevision = CHAIN_FEATURES ? walletSaveRevision() : 0;
+    // `wallet` is folded to `null` when `CHAIN_FEATURES` is false (L-025, GDD-CHAIN-01).
+    if (wallet !== null) {
+      const slot = readWalletSlotCached(wallet, safeStorage(), SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLDS, SAVED_WORLD_LEVELS);
+      this.tutorialPlayed = slot.tutorialPlayed;
+      this.progress = { ...slot.levels };
+      this.worldLives = slot.worldLives;
+      this.worldAt = slot.worldAt;
+      this.worldSavedAt = slot.worldSavedAt;
+      this.savedRun = slot.run;
+    } else {
+      this.tutorialPlayed = save.tutorialPlayed || playedThisVisit;
+      // GDD-PRG-02, GDD-WLD-04: the hilos saved in an earlier run count from the start. The sandbox has no saved progress.
+      this.progress = mergeLevels(save.levels, progressThisVisit);
+      // GDD-LIFE-05: the lives kept per world, this visit's winning where the browser refuses storage.
+      this.worldLives = { ...save.worldLives, ...worldLivesThisVisit };
+      // GDD-UI-02, GDD-PRG-02: where each world's run is, this visit's winning where the browser refuses storage.
+      this.worldAt = { ...save.worldAt, ...worldAtThisVisit };
+      this.worldSavedAt = { ...save.worldSavedAt, ...worldSavedAtThisVisit };
+      // GDD-PRG-02: the saved run, this visit's winning where the browser refuses storage. The game's title opens on "Continue" if there is one.
+      this.savedRun = runThisVisit === undefined ? save.run : runThisVisit;
+    }
     // GDD-PRG-01: the glide, once 2-4 is cleared, in every level (this visit's clears count where the browser refuses storage).
     this.unlocked = unlockedAbilities(this.progress);
     this.level = withUnlocks(this.entry.level, this.unlocked);
-    // GDD-LIFE-05: the lives kept per world, this visit's winning where the browser refuses storage.
-    this.worldLives = { ...save.worldLives, ...worldLivesThisVisit };
-    // GDD-UI-02, GDD-PRG-02: where each world's run is, this visit's winning where the browser refuses storage.
-    this.worldAt = { ...save.worldAt, ...worldAtThisVisit };
-    // GDD-PRG-02: the saved run, this visit's winning where the browser refuses storage. The game's title opens on "Continue" if there is one.
-    this.savedRun = runThisVisit === undefined ? save.run : runThisVisit;
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
+    // GDD-PRG-02, GDD-UI-02: if boot session restore finished before `create()`, `this.startLives` came from guest `opening()`.
+    let initialLives = this.startLives;
+    if (this.opensTitle && wallet !== null) {
+      const start = startLevel(window.location.search, this.startSave());
+      initialLives = start.entry.id === this.entry.id ? start.lives : LIVES_MAX;
+    }
     const savedHilos = this.progress[this.entry.id]?.hilos;
-    this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, this.startLives);
-    this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, this.startLives, this.resumeFrom);
+    this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, initialLives);
+    this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, initialLives, this.resumeFrom);
     this.cutCamera(); // GDD-UI-04: the level start is a cut
     this.cameras.main.setBackgroundColor('#1b2036');
     // GDD-ART-01: the canvas is ART_SCALE times larger than the game pixels everything is placed in, so the camera draws them zoomed in
@@ -2854,7 +2914,10 @@ export class PlayScene extends Phaser.Scene {
       this.setProgress(recordHilos(this.progress[this.entry.id], this.run));
       this.setWorldLives(worldLivesAfter(this.worldLives, this.entry, 0));
       this.setWorldAt(worldAtAfter(this.worldAt, this.entry, 'gameover'));
+      this.setWorldSavedAt(worldSavedAtAfter(this.worldSavedAt, this.entry, Date.now()));
       this.saveRun(null);
+      // `activeWallet` is only non-null with `CHAIN_FEATURES`, and `syncCurrentWalletSlot` gates its body on `CHAIN_FEATURES` (L-025).
+      if (this.activeWallet !== null) this.syncCurrentWalletSlot(this.activeWallet);
     } else if (!this.entry.test && this.run.checkpointIndex > before.checkpointIndex) this.saveRun(checkpointRun(this.run, this.entry.id)); // GDD-PRG-02: the checkpoint moved on
     // GDD-UI-05: the tutorial tips follow Poncho by steps, so they stand still with the game.
     const tips = this.entry.tips;
@@ -2979,6 +3042,8 @@ export class PlayScene extends Phaser.Scene {
     const shakeChanged = () => this.settings.shake !== settingsBefore.shake;
     const settingsChanged = () => volumeChanged() || languageChanged() || opacityChanged() || layoutChanged() || shakeChanged();
 
+    if (CHAIN_FEATURES) this.syncActiveWalletSave();
+
     // GDD-UI-02: the title screen. While it is up no step runs, and the pause events go to it: the title menu, its settings screen,
     // a tap that starts the level; Escape, P and losing focus do nothing on the menu. The button that started the level counts as
     // already held, as after a resume.
@@ -2989,8 +3054,21 @@ export class PlayScene extends Phaser.Scene {
       this.pauseEvents = [];
       if (CHAIN_FEATURES && frame.playerAction === 'account') {
         const action = accountAction(playerState(serverConfig(), walletSession()));
-        if (action === 'signIn') void startWalletSignIn({ site: { domain: window.location.host, uri: window.location.origin } });
-        else if (action === 'signOut') void startWalletSignOut();
+        if (action === 'signIn') {
+          void startWalletSignIn({
+            site: { domain: window.location.host, uri: window.location.origin },
+            onSignedIn: (wallet, fetchFn, isStillActive) =>
+              syncWalletOnAuth({
+                wallet,
+                fetchFn,
+                storage: safeStorage(),
+                shape: { levels: SAVED_LEVELS, worlds: SAVED_WORLD_LEVELS },
+                ofrendas: SAVED_OFRENDAS,
+                worlds: SAVED_WORLDS,
+                isStillActive,
+              }).then(() => undefined),
+          });
+        } else if (action === 'signOut') void startWalletSignOut();
       }
       if (!this.title.shown) {
         // GDD-UI-02: "Tutorial" plays 0-1; "Start" plays what the address or the save says; "Continue" resumes the saved run in its
@@ -3002,12 +3080,13 @@ export class PlayScene extends Phaser.Scene {
         const marks = level.id === TUTORIAL_ID && !this.tutorialPlayed;
         if (marks) {
           this.tutorialPlayed = true;
-          playedThisVisit = true;
+          if (this.activeWallet === null) playedThisVisit = true;
         }
-        if (marks || settingsChanged()) this.writeSave();
+        if (marks) this.writeProgress();
+        if (settingsChanged()) this.writeSettings();
         if (level.id !== this.entry.id) {
           if (saved) this.replaceWith({ entry: level, direct: true, resume: saved });
-          else this.startNext(level);
+          else this.startNext(level, frame.start === 'tutorial' ? undefined : start.lives);
           return;
         }
         if (saved) this.resumeHere(saved);
@@ -3036,14 +3115,14 @@ export class PlayScene extends Phaser.Scene {
     if (pick === 'next' || pick === 'retry') {
       // The next level, or this one again, as a fresh scene at once with the press held (GDD-UI-02), with the lives at the clear if it is
       // in the same world (GDD-LIFE-05).
-      if (settingsChanged()) this.writeSave();
+      if (settingsChanged()) this.writeSettings();
       const next = pick === 'next' ? this.nextLevel()! : this.entry;
       this.startNext(next, livesInto(this.entry, next, this.run.lives.lives));
       return;
     }
     if (frame.quit || pick === 'quit') {
       if (this.backToTitle(input, frame.portrait)) {
-        if (settingsChanged()) this.writeSave();
+        if (settingsChanged()) this.writeSettings();
         return;
       }
     } else {
@@ -3054,7 +3133,7 @@ export class PlayScene extends Phaser.Scene {
 
     // GDD-PRG-02: a change is saved at once. GDD-UI-02: a volume change plays the jump sound at the new volume, so the player hears
     // it, and a language, Button opacity, Layout or Screen shake change plays nothing; a setting already at its end changes nothing, so nothing is saved or played.
-    if (settingsChanged()) this.writeSave();
+    if (settingsChanged()) this.writeSettings();
     if (volumeChanged()) this.playSfx('jump');
 
     let stepped = false;
@@ -3149,25 +3228,35 @@ export class PlayScene extends Phaser.Scene {
     this.setWorldLives(worldLivesAfter(this.worldLives, this.entry, this.run.lives.lives));
     // GDD-UI-02, GDD-PRG-02: the run goes on to the next level of the world, or starts anew after its last.
     this.setWorldAt(worldAtAfter(this.worldAt, this.entry, 'clear'));
-    this.writeSave();
+    // GDD-PRG-02, GDD-TEC-10: device time of this world run's save, in ms.
+    this.setWorldSavedAt(worldSavedAtAfter(this.worldSavedAt, this.entry, Date.now()));
+    this.writeProgress();
+    // `activeWallet` is only non-null with `CHAIN_FEATURES`, and `syncCurrentWalletSlot` gates its body on `CHAIN_FEATURES` (L-025).
+    if (this.activeWallet !== null) this.syncCurrentWalletSlot(this.activeWallet);
   }
 
-  /** GDD-PRG-02: this level's saved progress is now `now`, kept for the visit too, where the browser refuses storage; the caller writes the save. */
+  /** GDD-PRG-02: this level's saved progress is now `now`, kept for the visit too (when guest) where the browser refuses storage; the caller writes the save. */
   private setProgress(now: LevelProgress): void {
     this.progress = { ...this.progress, [this.entry.id]: now };
-    progressThisVisit = { ...progressThisVisit, [this.entry.id]: now };
+    if (this.activeWallet === null) progressThisVisit = { ...progressThisVisit, [this.entry.id]: now };
   }
 
-  /** GDD-LIFE-05, GDD-PRG-02: the lives saved per world are now `now`, kept for the visit too, where the browser refuses storage; the caller writes the save. */
+  /** GDD-LIFE-05, GDD-PRG-02: the lives saved per world are now `now`, kept for the visit too (when guest) where the browser refuses storage; the caller writes the save. */
   private setWorldLives(now: Readonly<Record<string, number>>): void {
     this.worldLives = now;
-    worldLivesThisVisit = now;
+    if (this.activeWallet === null) worldLivesThisVisit = now;
   }
 
-  /** GDD-UI-02, GDD-PRG-02: where each world's run is now `now`, kept for the visit too, where the browser refuses storage; the caller writes the save. */
+  /** GDD-UI-02, GDD-PRG-02: where each world's run is now `now`, kept for the visit too (when guest) where the browser refuses storage; the caller writes the save. */
   private setWorldAt(now: Readonly<Record<string, string>>): void {
     this.worldAt = now;
-    worldAtThisVisit = now;
+    if (this.activeWallet === null) worldAtThisVisit = now;
+  }
+
+  /** GDD-PRG-02, GDD-TEC-10: when each world's run was last saved in ms, kept for the visit too (when guest) where the browser refuses storage. */
+  private setWorldSavedAt(now: Readonly<Record<string, number>>): void {
+    this.worldSavedAt = now;
+    if (this.activeWallet === null) worldSavedAtThisVisit = now;
   }
 
   /** GDD-UI-02, GDD-LIFE-05: what "Start" reads: whether the tutorial has started, the progress, the lives saved per world and where each world's run is. */
@@ -3175,20 +3264,109 @@ export class PlayScene extends Phaser.Scene {
     return { tutorialPlayed: this.tutorialPlayed, levels: this.progress, worldLives: this.worldLives, worldAt: this.worldAt };
   }
 
-  /** GDD-PRG-02: the saved run is now `run` (null drops it), written at once and kept for the visit where the browser refuses storage. */
+  /** GDD-PRG-02: the saved run is now `run` (null drops it), written at once and kept for the visit (when guest) where the browser refuses storage. */
   private saveRun(run: SavedRun | null): void {
     this.savedRun = run;
-    runThisVisit = run;
-    this.writeSave();
+    if (this.activeWallet === null) runThisVisit = run;
+    this.writeProgress();
   }
 
-  /** GDD-PRG-02: the settings, whether the tutorial was started, the progress and the saved run go to the browser's storage. Where it is refused the game plays on with this visit's, silently. */
-  private writeSave(): void {
+  /** Snapshot of the currently active progress slot (without settings). */
+  private currentWalletSlot(): WalletSlot {
+    return {
+      tutorialPlayed: this.tutorialPlayed,
+      worldLives: this.worldLives,
+      worldAt: this.worldAt,
+      worldSavedAt: this.worldSavedAt,
+      levels: this.progress,
+      run: this.savedRun,
+    };
+  }
+
+  /** GDD-PRG-02: writes browser-local settings to `SAVE_KEY` without touching guest progress/levels/run while signed into a wallet. */
+  private writeSettings(): void {
     settingsThisVisit = this.settings;
     try {
-      window.localStorage.setItem(SAVE_KEY, saveText({ settings: this.settings, tutorialPlayed: this.tutorialPlayed, worldLives: this.worldLives, worldAt: this.worldAt, levels: this.progress, run: this.savedRun }));
+      if (this.activeWallet === null) {
+        window.localStorage.setItem(
+          SAVE_KEY,
+          saveText({ settings: this.settings, tutorialPlayed: this.tutorialPlayed, worldLives: this.worldLives, worldAt: this.worldAt, worldSavedAt: this.worldSavedAt, levels: this.progress, run: this.savedRun }),
+        );
+      } else {
+        const guest = readSave(window.localStorage.getItem(SAVE_KEY), this.settings.language, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLDS, SAVED_WORLD_LEVELS);
+        window.localStorage.setItem(SAVE_KEY, saveText({ ...guest, settings: this.settings }));
+      }
     } catch {
       // storage refused: the settings last until the page closes
+    }
+  }
+
+  /** GDD-PRG-02, GDD-CHAIN-02: writes active progress/levels/run to guest `SAVE_KEY` or the active wallet's browser slot (never touches `SAVE_KEY` while signed in). */
+  private writeProgress(): void {
+    if (CHAIN_FEATURES && this.activeWallet !== null) {
+      saveWalletSlotLocal(this.activeWallet, this.currentWalletSlot(), safeStorage());
+      return;
+    }
+    try {
+      window.localStorage.setItem(
+        SAVE_KEY,
+        saveText({ settings: this.settings, tutorialPlayed: this.tutorialPlayed, worldLives: this.worldLives, worldAt: this.worldAt, worldSavedAt: this.worldSavedAt, levels: this.progress, run: this.savedRun }),
+      );
+    } catch {
+      // storage refused: the progress lasts until the page closes
+    }
+  }
+
+  /** GDD-PRG-02, GDD-TEC-10, GDD-CHAIN-02: syncs ONLY the active wallet's browser slot to `POST /api/v1/save` on clear or game over. */
+  private syncCurrentWalletSlot(wallet: string): void {
+    // Required so the bundler drops `syncWalletInSession` and `/api/v1/save` from class method bodies when `CHAIN_FEATURES` is false (L-114).
+    if (!CHAIN_FEATURES) return;
+    const startEpoch = walletEpoch();
+    const slot = this.currentWalletSlot();
+    void syncWalletInSession({
+      wallet,
+      slot,
+      fetchFn: (url, init) => fetch(url, init),
+      storage: safeStorage(),
+      shape: { levels: SAVED_LEVELS, worlds: SAVED_WORLD_LEVELS },
+      // `startWalletSignOut`, `loadWalletSession` and `startWalletSignIn` all advance `walletEpoch` (L-025).
+      isStillActive: () => walletEpoch() === startEpoch,
+    });
+  }
+
+  /** GDD-PRG-02, GDD-CHAIN-02: switches active save slot whenever wallet session or wallet sync revision changes (sign-in, boot restore, sign-out, in-session merge). */
+  private syncActiveWalletSave(): void {
+    if (!CHAIN_FEATURES) return;
+    const session = walletSession();
+    const wanted = session.status === 'wallet' ? session.wallet : null;
+    const rev = walletSaveRevision();
+    if (wanted === this.activeWallet && rev === this.walletRevision) return;
+    this.activeWallet = wanted;
+    this.walletRevision = rev;
+    const slot = wanted !== null ? readWalletSlotCached(wanted, safeStorage(), SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLDS, SAVED_WORLD_LEVELS) : guestVisitSlot();
+    this.tutorialPlayed = slot.tutorialPlayed;
+    this.progress = { ...slot.levels };
+    this.worldLives = slot.worldLives;
+    this.worldAt = slot.worldAt;
+    this.worldSavedAt = slot.worldSavedAt;
+    this.savedRun = slot.run;
+    if (this.title.shown) {
+      // GDD-TEC-09, L-110: only rebuild `this.unlocked` and `this.level` alongside a fresh run and recorder header on the title screen,
+      // never mid-run while a recording is active (a scene transition reads the updated progress in `create`).
+      this.unlocked = unlockedAbilities(this.progress);
+      this.level = withUnlocks(this.entry.level, this.unlocked);
+      this.title = titleWithContinue(this.title, this.savedRun !== null);
+      const start = startLevel(window.location.search, this.startSave());
+      const lives = start.entry.id === this.entry.id ? start.lives : LIVES_MAX;
+      const savedHilos = this.progress[this.entry.id]?.hilos;
+      this.run = startRun(this.level, savedHilos, lives);
+      this.beginRecord('start', savedHilos, lives);
+      this.prevPlayer = this.run.player;
+      this.prevCarts = this.run.carts;
+      this.drawnLives = this.run.lives.lives;
+      this.cracks = [];
+      this.pulseStart = null;
+      this.drawHud();
     }
   }
 

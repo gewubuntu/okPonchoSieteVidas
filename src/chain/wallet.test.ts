@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isHex, recoverMessageAddress } from 'viem';
 import { createSiweMessage, parseSiweMessage } from 'viem/siwe';
 import {
@@ -19,6 +19,7 @@ import {
   signOutWallet,
   startWalletSignIn,
   startWalletSignOut,
+  walletEpoch,
   walletSession,
   type SessionFetch,
   type WalletSigner,
@@ -416,5 +417,127 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     setWalletSigner(null);
     await startWalletSignIn({ fetchFn: echoFetch, site: SITE });
     expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
+  });
+
+  it('GDD-CHAIN-02 loadWalletSession awaits onRestore before flipping to wallet and drops stale restore if epoch advances', async () => {
+    const syncGate = deferred<void>();
+    const calls: string[] = [];
+    const restoring = loadWalletSession(
+      async () => jsonResponse(200, { wallet: DEV_ADDRESS_CHECKSUM }),
+      async (wallet) => {
+        calls.push(wallet);
+        await syncGate.promise;
+      },
+    );
+    await vi.waitFor(() => expect(calls).toEqual([DEV_ADDRESS]));
+    expect(walletSession()).toEqual({ status: 'guest' });
+
+    syncGate.resolve();
+    await restoring;
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
+
+    // If epoch advances while onRestore is pending, completion must not overwrite newer session and isStillActive flips false.
+    resetWalletForTest();
+    const staleGate = deferred<void>();
+    let staleEntered = false;
+    let restoreActiveBefore = false;
+    let restoreActiveAfter = true;
+    const staleRestore = loadWalletSession(
+      async () => jsonResponse(200, { wallet: DEV_ADDRESS }),
+      async (_wallet, _fetchFn, isStillActive) => {
+        staleEntered = true;
+        restoreActiveBefore = isStillActive();
+        await staleGate.promise;
+        restoreActiveAfter = isStillActive();
+      },
+    );
+    await vi.waitFor(() => expect(staleEntered).toBe(true));
+    expect(restoreActiveBefore).toBe(true);
+    await loadWalletSession(async () => jsonResponse(200, { wallet: SECOND_ADDRESS }));
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+    staleGate.resolve();
+    await staleRestore;
+    expect(restoreActiveAfter).toBe(false);
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+
+    // If onRestore throws, session restore still completes cleanly.
+    resetWalletForTest();
+    await loadWalletSession(
+      async () => jsonResponse(200, { wallet: DEV_ADDRESS }),
+      async () => {
+        throw new Error('sync boom');
+      },
+    );
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
+  });
+
+  it('GDD-CHAIN-02 startWalletSignIn stays signingIn while onSignedIn runs, flips to wallet after, drops stale completion, and does not wedge if onSignedIn throws', async () => {
+    const syncGate = deferred<void>();
+    const seen: string[] = [];
+    const signing = startWalletSignIn({
+      site: SITE,
+      fetchFn: echoFetch,
+      onSignedIn: async (wallet, _fetchFn, isStillActive) => {
+        expect(isStillActive()).toBe(true);
+        seen.push(wallet);
+        await syncGate.promise;
+      },
+    });
+    expect(walletSession()).toEqual({ status: 'signingIn' });
+    await vi.waitFor(() => expect(seen).toEqual([DEV_ADDRESS]));
+    expect(walletSession()).toEqual({ status: 'signingIn' });
+
+    syncGate.resolve();
+    await signing;
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
+
+    // Stale completion after epoch advances must not overwrite newer session, and isStillActive flips false.
+    resetWalletForTest();
+    const staleGate = deferred<void>();
+    let staleStarted = false;
+    let signInActiveBefore = false;
+    let signInActiveAfter = true;
+    const staleSign = startWalletSignIn({
+      site: SITE,
+      fetchFn: echoFetch,
+      onSignedIn: async (_wallet, _fetchFn, isStillActive) => {
+        staleStarted = true;
+        signInActiveBefore = isStillActive();
+        await staleGate.promise;
+        signInActiveAfter = isStillActive();
+      },
+    });
+    await vi.waitFor(() => expect(staleStarted).toBe(true));
+    expect(signInActiveBefore).toBe(true);
+    await loadWalletSession(async () => jsonResponse(200, { wallet: SECOND_ADDRESS }));
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+    staleGate.resolve();
+    await staleSign;
+    expect(signInActiveAfter).toBe(false);
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
+
+    // Throwing onSignedIn does not wedge signingIn.
+    resetWalletForTest();
+    await startWalletSignIn({
+      site: SITE,
+      fetchFn: echoFetch,
+      onSignedIn: async () => {
+        throw new Error('sync failed');
+      },
+    });
+    expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
+  });
+
+  it('GDD-CHAIN-02 walletEpoch increments on each auth transition', async () => {
+    const e0 = walletEpoch();
+    await loadWalletSession(async () => jsonResponse(200, { wallet: null }));
+    const e1 = walletEpoch();
+    expect(e1).toBe(e0 + 1);
+    await startWalletSignIn({ site: SITE, fetchFn: echoFetch });
+    const e2 = walletEpoch();
+    expect(e2).toBe(e1 + 1);
+    await startWalletSignOut(async () => jsonResponse(200, {}));
+    const e3 = walletEpoch();
+    expect(e3).toBe(e2 + 1);
   });
 });

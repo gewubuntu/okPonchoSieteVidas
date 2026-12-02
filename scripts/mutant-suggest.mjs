@@ -141,7 +141,7 @@ export function suggest(path, text, lines, parse = viteParse) {
   };
   for (const [node, parent] of nodes(program)) {
     // A statement that sets a field of `this` (a scene's state set or reset: `this.stops = fresh;`) is dropped whole, so each reset of a
-    // new piece of state gets its test (L-010, recurrence 62: the stops' reset at the quit to the title had none).
+    // new piece of state gets its test (L-010, recurrence 64: the stops' reset at the quit to the title had none).
     const set = node.type === 'ExpressionStatement' && node.expression.type === 'AssignmentExpression' ? node.expression.left : null;
     // Only a member expression has an object, so `this.x` is the one left side whose object is `this`.
     if (set?.object?.type === 'ThisExpression' && lines.has(lineOf(node.start))) {

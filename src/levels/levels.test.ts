@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { startRun, stepRun, type Level } from '../sim/run';
-import { frontierWorld, GLIDE_UNLOCK_ID, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldStart, type LevelEntry } from './index';
+import { frontierWorld, GLIDE_UNLOCK_ID, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry } from './index';
 import { LEVEL_1_1 } from './level1-1';
 import { SANDBOX_LEVEL } from './sandbox';
 import { gaps, validateLevel } from './validate';
@@ -357,6 +357,16 @@ describe('GDD-PRG-02 worldAtAfter', () => {
 
   it('GDD-PRG-02 other worlds entries are kept', () => {
     expect(worldAtAfter({ '2': '2-1' }, entryOf('1-1'), 'clear')).toEqual({ '1': '1-2', '2': '2-1' });
+  });
+});
+
+describe('GDD-PRG-02 worldSavedAtAfter', () => {
+  it('GDD-PRG-02 worldSavedAtAfter stamps Worlds 1, 2 and 3 and leaves the tutorial 0-1 and other worlds untouched', () => {
+    expect(worldSavedAtAfter({ '2': 500 }, entryOf('1-1'), 1_700_000_000_000)).toEqual({ '2': 500, '1': 1_700_000_000_000 });
+    expect(worldSavedAtAfter({ '1': 500 }, entryOf('2-4'), 1_700_000_000_100)).toEqual({ '1': 500, '2': 1_700_000_000_100 });
+    expect(worldSavedAtAfter({}, entryOf('3-2'), 1_700_000_000_200)).toEqual({ '3': 1_700_000_000_200 });
+    const before = { '1': 500 };
+    expect(worldSavedAtAfter(before, entryOf('0-1'), 1_700_000_000_300)).toBe(before);
   });
 });
 
