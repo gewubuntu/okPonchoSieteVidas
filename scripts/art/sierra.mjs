@@ -314,7 +314,7 @@ const TRAIL = [[164, 162], [134, 174], [152, 183], [110, 190], [102, 190], [82, 
  * A pine `h` rows tall (6 to 10) standing with its foot on row `foot`: a pointed tip, then tiers of boughs that widen down each tier and
  * step in for the next, lit pine green on the left and in the middle, pine deep on the right; a trunk under them.
  */
-function pine(c, x, foot, h, at) {
+export function pine(c, x, foot, h, at) {
   const set = (px, py, colour) => wrapSet(c, px, py - at, colour);
   set(x, foot - 1, PINE_DEEP);
   const rows = h - 1;

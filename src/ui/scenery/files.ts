@@ -1,5 +1,5 @@
 // GDD-ART-06: the image files of each art set (`scripts/art/make-desert.mjs`, `scripts/art/make-mercado.mjs`, `scripts/art/make-sierra.mjs`),
-// as URLs Vite serves. Only the files of the level's world, and in World 3 of its place, are loaded (GDD-TEC-03).
+// as URLs Vite serves (World 3's canyon, mine, peaks and engine shed). Only the files of the level's world, and in World 3 of its place, are loaded (GDD-TEC-03).
 import desiertoSkyStrips from '../../../assets/sprites/desierto/sky-strips.png';
 import desiertoSun from '../../../assets/sprites/desierto/sun.png';
 import desiertoCloud0 from '../../../assets/sprites/desierto/cloud-0.png';
@@ -23,6 +23,7 @@ import sierraSkyStrips from '../../../assets/sprites/sierra/sky-strips.png';
 import sierraCloud0 from '../../../assets/sprites/sierra/cloud-0.png';
 import sierraCloud1 from '../../../assets/sprites/sierra/cloud-1.png';
 import sierraCloud2 from '../../../assets/sprites/sierra/cloud-2.png';
+import sierraCloud3 from '../../../assets/sprites/sierra/cloud-3.png';
 import sierraFarBarranca from '../../../assets/sprites/sierra/far-barranca.png';
 import sierraMidBarranca from '../../../assets/sprites/sierra/mid-barranca.png';
 import sierraGround from '../../../assets/sprites/sierra/ground.png';
@@ -33,6 +34,8 @@ import minaMid from '../../../assets/sprites/sierra/mid-mina.png';
 import minaGround from '../../../assets/sprites/sierra/ground-mina.png';
 import minaDecor from '../../../assets/sprites/sierra/decor-mina.png';
 import casaMid from '../../../assets/sprites/sierra/mid-casa.png';
+import cumbresFar from '../../../assets/sprites/sierra/far-cumbres.png';
+import cumbresMid from '../../../assets/sprites/sierra/mid-cumbres.png';
 import type { ArtSet, Place } from './looks';
 
 export interface ArtFiles {
@@ -100,5 +103,12 @@ const MINA_FILES: ArtFiles = {
  */
 const CASA_FILES: ArtFiles = { ...FILES.sierra, clouds: [], mid: casaMid, ground: minaGround, decor: minaDecor };
 
-/** GDD-ART-06, GDD-TEC-03: the files a level of art set `set` in `place` loads: the mine's in the mine, the shed's in the shed, else its set's. */
-export const artFiles = (set: ArtSet, place: Place | null): ArtFiles => (place === 'mina' ? MINA_FILES : place === 'casa' ? CASA_FILES : FILES[set]);
+/**
+ * GDD-ART-06: the heights' images (3-3 Las Cumbres, `scripts/art/sierra-cumbres.mjs`): the canyon's sky strips, its three streaks of cloud
+ * and the low bank, its own far and mid strips, the canyon's ground and decor sheets.
+ */
+const CUMBRES_FILES: ArtFiles = { ...FILES.sierra, clouds: [sierraCloud0, sierraCloud1, sierraCloud2, sierraCloud3], far: cumbresFar, mid: cumbresMid };
+
+/** GDD-ART-06, GDD-TEC-03: the files a level of art set `set` in `place` loads: the mine's in the mine, the peaks' on the peaks, the shed's in the shed, else its set's. */
+export const artFiles = (set: ArtSet, place: Place | null): ArtFiles =>
+  place === 'mina' ? MINA_FILES : place === 'cumbres' ? CUMBRES_FILES : place === 'casa' ? CASA_FILES : FILES[set];

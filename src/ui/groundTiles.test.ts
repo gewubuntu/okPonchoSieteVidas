@@ -178,6 +178,7 @@ describe('GDD-ART-06 mine ground tiles', () => {
 
   it('GDD-ART-06 mine rule only in the mine and the shed: every other level keeps groundFrame and asks for no frame past the 28', () => {
     let canyon = 0;
+    let peaks = 0;
     for (const entry of LEVELS) {
       const place = placeFor(entry.world, entry.place);
       // The shed's floor is the mine's (the casa ground test).
@@ -190,11 +191,14 @@ describe('GDD-ART-06 mine ground tiles', () => {
           expect(frame, `${entry.id} ${tx},${ty}`).toBe(groundFrame((x, y) => world.solidTile(x, y), tx, ty, (x, y) => world.slopeAt(x, y)));
           expect(frame, `${entry.id} ${tx},${ty}`).toBeLessThan(28);
           if (place === 'barranca') canyon++;
+          if (place === 'cumbres') peaks++;
         }
       }
     }
-    // The canyon levels (3-1 and its labs) were checked, not skipped.
+    // The canyon levels (3-1 and its labs) and the peaks (3-3, 240 x 37) were checked, not skipped. Measured: 7102 canyon tiles and 2305
+    // peaks tiles.
     expect(canyon).toBeGreaterThan(1000);
+    expect(peaks).toBeGreaterThan(1000);
     expect(groundFrameFor('mina', LAB, 0, 0)).toBe(mineGroundFrame(LAB, 0, 0));
   });
 

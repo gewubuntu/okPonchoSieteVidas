@@ -19,6 +19,12 @@ describe('GDD-TEC-03 only the played level files are loaded', () => {
     expect(names(artFiles('sierra', 'casa'))).toEqual(['sky-strips.png', 'far-barranca.png', 'mid-casa.png', 'ground-mina.png', 'decor-mina.png']);
   });
 
+  it('GDD-TEC-03 a peaks level loads the canyon sky, the four clouds, its own far and mid and the canyon ground and decor', () => {
+    expect(names(artFiles('sierra', 'cumbres'))).toEqual(['sky-strips.png', 'cloud-0.png', 'cloud-1.png', 'cloud-2.png', 'cloud-3.png', 'far-cumbres.png', 'mid-cumbres.png', 'ground.png', 'decor.png']);
+    // The canyon's own list has neither the bank nor a peaks file.
+    expect(names(artFiles('sierra', 'barranca')).filter((n) => n === 'cloud-3.png' || n.includes('cumbres'))).toEqual([]);
+  });
+
   it('GDD-TEC-03 the other worlds load their own files whatever place is asked', () => {
     expect(names(artFiles('mercado', null))).toContain('plaza.png');
     expect(names(artFiles('desierto', null))).toContain('sun.png');

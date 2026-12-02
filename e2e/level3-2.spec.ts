@@ -681,10 +681,10 @@ test("GDD-LIFE-05 3-2's results menu offers Next level, which starts 3-3 with 3-
     const row = await resultsRowCentre(page, 'next');
     await page.touchscreen.tap(row.x, row.y);
   } else await page.keyboard.press('Enter', { delay: 30 });
-  // 3-3, a level of the same world, starts at once with them, at its spawn, drawn as the canyon (GDD-ART-06).
+  // 3-3, a level of the same world, starts at once with them, at its spawn, drawn as the peaks (GDD-ART-06).
   await page.waitForFunction(() => window.__PONCHO__!.level() === '3-3' && window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.ticks() > 2);
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(lives);
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(false);
-  expect(await api(page, () => window.__PONCHO__!.scenery())).toEqual({ set: 'sierra', midKey: 'sierra:mid', place: 'barranca' });
+  expect(await api(page, () => window.__PONCHO__!.scenery())).toEqual({ set: 'sierra', midKey: 'sierra:mid-cumbres', place: 'cumbres' });
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: LEVEL_3_3.spawn.x });
 });

@@ -1439,7 +1439,17 @@ Retired IDs: L-046
 - **Recurrence:** 2
 - **Promoted:** `.claude/skills/harness-feature/rules/server.md` (the switch line). Guard: `scripts/switch-check.mjs` (the marker `account`, the first row of `src/chain/player.ts`, seen failing on the off build without the `/* @__PURE__ */` mark) and `scripts/switch-check.test.mjs` ("the player module's marker is in no text and in no other marker").
 
-## L-115 Screenshot review PNGs nested in an artifact subfolder inside carousels did not open for the user
+## L-115 An art plan gave the builder bands, colours and shares but no silhouette, and the first drawing failed the lineup
+
+- **Date:** 2026-12-01
+- **Area:** art, process
+- **What went wrong:** For 3-3's heights look (GDD-ART-06, GDD-WLD-18), the plan named each strip's bands, colours, shares and boxes, and the builder met every one. The first drawing still failed the main session's lineup against the canyon's approved strips (L-066). The far ridges were smoothed noise that read as rolling hills, and the mid crags were identical flat-topped trapezoids on one flat line, with no strata and a trestle too small to read. One redraw round followed. The lineup caught it before the user saw it.
+- **Root cause:** The plan turned the GDD's words into measurable limits only. It did not say what the approved neighbour does that the new art must match: its angular peaks, lit and shaded faces, ledges, strata and varied heights. The builder saw its own composite and noted "rolling hills", but nothing asked it to judge the picture against the neighbour before reporting.
+- **Rule:** A plan for new scenery art names, from the approved art it sits beside, the features the new drawing must share: the silhouette's kind, how faces are shaded, the texture pattern and how heights vary. It asks the builder to build the `scripts/art-lineup.mjs` sheet with that art and review it against L-066's list before reporting.
+- **Recurrence:** 1
+- **Promoted:** no
+
+## L-116 Screenshot review PNGs nested in an artifact subfolder inside carousels did not open for the user
 
 - **Date:** 2026-12-01
 - **Area:** process, ui
@@ -1449,7 +1459,7 @@ Retired IDs: L-046
 - **Recurrence:** 1
 - **Promoted:** no. Guard: none (Antigravity artifact rendering is outside repository scripts).
 
-## L-116 An in-flight boolean lock cleared only on matching epoch wedged when another action superseded it
+## L-117 An in-flight boolean lock cleared only on matching epoch wedged when another action superseded it
 
 - **Date:** 2026-12-01
 - **Area:** tests
@@ -1459,7 +1469,7 @@ Retired IDs: L-046
 - **Recurrence:** 1
 - **Promoted:** no. Guard: `src/chain/wallet.test.ts` ("stale sign-in or sign-out does not overwrite a newer session epoch").
 
-## L-117 A playtest packing multiple reloads or menu round-trips exceeded Playwright's 30 s default timeout on headless frames
+## L-118 A playtest packing multiple reloads or menu round-trips exceeded Playwright's 30 s default timeout on headless frames
 
 - **Date:** 2026-12-01
 - **Area:** playtest
