@@ -5,9 +5,10 @@ import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { LEVEL_1_1 } from '../levels/level1-1';
 import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '../sim/catorce';
+import { freshCrumbles } from '../sim/crumble';
 import { spawn } from '../sim/movement';
 import type { RunState } from '../sim/run';
-import { catorceFxLook, catorceTells, stepCatorceFx, studsBox, type CatorceFx } from './catorceFx';
+import { catorceFxLook, catorceTells, dropSleeperLooks, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from './catorceFx';
 import { CATORCE_FX_LOOKS } from './catorceLooks';
 
 // GDD-BOS-04: La Catorce's tells, drawn only (the simulation reads none of them): la purga along the floor ahead of her in her telegraph, her rock
@@ -39,6 +40,21 @@ function pattern(from: CatorceState, n: number): CatorceState[] {
   const out = [from];
   const player = spawn(240, 160);
   for (let i = 0; i < n; i++) out.push(moveCatorce(DEF, out[i]!, player).catorce);
+  return out;
+}
+
+// GDD-BOS-04's floor and phase 3's turn (the plan's readings, Proposed). Her phase 3 starts at x 80 after a hit (hurt keeps her x), running right, towards the
+// farther stop (|80 - 32| = 48 against |80 - 448| = 368).
+const hurt3 = (x: number): CatorceState => she({ mode: 'hurt', hits: 2, x, age: 59, dir: 1, armoured: false });
+/** The states from the step her hurt at `x` ends (phase 3's telegraph, age 0), then `n - 1` steps of her pattern. */
+const phase3 = (x: number, n: number): CatorceState[] => pattern(hurt3(x), n).slice(1);
+/** The stops and the shake after each step from `states[i - 1]` to `states[i]`, from `stops`, her states as the run's. */
+function stopsWalk(states: readonly CatorceState[], stops: CatorceStops = stopsFresh) {
+  const out: { stops: CatorceStops; shake: ReturnType<typeof stepCatorceStops>['shake'] }[] = [];
+  for (let i = 1; i < states.length; i++) {
+    const r = stepCatorceStops(out.at(-1)?.stops ?? stops, { catorce: states[i]! }, DEF);
+    out.push(r);
+  }
   return out;
 }
 
@@ -168,7 +184,8 @@ describe('GDD-BOS-04 La Catorce tells', () => {
       const first = all.findIndex((c) => c.mode === 'charge');
       const end = all.findIndex((c, i) => i > first && c.mode !== 'charge');
       expect(first, 'a charge').toBeGreaterThan(0);
-      const run = all.slice(0, end + 1);
+      // From the step into the charge: her phase 3 telegraph chuffs too (its own test), the charge's count is the charge's alone.
+      const run = all.slice(first - 1, end + 1);
       const puffs = births(drive(run), 'puff');
       const last = all[end - 1]!;
       expect(last.mode).toBe('charge');
@@ -287,17 +304,213 @@ describe('GDD-BOS-04 La Catorce tells', () => {
       { kind: 'puff', x: 98, y: 192, vx: 0, vy: -30, age: 5, dir: 1, i: 0 },
       { kind: 'brake', x: 72, y: 224, vx: -60, vy: -150, age: 2, dir: -1, i: 0 },
       { kind: 'dust', x: 44, y: 224, vx: 0, vy: 0, age: 2, dir: -1, i: 0 },
+      { kind: 'shoe', x: 63, y: 224, vx: 0, vy: 0, age: 40, dir: 1, i: 0 },
+      { kind: 'mote', x: 420, y: 45, vx: -4, vy: 40, age: 40, dir: 1, i: 0 },
+      { kind: 'grit', x: 243, y: 176, vx: 0, vy: 120, age: 3, dir: 1, i: 0 },
     ];
     const c = she({ mode: 'rest', x: 80, dir: 1, age: 10 });
-    expect(stepCatorceFx(fx, play(c), play(c, 'playing'), LEVEL_3_4)).toHaveLength(4);
+    expect(stepCatorceFx(fx, play(c), play(c, 'playing'), LEVEL_3_4)).toHaveLength(7);
     expect(stepCatorceFx(fx, play(c), play(c, 'respawning'), LEVEL_3_4)).toEqual([]);
     // A level with no Catorce has none either.
     expect(stepCatorceFx(fx, { catorce: null, phase: 'playing' }, { catorce: null, phase: 'playing' }, LEVEL_1_1)).toEqual([]);
   });
 
+  it('GDD-BOS-04 her chuffing never stops in phase 3, even through her telegraph', () => {
+    // 150 px/s is 2.5 px a step and a chuff 8 pi = 25.133 px: floor(age * 2.5 / 25.133) is 0 at age 10 (25.0), 1 at 11 (27.5), 2 at 21 (52.5) and still 2 at 29 (72.5):
+    // a puff at ages 11 and 21.
+    // The pattern goes on a step past the telegraph's age 29 into her charge's age 0, which is no chuff either.
+    const telegraph = pattern(catorceStart(DEF, 2), 30);
+    expect(telegraph.slice(-2).map((c) => [c.mode, c.age])).toEqual([['telegraph', 29], ['charge', 0]]);
+    const puffs = births(drive(telegraph), 'puff');
+    expect(puffs.map((p) => [telegraph[p.step + 1]!.mode, telegraph[p.step + 1]!.age])).toEqual([['telegraph', 11], ['telegraph', 21]]);
+    // Nor is the step of her slam, a charge into her telegraph's age 0.
+    const slam = stepCatorceFx([], play(she({ mode: 'charge', hits: 2, x: 446, dir: 1, age: 150 })), play(she({ mode: 'telegraph', hits: 2, x: 448, dir: -1, age: 0 })), LEVEL_3_4);
+    expect(slam.filter((p) => p.kind === 'puff')).toEqual([]);
+    // At her stack's top, in the state it was born in, rising as a charge's puff does.
+    for (const p of puffs) expect(p.fx).toEqual({ kind: 'puff', x: 448 - STACK_AHEAD, y: 192, vx: 0, vy: -30, age: 0, dir: -1, i: 0 });
+    // Phases 1 and 2 have no puffs in their telegraphs, as before.
+    for (const hits of [0, 1]) expect(births(drive(pattern(catorceStart(DEF, hits), 30)), 'puff'), `phase ${hits + 1}`).toEqual([]);
+  });
+
+  it('GDD-BOS-04 phase 3 first charge breaks the wheel stop ahead of her, with a 2 px shake', () => {
+    // From x 80 she runs right (dir 1): her box's front edge x + 32 passes the right stop's 432 once x is above 400. She runs 2.5 px a step from 80, so x is exactly
+    // 400 (touching the stop, no overlap) after 128 steps of her charge and 402.5 after 129: the stop breaks on that step. Then she slams at 448, turns, and on her
+    // way back her rear box edge x - 32 passes the left stop's 48 once x is below 80: 448 - 2.5 * 148 = 78.
+    const states = phase3(80, 800);
+    expect(states[0]).toMatchObject({ mode: 'telegraph', hits: 2, x: 80, dir: 1, age: 0 });
+    const out = stopsWalk(states);
+    const first = states.findIndex((c) => c.mode === 'charge' && c.x === 402.5);
+    expect([states[first]!.age, states[first - 1]!.x]).toEqual([129, 400]);
+    // Every step but two keeps its stops and has no shake; the two are the stops breaking, the right one then the left.
+    const SHAKE_2PX = { px: 2, steps: 10, dying: false };
+    const shaken = out.flatMap((r, i) => (r.shake ? [{ step: i + 1, stops: r.stops, shake: r.shake }] : []));
+    expect(shaken).toHaveLength(2);
+    expect(shaken[0]).toEqual({ step: first, stops: [false, true], shake: SHAKE_2PX });
+    const second = states.findIndex((c, i) => i > first && c.mode === 'charge' && c.dir === -1 && c.x === 78);
+    expect([states[second]!.age, states[second - 1]!.x]).toEqual([148, 80.5]);
+    expect(shaken[1]).toEqual({ step: second, stops: [true, true], shake: SHAKE_2PX });
+    // Whole until the first, and the stops it sets are kept to the end of the leg and beyond.
+    expect(out.slice(0, first - 1).every((r) => !r.stops[0] && !r.stops[1])).toBe(true);
+    expect(out.slice(first - 1, second - 1).every((r) => !r.stops[0] && r.stops[1])).toBe(true);
+    expect(out.slice(second - 1).every((r) => r.stops[0] && r.stops[1])).toBe(true);
+  });
+
+  it('GDD-BOS-04 the broken stops stay broken after a lost life, and a restart in phase 3 breaks the right stop with no shake', () => {
+    const restart = { catorce: catorceStart(DEF, 2) };
+    // Both broken: a restart (she starts at x 448, her box 416 to 480 over the right stop) keeps them so, with no shake.
+    expect(stepCatorceStops([true, true], restart, DEF)).toEqual({ stops: [true, true], shake: null });
+    // Neither broken: the restart breaks the right stop at once, in her telegraph: no shake. The left stays whole.
+    expect(stepCatorceStops(stopsFresh, restart, DEF)).toEqual({ stops: [false, true], shake: null });
+    // Phase 2's restart (hits 1) makes them whole, and so does her phase 1's.
+    for (const hits of [0, 1]) expect(stepCatorceStops([true, true], { catorce: catorceStart(DEF, hits) }, DEF), `hits ${hits}`).toEqual({ stops: [false, false], shake: null });
+    // Defeated (hits 3, at the left wall over the left stop): they stay broken.
+    expect(stepCatorceStops([true, true], { catorce: she({ mode: 'defeated', hits: 3, x: 32, dir: 1 }) }, DEF)).toEqual({ stops: [true, true], shake: null });
+    // The left stop alone, with her at the left wall in her charge's end: broken at that step, and in her telegraph with no shake.
+    expect(stepCatorceStops(stopsFresh, { catorce: she({ mode: 'telegraph', hits: 2, x: 32, dir: 1 }) }, DEF)).toEqual({ stops: [true, false], shake: null });
+    expect(stepCatorceStops(stopsFresh, { catorce: she({ mode: 'charge', hits: 2, x: 77.5, dir: -1, age: 60 }) }, DEF)).toEqual({ stops: [true, false], shake: { px: 2, steps: 10, dying: false } });
+  });
+
+  it('GDD-BOS-04 phases 1 and 2 never break a stop', () => {
+    // Her phase 1 and 2 stops sit just outside her box: her box at x 80 is 48 to 112 and at x 400 it is 368 to 432, touching the stops at 48 and 432.
+    for (const hits of [0, 1]) {
+      const out = stopsWalk(pattern(catorceStart(DEF, hits), 1500));
+      expect(out.every((r) => r.shake === null && !r.stops[0] && !r.stops[1]), `phase ${hits + 1}`).toBe(true);
+    }
+    // Stops that were broken are whole again on her first step in phase 2.
+    expect(stopsWalk(pattern(catorceStart(DEF, 1), 3), [true, true])[0]!.stops).toEqual([false, false]);
+  });
+
+  it('GDD-BOS-04 her brake shoes drop on the step phase 3 starts and lie there until a lost life', () => {
+    // Hurt to telegraph at x 80 facing right: her box from 48, the rear wheel (0) 15 px in and the front wheel (2) 40 px in.
+    const start = (x: number) => [hurt3(x), moveCatorce(DEF, hurt3(x), spawn(240, 160)).catorce] as const;
+    const [before, after] = start(80);
+    expect(after).toMatchObject({ mode: 'telegraph', hits: 2, age: 0, dir: 1 });
+    const born = stepCatorceFx([], play(before), play(after), LEVEL_3_4);
+    const shoes = born.filter((p) => p.kind === 'shoe');
+    expect(shoes).toHaveLength(2);
+    expect(shoes.map((p) => [p.x, p.y, p.age, p.dir, p.i])).toEqual([[63, 224, 0, 1, 0], [88, 224, 0, 1, 1]]);
+    // Facing left (hurt at x 400: 368 to 432): the wheels 15 and 40 in from the right.
+    const [b2, a2] = start(400);
+    expect(a2.dir).toBe(-1);
+    expect(stepCatorceFx([], play(b2), play(a2), LEVEL_3_4).filter((p) => p.kind === 'shoe').map((p) => [p.x, p.dir])).toEqual([[417, -1], [392, -1]]);
+    // Each is at y 220 at age 0 (the wheels' middle, 4 over the floor), falls to the floor in 6 steps and lies there.
+    const at = (age: number) => catorceFxLook({ ...shoes[0]!, age });
+    expect([at(0).y, at(3).y, at(5).y, at(6).y, at(7).y, at(1000).y]).toEqual([220, 222, 224 - 4 / 6, 224, 224, 224]);
+    expect(at(0)).toEqual({ look: 'shoe', x: 63, y: 220, flip: false });
+    expect(catorceFxLook({ ...shoes[1]!, dir: -1, age: 6 }).flip).toBe(true);
+    // It lies still for a thousand steps of her pattern, both shoes where they were.
+    let fx: readonly CatorceFx[] = born;
+    const idle = play(she({ mode: 'telegraph', hits: 2, x: 80, dir: 1, age: 3 }));
+    for (let n = 0; n < 1000; n++) fx = stepCatorceFx(fx, idle, idle, LEVEL_3_4);
+    expect(fx.filter((p) => p.kind === 'shoe').map((p) => [p.x, p.age])).toEqual([[63, 1000], [88, 1000]]);
+    // Her hurt time in phase 3 (a hit's hurt, up to its last step) drops none: only the step it ends in her telegraph does.
+    const hurting = she({ mode: 'hurt', hits: 2, x: 80, age: 10, dir: 1 });
+    expect(stepCatorceFx([], play(hurting), play({ ...hurting, age: 11 }), LEVEL_3_4)).toEqual([]);
+    // Phase 2's start (hurt to telegraph at hits 1) drops none.
+    const one = she({ mode: 'hurt', hits: 1, x: 80, age: 59, dir: 1 });
+    expect(stepCatorceFx([], play(one), play(moveCatorce(DEF, one, spawn(240, 160)).catorce), LEVEL_3_4)).toEqual([]);
+    // A lost life clears them, and the step a respawn ends does not drop them again (it puts her back to her phase's telegraph from the frozen state).
+    expect(stepCatorceFx(born, play(after), play(after, 'respawning'), LEVEL_3_4)).toEqual([]);
+    expect(stepCatorceFx([], play(before, 'respawning'), play(after), LEVEL_3_4)).toEqual([]);
+  });
+
+  it('GDD-BOS-04 dust sifts from the trusses at each slam once a stop is broken', () => {
+    // Her phase 3 slam at the right wall: she ran in to x 448 (box 416 to 480) and turns.
+    const run = she({ mode: 'charge', hits: 2, x: 446, dir: 1, age: 150 });
+    const slam = she({ mode: 'telegraph', hits: 2, x: 448, dir: -1, age: 0 });
+    const motes = (stops?: CatorceStops) => stepCatorceFx([], play(run), play(slam), LEVEL_3_4, stops).filter((p) => p.kind === 'mote');
+    const some = motes([true, false]);
+    // 8 motes along her box, 8 px apart from 420, from the tie beam's underside (y 45) down by their own px (0, 6, 2, 9, 4, 1, 7, 3, so they are not in a line),
+    // each falling and drifting by its own place in the tables.
+    expect(some.map((p) => [p.x, p.y, p.vx, p.vy, p.i])).toEqual(
+      [420, 428, 436, 444, 452, 460, 468, 476].map((x, i) => [x, 45 + [0, 6, 2, 9, 4, 1, 7, 3][i]!, [-4, 3, -2, 4, -3, 2, -4, 3][i], [34, 46, 40, 50, 36, 44, 38, 48][i], i]),
+    );
+    // At the left wall (her box 0 to 64) the same: 8 motes from x 4, 8 px apart.
+    const leftSlam = stepCatorceFx([], play(she({ mode: 'charge', hits: 2, x: 34, dir: -1, age: 150 })), play(she({ mode: 'telegraph', hits: 2, x: 32, dir: 1, age: 0 })), LEVEL_3_4, [true, true]);
+    expect(leftSlam.filter((p) => p.kind === 'mote').map((p) => p.x)).toEqual([4, 12, 20, 28, 36, 44, 52, 60]);
+    // None with no stop broken, by the default or by the argument.
+    expect(motes()).toEqual([]);
+    expect(motes([false, false])).toEqual([]);
+    expect(motes([false, true])).toHaveLength(8);
+    // Not at a step that is no slam, nor at the step a respawn ends.
+    const idle = play(she({ mode: 'telegraph', hits: 2, x: 448, dir: -1, age: 4 }));
+    expect(stepCatorceFx([], idle, idle, LEVEL_3_4, [true, true])).toEqual([]);
+    expect(stepCatorceFx([], play(run, 'respawning'), play(slam), LEVEL_3_4, [true, true]).filter((p) => p.kind === 'mote')).toEqual([]);
+    // A mote falls at its own px/s (34, 46, 40, 50, ...): at age 30 mote 0 (born y 45, drifting -4 px/s) is 17 px lower, mote 1 (born y 51, 46 px/s, drifting 3) 23 px lower;
+    // mote 3 (born y 54, 50 px/s, drifting 4) at age 60 is 50 px lower and 4 px across; its frame thins at 75 steps.
+    const m = some[0]!;
+    expect(catorceFxLook({ ...m, age: 30 })).toEqual({ look: 'mote0', x: 418, y: 62, flip: false });
+    expect(catorceFxLook({ ...some[1]!, age: 30 })).toEqual({ look: 'mote0', x: 429.5, y: 74, flip: false });
+    expect(catorceFxLook({ ...some[3]!, age: 60 })).toMatchObject({ x: 448, y: 104 });
+    expect([74, 75].map((age) => catorceFxLook({ ...m, age }).look)).toEqual(['mote0', 'mote1']);
+    // It lives 150 steps (ages 0 to 149), every one still over the floor (the fastest, mote 3, at 54 + 50 x 149 / 60 = 178.2).
+    const lived = (age: number) => stepCatorceFx([{ ...m, age: age - 1 }], idle, idle, LEVEL_3_4).some((p) => p.kind === 'mote' && p.age === age);
+    expect([lived(149), lived(150)]).toEqual([true, false]);
+    for (const p of some) expect(catorceFxLook({ ...p, age: 149 }).y).toBeLessThan(224);
+  });
+
+  it('GDD-BOS-04 the home tile her slam starts trickles grit through its warning', () => {
+    // Phase 2's slam at the right stop (x 400): the tile on her side, the right one (column 15, row 10, its underside y 176), warns 30 steps (`CRUMBLE.warningSteps`).
+    // The step that starts it counts 30 left and each later step one fewer, so the steps left are 30, 24, 18, 12 and 6 on steps 0, 6, 12, 18 and 24 after the slam.
+    const charge = she({ mode: 'charge', hits: 1, x: 399, dir: 1, age: 50, home: freshCrumbles(DEF.home) });
+    const states = pattern(charge, 40);
+    expect(states[1]!.home[1]).toEqual({ phase: 'warning', steps: 30 });
+    expect(states[30]!.home[1]).toEqual({ phase: 'warning', steps: 1 });
+    const out = drive(states);
+    const grit = births(out, 'grit');
+    expect(grit.map((g) => g.step)).toEqual([0, 6, 12, 18, 24]);
+    // Each from the tile's underside, 3, 7, 11 and 14 px in from its left (x 240) and round again, falling 120 px/s.
+    expect(grit.map((g) => [g.fx.x, g.fx.y, g.fx.vy, g.fx.i])).toEqual([[243, 176, 120, 0], [247, 176, 120, 1], [251, 176, 120, 2], [254, 176, 120, 3], [243, 176, 120, 0]]);
+    // The tile gone after its 30 steps, the grains it let go of fall on: at step 36 those born at steps 18 and 24 are 18 and 12 steps old.
+    expect(states[31]!.home[1]!.phase).toBe('gone');
+    expect(out[36]!.filter((p) => p.kind === 'grit').map((p) => p.age)).toEqual([18, 12]);
+    // 2 px a step from 176 (120 px/s), gone as it reaches 224 (age 24).
+    const g = grit[0]!.fx;
+    expect([0, 1, 12, 23].map((age) => catorceFxLook({ ...g, age }).y)).toEqual([176, 178, 200, 222]);
+    expect(catorceFxLook({ ...g, age: 0 })).toEqual({ look: 'grit', x: 243, y: 176, flip: false });
+    const idle = play(she({ mode: 'rest', hits: 1, x: 400, dir: -1, age: 30 }));
+    const lived = (age: number) => stepCatorceFx([{ ...g, age: age - 1 }], idle, idle, LEVEL_3_4).some((p) => p.kind === 'grit' && p.age === age);
+    expect([lived(23), lived(24)]).toEqual([true, false]);
+    // The left tile (column 14) warns at the left stop: the same from x 224.
+    const left = pattern(she({ mode: 'charge', hits: 1, x: 81, dir: -1, age: 50, home: freshCrumbles(DEF.home) }), 2);
+    expect(left[1]!.home[0]).toEqual({ phase: 'warning', steps: 30 });
+    expect(births(drive(left), 'grit').map((p) => [p.fx.x, p.fx.y])).toEqual([[227, 176]]);
+    // A tile that is idle or gone trickles none, and one in its warning does at once.
+    const still = (home: CatorceState['home']) => stepCatorceFx([], play(she({ mode: 'rest', hits: 1, x: 400, dir: -1, age: 1 })), play(she({ mode: 'rest', hits: 1, x: 400, dir: -1, age: 2, home })), LEVEL_3_4);
+    expect(still([{ phase: 'idle', steps: 0 }, { phase: 'idle', steps: 0 }]).filter((p) => p.kind === 'grit')).toEqual([]);
+    expect(still([{ phase: 'gone', steps: 60 }, { phase: 'gone', steps: 0 }]).filter((p) => p.kind === 'grit')).toEqual([]);
+    expect(still([{ phase: 'idle', steps: 0 }, { phase: 'warning', steps: 12 }]).filter((p) => p.kind === 'grit').map((p) => [p.x, p.i])).toEqual([[254, 3]]);
+  });
+
+  it('GDD-BOS-04 the stops and the drop spots sleepers are drawn where the GDD puts them', () => {
+    // The wheel stops: 8 wide at x 40 and 432, so the middles are 44 and 436, their bottom on the floor (y 224).
+    expect(stopLooks([false, false], DEF)).toEqual([{ look: 'stop', x: 44, y: 224 }, { look: 'stop', x: 436, y: 224 }]);
+    expect(stopLooks([true, false], DEF).map((s) => s.look)).toEqual(['stopBroken', 'stop']);
+    expect(stopLooks([false, true], DEF).map((s) => s.look)).toEqual(['stop', 'stopBroken']);
+    // The drop spots: the cart's middle at 54.5 and 425.5 when it first passes her roof.
+    expect(dropSleeperLooks(DEF)).toEqual([{ look: 'sleeper', x: 54.5, y: 224 }, { look: 'sleeper', x: 425.5, y: 224 }]);
+    for (const l of [...stopLooks(stopsFresh, DEF), ...stopLooks([true, true], DEF), ...dropSleeperLooks(DEF)]) expect(CATORCE_FX_LOOKS).toContain(l.look);
+  });
+
+  it('GDD-BOS-04 the low rail lies wall to wall with a timber buffer at each wall', () => {
+    const looks = shedFloorLooks(DEF);
+    // The rail: its `level` frame in every one of the screen's 30 tile columns (480 / 16), x 0, 16, ..., 464 (a 31st would start at the right edge, x 480), its
+    // rail ground 20 px down the 24 px frame on the floor's top (y 224), so the frame's top is at y 204; not flipped.
+    const rail = looks.filter((l) => l.sheet === 'rail');
+    expect(rail.map((l) => l.x)).toEqual(Array.from({ length: 30 }, (_, i) => i * 16));
+    for (const l of rail) expect(l, `x ${l.x}`).toEqual({ sheet: 'rail', frame: 'level', x: l.x, y: 204, flip: false });
+    // A buffer at each wall (16 x 16, its bottom on the floor: y 208), its plate toward the shed as `railLook` draws a rail's end: the right one's at x 464
+    // unflipped, the left one's at x 0 flipped.
+    expect(looks.filter((l) => l.sheet === 'buffer')).toEqual([
+      { sheet: 'buffer', frame: 'buffer', x: 0, y: 208, flip: true },
+      { sheet: 'buffer', frame: 'buffer', x: 464, y: 208, flip: false },
+    ]);
+    expect(looks).toHaveLength(32);
+  });
+
   it('GDD-BOS-04 the effects have their looks in the sheet', () => {
     for (const age of [0, 5, 15, 25, 59]) {
-      for (const kind of ['ring', 'puff', 'brake', 'dust'] as const) {
+      for (const kind of ['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit'] as const) {
         const look = catorceFxLook({ kind, x: 100, y: 200, vx: 0, vy: -10, age, dir: 1, i: 0 }).look;
         expect(CATORCE_FX_LOOKS, `${kind} ${age}`).toContain(look);
       }

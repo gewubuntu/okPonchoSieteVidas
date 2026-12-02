@@ -2,6 +2,8 @@
 // drawing pixel 2 x 2 art pixels, half a game pixel. Smoke, steam, sparks and dust outside her box are harmless, so none is outlined (GDD-ART-05).
 // Designed from the GDD's words ("Design it, show me", user, 2026-12-01), the steam in the plume's mist white (`catorce.mjs`). Every frame faces
 // right and is drawn in a cell; the game mirrors the sparks, la purga and the dust for the left.
+// Under them the shed's floor and her phase 3's turn (GDD-BOS-04, "Rail, buffers, stops", user, 2026-12-02): the wheel stop, whole and broken, the pale
+// sleepers of a drop spot, a brake shoe, a mote of the trusses' dust and a grain of grit, all scenery or effects that nothing touches, so none is outlined.
 import { ellipse, Grid, rect } from './raster.mjs';
 import { paste, scaled } from './enemies1/kit.mjs';
 import { STUD_TOP, STUDS, W3 } from './catorce.mjs';
@@ -12,6 +14,7 @@ const STEEL = W3.steel;
 const SHADE = W3.galleryBase;
 const AMBER = W3.lampAmber;
 const HAZE = SIERRA_PALETTE.skyHorizon;
+const { timberLit: TIMBER_LIT, timber: TIMBER, timberDark: TIMBER_DARK, ironDark: IRON, peakLit: PEAK_LIT, ochreShade: OCHRE_SHADE, rockDeep: ROCK_DEEP } = SIERRA_PALETTE;
 
 /**
  * The effects, in the sheet's order: each family's frames (`name` + index, bar `studs`), the size of its cell in game px and how many frames.
@@ -26,17 +29,26 @@ const FAMILIES = [
   { name: 'dust', n: 3, w: 22, h: 12 },
   { name: 'purga', n: 3, w: 48, h: 12 },
   { name: 'studs', n: 1, w: 7, h: 4 },
+  // The shed's floor and her phase 3's turn, appended under the tells' rows so those keep their cells: a wheel stop's two frames in a 16 x 8 cell (the
+  // chock 8 wide in its middle), the pair of pale sleepers (two of 4 x 3 with 4 between), a brake shoe 7 x 3 in 8 x 4, a mote of dust and a grain of grit.
+  { name: 'stop', n: 2, names: ['stop', 'stopBroken'], w: 16, h: 8 },
+  { name: 'sleeper', n: 1, w: 12, h: 3 },
+  { name: 'shoe', n: 1, w: 8, h: 4 },
+  { name: 'mote', n: 2, w: 2, h: 2 },
+  { name: 'grit', n: 1, w: 1, h: 2 },
 ];
+/** A family's frame names: `names` where it has its own, else the name, with the frame's index unless there is one. */
+const namesOf = ({ name, n, names }) => names ?? (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name}${i}`));
 /** The frames' names, in the sheet's order (a test compares them with `src/ui/catorceLooks.ts`). */
-export const FX_LOOKS = FAMILIES.flatMap(({ name, n }) => (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name}${i}`)));
+export const FX_LOOKS = FAMILIES.flatMap(namesOf);
 
 /** Each frame's cell in the sheet, game px: a row for each family. */
 export const FX_FRAMES = (() => {
   const out = {};
   let y = 0;
-  for (const { name, n, w, h } of FAMILIES) {
-    for (let i = 0; i < n; i++) out[n === 1 ? name : `${name}${i}`] = { x: i * w, y, w, h };
-    y += h;
+  for (const family of FAMILIES) {
+    namesOf(family).forEach((look, i) => (out[look] = { x: i * family.w, y, w: family.w, h: family.h }));
+    y += family.h;
   }
   return out;
 })();
@@ -184,6 +196,90 @@ const SPARKS = [
 /** A brake spark, 3 x 3 game px: a small star, a mist white core one game px across with lamp amber arms; the second frame a 2 x 2 lamp amber square, dimmer. */
 const BRAKES = [['..AA..', '..AA..', 'AAMMAA', 'AAMMAA', '..AA..', '..AA..'], ['......', '.AAAA.', '.AAAA.', '.AAAA.', '.AAAA.', '......']];
 
+/**
+ * A body of `rows` (every character but '.' is a pixel of it) shaded from the upper left, in `[light, base, dark]`: a pixel with nothing to its
+ * right or under it is dark, else one with nothing to its left or over it is light (GDD-ART-05). The same rule as `body`, on whole pixels.
+ */
+function shaded(rows, [light, base, dark]) {
+  const g = new Grid(rows[0].length, rows.length);
+  const has = (x, y) => rows[y]?.[x] !== undefined && rows[y][x] !== '.';
+  rows.forEach((row, y) => [...row].forEach((ch, x) => has(x, y) && g.set(x, y, !has(x + 1, y) || !has(x, y + 1) ? dark : !has(x - 1, y) || !has(x, y - 1) ? light : base)));
+  return g;
+}
+
+/** A block as rows of characters: column `i` is painted from row `tops[i]` down to row `bottom` (inclusive). */
+function columns(tops, bottom) {
+  return Array.from({ length: bottom + 1 }, (_, y) => tops.map((t) => (y >= t ? '#' : '.')).join(''));
+}
+
+const TIMBER_SHADES = [TIMBER_LIT, TIMBER, TIMBER_DARK];
+
+/** An iron strap down column `x` (steel, lit) and `x + 1` (iron dark) over the painted pixels of `g`, from row `y0`. */
+function strap(g, x, y0 = 0) {
+  for (let y = y0; y < g.height; y++) {
+    if (g.get(x, y) !== null) g.set(x, y, STEEL);
+    if (g.get(x + 1, y) !== null) g.set(x + 1, y, IRON);
+  }
+}
+
+/**
+ * The wheel stop, a squat timber chock 16 x 14 drawing px (8 x 7 game px), narrow at the top and wide at its foot: timber lit on its upper left edge,
+ * timber dark along its right and under it, and an iron strap round its middle, steel on its lit side. Scenery, no outline.
+ */
+function chock() {
+  const edges = [[4, 11], [4, 11], [3, 12], [3, 12], [3, 12], [2, 13], [2, 13], [2, 13], [1, 14], [1, 14], [1, 14], [0, 15], [0, 15], [0, 15]];
+  const g = shaded(edges.map(([a, b]) => '.'.repeat(a) + '#'.repeat(b - a + 1) + '.'.repeat(15 - b)), TIMBER_SHADES);
+  strap(g, 7);
+  // A knot and two cracks of grain.
+  g.set(5, 6, TIMBER_DARK);
+  g.set(11, 4, TIMBER_DARK);
+  g.set(11, 9, TIMBER_DARK);
+  return g;
+}
+
+/**
+ * The broken stop, the chock's two halves lying apart on the rail in the same 32 x 16 drawing px cell: the left one stands on its foot with its top
+ * splintered, the right one has toppled and lies lower with its break facing the left, the strap torn in two, and a few splinters between and
+ * beside them. Scenery, no outline.
+ */
+function brokenChock() {
+  const g = new Grid(32, 16);
+  const left = shaded(columns([10, 8, 8, 6, 7, 5, 8, 9, 10, 12], 15), TIMBER_SHADES);
+  strap(left, 5, 6);
+  paste(g, left, 2, 0);
+  const right = shaded(columns([9, 8, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14], 15), TIMBER_SHADES);
+  strap(right, 4, 11);
+  paste(g, right, 19, 0);
+  for (const [x, y, colour] of [[14, 14, TIMBER_LIT], [15, 15, TIMBER], [16, 15, TIMBER_DARK], [17, 14, TIMBER_LIT], [31, 15, TIMBER_DARK], [0, 15, TIMBER], [18, 12, TIMBER_LIT], [18, 13, TIMBER]]) g.set(x, y, colour);
+  return g;
+}
+
+/** The pale sleepers of a drop spot, 24 x 6 drawing px: two like the rail's own (4 x 3 game px) 4 game px apart, mist white along the top and left, steel under. */
+function sleepers() {
+  const g = new Grid(24, 6);
+  for (const x0 of [0, 16]) {
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) g.set(x0 + x, y, y < 2 || x === 0 ? MIST : STEEL);
+  }
+  return g;
+}
+
+/** A brake shoe, 14 x 6 drawing px (7 x 3 game px) on the bottom of an 8 x 4 cell: a curved iron block, its top hollowed to the wheel's rim, steel along its top and lit end. */
+function shoe() {
+  const g = new Grid(16, 8);
+  const rows = columns([0, 0, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 0, 0], 5);
+  const has = (x, y) => rows[y]?.[x] === '#';
+  rows.forEach((row, y) => [...row].forEach((ch, x) => ch === '#' && g.set(1 + x, 2 + y, !has(x, y - 1) || x === 0 ? STEEL : IRON)));
+  return g;
+}
+
+/**
+ * A mote of the trusses' dust, 4 x 4 drawing px (2 x 2 game px): a fleck of peak lit of three game px with the bottom right one clear; the second frame, as it
+ * fades, two game px of it on a diagonal. No dark speck (it read as one of the shed wall's bolts), no outline.
+ */
+function mote(fading) {
+  return fromRows(fading ? ['PP..', 'PP..', '..PP', '..PP'] : ['PPPP', 'PPPP', 'PP..', 'PP..'], { P: PEAK_LIT });
+}
+
 /** One frame by name, in its cell. */
 function drawFrame(name) {
   const legend = { A: AMBER, M: MIST };
@@ -221,6 +317,13 @@ function drawFrame(name) {
     case 'purga0': return purga(0);
     case 'purga1': return purga(1);
     case 'purga2': return purga(2);
+    case 'stop': return inCell(chock(), 32, 16, true);
+    case 'stopBroken': return brokenChock();
+    case 'sleeper': return sleepers();
+    case 'shoe': return shoe();
+    case 'mote0': return mote(false);
+    case 'mote1': return mote(true);
+    case 'grit': return fromRows(['SS', 'SS', 'KK', 'KK'], { S: OCHRE_SHADE, K: ROCK_DEEP });
     default: {
       // The three studs all mist white (no steel shade), each with a glint a row above its middle.
       const g = new Grid(STUDS_AT.w, STUDS_AT.h);

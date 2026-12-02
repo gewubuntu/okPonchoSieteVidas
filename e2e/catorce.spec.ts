@@ -573,20 +573,25 @@ test('GDD-BOS-04 3-4 a lost life clears her effects', async ({ page }) => {
 test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await arena(page);
-  // Her slam's burst on screen (the sparks last 20 steps, the dust 24), the game left paused by the debug pause for the quit to start from.
+  // Her slam's burst on screen (the sparks last 20 steps, the dust 24) and both wheel stops broken, the game left paused by the debug pause for the
+  // quit to start from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), and her slam at the left
+  // wall (x 32) is the step her charge ends. Poncho is kept out of her lane (her slams drop the home tile he stands on).
   const onScreen = await page.evaluate(() => {
     const d = window.__PONCHO__!;
-    d.setCatorce(0);
+    d.setCatorce(2);
     let prev = d.catorce()!.mode;
     for (let n = 0; n < 400; n++) {
+      d.teleport(240, 40);
       d.step(1);
       const mode = d.catorce()!.mode;
-      if (prev === 'charge' && mode === 'rest') break;
+      if (prev === 'charge' && mode !== 'charge') break;
       prev = mode;
     }
-    return d.catorceFxDrawn()!.particles.length;
+    return { particles: d.catorceFxDrawn()!.particles.length, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()! };
   });
-  expect(onScreen).toBeGreaterThanOrEqual(8);
+  expect(onScreen.run).toMatchObject({ x: 32, hits: 2 });
+  expect(onScreen.particles).toBeGreaterThanOrEqual(8);
+  expect(onScreen.stops).toEqual(['stopBroken', 'stopBroken']);
   const seen = await page.evaluate(async () => {
     const d = window.__PONCHO__!;
     // Key taps in one task (L-006), and the next frame, as in the hit-stop test.
@@ -606,11 +611,297 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
     for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
     await io.frame();
     await io.frame();
-    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles };
+    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look) };
   });
   expect(seen.menu).toBeGreaterThan(0);
-  // The title over a fresh run: her phase 1 at its start, none of the burst.
+  // The title over a fresh run: her phase 1 at its start, none of the burst, and both wheel stops whole again.
   expect(seen.title).toBe(true);
   expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
   expect(seen.particles).toEqual([]);
+  expect(seen.stops).toEqual(['stop', 'stop']);
+});
+
+// GDD-BOS-04: the shed's floor and phase 3's turn (phase D3b), drawn only (the main session's readings, Proposed): the low rail wall to wall with a buffer
+// at each wall, the two wheel stops (whole, then broken by her first charge in phase 3) and the pale sleepers of the drop spots, her brake shoes dropped
+// as phase 3 starts, the dust from the trusses at her slams once a stop is broken, and the grit from a home tile's warning. Read back through
+// `catorceFxDrawn()` (`stops`, `sleepers`, `floor` and each particle's drawn bottom `y1`: an origin moves `y1` and not `y`, L-010), always in the same
+// callback as the state it must agree with (L-033). Her numbers: phase 3 runs at 150 px/s (2.5 px a step), her stops at 32 and 448, her box 64 wide.
+
+/**
+ * Runs in the page and takes nothing from this file. Phase 2 from its start, the left cart sent so that it hits her on her slam at the left stop (step 205:
+ * 55 steps after it is set rolling, one step after the slam), and her 60 steps of hurt to the step phase 3 starts. Poncho is put out of her lane on every
+ * step (above the floor, over the arena's middle): nothing in this test is his, and the home tile that her slams drop would otherwise leave him in it.
+ * Returns the steps taken and what was drawn on the last step of her hurt and on the step phase 3 starts.
+ */
+const intoPhase3 = () => {
+  const d = window.__PONCHO__!;
+  const go = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      d.teleport(240, 40);
+      d.step(1);
+    }
+  };
+  const read = () => {
+    const drawn = d.catorceDrawn()!;
+    const fx = d.catorceFxDrawn()!;
+    return { run: d.catorce()!, look: drawn.look, lamps: drawn.lamps, left: drawn.left, stops: fx.stops.map((s) => s.look), shoes: fx.particles.filter((p) => p.kind === 'shoe').map((p) => ({ x: p.x, y1: p.y1, look: p.look })), shake: d.shake() };
+  };
+  d.setCatorce(1);
+  go(205 - 54);
+  d.setCart(0, 'rolling', 16);
+  let n = 205 - 54;
+  while (n < 400 && d.catorce()!.hits < 2) {
+    go(1);
+    n++;
+  }
+  const hit = read();
+  let last = read();
+  while (n < 600 && d.catorce()!.mode === 'hurt') {
+    last = read();
+    go(1);
+    n++;
+  }
+  return { n, hit, last, first: read() };
+};
+
+test('GDD-BOS-04 3-4 the low rail lies wall to wall, a buffer at each wall, the wheel stops whole and the drop spots sleepers', async ({ page }) => {
+  const errors = await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(1);
+    return { fx: d.catorceFxDrawn()!, rails: d.rails() };
+  });
+  // The rail's `level` frame in all 30 columns, its top at y 204 (its rail ground 20 px down on the floor's top, 224), and a buffer at each wall: the left
+  // one mirrored at x 0, the right one at x 464 (a buffer is 16 wide), so that each one's plate faces into the shed as `railLook` draws a rail's end.
+  expect(seen.fx.floor).toEqual({ rails: 30, y: 204, buffers: [{ x: 0, flip: true }, { x: 464, flip: false }] });
+  // Both wheel stops whole, the middle of their 8 px at x 44 and 436 (40 to 48 and 432 to 440), their bottom on the floor; the pairs of pale sleepers
+  // centred on the drop spots, x 54.5 and 425.5, on the floor too.
+  expect(seen.fx.stops).toEqual([{ look: 'stop', x: 44, y: 224 }, { look: 'stop', x: 436, y: 224 }]);
+  expect(seen.fx.sleepers).toEqual([{ x: 54.5, y: 224 }, { x: 425.5, y: 224 }]);
+  // The two high rails' own images are not counted with the floor's (`no warning post is drawn` above reads the same).
+  expect(seen.rails).toMatchObject({ tiles: 12, brokenEnds: 2, buffers: 0, posts: 0 });
+  expect(errors).toEqual([]);
+});
+
+test("GDD-BOS-04 3-4 phase 3's first charge breaks the wheel stop ahead of her, shaking the shed 2 px", async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  const into = await page.evaluate(intoPhase3);
+  // She slammed at the left stop (x 80) and was hit there, so phase 3 starts at x 80 facing right (towards the farther stop, 448). On the step it starts
+  // her firebox door is open (her hurt frames are shut): her hurt's last step (age 59: floor(59 / 4) is even, white) is the white hurt frame with one lamp, the first of phase 3 her red telegraph's
+  // frame with one lamp. Her two brake shoes are at the floor's top less 4 px, drawn with their bottom there: 220, under her rear and front wheels
+  // (15 and 40 px in from her box's left, 48: x 63 and 88).
+  expect(into.hit.run).toMatchObject({ x: 80, mode: 'hurt', age: 0, hits: 2 });
+  expect(into.last.run).toMatchObject({ x: 80, mode: 'hurt', age: 59, hits: 2 });
+  expect([into.last.look, into.last.lamps]).toEqual(['hurtWhite1', 1]);
+  expect(into.last.shoes).toEqual([]);
+  expect(into.first.run).toMatchObject({ x: 80, mode: 'telegraph', age: 0, hits: 2, dir: 1 });
+  expect([into.first.look, into.first.lamps, into.first.left]).toEqual(['spinRed1_0', 1, false]);
+  expect(into.first.shoes).toEqual([{ x: 63, y1: 220, look: 'shoe' }, { x: 88, y1: 220, look: 'shoe' }]);
+  expect(into.first.stops).toEqual(['stop', 'stop']);
+  expect(into.first.shake).toBeNull();
+  // They fall in 6 steps: 222 at age 3 and on the floor from age 6, still there in the charge.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const go = () => {
+      d.teleport(240, 40);
+      d.step(1);
+    };
+    const shoes = () => d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'shoe').map((p) => p.y1);
+    const out: { age: number; shoes: number[] }[] = [];
+    for (let i = 1; i <= 6; i++) {
+      go();
+      out.push({ age: d.catorce()!.age, shoes: shoes() });
+    }
+    const falling = out;
+    // On to her charge's age 128: her box ends at 432, sharing only the stop's left edge, so the right stop still stands.
+    for (let n = 0; n < 400 && !(d.catorce()!.mode === 'charge' && d.catorce()!.age === 128); n++) go();
+    if (!(d.catorce()!.mode === 'charge' && d.catorce()!.age === 128)) throw new Error('her charge never reached age 128');
+    const before = { run: d.catorce()!, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), shake: d.shake(), shoes: shoes() };
+    // Age 129: x 402.5, her box to 434.5: the right stop breaks, and the shed shakes 2 px from this step (down, so the camera scrolls up).
+    go();
+    const fx = d.catorceFxDrawn()!;
+    const at = { run: d.catorce()!, stops: fx.stops.map((s) => s.look), shake: d.shake(), scroll: d.cameraScrollY() };
+    // The shake through its 10 steps.
+    const shakes = [{ offset: at.shake!.offset, scroll: at.scroll }];
+    for (let i = 0; i < 10; i++) {
+      go();
+      const s = d.shake();
+      shakes.push({ offset: s === null ? 0 : s.offset, scroll: d.cameraScrollY(), age: s?.age } as { offset: number; scroll: number });
+    }
+    const after = { shake: d.shake(), stops: d.catorceFxDrawn()!.stops.map((s) => s.look) };
+    // On to her slam at the right wall and the charge back: the left stop breaks when her box's left edge is 46.
+    let n = 0;
+    while (n < 400 && d.catorceFxDrawn()!.stops[0]!.look === 'stop') {
+      go();
+      n++;
+    }
+    const left = { n, run: d.catorce()!, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), shake: d.shake(), scroll: d.cameraScrollY() };
+    return { falling, before, at, shakes, after, left };
+  });
+  expect(seen.falling).toEqual([
+    { age: 1, shoes: [220 + 4 / 6, 220 + 4 / 6] },
+    { age: 2, shoes: [221 + 1 / 3, 221 + 1 / 3] },
+    { age: 3, shoes: [222, 222] },
+    { age: 4, shoes: [222 + 2 / 3, 222 + 2 / 3] },
+    { age: 5, shoes: [223 + 1 / 3, 223 + 1 / 3] },
+    { age: 6, shoes: [224, 224] },
+  ]);
+  expect(seen.before.run).toMatchObject({ mode: 'charge', age: 128, hits: 2, dir: 1 });
+  expect(seen.before.run.x).toBeCloseTo(400, 6);
+  expect(seen.before.stops).toEqual(['stop', 'stop']);
+  expect(seen.before.shake).toBeNull();
+  expect(seen.before.shoes).toEqual([224, 224]);
+  expect(seen.at.run).toMatchObject({ mode: 'charge', age: 129 });
+  expect(seen.at.run.x).toBeCloseTo(402.5, 6);
+  expect(seen.at.stops).toEqual(['stop', 'stopBroken']);
+  expect(seen.at.shake).toEqual({ px: 2, age: 0, dying: false, size: 2, offset: 2 });
+  expect(seen.at.scroll).toBe(-2);
+  // 2 px, the size it holds, down for 2 steps then up for 2 and so on (age 0 to 9), gone after its 10 steps; the camera scrolls the other way.
+  expect(seen.shakes.map((s) => s.offset)).toEqual([2, 2, -2, -2, 2, 2, -2, -2, 2, 2, 0]);
+  expect(seen.shakes.map((s) => s.scroll + 0)).toEqual([-2, -2, 2, 2, -2, -2, 2, 2, -2, -2, 0]);
+  expect(seen.after).toEqual({ shake: null, stops: ['stop', 'stopBroken'] });
+  // Her charge back from 448 at age 148 (x 78, her box's left edge 46, against the stop's 40 to 48; at 147 it was 48.5, which only touches): its own 2 px shake.
+  expect(seen.left.run).toMatchObject({ mode: 'charge', age: 148, dir: -1 });
+  expect(seen.left.run.x).toBeCloseTo(78, 6);
+  expect(seen.left.stops).toEqual(['stopBroken', 'stopBroken']);
+  expect(seen.left.shake).toEqual({ px: 2, age: 0, dying: false, size: 2, offset: 2 });
+  expect(seen.left.scroll).toBe(-2);
+  // Then her next slam at the left wall (x 32, her box 0 to 64) with a stop broken: eight motes of dust from the tie beam's underside (y 45) down by their own px, spread along her box.
+  const slam = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    const motes = () => d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'mote');
+    while (n < 400 && motes().length === 0) {
+      d.teleport(240, 40);
+      d.step(1);
+      n++;
+    }
+    // The floor dust of the same slam stands on its bottom (the left puff is past the wall and never born): at her right, 32 + 38 = 70, y 224.
+    const dust = d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'dust').map((p) => ({ x: p.x, y: p.y, y1: p.y1 }));
+    return { n, run: d.catorce()!, dust, motes: motes().map((p) => ({ x: p.x, y: p.y, y1: p.y1, look: p.look })) };
+  });
+  expect(slam.run).toMatchObject({ x: 32, hits: 2 });
+  expect(slam.dust).toEqual([{ x: 70, y: 224, y1: 224 }]);
+  expect(slam.motes.map((m) => m.x)).toEqual([4, 12, 20, 28, 36, 44, 52, 60]);
+  // Each from y 45 plus its own px (0, 6, 2, 9, 4, 1, 7, 3), so they hang in no line; y1 is 1 px lower (the mote's origin is its middle).
+  for (const [i, m] of slam.motes.entries()) expect(m, `mote at ${m.x}`).toMatchObject({ y: 45 + [0, 6, 2, 9, 4, 1, 7, 3][i]!, y1: 46 + [0, 6, 2, 9, 4, 1, 7, 3][i]!, look: 'mote0' });
+});
+
+test('GDD-BOS-04 3-4 the broken stops stay broken after a lost life in phase 3, and the shoes are gone', async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  await page.evaluate(intoPhase3);
+  // Both stops broken, as the test above gets there (the right one at her charge's age 129 and the left on her way back), her shoes on the floor.
+  const broken = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    let n = 0;
+    while (n < 600 && d.catorceFxDrawn()!.stops.some((s) => s.look === 'stop')) {
+      d.teleport(240, 40);
+      d.step(1);
+      n++;
+    }
+    const fx = d.catorceFxDrawn()!;
+    return { n, stops: fx.stops.map((s) => s.look), shoes: fx.particles.filter((p) => p.kind === 'shoe').map((p) => p.y1) };
+  });
+  expect(broken.stops).toEqual(['stopBroken', 'stopBroken']);
+  expect(broken.shoes).toEqual([224, 224]);
+  // Poncho in her lane at x 300 on the floor (as the lost-life test above): she takes a life from him on her way back from the left wall.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.teleport(300, 224);
+    let n = 0;
+    while (n < 600 && d.phase() !== 'respawning') {
+      d.step(1);
+      n++;
+    }
+    const read = () => {
+      const fx = d.catorceFxDrawn()!;
+      return { phase: d.phase(), stops: fx.stops.map((s) => s.look), shoes: fx.particles.filter((p) => p.kind === 'shoe').length, particles: fx.particles.length, shake: d.shake() };
+    };
+    const lost = { n, ...read(), hits: d.catorce()!.hits };
+    // Through the respawn and the restart: no shake on any step.
+    const shakes: unknown[] = [];
+    for (let i = 0; i < 100 && d.phase() !== 'playing'; i++) {
+      d.step(1);
+      shakes.push(d.shake());
+    }
+    const back = { ...read(), run: d.catorce()!, shakes };
+    const more: unknown[] = [];
+    for (let i = 0; i < 40; i++) {
+      d.step(1);
+      more.push(d.shake());
+    }
+    return { lost, back, more, after: read() };
+  });
+  expect(seen.lost.n).toBeLessThan(600);
+  // The step that takes the life: the effects are cleared (the shoes with them), the stops are drawn as they were.
+  expect(seen.lost).toMatchObject({ phase: 'respawning', stops: ['stopBroken', 'stopBroken'], shoes: 0, particles: 0, shake: null, hits: 2 });
+  // Back: phase 3 restarts at the right wall (x 448, her box over the right stop), both stops still broken, no shoe dropped again, and no shake ran: the
+  // right stop broke already, and the left one's stays.
+  expect(seen.back).toMatchObject({ phase: 'playing', stops: ['stopBroken', 'stopBroken'], shoes: 0 });
+  expect(seen.back.run).toMatchObject({ x: 448, mode: 'telegraph', age: 0, hits: 2, dir: -1 });
+  expect(seen.back.shakes.every((s) => s === null)).toBe(true);
+  expect(seen.more.every((s) => s === null)).toBe(true);
+  expect(seen.after).toMatchObject({ stops: ['stopBroken', 'stopBroken'], shoes: 0, shake: null });
+  // Her phase set back to the first draws both whole at once; set to the third, the right one broken at once (her box at 416 to 480 covers 432 to 440),
+  // the left one whole, and no shake.
+  const set = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(0);
+    const first = d.catorceFxDrawn()!.stops.map((s) => s.look);
+    d.setCatorce(2);
+    d.step(0);
+    return { first, third: d.catorceFxDrawn()!.stops.map((s) => s.look), shake: d.shake() };
+  });
+  expect(set).toEqual({ first: ['stop', 'stop'], third: ['stop', 'stopBroken'], shake: null });
+});
+
+test('GDD-BOS-04 3-4 the home tile her slam starts trickles grit through its warning', async ({ page }) => {
+  await arena(page);
+  // Phase 2 (as the home tile test above): her slam at the left stop on step 205 starts column 14's warning (x 224, its underside y 176). Poncho on the
+  // other tile (x 248). One reading after every step from the step before the slam: the grains drawn, each one's x and its bottom (`y1`).
+  const read = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(1);
+    d.teleport(248, 160);
+    let before = 0;
+    while (before < 400 && d.catorce()!.home[0] !== 'warning') {
+      d.step(1);
+      before++;
+    }
+    const grit = () => d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'grit').map((p) => ({ x: p.x, y1: p.y1 }));
+    const reads = Array.from({ length: 40 }, () => {
+      const row = { phase: d.homeDrawn()[0]!.phase, steps: d.homeDrawn()[0]!.steps, grit: grit() };
+      d.step(1);
+      return row;
+    });
+    return { before, reads };
+  });
+  expect(read.before).toBeLessThan(400);
+  const warning = read.reads.filter((r) => r.phase === 'warning');
+  expect(warning).toHaveLength(30);
+  // A grain at the tile's underside on the slam's step (warning step 30) and on every 6th step of it after (24, 18, 12 and 6, the step indexes 6, 12, 18 and
+  // 24 of the 30): at 3, 7, 11 and 14 px from the tile's left in turn (x 227, 231, 235, 238, then 227 again), falling 2 px a step from the underside (y 176)
+  // to the floor (224), which takes 24 steps. So 1 grain for steps 0 to 5, 2 for 6 to 11, 3 for 12 to 17, 4 for 18 to 23 (the first lands at 24 as the fifth is born), 4 after.
+  expect(warning.map((r) => r.steps)).toEqual(Array.from({ length: 30 }, (_, i) => 30 - i));
+  expect(warning.map((r) => r.grit.length)).toEqual([...Array(6).fill(1), ...Array(6).fill(2), ...Array(6).fill(3), ...Array(12).fill(4)]);
+  // Each grain stands on its bottom (an origin of 0.5 would put it 1 px lower): its bottom at 176 on its step and 2 px lower each step after.
+  expect(warning[0]!.grit).toEqual([{ x: 227, y1: 176 }]);
+  expect(warning[1]!.grit).toEqual([{ x: 227, y1: 178 }]);
+  expect(warning[6]!.grit).toEqual([{ x: 227, y1: 188 }, { x: 231, y1: 176 }]);
+  expect(warning[24]!.grit.map((g) => g.x)).toEqual([231, 235, 238, 227]);
+  // Under the tile's width (x 224 to 240), from its underside down to the floor, on every step of its warning.
+  for (const r of warning) for (const g of r.grit) expect(g.x >= 224 && g.x <= 240 && g.y1 >= 176 && g.y1 < 224, `${r.steps}: ${JSON.stringify(g)}`).toBe(true);
+  // None while the tile is idle: the step before the slam.
+  const idle = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(1);
+    d.teleport(248, 160);
+    d.step(100);
+    return { home: d.catorce()!.home, grit: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'grit').length };
+  });
+  expect(idle).toEqual({ home: ['idle', 'idle'], grit: 0 });
 });

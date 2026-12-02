@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,8 +7,9 @@ import { OUTLINE } from './enemies1/kit.mjs';
 import { BOX, drawLook, FRAME, LOOKS, lookParts, STACK, STUD_TOP, STUDS, WHEELS } from './catorce.mjs';
 import { drawFxSheet, FX_LOOKS, STUDS_AT } from './catorce-fx.mjs';
 import { buildCatorce, FX_FRAMES } from './make-catorce.mjs';
+import { drawMidCasa, ROOF } from './sierra-casa.mjs';
 import { SIERRA_PALETTE } from './sierra.mjs';
-import { CATORCE_FX } from '../../src/config/tuning';
+import { CATORCE, CATORCE_FX } from '../../src/config/tuning';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, lookOffset } from '../../src/ui/catorceLooks';
 
 // GDD-BOS-04: La Catorce's effects (her tells: smoke, steam, sparks, dust, white studs), drawn by scripts/art/catorce-fx.mjs in World 3's
@@ -56,7 +58,7 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
 
   it('GDD-BOS-04 the fx sheet', () => {
     // The looks, in the order the game names them.
-    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs']);
+    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit']);
     expect(CATORCE_FX_LOOKS).toEqual(FX_LOOKS);
     expect(Object.keys(FX_FRAMES)).toEqual(FX_LOOKS);
     // The scene cuts the sheet by `CATORCE_FX_FRAMES`, which it cannot take from the script: the same cells.
@@ -143,6 +145,125 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     const built = buildCatorce();
     expect(built['catorce-fx.png'].equals(readFileSync(join(dir, 'catorce-fx.png')))).toBe(true);
     expect([built['catorce-fx.png'].readUInt32BE(16), built['catorce-fx.png'].readUInt32BE(20)]).toEqual([sheet.width, sheet.height]);
+  });
+
+  it('GDD-BOS-04 the shed floor and turn frames: stops, pale sleepers, shoe, mote and grit', () => {
+    // The sheet grew by rows under the tells' (L-068: 576 x 316 art px, well under 4096), and the tells' cells are the pixels they were: the first 60 game
+    // px of rows (240 art px) hash as the sheet before this change (measured, 2026-12-02).
+    expect([sheet.width, sheet.height]).toEqual([576, 316]);
+    const rgba = Buffer.from(sheet.toRgba());
+    expect(createHash('sha256').update(rgba.subarray(0, 576 * 240 * 4)).digest('hex')).toBe('3dcc05f7c9c066abe58d996406f9d9d5e0b5e216348e344229cf51d1afe4a963');
+    const size = (look) => [FX_FRAMES[look].w, FX_FRAMES[look].h];
+    expect([size('stop'), size('stopBroken'), size('sleeper'), size('shoe'), size('mote0'), size('mote1'), size('grit')]).toEqual([[16, 8], [16, 8], [12, 3], [8, 4], [2, 2], [2, 2], [1, 2]]);
+    expect([FX_FRAMES.stop.y, FX_FRAMES.sleeper.y, FX_FRAMES.shoe.y, FX_FRAMES.mote0.y, FX_FRAMES.grit.y]).toEqual([60, 68, 71, 75, 77]);
+    const hex = SIERRA_PALETTE;
+    const colours = (look) => new Set(inCell(look).map(([px, py]) => sheet.get(px, py)));
+    /** The painted extent of `look`, game px from its cell's left and top: { x0, x1, y0, y1 } as half-open ranges, in drawing px halves. */
+    const reach = (look) => {
+      const { x, y } = FX_FRAMES[look];
+      const cells = inCell(look);
+      const xs = cells.map(([px]) => (px - x * K) / K);
+      const ys = cells.map(([, py]) => (py - y * K) / K);
+      return { x0: Math.min(...xs), x1: Math.max(...xs) + 1 / K, y0: Math.min(...ys), y1: Math.max(...ys) + 1 / K };
+    };
+    // The wheel stop: 8 x 7 game px in the middle 8 of its cell, on its bottom row, in timber with iron; the broken one stays inside the 16-px cell, lower, with a gap
+    // between its halves (a column of the cell empty), and on the bottom row.
+    expect(CATORCE_FX.stops).toEqual({ x: [40, 432], w: 8, h: 7 });
+    expect(reach('stop')).toEqual({ x0: 4, x1: 12, y0: 1, y1: 8 });
+    expect(colours('stop')).toEqual(new Set([hex.timberLit, hex.timber, hex.timberDark, hex.steel, ...[hex.ironDark]]));
+    const broken = reach('stopBroken');
+    expect([broken.x0 >= 0, broken.x1 <= 16, broken.y1, broken.y0 >= 2]).toEqual([true, true, 8, true]);
+    const { x: bx, y: by } = FX_FRAMES.stopBroken;
+    const emptyColumns = [...Array(16).keys()].filter((c) => painted((bx + c) * K, by * K, (bx + c + 1) * K, (by + 8) * K).length === 0);
+    expect(emptyColumns.length).toBeGreaterThanOrEqual(1);
+    expect(emptyColumns.some((c) => c > broken.x0 && c < broken.x1)).toBe(true);
+    // Her phase 1 and 2 stops (x 80 and 400, her box 64 wide) end where the stop's box starts: 48 and 432.
+    expect([CATORCE.stops[0][0] - CATORCE.width / 2, CATORCE.stops[0][1] + CATORCE.width / 2]).toEqual([CATORCE_FX.stops.x[0] + CATORCE_FX.stops.w, CATORCE_FX.stops.x[1]]);
+    // The pale sleepers: two of 4 x 3 game px, 4 apart (middles 8 apart, `dropSleepers.gap`), mist white and steel only.
+    expect(CATORCE_FX.dropSleepers).toEqual({ x: [54.5, 425.5], gap: 8 });
+    expect(reach('sleeper')).toEqual({ x0: 0, x1: 12, y0: 0, y1: 3 });
+    const { x: sx, y: sy } = FX_FRAMES.sleeper;
+    const band = (c0, c1) => painted((sx + c0) * K, sy * K, (sx + c1) * K, (sy + 3) * K).length;
+    expect([band(0, 4), band(4, 8), band(8, 12)]).toEqual([4 * 3 * 16, 0, 4 * 3 * 16]);
+    expect(CATORCE_FX.dropSleepers.gap).toBe(4 + 4);
+    expect(colours('sleeper')).toEqual(new Set([hex.mistWhite, hex.steel]));
+    // The brake shoe: 7 x 3 game px on the bottom of its 8 x 4 cell, in iron dark with a steel rim.
+    expect(reach('shoe')).toEqual({ x0: 0.5, x1: 7.5, y0: 1, y1: 4 });
+    expect(colours('shoe')).toEqual(new Set([hex.steel, hex.ironDark]));
+    // A wheel's middle is 4 px over the floor (the wheels are 8 px across): the shoe starts there.
+    expect(CATORCE_FX.shoe).toEqual({ fallSteps: 6, wheels: [0, 2], drop: 4 });
+    // A mote of dust: 2 x 2 game px in peak lit alone (no dark speck: it read as a bolt of the shed's wall); its second frame two of its game px on a diagonal.
+    expect(colours('mote0')).toEqual(new Set([hex.peakLit]));
+    expect(colours('mote1')).toEqual(new Set([hex.peakLit]));
+    const m0 = inCell('mote0').length;
+    const m1 = inCell('mote1');
+    expect(m1.length).toBeLessThan(m0);
+    const { x: mx, y: my } = FX_FRAMES.mote1;
+    for (const [px, py] of m1) expect((Math.floor((px - mx * K) / K) + Math.floor((py - my * K) / K)) % 2, `mote1 ${px},${py}`).toBe(0);
+    // A grain of grit: 1 x 2 game px, ochre shade over rock deep.
+    expect(reach('grit')).toEqual({ x0: 0, x1: 1, y0: 0, y1: 2 });
+    expect(colours('grit')).toEqual(new Set([hex.ochreShade, hex.rockDeep]));
+    // Light from the upper left (GDD-ART-05), on the drawing px grid (2 art px; a game px is 2 x 2 of them) of each cell:
+    const dp = (look, x, y) => sheet.get(FX_FRAMES[look].x * K + x * 2, FX_FRAMES[look].y * K + y * 2);
+    const rowsOf = (look, w, h) => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => dp(look, x, y)));
+    // - the chock (its 16 x 14 drawing px at columns 8 to 23, rows 2 to 15 of the cell): its top row and its leftmost pixel of each row timber lit, its rightmost
+    //   pixel of each row and its bottom row timber dark, the iron strap in columns 15 and 16 (steel, then iron dark) through every row but the top.
+    const chock = rowsOf('stop', 32, 16);
+    for (const [y, row] of chock.entries()) {
+      const xs = row.flatMap((c, x) => (c === null ? [] : [x]));
+      if (y < 2) {
+        expect(xs, `stop row ${y}`).toEqual([]);
+        continue;
+      }
+      expect(row[xs[0]], `stop row ${y} lit end`).toBe(y === 15 ? hex.timberDark : hex.timberLit);
+      expect(row[xs.at(-1)], `stop row ${y} dark end`).toBe(hex.timberDark);
+      if (y > 2) expect([row[15], row[16]], `stop row ${y} strap`).toEqual([hex.steel, hex.ironDark]);
+    }
+    expect(chock[2].filter((c) => c !== null).slice(0, -1).every((c) => [hex.timberLit, hex.steel, hex.ironDark].includes(c))).toBe(true);
+    expect(chock[15].filter((c) => c !== null).every((c) => [hex.timberDark, hex.steel, hex.ironDark].includes(c))).toBe(true);
+    // - the broken halves: each column's topmost pixel timber lit or steel, its bottom row timber dark or iron.
+    const parts = rowsOf('stopBroken', 32, 16);
+    for (let x = 0; x < 32; x++) {
+      const ys = parts.flatMap((row, y) => (row[x] === null ? [] : [y]));
+      if (ys.length === 0) continue;
+      expect([hex.timberLit, hex.steel, hex.ironDark, hex.timber, hex.timberDark].includes(parts[ys[0]][x]), `broken column ${x} top`).toBe(true);
+    }
+    // - the pale sleepers (24 x 6 drawing px): mist white along the top two rows and down each sleeper's left column, steel in the rest.
+    const pale = rowsOf('sleeper', 24, 6);
+    for (const [y, row] of pale.entries()) for (const [x, c] of row.entries()) expect(c, `sleeper ${x},${y}`).toBe(x % 16 >= 8 ? null : y < 2 || x % 16 === 0 ? hex.mistWhite : hex.steel);
+    // - the shoe (14 x 6 drawing px at column 1, row 2 of its 16 x 8): steel along the top of each column and down its lit end, iron dark below.
+    const iron = rowsOf('shoe', 16, 8);
+    for (let x = 1; x < 15; x++) {
+      const ys = iron.flatMap((row, y) => (row[x] === null ? [] : [y]));
+      expect([iron[ys[0]][x], ys.at(-1)], `shoe column ${x}`).toEqual([hex.steel, 7]);
+      expect(ys.slice(1).every((y) => iron[y][x] === (x === 1 ? hex.steel : hex.ironDark)), `shoe column ${x} body`).toBe(true);
+    }
+    expect([iron[2][0], iron[2][15]]).toEqual([null, null]);
+    // - the mote (4 x 4 drawing px: three of its four game px lit, the bottom right clear; fading, the diagonal of two) and the grit (2 x 4: ochre shade over rock deep).
+    const motePic = (look) => rowsOf(look, 4, 4).map((r) => r.map((c) => (c === null ? '.' : c === hex.peakLit ? 'P' : '?')).join(''));
+    expect(motePic('mote0')).toEqual(['PPPP', 'PPPP', 'PP..', 'PP..']);
+    expect(motePic('mote1')).toEqual(['PP..', 'PP..', '..PP', '..PP']);
+    expect(rowsOf('grit', 2, 4).map((r) => r.map((c) => (c === hex.ochreShade ? 'S' : c === hex.rockDeep ? 'K' : '.')).join(''))).toEqual(['SS', 'SS', 'KK', 'KK']);
+    // The two stop frames differ, and the mote's.
+    const picture = (look) => inCell(look).map(([px, py]) => `${px - FX_FRAMES[look].x * K},${py - FX_FRAMES[look].y * K},${sheet.get(px, py)}`).join(' ');
+    expect(new Set(['stop', 'stopBroken'].map(picture)).size).toBe(2);
+    expect(new Set(['mote0', 'mote1'].map(picture)).size).toBe(2);
+  });
+
+  it("GDD-BOS-04 the trusses' dust leaves the tie beam's underside, measured on the shed's wall", () => {
+    // The shed's back wall (`drawMidCasa`, art px, 4 to a game px) at a column clear of arches: the tie beam is timber over its rows, and the first row below it is
+    // the stone's top course. Measured 2026-12-02: the beam's last timber row is game y 44 (ROOF.bottom 40 + 5 - 1), so its underside is y 45.
+    const wall = drawMidCasa();
+    const x = 100 * 4 + 1;
+    const timber = new Set([SIERRA_PALETTE.timberLit, SIERRA_PALETTE.timber, SIERRA_PALETTE.timberDark].map((c) => c.toLowerCase()));
+    let last = 0;
+    for (let y = 0; y < 60; y++) if (timber.has(String(wall.get(x, y * 4 + 1)).toLowerCase())) last = y;
+    expect(last).toBe(44);
+    expect(ROOF.bottom + ROOF.beam).toBe(45);
+    expect(CATORCE_FX.truss.y).toBe(last + 1);
+    expect(CATORCE_FX.truss).toMatchObject({ y: 45, count: 8, dy: [0, 6, 2, 9, 4, 1, 7, 3], fall: [34, 46, 40, 50, 36, 44, 38, 48], life: 150, frame: 75 });
+    for (const table of [CATORCE_FX.truss.dy, CATORCE_FX.truss.fall, CATORCE_FX.truss.sway]) expect(table).toHaveLength(CATORCE_FX.truss.count);
+    expect(CATORCE_FX.grit).toEqual({ every: 6, at: [3, 7, 11, 14], fall: 120 });
   });
 
   it('GDD-BOS-04 the studs overlay covers her studs', () => {
