@@ -132,6 +132,9 @@ let signerOverride: WalletSigner | null = null;
 /** The current wallet session state for `PlayerView` and `PlayScene`. */
 export const walletSession = (): WalletSession => current;
 
+/** Current auth epoch counter so in-session async work can detect sign-out or superseding auth transitions. */
+export const walletEpoch = (): number => epoch;
+
 /** Dev/test hook to swap accounts, simulate cancel/failure, or reset to the default dev fake wallet (`null`). */
 export function setWalletSigner(signer: WalletSigner | `0x${string}` | null): void {
   if (signer === null) signerOverride = null;
@@ -148,11 +151,26 @@ export function resetWalletForTest(): void {
 }
 
 /** Restores a returning player's session on boot with no prompt (GDD-CHAIN-02). Stale answers never overwrite newer actions. */
-export async function loadWalletSession(fetchFn: SessionFetch = (url, init) => fetch(url, init)): Promise<void> {
+export async function loadWalletSession(
+  fetchFn: SessionFetch = (url, init) => fetch(url, init),
+  onRestore?: (wallet: string, fetchFn: SessionFetch) => Promise<void>,
+): Promise<void> {
   const token = ++epoch;
   const read = await readWalletSession(fetchFn);
   if (token !== epoch) return;
-  current = read.ok && read.wallet !== null ? { status: 'wallet', wallet: read.wallet } : { status: 'guest' };
+  if (read.ok && read.wallet !== null) {
+    if (onRestore) {
+      try {
+        await onRestore(read.wallet, fetchFn);
+      } catch {
+        // sync error must not block session restore
+      }
+    }
+    if (token !== epoch) return;
+    current = { status: 'wallet', wallet: read.wallet };
+  } else {
+    current = { status: 'guest' };
+  }
 }
 
 /**
@@ -164,6 +182,7 @@ export async function startWalletSignIn(deps: {
   fetchFn?: SessionFetch;
   signer?: WalletSigner;
   now?: () => number;
+  onSignedIn?: (wallet: string, fetchFn: SessionFetch) => Promise<void>;
 }): Promise<void> {
   if (current.status !== 'guest') return;
   const token = ++epoch;
@@ -172,7 +191,19 @@ export async function startWalletSignIn(deps: {
   const signer = deps.signer ?? signerOverride ?? createFakeWallet();
   const result = await signInWallet({ fetchFn, signer, site: deps.site, ...(deps.now ? { now: deps.now } : {}) });
   if (token !== epoch) return;
-  current = result.ok ? { status: 'wallet', wallet: result.wallet } : { status: 'guest' };
+  if (result.ok) {
+    if (deps.onSignedIn) {
+      try {
+        await deps.onSignedIn(result.wallet, fetchFn);
+      } catch {
+        // sync error must not wedge signingIn
+      }
+    }
+    if (token !== epoch) return;
+    current = { status: 'wallet', wallet: result.wallet };
+  } else {
+    current = { status: 'guest' };
+  }
 }
 
 /**

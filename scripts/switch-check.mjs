@@ -14,10 +14,11 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * Texts only code behind the switch puts into a bundle: the game server's API paths (`src/chain/serverConfig.ts`), `hiloCount`, a
  * property name of the scene's record header (GDD-TEC-09, `src/chain/recording.ts`; a property name survives minifying),
  * `connectWallet`, a property name of the player screen's texts (GDD-UI-06, `src/chain/text.ts`), `account`, the first of the player
- * screen's rows (GDD-UI-06, `src/chain/player.ts`), and `sign-in/nonce`, the nonce path of `src/chain/wallet.ts` (GDD-CHAIN-02), each a
+ * screen's rows (GDD-UI-06, `src/chain/player.ts`), `sign-in/nonce`, the nonce path of `src/chain/wallet.ts` (GDD-CHAIN-02), and
+ * `:wallet:`, the per-wallet slot key infix of `src/chain/walletSave.ts` (GDD-PRG-02, GDD-CHAIN-02), each a
  * name in no text and no other marker, so the check sees every module a build could keep on its own (L-114).
  */
-export const MARKERS = ['/api/v1/', 'hiloCount', 'connectWallet', 'account', 'sign-in/nonce'];
+export const MARKERS = ['/api/v1/', 'hiloCount', 'connectWallet', 'account', 'sign-in/nonce', ':wallet:'];
 
 /** The markers found in any of `texts`, in the order of MARKERS. */
 export const chainTraces = (texts) => MARKERS.filter((marker) => texts.some((text) => text.includes(marker)));

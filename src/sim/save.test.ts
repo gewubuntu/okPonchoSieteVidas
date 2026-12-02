@@ -14,9 +14,9 @@ const en = (master: number, effects: number): Settings => ({ master, effects, la
 
 describe('GDD-PRG-02 saved settings', () => {
   it('the settings read back as saved', () => {
-    expect(read(saveText({ settings: { master: 3, effects: 7, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null }))).toEqual(en(3, 7));
-    expect(saveText({ settings: { master: 3, effects: 7, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null })).toBe('{"version":1,"settings":{"master":3,"effects":7,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":false,"worldLives":{},"worldAt":{}},"levels":{},"run":null}');
-    expect(read(saveText({ settings: { master: 0, effects: 0, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null }))).toEqual(en(0, 0));
+    expect(read(saveText({ settings: { master: 3, effects: 7, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null }))).toEqual(en(3, 7));
+    expect(saveText({ settings: { master: 3, effects: 7, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null })).toBe('{"version":1,"settings":{"master":3,"effects":7,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":false,"worldLives":{},"worldAt":{},"worldSavedAt":{}},"levels":{},"run":null}');
+    expect(read(saveText({ settings: { master: 0, effects: 0, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null }))).toEqual(en(0, 0));
   });
 
   it('nothing saved opens with the defaults', () => {
@@ -48,11 +48,11 @@ const withProgress = (progress: unknown) => JSON.stringify({ version: 1, setting
 
 describe('GDD-PRG-02 save', () => {
   it('GDD-PRG-02 a save with progress.tutorialPlayed true reads as played', () => {
-    expect(readSave(withProgress({ tutorialPlayed: true }))).toEqual({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: {}, run: null });
+    expect(readSave(withProgress({ tutorialPlayed: true }))).toEqual({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null });
   });
 
   it('GDD-PRG-02 a settings-only save reads as not played and keeps its settings', () => {
-    expect(readSave('{"version":1,"settings":{"master":3,"effects":7}}')).toEqual({ settings: en(3, 7), tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null });
+    expect(readSave('{"version":1,"settings":{"master":3,"effects":7}}')).toEqual({ settings: en(3, 7), tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null });
   });
 
   it('GDD-PRG-02 anything but true in tutorialPlayed reads as not played', () => {
@@ -62,14 +62,14 @@ describe('GDD-PRG-02 save', () => {
   });
 
   it('GDD-PRG-02 nothing saved or unreadable gives the default save', () => {
-    expect(DEFAULT_SAVE).toEqual({ settings: en(10, 10), tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null });
+    expect(DEFAULT_SAVE).toEqual({ settings: en(10, 10), tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null });
     expect(readSave(null)).toEqual(DEFAULT_SAVE);
     expect(readSave('{"version":2,"settings":{"master":3,"effects":3},"progress":{"tutorialPlayed":true}}')).toEqual(DEFAULT_SAVE);
   });
 
   it('GDD-PRG-02 saveText writes the settings and the progress, and reads back the same', () => {
-    const data = { settings: en(4, 9), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: {}, run: null };
-    expect(saveText(data)).toBe('{"version":1,"settings":{"master":4,"effects":9,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{}},"levels":{},"run":null}');
+    const data = { settings: en(4, 9), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
+    expect(saveText(data)).toBe('{"version":1,"settings":{"master":4,"effects":9,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{},"worldSavedAt":{}},"levels":{},"run":null}');
     expect(readSave(saveText(data))).toEqual(data);
   });
 });
@@ -79,7 +79,7 @@ const withOpacity = (buttonOpacity: unknown) => JSON.stringify({ version: 1, set
 describe('GDD-PRG-02 Button opacity is saved', () => {
   it('it is written and read back', () => {
     for (const buttonOpacity of ['low', 'medium', 'high'] as const) {
-      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity, layout: 'standard' as const, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity, layout: 'standard' as const, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
       expect(JSON.parse(saveText(data)).settings, buttonOpacity).toMatchObject({ buttonOpacity });
       expect(readSave(saveText(data), 'en').settings, buttonOpacity).toEqual(data.settings);
     }
@@ -102,7 +102,7 @@ const withShake = (shake: unknown) => JSON.stringify({ version: 1, settings: { m
 describe('GDD-PRG-02 Screen shake is saved', () => {
   it('GDD-PRG-02 the save keeps Screen shake', () => {
     for (const shake of ['on', 'off'] as const) {
-      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity: 'low' as const, layout: 'mirrored' as const, shake }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity: 'low' as const, layout: 'mirrored' as const, shake }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
       expect(JSON.parse(saveText(data)).settings, shake).toMatchObject({ shake });
       expect(readSave(saveText(data), 'en').settings, shake).toEqual(data.settings);
     }
@@ -126,7 +126,7 @@ const withLayout = (layout: unknown) => JSON.stringify({ version: 1, settings: {
 describe('GDD-PRG-02 Layout is saved', () => {
   it('both values round-trip', () => {
     for (const layout of ['standard', 'mirrored'] as const) {
-      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity: 'low' as const, layout, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+      const data = { settings: { master: 3, effects: 7, language: 'es' as const, buttonOpacity: 'low' as const, layout, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
       expect(JSON.parse(saveText(data)).settings, layout).toMatchObject({ layout });
       expect(readSave(saveText(data), 'en').settings, layout).toEqual(data.settings);
     }
@@ -148,17 +148,17 @@ const withLanguage = (language: unknown) => JSON.stringify({ version: 1, setting
 
 describe('GDD-PRG-02 the saved language', () => {
   it('saveText writes the language', () => {
-    expect(saveText({ settings: { master: 7, effects: 10, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null })).toBe(
-      '{"version":1,"settings":{"master":7,"effects":10,"language":"de","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":false,"worldLives":{},"worldAt":{}},"levels":{},"run":null}',
+    expect(saveText({ settings: { master: 7, effects: 10, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null })).toBe(
+      '{"version":1,"settings":{"master":7,"effects":10,"language":"de","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":false,"worldLives":{},"worldAt":{},"worldSavedAt":{}},"levels":{},"run":null}',
     );
   });
 
   it('a saved language reads back', () => {
     for (const language of ['en', 'es', 'de'] as const) {
-      const data = { settings: { master: 7, effects: 3, language, buttonOpacity: 'medium' as const, layout: 'standard' as const, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null };
+      const data = { settings: { master: 7, effects: 3, language, buttonOpacity: 'medium' as const, layout: 'standard' as const, shake: 'on' as const }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
       expect(readSave(saveText(data), 'en'), language).toEqual(data);
     }
-    expect(readSave(saveText({ settings: { master: 7, effects: 3, language: 'es', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: {}, run: null }), 'de').settings.language).toBe('es');
+    expect(readSave(saveText({ settings: { master: 7, effects: 3, language: 'es', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null }), 'de').settings.language).toBe('es');
   });
 
   it('no save gives the fallback language', () => {
@@ -186,22 +186,22 @@ const readLevel = (levels: unknown) => readSave(saved(levels), 'en', COUNTS).lev
 
 describe('GDD-PRG-02 progress', () => {
   it('GDD-PRG-02 levels round-trip', () => {
-    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: null };
+    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: null };
     expect(saveText(data)).toBe(
-      '{"version":1,"settings":{"master":4,"effects":6,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{}},"levels":{"0-1":{"hilos":"1010","medal":"silver","bestSteps":8040,"cleared":true}},"run":null}',
+      '{"version":1,"settings":{"master":4,"effects":6,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{},"worldSavedAt":{}},"levels":{"0-1":{"hilos":"1010","medal":"silver","bestSteps":8040,"cleared":true}},"run":null}',
     );
     expect(readSave(saveText(data), 'en', COUNTS)).toEqual(data);
   });
 
   it('GDD-PRG-02 an entry with no medal and no time is written as null and reads back as none', () => {
-    const data = { settings: en(4, 6), tutorialPlayed: false, worldLives: {}, worldAt: {}, levels: { '0-1': NOTHING }, run: null };
+    const data = { settings: en(4, 6), tutorialPlayed: false, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': NOTHING }, run: null };
     expect(saveText(data)).toContain('"0-1":{"hilos":"0000","medal":null,"bestSteps":null,"cleared":false}');
     expect(readSave(saveText(data), 'en', COUNTS)).toEqual(data);
   });
 
   it('GDD-PRG-02 an old save without levels reads as nothing saved', () => {
     const old = readSave('{"version":1,"settings":{"master":3,"effects":7,"language":"de"},"progress":{"tutorialPlayed":true}}', 'en', COUNTS);
-    expect(old).toEqual({ settings: { master: 3, effects: 7, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: {}, run: null });
+    expect(old).toEqual({ settings: { master: 3, effects: 7, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: null });
     expect(readSave(null, 'en', COUNTS).levels).toEqual({});
     expect(DEFAULT_SAVE.levels).toEqual({});
   });
@@ -246,9 +246,9 @@ describe('GDD-PRG-02 progress', () => {
   });
 
   it('GDD-PRG-02 saving the settings keeps the levels', () => {
-    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: null }), 'en', COUNTS);
+    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: null }), 'en', COUNTS);
     const again = readSave(saveText({ ...first, settings: en(1, 2) }), 'en', COUNTS);
-    expect(again).toEqual({ settings: en(1, 2), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: null });
+    expect(again).toEqual({ settings: en(1, 2), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: null });
   });
 });
 
@@ -340,16 +340,16 @@ const readRun = (run: unknown) => readSave(withRun(run), 'en', COUNTS, OFRENDA_C
 
 describe('GDD-PRG-02 saved run', () => {
   it('GDD-PRG-02 saved run round-trips', () => {
-    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: {}, run: RUN };
+    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: {}, run: RUN };
     expect(saveText(data)).toBe(
-      '{"version":1,"settings":{"master":4,"effects":6,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{}},"levels":{},"run":{"level":"0-1","checkpoint":1,"lives":5,"livesIn":6,"used":["ofrenda:0-1-1","ofrenda:0-1-2"],"hilos":"1011","clock":4210}}',
+      '{"version":1,"settings":{"master":4,"effects":6,"language":"en","buttonOpacity":"medium","layout":"standard","shake":"on"},"progress":{"tutorialPlayed":true,"worldLives":{},"worldAt":{},"worldSavedAt":{}},"levels":{},"run":{"level":"0-1","checkpoint":1,"lives":5,"livesIn":6,"used":["ofrenda:0-1-1","ofrenda:0-1-2"],"hilos":"1011","clock":4210}}',
     );
     expect(readSave(saveText(data), 'en', COUNTS, OFRENDA_COUNTS)).toEqual(data);
   });
 
   it('GDD-PRG-02 saved run: an old save without run reads as none and keeps the rest', () => {
     const old = '{"version":1,"settings":{"master":3,"effects":7,"language":"de"},"progress":{"tutorialPlayed":true},"levels":{"0-1":{"hilos":"1010","medal":"silver","bestSteps":8040,"cleared":true}}}';
-    expect(readSave(old, 'en', COUNTS, OFRENDA_COUNTS)).toEqual({ settings: { master: 3, effects: 7, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: null });
+    expect(readSave(old, 'en', COUNTS, OFRENDA_COUNTS)).toEqual({ settings: { master: 3, effects: 7, language: 'de', buttonOpacity: 'medium', layout: 'standard', shake: 'on' }, tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: null });
     expect(DEFAULT_SAVE.run).toBeNull();
     expect(readSave(null, 'en', COUNTS, OFRENDA_COUNTS).run).toBeNull();
     for (const run of [null, 5, 'x', true, []]) expect(readRun(run), JSON.stringify(run)).toBeNull();
@@ -396,9 +396,9 @@ describe('GDD-PRG-02 saved run', () => {
   });
 
   it('GDD-PRG-02 saved run: saving the settings or the progress keeps the run', () => {
-    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: RUN }), 'en', COUNTS, OFRENDA_COUNTS);
+    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: RUN }), 'en', COUNTS, OFRENDA_COUNTS);
     const again = readSave(saveText({ ...first, settings: en(1, 2) }), 'en', COUNTS, OFRENDA_COUNTS);
-    expect(again).toEqual({ settings: en(1, 2), tutorialPlayed: true, worldLives: {}, worldAt: {}, levels: { '0-1': SILVER }, run: RUN });
+    expect(again).toEqual({ settings: en(1, 2), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: {}, levels: { '0-1': SILVER }, run: RUN });
     expect(readSave(saveText({ ...first, run: null }), 'en', COUNTS, OFRENDA_COUNTS).run).toBeNull();
   });
 });
@@ -425,8 +425,8 @@ describe('GDD-PRG-02 hilos kept when the last life is lost', () => {
 
 describe('GDD-LIFE-05 the lives saved per world', () => {
   it('GDD-LIFE-05 World 1 lives are written in progress and read back, 0 too', () => {
-    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 4 }, worldAt: {}, levels: {}, run: null };
-    expect(saveText(data)).toContain('"progress":{"tutorialPlayed":true,"worldLives":{"1":4},"worldAt":{}}');
+    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 4 }, worldAt: {}, worldSavedAt: {}, levels: {}, run: null };
+    expect(saveText(data)).toContain('"progress":{"tutorialPlayed":true,"worldLives":{"1":4},"worldAt":{},"worldSavedAt":{}}');
     expect(readSave(saveText(data), 'en', {}, {}, [1])).toEqual(data);
     expect(readSave(saveText({ ...data, worldLives: { '1': 0 } }), 'en', {}, {}, [1]).worldLives).toEqual({ '1': 0 });
   });
@@ -445,7 +445,7 @@ describe('GDD-LIFE-05 the lives saved per world', () => {
   });
 
   it('GDD-PRG-02 saving the settings keeps the world lives', () => {
-    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 2 }, worldAt: {}, levels: {}, run: null }), 'en', {}, {}, [1]);
+    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 2 }, worldAt: {}, worldSavedAt: {}, levels: {}, run: null }), 'en', {}, {}, [1]);
     expect(readSave(saveText({ ...first, settings: en(1, 2) }), 'en', {}, {}, [1]).worldLives).toEqual({ '1': 2 });
   });
 });
@@ -469,7 +469,7 @@ const runRead = (worldAt: unknown, worlds: readonly number[] = [1]) => readSave(
 describe('GDD-PRG-02 the level each world run has reached', () => {
   it('GDD-PRG-02 worldAt is read back', () => {
     expect(readSave(withReach({ '1': '1-2' }), 'en', COUNTS, {}, [1], WORLD_LEVELS)).toMatchObject({ worldAt: { '1': '1-2' } });
-    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 3 }, worldAt: { '1': '1-2' }, levels: {}, run: null };
+    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 3 }, worldAt: { '1': '1-2' }, worldSavedAt: {}, levels: {}, run: null };
     expect(readSave(saveText(data), 'en', {}, {}, [1], WORLD_LEVELS)).toEqual(data);
   });
 
@@ -486,7 +486,38 @@ describe('GDD-PRG-02 the level each world run has reached', () => {
   });
 
   it('GDD-PRG-02 saving the settings keeps worldAt', () => {
-    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: { '1': '1-2' }, levels: {}, run: null }), 'en', {}, {}, [1], WORLD_LEVELS);
+    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: { '1': '1-2' }, worldSavedAt: {}, levels: {}, run: null }), 'en', {}, {}, [1], WORLD_LEVELS);
     expect(readSave(saveText({ ...first, settings: en(1, 2) }), 'en', {}, {}, [1], WORLD_LEVELS).worldAt).toEqual({ '1': '1-2' });
+  });
+});
+
+/** A save whose progress keeps `worldSavedAt` (GDD-PRG-02, GDD-TEC-10). */
+const withStamped = (worldSavedAt: unknown) => JSON.stringify({ version: 1, settings: { master: 4, effects: 6 }, progress: { tutorialPlayed: true, worldSavedAt }, levels: {} });
+const stampedRead = (worldSavedAt: unknown, worlds: readonly number[] = [1, 2, 3]) => readSave(withStamped(worldSavedAt), 'en', COUNTS, {}, worlds).worldSavedAt;
+
+describe('GDD-PRG-02 worldSavedAt', () => {
+  it('GDD-PRG-02 worldSavedAt is read back and round-trips through saveText', () => {
+    const stamps = { '1': 0, '2': 1_700_000_000_000, '3': Number.MAX_SAFE_INTEGER };
+    expect(stampedRead(stamps)).toEqual(stamps);
+    const data = { settings: en(4, 6), tutorialPlayed: true, worldLives: { '1': 5, '2': 3 }, worldAt: { '1': '1-2' }, worldSavedAt: stamps, levels: {}, run: null };
+    expect(readSave(saveText(data), 'en', {}, {}, [1, 2, 3], WORLD_LEVELS)).toEqual(data);
+  });
+
+  it('GDD-PRG-02 invalid worldSavedAt entries are dropped', () => {
+    expect(stampedRead({ '1': -1, '2': 1.5, '3': Number.MAX_SAFE_INTEGER + 1, '9': 1000 })).toEqual({});
+    for (const bad of ['1000', null, true, {}, []]) expect(stampedRead({ '1': bad }), JSON.stringify(bad)).toEqual({});
+    for (const bad of [5, 'x', null, true, [100, 200]]) expect(stampedRead(bad), JSON.stringify(bad)).toEqual({});
+    for (const badProgress of [null, true, 'x']) expect(readSave(withProgress(badProgress), 'en', COUNTS, {}, [1]).worldSavedAt).toEqual({});
+    expect(readSave('{"version":1,"settings":{"master":4,"effects":6}}', 'en', COUNTS, {}, [1]).worldSavedAt).toEqual({});
+    expect(stampedRead({ '1': 500, '9': 1000 }, [1])).toEqual({ '1': 500 });
+    expect(stampedRead({ '1': 500 }, [])).toEqual({});
+  });
+
+  it('GDD-PRG-02 a save without worldSavedAt reads empty and saving settings keeps worldSavedAt', () => {
+    expect(readSave(saved({}), 'en', COUNTS, {}, [1, 2]).worldSavedAt).toEqual({});
+    expect(readSave(null, 'en', COUNTS, {}, [1, 2]).worldSavedAt).toEqual({});
+    expect(DEFAULT_SAVE.worldSavedAt).toEqual({});
+    const first = readSave(saveText({ settings: en(4, 6), tutorialPlayed: true, worldLives: {}, worldAt: {}, worldSavedAt: { '1': 1_700_000_000_000 }, levels: {}, run: null }), 'en', {}, {}, [1]);
+    expect(readSave(saveText({ ...first, settings: en(1, 2) }), 'en', {}, {}, [1]).worldSavedAt).toEqual({ '1': 1_700_000_000_000 });
   });
 });
