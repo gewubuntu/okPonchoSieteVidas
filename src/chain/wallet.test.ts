@@ -436,22 +436,28 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     await restoring;
     expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
 
-    // If epoch advances while onRestore is pending, completion must not overwrite newer session.
+    // If epoch advances while onRestore is pending, completion must not overwrite newer session and isStillActive flips false.
     resetWalletForTest();
     const staleGate = deferred<void>();
     let staleEntered = false;
+    let restoreActiveBefore = false;
+    let restoreActiveAfter = true;
     const staleRestore = loadWalletSession(
       async () => jsonResponse(200, { wallet: DEV_ADDRESS }),
-      async () => {
+      async (_wallet, _fetchFn, isStillActive) => {
         staleEntered = true;
+        restoreActiveBefore = isStillActive();
         await staleGate.promise;
+        restoreActiveAfter = isStillActive();
       },
     );
     await vi.waitFor(() => expect(staleEntered).toBe(true));
+    expect(restoreActiveBefore).toBe(true);
     await loadWalletSession(async () => jsonResponse(200, { wallet: SECOND_ADDRESS }));
     expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
     staleGate.resolve();
     await staleRestore;
+    expect(restoreActiveAfter).toBe(false);
     expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
 
     // If onRestore throws, session restore still completes cleanly.
@@ -471,7 +477,8 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     const signing = startWalletSignIn({
       site: SITE,
       fetchFn: echoFetch,
-      onSignedIn: async (wallet) => {
+      onSignedIn: async (wallet, _fetchFn, isStillActive) => {
+        expect(isStillActive()).toBe(true);
         seen.push(wallet);
         await syncGate.promise;
       },
@@ -484,23 +491,29 @@ describe('GDD-CHAIN-02 wallet sign-in and session', () => {
     await signing;
     expect(walletSession()).toEqual({ status: 'wallet', wallet: DEV_ADDRESS });
 
-    // Stale completion after epoch advances must not overwrite newer session.
+    // Stale completion after epoch advances must not overwrite newer session, and isStillActive flips false.
     resetWalletForTest();
     const staleGate = deferred<void>();
     let staleStarted = false;
+    let signInActiveBefore = false;
+    let signInActiveAfter = true;
     const staleSign = startWalletSignIn({
       site: SITE,
       fetchFn: echoFetch,
-      onSignedIn: async () => {
+      onSignedIn: async (_wallet, _fetchFn, isStillActive) => {
         staleStarted = true;
+        signInActiveBefore = isStillActive();
         await staleGate.promise;
+        signInActiveAfter = isStillActive();
       },
     });
     await vi.waitFor(() => expect(staleStarted).toBe(true));
+    expect(signInActiveBefore).toBe(true);
     await loadWalletSession(async () => jsonResponse(200, { wallet: SECOND_ADDRESS }));
     expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
     staleGate.resolve();
     await staleSign;
+    expect(signInActiveAfter).toBe(false);
     expect(walletSession()).toEqual({ status: 'wallet', wallet: SECOND_ADDRESS });
 
     // Throwing onSignedIn does not wedge signingIn.

@@ -307,16 +307,14 @@ test('GDD-PRG-02 GDD-CHAIN-02 New browser with cleared storage restores wallet p
   const auth1 = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
   await signInWithKey(page, walletA.key);
   expect((await auth1).status()).toBe(200);
-  await closePlayerScreen(page);
 
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 2);
-
-  const clearA = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
-  await clearCurrentLevel(page);
-  expect((await clearA).status()).toBe(200);
+  const seedClear = await page.request.post('/api/v1/save', {
+    data: {
+      levels: { '1-2': { hilos: NONE, medal: 'bronze', bestSteps: 900, cleared: true } },
+      worlds: { '1': { lives: 7, at: '1-3', savedAt: 1_700_000_000_000 } },
+    },
+  });
+  expect(seedClear.status()).toBe(200);
 
   // Brand-new device: clear localStorage and session cookie, open `/`.
   await page.evaluate(() => localStorage.clear());
@@ -386,16 +384,14 @@ test('GDD-PRG-02 GDD-CHAIN-02 Boot session restore activates wallet save and mid
   const auth1 = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
   await signInWithKey(page, walletA.key);
   expect((await auth1).status()).toBe(200);
-  await closePlayerScreen(page);
 
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 2);
-
-  const clear1 = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
-  await clearCurrentLevel(page);
-  expect((await clear1).status()).toBe(200);
+  const seedClear = await page.request.post('/api/v1/save', {
+    data: {
+      levels: { '1-1': { hilos: NONE, medal: 'bronze', bestSteps: 900, cleared: true } },
+      worlds: { '1': { lives: 7, at: '1-2', savedAt: 1_700_000_000_000 } },
+    },
+  });
+  expect(seedClear.status()).toBe(200);
 
   // Reload on `/`: boot session restore activates Wallet A with 1-1 cleared (and no prompt).
   const restoreSave = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
@@ -450,3 +446,86 @@ test('GDD-PRG-02 GDD-UI-02 Title Continue row updates live on sign-in and sign-o
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.items[0]).toBe('Continue');
   expect(errors).toEqual([]);
 });
+
+test('GDD-PRG-02 GDD-UI-02 Boot restore uses wallet lives even when guest and wallet share the opening level', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop wallet-save test');
+  const walletA = freshWallet();
+  const t1 = 1_700_000_000_000;
+  const t2 = 1_700_000_005_000;
+  await page.addInitScript(
+    ([key, text]) => {
+      if (localStorage.getItem(key!) === null) localStorage.setItem(key!, text!);
+    },
+    [
+      SAVE_KEY,
+      JSON.stringify({
+        version: 1,
+        settings: { master: 10, effects: 10, language: 'en' },
+        progress: { tutorialPlayed: true, worldLives: { '1': 5 }, worldAt: { '1': '1-2' }, worldSavedAt: { '1': t1 } },
+        levels: { '1-1': { hilos: NONE, medal: 'bronze', bestSteps: 900, cleared: true } },
+        run: null,
+      }),
+    ],
+  );
+
+  await openGame(page, '/');
+  const authRes = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
+  await signInWithKey(page, walletA.key);
+  expect((await authRes).status()).toBe(200);
+
+  // Server holds a newer World 1 run on the same opening level (1-2) with 3 lives instead of guest's 5.
+  const seedServer = await page.request.post('/api/v1/save', {
+    data: {
+      levels: { '1-1': { hilos: NONE, medal: 'bronze', bestSteps: 900, cleared: true } },
+      worlds: { '1': { lives: 3, at: '1-2', savedAt: t2 } },
+    },
+  });
+  expect(seedServer.status()).toBe(200);
+
+  const restoreSave = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
+  await page.goto('/');
+  expect((await restoreSave).status()).toBe(200);
+  await page.waitForFunction(() => window.__PONCHO__ !== undefined);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'wallet');
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-2');
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(3);
+
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-2' && window.__PONCHO__!.ticks() > 2);
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(3);
+});
+
+test('GDD-PRG-02 GDD-TEC-10 In-session save response pulls server-merged progress into PlayScene while activeWallet is unchanged', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop wallet-save test');
+  const walletA = freshWallet();
+  const errors = await openGame(page, '/?level=1-1');
+  const authRes = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
+  await signInWithKey(page, walletA.key);
+  expect((await authRes).status()).toBe(200);
+  await closePlayerScreen(page);
+
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 2);
+
+  // Another device for the same wallet saves 1-3 cleared on the server while this browser is mid-level.
+  const otherDevice = await page.request.post('/api/v1/save', {
+    data: {
+      levels: { '1-3': { hilos: NONE, medal: 'gold', bestSteps: 700, cleared: true } },
+      worlds: {},
+    },
+  });
+  expect(otherDevice.status()).toBe(200);
+  expect((await api(page, () => window.__PONCHO__!.progress()))['1-3']).toBeUndefined();
+
+  // Clearing 1-1 posts /api/v1/save; server returns merged 1-1 + 1-3 and bumps walletSaveRevision while activeWallet stays Wallet A.
+  const clearSave = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
+  await clearCurrentLevel(page);
+  expect((await clearSave).status()).toBe(200);
+
+  await page.waitForFunction(() => window.__PONCHO__!.progress()['1-3']?.cleared === true);
+  expect((await api(page, () => window.__PONCHO__!.progress()))['1-3']).toMatchObject({ cleared: true, medal: 'gold', bestSteps: 700 });
+  expect(errors).toEqual([]);
+});
+

@@ -18,8 +18,8 @@ if (CHAIN_FEATURES) {
   }
   const shape = { levels: SAVED_LEVELS, worlds: SAVED_WORLD_LEVELS };
   void loadServerConfig();
-  void loadWalletSession(undefined, (wallet, fetchFn) =>
-    syncWalletOnAuth({ wallet, fetchFn, storage, shape, ofrendas: SAVED_OFRENDAS, worlds: SAVED_WORLDS }).then(() => undefined),
+  void loadWalletSession(undefined, (wallet, fetchFn, isStillActive) =>
+    syncWalletOnAuth({ wallet, fetchFn, storage, shape, ofrendas: SAVED_OFRENDAS, worlds: SAVED_WORLDS, isStillActive }).then(() => undefined),
   );
 }
 

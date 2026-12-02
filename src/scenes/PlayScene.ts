@@ -1213,9 +1213,15 @@ export class PlayScene extends Phaser.Scene {
     this.unlocked = unlockedAbilities(this.progress);
     this.level = withUnlocks(this.entry.level, this.unlocked);
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
+    // GDD-PRG-02, GDD-UI-02: if boot session restore finished before `create()`, `this.startLives` came from guest `opening()`.
+    let initialLives = this.startLives;
+    if (this.opensTitle && wallet !== null) {
+      const start = startLevel(window.location.search, this.startSave());
+      initialLives = start.entry.id === this.entry.id ? start.lives : LIVES_MAX;
+    }
     const savedHilos = this.progress[this.entry.id]?.hilos;
-    this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, this.startLives);
-    this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, this.startLives, this.resumeFrom);
+    this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, initialLives);
+    this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, initialLives, this.resumeFrom);
     this.cutCamera(); // GDD-UI-04: the level start is a cut
     this.cameras.main.setBackgroundColor('#1b2036');
     // GDD-ART-01: the canvas is ART_SCALE times larger than the game pixels everything is placed in, so the camera draws them zoomed in
@@ -3012,7 +3018,7 @@ export class PlayScene extends Phaser.Scene {
         if (action === 'signIn') {
           void startWalletSignIn({
             site: { domain: window.location.host, uri: window.location.origin },
-            onSignedIn: (wallet, fetchFn) =>
+            onSignedIn: (wallet, fetchFn, isStillActive) =>
               syncWalletOnAuth({
                 wallet,
                 fetchFn,
@@ -3020,6 +3026,7 @@ export class PlayScene extends Phaser.Scene {
                 shape: { levels: SAVED_LEVELS, worlds: SAVED_WORLD_LEVELS },
                 ofrendas: SAVED_OFRENDAS,
                 worlds: SAVED_WORLDS,
+                isStillActive,
               }).then(() => undefined),
           });
         } else if (action === 'signOut') void startWalletSignOut();

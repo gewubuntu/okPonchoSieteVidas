@@ -459,9 +459,10 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
         worlds: { '1': { lives: 4, at: '1-3', savedAt: 2000 } },
       },
     ]);
-    expect(synced.levels['1-1']?.medal).toBe('gold');
-    expect(synced.levels['1-2']).toEqual(LP_12);
-    expect(synced.run).toEqual(RUN_11);
+    expect(synced).not.toBeNull();
+    expect(synced!.levels['1-1']?.medal).toBe('gold');
+    expect(synced!.levels['1-2']).toEqual(LP_12);
+    expect(synced!.run).toEqual(RUN_11);
     expect(walletSaveRevision()).toBe(revBefore + 1);
     // Guest storage untouched!
     expect(storage.getItem(SAVE_KEY)).toBe(guestRaw);
@@ -481,8 +482,9 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
         throw new Error('offline');
       },
     });
-    expect(fallback.levels['1-1']).toEqual(LP_11_A);
-    expect(fallback.worldAt).toEqual({ '1': '1-2' });
+    expect(fallback).not.toBeNull();
+    expect(fallback!.levels['1-1']).toEqual(LP_11_A);
+    expect(fallback!.worldAt).toEqual({ '1': '1-2' });
     expect(offlineStorage.getItem(SAVE_KEY)).toBe(guestRaw);
 
     // tutorialPlayed ORing between walletSlot, storedGuest, and fallback when levels/worlds are empty.
@@ -498,7 +500,7 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
       guestOverride: EMPTY_WALLET_SLOT,
       fetchFn: async () => jsonResponse(200, { levels: {}, worlds: {} }),
     });
-    expect(fromGuestOnly.tutorialPlayed).toBe(true);
+    expect(fromGuestOnly!.tutorialPlayed).toBe(true);
 
     resetWalletSavesForTest();
     const s2 = memoryStorage();
@@ -511,7 +513,7 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
       worlds: WORLDS,
       fetchFn: async () => jsonResponse(200, { levels: {}, worlds: {} }),
     });
-    expect(fromWalletOnly.tutorialPlayed).toBe(true);
+    expect(fromWalletOnly!.tutorialPlayed).toBe(true);
 
     resetWalletSavesForTest();
     const s3 = memoryStorage();
@@ -524,7 +526,7 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
       guestOverride: { ...EMPTY_WALLET_SLOT, tutorialPlayed: true },
       fetchFn: async () => jsonResponse(200, { levels: {}, worlds: {} }),
     });
-    expect(fromFallbackOnly.tutorialPlayed).toBe(true);
+    expect(fromFallbackOnly!.tutorialPlayed).toBe(true);
   });
 
   it('GDD-PRG-02 GDD-CHAIN-02 syncWalletOnAuth keeps second wallet isolated from first wallet while still merging guest save', async () => {
@@ -546,8 +548,85 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
       },
     });
     expect(sentForB).toEqual([{ levels: { '1-1': { hilos: '101', medal: 'silver', bestSteps: 900, cleared: true } }, worlds: {} }]);
-    expect(walletB.levels).toEqual({ '1-1': LP_11_A });
-    expect(walletB.levels['1-2']).toBeUndefined();
+    expect(walletB).not.toBeNull();
+    expect(walletB!.levels).toEqual({ '1-1': LP_11_A });
+    expect(walletB!.levels['1-2']).toBeUndefined();
+  });
+
+  it('GDD-PRG-02 GDD-CHAIN-02 syncWalletOnAuth ignores stale completion when isStillActive flips false and merges into latest cached slot while still active', async () => {
+    const storage = memoryStorage();
+
+    // 1. Stale boot onRestore resolves after a superseding sign-in and in-session play: must not wipe run/progress or bump revision.
+    let resolveStale!: (res: Response) => void;
+    let active = true;
+    const stalePending = syncWalletOnAuth({
+      wallet: ADDR_A,
+      storage,
+      shape: SHAPE,
+      ofrendas: OFRENDAS,
+      worlds: WORLDS,
+      isStillActive: () => active,
+      fetchFn: () =>
+        new Promise<Response>((r) => {
+          resolveStale = r;
+        }),
+    });
+
+    const newerInSession: WalletSlot = {
+      tutorialPlayed: true,
+      worldLives: { '1': 5 },
+      worldAt: { '1': '1-2' },
+      worldSavedAt: { '1': 2000 },
+      levels: { '1-1': LP_11_A },
+      run: RUN_11,
+    };
+    saveWalletSlotLocal(ADDR_A, newerInSession, storage);
+    active = false;
+    const revBeforeStale = walletSaveRevision();
+
+    resolveStale(jsonResponse(200, { levels: {}, worlds: {} }));
+    expect(await stalePending).toBeNull();
+    expect(walletSaveRevision()).toBe(revBeforeStale);
+    expect(readWalletSlotCached(ADDR_A, storage, SHAPE.levels, OFRENDAS, WORLDS, SHAPE.worlds)).toEqual(newerInSession);
+    expect(readWalletSlot(storage.getItem(walletSaveKey(ADDR_A)), SHAPE.levels, OFRENDAS, WORLDS, SHAPE.worlds)).toEqual(newerInSession);
+
+    // 2. While still active, merges server response into latest walletCache[addr] without clobbering concurrent local checkpoint or newer world run.
+    let resolveActive!: (res: Response) => void;
+    const activePending = syncWalletOnAuth({
+      wallet: ADDR_A,
+      storage,
+      shape: SHAPE,
+      ofrendas: OFRENDAS,
+      worlds: WORLDS,
+      isStillActive: () => true,
+      fetchFn: () =>
+        new Promise<Response>((r) => {
+          resolveActive = r;
+        }),
+    });
+    const concurrentLocal: WalletSlot = {
+      ...newerInSession,
+      worldLives: { '1': 4 },
+      worldAt: { '1': '1-3' },
+      worldSavedAt: { '1': 3000 },
+      levels: { '1-1': LP_11_A, '1-2': LP_12 },
+      run: RUN_11,
+    };
+    saveWalletSlotLocal(ADDR_A, concurrentLocal, storage);
+
+    resolveActive(
+      jsonResponse(200, {
+        levels: { '1-1': { hilos: '111', medal: 'gold', bestSteps: 700, cleared: true } },
+        worlds: { '1': { lives: 5, at: '1-2', savedAt: 2000 } },
+      }),
+    );
+    const merged = await activePending;
+    expect(merged).not.toBeNull();
+    expect(merged!.run).toEqual(RUN_11);
+    expect(merged!.levels['1-1']?.medal).toBe('gold');
+    expect(merged!.levels['1-2']).toEqual(LP_12);
+    expect(merged!.worldAt).toEqual({ '1': '1-3' });
+    expect(merged!.worldSavedAt).toEqual({ '1': 3000 });
   });
 
   it('GDD-PRG-02 GDD-CHAIN-02 syncWalletInSession sends wallet slot only (never merges guest), merges server response without clobbering newer in-flight local clears, survives offline drop, and ignores stale response after sign-out', async () => {
@@ -675,15 +754,16 @@ describe('GDD-PRG-02 GDD-CHAIN-02 wallet saves', () => {
       worlds: WORLDS,
       fetchFn: async (_url, init) => jsonResponse(200, parseBody(init)),
     });
-    expect(synced.levels['1-1']).toEqual(LP_11_A);
-    expect(synced.worldAt).toEqual({ '1': '1-2' });
+    expect(synced).not.toBeNull();
+    expect(synced!.levels['1-1']).toEqual(LP_11_A);
+    expect(synced!.worldAt).toEqual({ '1': '1-2' });
     expect(readWalletSlotCached(ADDR_A, refused, SHAPE.levels, OFRENDAS, WORLDS, SHAPE.worlds)).toEqual(synced);
 
     // Wallet B reads empty (isolated from Wallet A's in-memory cache).
     expect(readWalletSlotCached(ADDR_B, refused, SHAPE.levels, OFRENDAS, WORLDS, SHAPE.worlds)).toEqual(EMPTY_WALLET_SLOT);
 
     // Direct local write also survives storage refusal.
-    const updated: WalletSlot = { ...synced, levels: { ...synced.levels, '1-2': LP_12 } };
+    const updated: WalletSlot = { ...synced!, levels: { ...synced!.levels, '1-2': LP_12 } };
     saveWalletSlotLocal(ADDR_A, updated, refused);
     expect(readWalletSlotCached(ADDR_A, refused, SHAPE.levels, OFRENDAS, WORLDS, SHAPE.worlds)).toEqual(updated);
   });

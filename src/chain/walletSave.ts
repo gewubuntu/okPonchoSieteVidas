@@ -278,7 +278,8 @@ export async function syncWalletOnAuth(deps: {
   ofrendas: Readonly<Record<string, number>>;
   worlds: readonly number[];
   guestOverride?: WalletSlot | null;
-}): Promise<WalletSlot> {
+  isStillActive?: () => boolean;
+}): Promise<WalletSlot | null> {
   const storedGuest = readSave(
     safeGetItem(deps.storage, SAVE_KEY),
     'en',
@@ -315,7 +316,10 @@ export async function syncWalletOnAuth(deps: {
   );
   const localMerged = mergeServerSaves(slotToServerSave(walletSlot, deps.shape), slotToServerSave(guestSlot, deps.shape));
   const res = await postWalletSave(deps.fetchFn, localMerged, deps.shape);
-  let next: WalletSlot = { ...walletSlot, tutorialPlayed: walletSlot.tutorialPlayed || guestSlot.tutorialPlayed };
+  if (deps.isStillActive && !deps.isStillActive()) return null;
+  const addr = deps.wallet.toLowerCase();
+  const latest = Object.hasOwn(walletCache, addr) ? walletCache[addr]! : walletSlot;
+  let next: WalletSlot = { ...latest, tutorialPlayed: latest.tutorialPlayed || guestSlot.tutorialPlayed };
   next = applyServerSave(next, localMerged);
   if (res.ok) next = applyServerSave(next, res.save);
   saveWalletSlotLocal(deps.wallet, next, deps.storage);

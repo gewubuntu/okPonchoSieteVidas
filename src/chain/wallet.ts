@@ -153,7 +153,7 @@ export function resetWalletForTest(): void {
 /** Restores a returning player's session on boot with no prompt (GDD-CHAIN-02). Stale answers never overwrite newer actions. */
 export async function loadWalletSession(
   fetchFn: SessionFetch = (url, init) => fetch(url, init),
-  onRestore?: (wallet: string, fetchFn: SessionFetch) => Promise<void>,
+  onRestore?: (wallet: string, fetchFn: SessionFetch, isStillActive: () => boolean) => Promise<void>,
 ): Promise<void> {
   const token = ++epoch;
   const read = await readWalletSession(fetchFn);
@@ -161,7 +161,7 @@ export async function loadWalletSession(
   if (read.ok && read.wallet !== null) {
     if (onRestore) {
       try {
-        await onRestore(read.wallet, fetchFn);
+        await onRestore(read.wallet, fetchFn, () => token === epoch);
       } catch {
         // sync error must not block session restore
       }
@@ -182,7 +182,7 @@ export async function startWalletSignIn(deps: {
   fetchFn?: SessionFetch;
   signer?: WalletSigner;
   now?: () => number;
-  onSignedIn?: (wallet: string, fetchFn: SessionFetch) => Promise<void>;
+  onSignedIn?: (wallet: string, fetchFn: SessionFetch, isStillActive: () => boolean) => Promise<void>;
 }): Promise<void> {
   if (current.status !== 'guest') return;
   const token = ++epoch;
@@ -194,7 +194,7 @@ export async function startWalletSignIn(deps: {
   if (result.ok) {
     if (deps.onSignedIn) {
       try {
-        await deps.onSignedIn(result.wallet, fetchFn);
+        await deps.onSignedIn(result.wallet, fetchFn, () => token === epoch);
       } catch {
         // sync error must not wedge signingIn
       }
