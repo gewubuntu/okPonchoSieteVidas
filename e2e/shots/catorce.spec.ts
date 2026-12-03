@@ -105,6 +105,15 @@ test('GDD-BOS-04 catorce: her telegraph flashing red, facing left, her wheels sp
   await shot(page, info, 'catorce-telegraph-red');
 });
 
+/** Waits until a frame has drawn the hit's frame: the impact star at the middle of the overlap and the scoring cart held (`carts()[0]`), read with her state in one callback (L-033). */
+const heldFrame = (page: Page, star: { x: number; y: number }) =>
+  page.waitForFunction((at) => {
+    const d = window.__PONCHO__!;
+    const stars = d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'impact');
+    const cart = d.carts()[0]!;
+    return stars.length === 1 && Math.abs(stars[0]!.x - at.x) < 0.01 && Math.abs(stars[0]!.y - at.y) < 0.01 && stars[0]!.depth === 3.25 && cart.held === true && cart.phase === 'gone' && cart.layers!.front < 3.25;
+  }, star);
+
 test('GDD-BOS-04 catorce: hit by an empty cart, flashing white, one lamp out, two pips', async ({ page, isMobile }, info) => {
   await fight(page, isMobile, 0);
   expect(await hitHer(page, 1)).toBe(55);
@@ -112,7 +121,70 @@ test('GDD-BOS-04 catorce: hit by an empty cart, flashing white, one lamp out, tw
   expect(await page.evaluate(() => window.__PONCHO__!.bossBar())).toMatchObject({ pips: 2, outlines: 1 });
   // Facing right: her slam at the left stop turned her round.
   await drawnAs(page, { look: 'hurtWhite2', flash: 'white', lamps: 2, plume: null, left: false });
+  // GDD-BOS-04: the frame of the hit is the cart's first touch on her roof, the white star over both (59.25, 193.5625), the burst not yet out.
+  await heldFrame(page, { x: 59.25, y: 193.5625 });
+  expect((await page.evaluate(() => window.__PONCHO__!.catorceFxDrawn()!.particles)).filter((p) => ['plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
   await shot(page, info, 'catorce-hurt');
+});
+
+/** The burst of the first hit, `steps` steps on from the hit's (the star gone, the cart not drawn): asserts its counts and that its pieces are all at different places (L-120). */
+async function burstAfter(page: Page, steps: number, coal: string, nails: number): Promise<void> {
+  await page.evaluate((n) => window.__PONCHO__!.step(n), steps);
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'hurt', age: steps, hits: 1, x: 80 });
+  await page.waitForFunction(
+    ({ look, nails: want }) => {
+      const d = window.__PONCHO__!;
+      const p = d.catorceFxDrawn()!.particles;
+      const of = (k: string) => p.filter((q) => q.kind === k);
+      const spread = new Set([...of('plank'), ...of('nail')].map((q) => `${q.x} ${q.y}`)).size;
+      return of('impact').length === 0 && of('plank').length === 6 && of('nail').length === want && of('coal').length === 1 && of('coal')[0]!.look === look && of('shard').length === 3 && spread === 6 + want && d.carts()[0]!.held === undefined;
+    },
+    { look: coal, nails },
+  );
+}
+
+test('GDD-BOS-04 catorce: the first hit bursts, planks and nails thrown up and out, a ring of coal dust, glass from her front lamp', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  expect(await hitHer(page, 1)).toBe(55);
+  // Three steps on: the first frame of the ring, ages 0 to 2 of the pieces, all ten of them still in the air.
+  await burstAfter(page, 3, 'coal0', 4);
+  await shot(page, info, 'catorce-hit-burst');
+});
+
+test('GDD-BOS-04 catorce: the first hit bursts, later, the pieces falling and the ring faded', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  expect(await hitHer(page, 1)).toBe(55);
+  // 14 steps on (their age 13): the ring's second frame, the pieces on their way down, one nail already at the floor.
+  await burstAfter(page, 14, 'coal1', 3);
+  const low = await page.evaluate(() => Math.max(...window.__PONCHO__!.catorceFxDrawn()!.particles.filter((p) => p.kind === 'plank' || p.kind === 'nail').map((p) => p.y1)));
+  expect(low).toBeGreaterThan(200);
+  await shot(page, info, 'catorce-hit-burst-late');
+});
+
+test('GDD-BOS-04 catorce: a cart that meets her armoured breaks in two halves that drop', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Her phase 1 afresh, the left cart set rolling at step 205: it breaks on her roof 55 steps later, 10 steps before her first slam, while her armour holds.
+  await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.step(205);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.carts()[0]!.phase !== 'gone') {
+      d.step(1);
+      n++;
+    }
+    d.step(2);
+  });
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ hits: 0, armoured: true, mode: 'charge' });
+  expect(await page.evaluate(() => window.__PONCHO__!.state())).toMatchObject({ x: 240, y: 160, grounded: true });
+  // Two steps after the break: the halves between her roof (192) and the floor (224), no star, nothing of the burst, the cart not drawn.
+  await page.waitForFunction(() => {
+    const d = window.__PONCHO__!;
+    const p = d.catorceFxDrawn()!.particles;
+    const halves = p.filter((q) => q.kind === 'half');
+    return halves.length === 2 && halves.every((h) => h.y1 > 195.125 && h.y1 < 224) && p.every((q) => q.kind !== 'impact' && q.kind !== 'plank' && q.kind !== 'coal') && d.carts()[0]!.phase === 'gone' && d.carts()[0]!.held === undefined;
+  });
+  await shot(page, info, 'catorce-halves');
 });
 
 test('GDD-BOS-04 catorce: phase 1, the step after her first slam at the left stop, squashed', async ({ page, isMobile }, info) => {
@@ -183,6 +255,17 @@ test('GDD-BOS-04 catorce: defeated, no lamp lit, three outlines on the bar', asy
   expect(await page.evaluate(() => window.__PONCHO__!.bossBar())).toMatchObject({ pips: 0, outlines: 3 });
   // Past her white and plain 4 steps each: the wreck.
   await drawnAs(page, { look: 'wreck', flash: null, lamps: 0, plume: null });
+  await shot(page, info, 'catorce-defeated-wreck');
+});
+
+test('GDD-BOS-04 catorce: defeated, the frame of her last hit, the star over the cart and her white body', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 2);
+  expect(await hitHer(page, 3)).toBe(55);
+  expect(await page.evaluate(() => window.__PONCHO__!.catorce())).toMatchObject({ mode: 'defeated', hits: 3, age: 0, x: 32 });
+  expect(await page.evaluate(() => window.__PONCHO__!.bossBar())).toMatchObject({ pips: 0, outlines: 3 });
+  await drawnAs(page, { look: 'defeatedWhite', flash: 'white', lamps: 0, plume: null });
+  // The cart's first touch at her left wall: the overlap of its box (x 38.5 to 70.5) with hers (x 0 to 64) is centred at 51.25.
+  await heldFrame(page, { x: 51.25, y: 193.5625 });
   await shot(page, info, 'catorce-defeated');
 });
 

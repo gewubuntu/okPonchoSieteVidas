@@ -12,7 +12,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 ## Approved art (L-072)
 
-- Every property the plan pins of a drawing the user approved, or of the frames a level's tiles take (a colour set, a count, where it is see-through, which rows differ), is measured on the drawing or the level first, a few lines over its draw function, and the plan writes each claim with its measured figure; a claim written from how the drawing was meant to work is left out or measured.
+- Every property the plan pins of a drawing the user approved, or of the frames a level's tiles take (a colour set, a count, where it is see-through, which rows differ), is measured on the drawing or the level first, a few lines over its draw function, and the plan writes each claim with its measured figure; a claim written from how the drawing was meant to work is left out or measured. Where an effect touches a drawn body (smoke on a roof, dust at the feet, a ring on a cab), the place is read on the body's drawing in the look it shows then, never taken from its box's edge, and an art test derives it from the frame (L-072, La Catorce's coal ring).
 
 ## The art rules (L-119)
 

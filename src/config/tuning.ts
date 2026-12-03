@@ -766,6 +766,18 @@ export const CATORCE_ART = {
  * `truss.sway[i]` px/s (tables, not chance, so they fall loose and not in a line), are drawn in their second frame from step `truss.frame` and live
  * `truss.life` steps. While a home tile warns, a grain of grit
  * falls from its underside every `grit.every` warning steps, `grit.at[k]` px from its left (the cycle's k-th), at `grit.fall` px/s.
+ * Her hits' polish (GDD-BOS-04, "Hit feedback", drawn only, the main session's readings, Proposed): the white `impact` star is `size` px across, at the
+ * middle of the overlap of the scoring cart's box and hers, held through the hit-stop and drawn for that frame only (a life of 1 step). On the first step
+ * after it the cart bursts: `burst.planks` plank pieces then `burst.nails` nails, piece i thrown `burst.vx[i]` px/s across (negative: to the left, half
+ * of them each way) and `burst.vy[i]` px/s up, from the impact's middle, falling at `GRAVITY.falling` up to `GRAVITY.terminalVelocity` as a cart does
+ * (GDD-WLD-15) and gone after `burst.life` steps or when they reach the floor; a ring of coal dust on her roof, its middle at the impact's x and its bottom
+ * on her drawn top there (`roof[c]`, in game px down from her box's top, for the whole game px column `c` from her back: 64 values, from her rest look facing
+ * right, the left-facing frame and the other rest looks giving the same; the column is counted from her back, so from her right edge when she faces left; an
+ * art test derives the table from the drawing), and down further by her look's own offset (hurt 0.5, defeated 1), its frame
+ * changing every `coal.frame` steps for `coal.life` steps; and `shards.count` shards of the glass of the lamp that goes out, shard i thrown `shards.vx[i]`
+ * across and `shards.vy[i]` up under `brake.gravity`, gone after `shards.life` steps or at the floor. The lamp is `lamps[k]` px across from her box's back
+ * (rear to front; mirrored when she faces left) and `lampY` px down from its top: `LAMPS` of `scripts/art/catorce.mjs` over 2, those being in her box's
+ * drawing px (an art test compares them). Tables, not chance, so no two pieces share both speeds and the burst never forms a row (L-120).
  */
 export const CATORCE_FX = {
   ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,
@@ -783,6 +795,13 @@ export const CATORCE_FX = {
   shoe: { fallSteps: 6, wheels: [0, 2], drop: 4 },
   truss: { y: 45, count: 8, dy: [0, 6, 2, 9, 4, 1, 7, 3], fall: [34, 46, 40, 50, 36, 44, 38, 48], sway: [-4, 3, -2, 4, -3, 2, -4, 3], life: 150, frame: 75 },
   grit: { every: 6, at: [3, 7, 11, 14], fall: 120 },
+  impact: { size: 16 },
+  burst: { planks: 6, nails: 4, life: 40, vx: [-60, 90, -120, 45, -90, 135, 75, -45, 105, -135], vy: [150, 180, 120, 195, 135, 165, 210, 105, 225, 90] },
+  coal: { life: 24, frame: 8 },
+  roof: [3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2.5, 3.5, 8.5, 8, 4.5, 4, 4, 8, 6.5, 4, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 6, 6.5, 5, 4.5, 4, 4, 4.5, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 3.5, 3.5, 4, 5.5, 11.5, 12, 12.5, 28.5],
+  shards: { count: 3, life: 30, vx: [-50, 25, 70], vy: [120, 165, 95] },
+  lamps: [24.5, 33, 41.5],
+  lampY: 15,
 } as const;
 
 /**

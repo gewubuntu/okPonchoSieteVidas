@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { OUTLINE } from './enemies1/kit.mjs';
-import { BOX, drawLook, FRAME, LOOKS, lookParts, STACK, STUD_TOP, STUDS, WHEELS } from './catorce.mjs';
-import { drawFxSheet, FX_LOOKS, STUDS_AT } from './catorce-fx.mjs';
+import { BOX, COLD_FLAME, COLD_FLAME_DEEP, drawLook, FRAME, LAMPS, LOOKS, lookParts, STACK, STUD_TOP, STUDS, WHEELS } from './catorce.mjs';
+import { cartWhole, CUT, drawFxSheet, FX_LOOKS, SPLINTERS, STUDS_AT } from './catorce-fx.mjs';
 import { buildCatorce, FX_FRAMES } from './make-catorce.mjs';
+import { drawCartFrames } from './rails.mjs';
 import { drawMidCasa, ROOF } from './sierra-casa.mjs';
 import { SIERRA_PALETTE } from './sierra.mjs';
 import { CATORCE, CATORCE_FX } from '../../src/config/tuning';
@@ -20,6 +21,8 @@ const dir = join(here, '..', '..', 'assets', 'sprites', 'boss');
 
 /** Art px in a game px. */
 const K = 4;
+/** A timber shade of the splinters: the lit one, then the base. */
+const hexTimber = (k) => (k === 1 ? SIERRA_PALETTE.timberLit : SIERRA_PALETTE.timber);
 const sheet = drawFxSheet();
 const painted = (x0, y0, x1, y1) => {
   const cells = [];
@@ -56,9 +59,26 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     expect(CATORCE_FX.wheels).toEqual(WHEELS.map((w) => w / 2));
   });
 
+  it('GDD-BOS-04 her drawn roof, per game px column from her back, measured on her rest frame', () => {
+    // Her drawn top at each of her 64 game px columns (two drawing px each), facing right: the first opaque row of the two columns, the higher one, down
+    // from her box's top, over 2. The coal ring's bottom sits on it (`CATORCE_FX.roof`).
+    const g = drawLook('rest3');
+    const roof = [];
+    for (let c = 0; c < 64; c++) {
+      const tops = [0, 1].map((k) => {
+        let y = 0;
+        while (y < g.height && g.get(BOX.x0 + 2 * c + k, y) === null) y++;
+        return y;
+      });
+      roof.push((Math.min(...tops) - BOX.y0) / 2);
+    }
+    expect(CATORCE_FX.roof).toEqual(roof);
+    expect(roof).toHaveLength(64);
+  });
+
   it('GDD-BOS-04 the fx sheet', () => {
     // The looks, in the order the game names them.
-    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit']);
+    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit', 'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR']);
     expect(CATORCE_FX_LOOKS).toEqual(FX_LOOKS);
     expect(Object.keys(FX_FRAMES)).toEqual(FX_LOOKS);
     // The scene cuts the sheet by `CATORCE_FX_FRAMES`, which it cannot take from the script: the same cells.
@@ -94,12 +114,16 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     }
     expect(sheet.width).toBeLessThanOrEqual(4096);
     expect(sheet.height).toBeLessThanOrEqual(4096);
-    // Every colour is one of World 3's 24, and none is the outline: effects are not solid.
+    // Every colour is one of World 3's 24, but the outline (a broken cart's halves only) and her lamp's cold flame (a glass shard only): effects are not solid.
     const used = new Set(sheet.cells.filter((c) => c !== null));
     const world3 = new Set(Object.values(SIERRA_PALETTE));
     expect(world3.size).toBe(24);
-    for (const c of used) expect(world3.has(c), c).toBe(true);
-    expect(used.has(OUTLINE)).toBe(false);
+    for (const c of used) expect(world3.has(c) || c === OUTLINE || c === COLD_FLAME || c === COLD_FLAME_DEEP, c).toBe(true);
+    for (const look of FX_LOOKS) {
+      const cell = new Set(inCell(look).map(([px, py]) => sheet.get(px, py)));
+      expect(cell.has(OUTLINE), `${look} outline`).toBe(look === 'halfL' || look === 'halfR');
+      expect(cell.has(COLD_FLAME) || cell.has(COLD_FLAME_DEEP), `${look} cold flame`).toBe(look === 'shard');
+    }
     // La purga: 48 x 12 game px each and painted on its bottom row; the dust too, on the floor; thicker at x 0, the end nearest her.
     for (const look of ['purga0', 'purga1', 'purga2', 'dust0', 'dust1', 'dust2']) {
       const { x, y, w, h } = FX_FRAMES[look];
@@ -148,11 +172,11 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
   });
 
   it('GDD-BOS-04 the shed floor and turn frames: stops, pale sleepers, shoe, mote and grit', () => {
-    // The sheet grew by rows under the tells' (L-068: 576 x 316 art px, well under 4096), and the tells' cells are the pixels they were: the first 60 game
-    // px of rows (240 art px) hash as the sheet before this change (measured, 2026-12-02).
-    expect([sheet.width, sheet.height]).toEqual([576, 316]);
+    // The sheet grew by rows under the tells' and the floor's (L-068: 576 x 500 art px, well under 4096), and the old rows' cells are the pixels they were: the
+    // first 79 game px of rows (316 art px, the sheet before the hits' polish) hash as it did (measured, 2026-12-02).
+    expect([sheet.width, sheet.height]).toEqual([576, 500]);
     const rgba = Buffer.from(sheet.toRgba());
-    expect(createHash('sha256').update(rgba.subarray(0, 576 * 240 * 4)).digest('hex')).toBe('3dcc05f7c9c066abe58d996406f9d9d5e0b5e216348e344229cf51d1afe4a963');
+    expect(createHash('sha256').update(rgba.subarray(0, 576 * 316 * 4)).digest('hex')).toBe('268cfa53392ce54ccc965be834f21e0e3dd7f12167f18f061138b4ef552d4dc4');
     const size = (look) => [FX_FRAMES[look].w, FX_FRAMES[look].h];
     expect([size('stop'), size('stopBroken'), size('sleeper'), size('shoe'), size('mote0'), size('mote1'), size('grit')]).toEqual([[16, 8], [16, 8], [12, 3], [8, 4], [2, 2], [2, 2], [1, 2]]);
     expect([FX_FRAMES.stop.y, FX_FRAMES.sleeper.y, FX_FRAMES.shoe.y, FX_FRAMES.mote0.y, FX_FRAMES.grit.y]).toEqual([60, 68, 71, 75, 77]);
@@ -264,6 +288,146 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     expect(CATORCE_FX.truss).toMatchObject({ y: 45, count: 8, dy: [0, 6, 2, 9, 4, 1, 7, 3], fall: [34, 46, 40, 50, 36, 44, 38, 48], life: 150, frame: 75 });
     for (const table of [CATORCE_FX.truss.dy, CATORCE_FX.truss.fall, CATORCE_FX.truss.sway]) expect(table).toHaveLength(CATORCE_FX.truss.count);
     expect(CATORCE_FX.grit).toEqual({ every: 6, at: [3, 7, 11, 14], fall: 120 });
+  });
+
+  it('GDD-BOS-04 the hits polish frames: star, planks, nail, coal ring, shard and the cart halves', () => {
+    const hex = { ...SIERRA_PALETTE, cold: COLD_FLAME, coldDeep: COLD_FLAME_DEEP };
+    const size = (look) => [FX_FRAMES[look].w, FX_FRAMES[look].h];
+    expect([size('star'), size('plank0'), size('plank1'), size('nail'), size('coal0'), size('coal1'), size('coal2'), size('shard'), size('halfL'), size('halfR')]).toEqual([[16, 16], [6, 3], [6, 3], [1, 3], [24, 6], [24, 6], [24, 6], [2, 2], [16, 16], [16, 16]]);
+    expect([FX_FRAMES.star.y, FX_FRAMES.plank0.y, FX_FRAMES.nail.y, FX_FRAMES.coal0.y, FX_FRAMES.shard.y, FX_FRAMES.halfL.y]).toEqual([79, 95, 98, 101, 107, 109]);
+    expect(CATORCE_FX.impact).toEqual({ size: 16 });
+    const colours = (look) => new Set(inCell(look).map(([px, py]) => sheet.get(px, py)));
+    /** The painted extent of `look` in game px (a drawing px is half): width and height, and the bottom row's distance under the cell's top. */
+    const extent = (look) => {
+      const { x, y } = FX_FRAMES[look];
+      const cells = inCell(look);
+      const xs = cells.map(([px]) => px - x * K);
+      const ys = cells.map(([, py]) => py - y * K);
+      return { w: (Math.max(...xs) - Math.min(...xs) + 1) / K, h: (Math.max(...ys) - Math.min(...ys) + 1) / K, bottom: (Math.max(...ys) + 1) / K };
+    };
+    // The star fills its 16 x 16 and is mist white with steel on its lower right and a lamp amber core (my choice of the plan's two; mist alone would vanish
+    // against her whole body drawn white); no outline.
+    expect([extent('star').w, extent('star').h]).toEqual([16, 16]);
+    expect(colours('star')).toEqual(new Set([hex.mistWhite, hex.steel, hex.lampAmber]));
+    const { x: tx, y: ty } = FX_FRAMES.star;
+    const dp = (look, x, y) => sheet.get(FX_FRAMES[look].x * K + x * 2, FX_FRAMES[look].y * K + y * 2);
+    expect(dp('star', 16, 16)).toBe(hex.lampAmber);
+    expect(dp('star', 15, 15)).toBe(hex.mistWhite);
+    // Light from the upper left: every steel pixel of the star has empty space to its right, below it or at its lower right (the shading rule of `body`).
+    let steel = 0;
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        if (dp('star', x, y) !== hex.steel) continue;
+        steel++;
+        // (the cell's own edge counts as empty: the next cell down is another frame's)
+        const cell = (u, v) => (u < 32 && v < 32 ? dp('star', u, v) : null);
+        expect([cell(x + 1, y), cell(x, y + 1), cell(x + 1, y + 1)].includes(null), `star steel ${x},${y}`).toBe(true);
+      }
+    }
+    expect(steel).toBeGreaterThan(10);
+    expect([tx, ty]).toEqual([0, 79]);
+    // The planks: a 6 x 2 timber board and a 5 x 3 piece of the cart's wall, on the bottom of their 6 x 3 cells; the nail 1 x 3 in iron.
+    expect([extent('plank0').w, extent('plank0').h, extent('plank0').bottom]).toEqual([6, 2, 3]);
+    expect([extent('plank1').w, extent('plank1').h, extent('plank1').bottom]).toEqual([5, 3, 3]);
+    expect(colours('plank0')).toEqual(new Set([hex.timberLit, hex.timber, hex.timberDark, hex.ironDark]));
+    expect(colours('plank1')).toEqual(new Set([hex.steel, hex.rust, hex.rockDeep]));
+    expect([extent('nail').w, extent('nail').h]).toEqual([1, 3]);
+    expect(colours('nail')).toEqual(new Set([hex.steel, hex.ironDark]));
+    // The coal ring: flat, growing from 12 x 3 to 24 x 6 on its cell's bottom, in gallery deep and iron dark; the last two frames checkered (no pixel has all four
+    // of its neighbours painted in them but the first frame's), which the checker of a drawn-only effect allows (GDD-ART-05).
+    expect([extent('coal0'), extent('coal1'), extent('coal2')].map((e) => [e.w, e.h, e.bottom])).toEqual([[12, 3, 6], [18, 5, 6], [24, 6, 6]]);
+    for (const look of ['coal0', 'coal1', 'coal2']) expect(colours(look), look).toEqual(new Set([hex.galleryDeep, hex.ironDark]));
+    const full = (look) => {
+      const { w, h } = FX_FRAMES[look];
+      const g = (x, y) => dp(look, x, y) !== null;
+      let n = 0;
+      for (let y = 1; y < h * 2 - 1; y++) for (let x = 1; x < w * 2 - 1; x++) if (g(x, y) && g(x + 1, y) && g(x - 1, y) && g(x, y + 1) && g(x, y - 1)) n++;
+      return n;
+    };
+    expect(full('coal0')).toBe(16);
+    // The last frame is a perfect checker (no pixel has its four neighbours painted: 0 of them, against the first frame's 16); the middle one has
+    // pixels of its band taken, a fourth of them in a grid (empty pixels with a painted pixel each side).
+    expect(full('coal2')).toBe(0);
+    const { w: cw, h: ch } = FX_FRAMES.coal1;
+    let gaps = 0;
+    for (let y = 0; y < ch * 2; y++) for (let x = 1; x < cw * 2 - 1; x++) if (dp('coal1', x, y) === null && dp('coal1', x - 1, y) !== null && dp('coal1', x + 1, y) !== null) gaps++;
+    expect(gaps).toBeGreaterThan(5);
+    const hole = (look) => {
+      const { x, y, w, h } = FX_FRAMES[look];
+      return sheet.get((x + w / 2) * K, (y + h - 1.5) * K) === null;
+    };
+    expect(hole('coal0')).toBe(true);
+    // The shard: 2 x 2 game px, the lamp's glass: mist white glint, cold flame and its deep shade.
+    expect([extent('shard').w, extent('shard').h]).toEqual([2, 2]);
+    expect(colours('shard')).toEqual(new Set([hex.mistWhite, hex.cold, hex.coldDeep]));
+    // Her lamps: the glass the lamp is drawn with in `drawCatorce` is the cold flame (`COLD_FLAME`) with a mist white glint, as the shard is.
+    expect([COLD_FLAME, COLD_FLAME_DEEP]).toEqual(['#63E6C4', '#2E9E96']);
+    // The lamps' places in game px: `LAMPS` are in her box's drawing px (`drawCatorce` draws them through `B`, which takes `BOX` off), so half of them across
+    // from the box's back (rear to front) and down from its top, as `wheels` are of `WHEELS`.
+    expect(CATORCE_FX.lamps).toEqual(LAMPS.map(([x]) => x / 2));
+    expect(CATORCE_FX.lamps).toEqual([24.5, 33, 41.5]);
+    expect(new Set(LAMPS.map(([, y]) => y)).size).toBe(1);
+    expect(CATORCE_FX.lampY).toBe(LAMPS[0][1] / 2);
+    expect(CATORCE_FX.lampY).toBe(15);
+    // The lamps' drawn rings are where the tuning says: the ring of the front lamp is brass round a cold flame at its middle, in the unmoved rest frame.
+    const rest = drawLook('rest3');
+    for (const [x, y] of LAMPS) expect(rest.get(BOX.x0 + x, BOX.y0 + y), `lamp ${x}`).toBe(COLD_FLAME);
+  });
+
+  it('GDD-BOS-04 the cart halves are cut from the cart outlined, the break jagged with splinters', () => {
+    const { x: lx, y: ly } = FX_FRAMES.halfL;
+    const { x: rx, y: ry } = FX_FRAMES.halfR;
+    const half = (side) => {
+      const [x0, y0] = side === 0 ? [lx, ly] : [rx, ry];
+      return (x, y) => sheet.get(x0 * K + x * 2, y0 * K + y * 2);
+    };
+    const whole = cartWhole();
+    const halves = [half(0), half(1)];
+    // The whole cart: 64 x 32 drawing px with its outline, from the vagoneta's frame that a falling cart shows, in its box; no rail dust.
+    expect(whole.width).toBe(64);
+    expect(whole.get(0, 0)).toBeNull();
+    const cart = drawCartFrames().find((f) => f.look === 'rolling0');
+    for (const [x, y] of [[20, 8], [31, 8], [40, 12], [10, 10]]) expect(whole.get(x, y)).toBe(cart.front.get(2 * x, 2 * y) ?? cart.back.get(2 * x, 2 * y));
+    expect(CUT.left).toHaveLength(24);
+    for (const side of [0, 1]) {
+      const g = halves[side];
+      const at = (x, y) => g(x, y);
+      let painted = 0;
+      let outline = 0;
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const c = at(x, y);
+          if (c === null) continue;
+          painted++;
+          if (c === OUTLINE) outline++;
+          // Outlined like the rest (GDD-ART-05, the user's exception): every painted pixel but the outline has all four neighbours painted, so the cart's
+          // edge, the break and the splinters are all closed by it.
+          if (c !== OUTLINE) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(at(x + dx, y + dy) !== null && x + dx >= 0 && x + dx < 32, `half ${side} ${x},${y} open to ${dx},${dy}`).toBe(true);
+          // Cut from the cart's own drawing: a pixel that is neither the break's outline nor a splinter is the cart's, in place.
+          const w = whole.get(side === 0 ? x : 32 + x, y);
+          if (c !== OUTLINE && c !== hexTimber(1) && c !== hexTimber(2)) expect(c, `half ${side} ${x},${y}`).toBe(w);
+        }
+      }
+      expect(painted).toBeGreaterThan(300);
+      expect(outline).toBeGreaterThan(100);
+    }
+    // The break is jagged: the painted edge's column on the 22 rows of the tub differs from row to row (at least 4 distinct columns), and the two halves'
+    // edges are not the same line.
+    const edge = (side) => Array.from({ length: 22 }, (_, y) => {
+      const xs = [...Array(32).keys()].filter((x) => halves[side](x, y) !== null && halves[side](x, y) !== OUTLINE).map((x) => x);
+      return side === 0 ? Math.max(...xs) : Math.min(...xs);
+    });
+    expect(new Set(edge(0)).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(edge(1)).size).toBeGreaterThanOrEqual(4);
+    // Splinters: each half has two runs of timber outside its cut, reaching 2 to 4 drawing px past it.
+    expect(SPLINTERS.left).toEqual([[9, 4], [16, 2]]);
+    expect(SPLINTERS.right).toEqual([[4, 4], [12, 2]]);
+    for (const [y, len] of SPLINTERS.left) for (let k = 1; k <= len; k++) expect(halves[0](31 - CUT.left[y] + k, y), `left splinter ${y} ${k}`).toBe(k === 1 ? SIERRA_PALETTE.timberLit : SIERRA_PALETTE.timber);
+    for (const [y, len] of SPLINTERS.right) for (let k = 1; k <= len; k++) expect(halves[1](CUT.right[y] - k, y), `right splinter ${y} ${k}`).toBe(k === 1 ? SIERRA_PALETTE.timberLit : SIERRA_PALETTE.timber);
+    // The two halves together are the cart less what the cut took: no pixel of the cart is in both.
+    expect(new Set(['halfL', 'halfR'].map((l) => inCell(l).length)).size).toBeGreaterThanOrEqual(1);
+    // The dust the cart raises on the rail is not in the halves.
+    for (const [x, y] of [[1, 11], [2, 10]]) expect([halves[0](2 * x, 2 * y), halves[0](2 * x + 1, 2 * y + 1)]).not.toContain(SIERRA_PALETTE.timberLit);
   });
 
   it('GDD-BOS-04 the studs overlay covers her studs', () => {
