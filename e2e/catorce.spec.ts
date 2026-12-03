@@ -211,9 +211,10 @@ test('GDD-BOS-04 3-4 a cart that lands on her takes a pip and flashes her white'
   // GDD-BOS-04, "Hit feedback": the frame the hold keeps is the cart's first touch on her roof (the cart's box x 38.5 to 70.5, y 179.125 to 195.125, the left
   // rail's cart 23 steps after it leaves its broken end) with the impact star at the middle of the overlap with her box (x 48 to 112, y 192 to 224): x
   // (48 + 70.5) / 2 = 59.25, y (192 + 195.125) / 2 = 193.5625. The star is in front of the cart's front layer (3.2) and of her (3), at 3.25; her body is white.
-  // On every frame read while the hold runs: exactly one star, the cart drawn gone but held (its drawn box), none of the burst.
+  // On every frame read while the hold runs: exactly one star, the cart drawn gone but held (its drawn box), none of the burst. The hold is 4 ticks
+  // (about 67 ms), so a slow frame can run the hit, the hold and the next step at once and no frame sees it (L-042): its drawing is pinned by the debug
+  // steps in the burst's test below, and here each frame the loop does show inside it is checked.
   const hold = frames.filter((f) => f.hits === 1 && f.left > 0);
-  expect(hold.length).toBeGreaterThan(0);
   const NEW_KINDS = ['plank', 'nail', 'coal', 'shard'];
   for (const f of hold) {
     const stars = f.particles.filter((p) => p.kind === 'impact');
@@ -266,7 +267,7 @@ test("GDD-BOS-04 3-4 a scoring cart's burst is drawn where its pieces are", asyn
       d.step(1);
       n++;
     }
-    const hit = { n, hits: d.catorce()!.hits, left: d.hitStop().left, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! };
+    const hit = { n, hits: d.catorce()!.hits, left: d.hitStop().left, look: d.catorceDrawn()!.look, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! };
     const ages: { age: number; particles: typeof hit.particles }[] = [];
     for (let age = 0; age <= 45; age++) {
       d.step(1);
@@ -282,6 +283,17 @@ test("GDD-BOS-04 3-4 a scoring cart's burst is drawn where its pieces are", asyn
   expect(star[0]!.y).toBeCloseTo(193.5625, 2);
   expect(seen.hit.particles.filter((p) => ['plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
   expect(seen.hit.cart).toMatchObject({ phase: 'gone', held: true });
+  // The frame the hold keeps, as the loop's test above reads it when a frame lands in the hold: the star in front of the held cart's front layer and of her,
+  // the cart at its touch box (x 38.5 to 70.5, y 179.125 to 195.125), mirrored as the left rail rolls left, and her white (L-042: pinned here by steps).
+  expect(star[0]!.look).toBe('star');
+  expect(star[0]!.depth).toBe(3.25);
+  expect(seen.hit.cart.x).toBeCloseTo(38.5, 2);
+  expect(seen.hit.cart.y).toBeCloseTo(179.125, 2);
+  expect(seen.hit.cart.w).toBeCloseTo(32, 2);
+  expect(seen.hit.cart.h).toBeCloseTo(16, 2);
+  expect(seen.hit.cart.flip, 'the left rail rolls left, its cart is mirrored').toBe(true);
+  expect(seen.hit.cart.layers!.front).toBeLessThan(3.25);
+  expect(seen.hit.look).toBe('hurtWhite2');
   // The burst's pieces as the logic has them (a plank, a nail and a shard are born at the impact's middle, the shards at her front lamp: her box's x 48 and
   // 41.5 across, 15 down from her roof, 192, her phase at the left stop facing right), and each one's drawn place against `catorceFxLook` at its age.
   const at = { x: star[0]!.x, y: star[0]!.y };
