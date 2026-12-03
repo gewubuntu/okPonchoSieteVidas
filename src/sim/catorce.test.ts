@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CATORCE } from '../config/tuning';
+import { runBot } from '../levels/bots';
+import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
-import { catorceActive, catorceBox, catorceCleared, catorcePhaseIndex, catorceStart, hitCatorce, moveCatorce, stepCatorce, type CatorceInput, type CatorceMode, type CatorceState, type FallingCart } from './catorce';
+import { catorceActive, catorceBox, catorceCleared, catorcePhaseIndex, catorcePlate, catorceStart, hitCatorce, moveCatorce, stepCatorce, type CatorceInput, type CatorceMode, type CatorceState, type FallingCart } from './catorce';
 import type { Box } from './enemy';
 import { spawn, type PlayerState } from './movement';
 
@@ -34,6 +36,8 @@ const step = (c: CatorceState, o: Partial<CatorceInput> = {}) => stepCatorce(DEF
 /** A cart's box over her roof: 32 x 16, its middle at x, its bottom 3.1 px over her top. */
 const cartAt = (x: number, ridden = false): FallingCart => ({ box: { x0: x - 16, x1: x + 16, y0: 179.1, y1: 195.1 }, ridden });
 const cartBox: Box = cartAt(54.5).box;
+/** Her plate in her third hit's defeat at middle `x` facing `dir`, `age` steps after the hit. */
+const plateAt = (x: number, dir: 1 | -1, age: number) => catorcePlate(DEF, posed('defeated', x, 3, { dir, age }));
 
 describe('GDD-BOS-04 La Catorce', () => {
   it('GDD-BOS-04 catorce start: each phase at its right stop, telegraphing, armoured, facing left', () => {
@@ -219,6 +223,78 @@ describe('GDD-BOS-04 La Catorce', () => {
     const on: PlayerState = spawn(80, 224);
     expect(step(states[30]!, { player: on }).touch).toBeUndefined();
     expect(step(posed('hurt', 80, 1), { player: on }).touch).toBeUndefined();
+  });
+
+  // GDD-BOS-04, "Her defeat, the third hit": her plate "14" pops off and tumbles to the floor by Don Zopilote's crown rule (GDD-BOS-02: 45 px/s across towards the
+  // arena's middle, rightwards from the middle itself, 180 px/s up under 1800 px/s squared, bounced once at 0.3 of its speed, resting at its second touch; a step that
+  // puts it exactly on the floor is a touch; its frame tilted on every other 4 steps while in the air). It starts at the plate's bottom middle on her cab in the frame she
+  // shows on the hit's step (`defeatedWhite`, 1 px lower): her plate is at 9.75 px from her box's back and 21 px under its top (measured on her drawing,
+  // `scripts/art/catorce.test.mjs`). The worked figures (a step is 1/60 s; the speed after the step moves it: vy += 30 px/s a step, then y += vy / 60): at her left wall
+  // (x 32, her box 0 to 64 facing right) it starts at (9.75, 192 + 21 + 1 = 214); y after n steps is 214 - 3n + n (n + 1) / 4, 224.5 at n = 14, so it first touches the
+  // floor at age 14, at x 9.75 + 0.75 x 14 = 20.25, with vy 240 px/s; it bounces at -72 px/s, is back at the floor 4 steps later (age 18, y 224.2) and rests there at
+  // x 9.75 + 0.75 x 18 = 23.25.
+
+  it('GDD-BOS-04 her plate pops off on her defeat and tumbles to the floor by the crown\'s rule', () => {
+    // None before the defeat, in every mode.
+    for (const mode of ['rest', 'telegraph', 'charge', 'hurt'] as const) expect(catorcePlate(DEF, posed(mode, 32, 2, { age: 30 })), mode).toBeNull();
+    // At her left wall facing right: the start at age 0, then the closed form until the first touch.
+    expect(plateAt(32, 1, 0)).toEqual({ x: 9.75, y: 214, resting: false, tilted: false, touched: false });
+    for (let n = 0; n <= 13; n++) {
+      const p = plateAt(32, 1, n)!;
+      expect(p.x, `age ${n} x`).toBeCloseTo(9.75 + 0.75 * n, 9);
+      expect(p.y, `age ${n} y`).toBeCloseTo(214 - 3 * n + (n * (n + 1)) / 4, 9);
+      expect([p.resting, p.touched], `age ${n}`).toEqual([false, false]);
+    }
+    // First touch at 14 (y 224.5 is on the floor: put on it), the bounce, the rest at 18 and no later move.
+    const left = Array.from({ length: 61 }, (_, n) => plateAt(32, 1, n)!);
+    expect(left[14]).toMatchObject({ y: 224, resting: false, touched: true });
+    expect(left[14]!.x).toBeCloseTo(20.25, 9);
+    expect(left.slice(15, 18).map((p) => p.y)).toEqual([expect.closeTo(223.3, 9), expect.closeTo(223.1, 9), expect.closeTo(223.4, 9)]);
+    expect(left.map((p) => p.touched).indexOf(true)).toBe(14);
+    expect(left.map((p) => p.resting).indexOf(true)).toBe(18);
+    expect(left[18]!.x).toBeCloseTo(23.25, 9);
+    expect(left[18]).toMatchObject({ y: 224, resting: true, tilted: false, touched: true });
+    for (const p of left.slice(18)) expect(p).toEqual(left[18]);
+    // Tilted on every other 4 steps in the air (ages 4 to 7, 12 to 15), the bounce's too (14, 15), level at the rest.
+    expect(left.slice(0, 20).map((p) => p.tilted)).toEqual([...Array(4).fill(false), ...Array(4).fill(true), ...Array(4).fill(false), ...Array(4).fill(true), false, false, false, false]);
+    // The right wall, facing left: her box 416 to 480, the start 480 - 9.75 = 470.25, to the left (the middle), first touch at 470.25 - 10.5 = 459.75, rest at 456.75.
+    expect(plateAt(448, -1, 0)).toEqual({ x: 470.25, y: 214, resting: false, tilted: false, touched: false });
+    expect(plateAt(448, -1, 14)!.x).toBeCloseTo(459.75, 9);
+    expect(plateAt(448, -1, 14)).toMatchObject({ y: 224, touched: true, resting: false });
+    expect(plateAt(448, -1, 18)).toMatchObject({ y: 224, touched: true, resting: true, tilted: false });
+    expect(plateAt(448, -1, 18)!.x).toBeCloseTo(456.75, 9);
+    // At the middle itself, facing left: her box 208 to 272, the start 272 - 9.75 = 262.25, and it goes rightwards, as the crown does: 262.25 + 10.5 = 272.75 at age 14.
+    expect(plateAt(240, -1, 0)!.x).toBe(262.25);
+    expect(plateAt(240, -1, 14)!.x).toBeCloseTo(272.75, 9);
+    expect(plateAt(240, 1, 0)!.x).toBe(217.75);
+    expect(plateAt(240, 1, 14)!.x).toBeCloseTo(228.25, 9);
+    // Towards the middle, whichever way she faces: left of it rightwards, right of it leftwards.
+    expect(plateAt(100, -1, 14)!.x).toBeCloseTo(100 + 32 - 9.75 + 10.5, 9);
+    expect(plateAt(300, 1, 14)!.x).toBeCloseTo(300 - 32 + 9.75 - 10.5, 9);
+    expect(plateAt(300, -1, 14)!.x).toBeCloseTo(300 + 32 - 9.75 - 10.5, 9);
+    // It starts from her drawn plate in her frame on the hit's step, 1 px low: the same height wherever she stands (her box's bottom is the floor).
+    for (const x of [32, 100, 240, 448]) expect(plateAt(x, 1, 0)!.y, `x ${x}`).toBe(214);
+  });
+
+  it('GDD-BOS-04 her plate tumbles from her real defeat at the left wall and rests before the clear screen', () => {
+    // The bot's fight (`level3-4.bot.test.ts`) defeats her at the left wall on step 1307, in her charge's last pixel: x 33, running left (facing left), 1 px short of her stop at 32
+    // (measured: the plan's "x 32, facing right" was a slip). Her box is 1 to 65, so the plate starts at 65 - 9.75 = 55.25 and tumbles rightwards, towards the middle: at 14 it
+    // first touches at 55.25 + 10.5 = 65.75, at 18 it rests at 55.25 + 13.5 = 68.75. The level is clear 60 steps later.
+    const all = [base(), ...runBot(fightTasks(), base(), LEVEL_3_4, 4000).states];
+    const hit = all[1307]!.catorce!;
+    expect(all[1306]!.catorce!.mode).not.toBe('defeated');
+    expect([hit.mode, hit.age, hit.x, hit.dir]).toEqual(['defeated', 0, 33, -1]);
+    expect(catorcePlate(DEF, all[1306]!.catorce!)).toBeNull();
+    for (let n = 0; n <= 60; n++) {
+      const c = all[1307 + n]!.catorce!;
+      expect(c.age, `step ${1307 + n}`).toBe(n);
+      const p = catorcePlate(DEF, c)!;
+      expect(p, `age ${n}`).toEqual(plateAt(33, -1, n));
+      expect([p.touched, p.resting], `age ${n}`).toEqual([n >= 14, n >= 18]);
+    }
+    expect(catorcePlate(DEF, all[1307]!.catorce!)).toEqual({ x: 55.25, y: 214, resting: false, tilted: false, touched: false });
+    expect(catorcePlate(DEF, all[1307 + 14]!.catorce!)).toMatchObject({ x: expect.closeTo(65.75, 9), y: 224, resting: false, touched: true });
+    expect(catorcePlate(DEF, all[1307 + 60]!.catorce!)).toMatchObject({ x: expect.closeTo(68.75, 9), y: 224, resting: true });
   });
 
   it("GDD-BOS-04 catorce touch: Poncho's box on hers is a touch, a shared edge is not", () => {

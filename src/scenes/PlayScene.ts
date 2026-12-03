@@ -34,6 +34,7 @@ import estrellaCablePng from '../../assets/sprites/boss/cable.png';
 import laCatorcePng from '../../assets/sprites/boss/la-catorce.png';
 import catorcePlumePng from '../../assets/sprites/boss/catorce-plume.png';
 import catorceFxPng from '../../assets/sprites/boss/catorce-fx.png';
+import catorcePlatePng from '../../assets/sprites/boss/catorce-plate.png';
 import alacranPng from '../../assets/sprites/enemies/alacran.png';
 import zopilotePng from '../../assets/sprites/enemies/zopilote.png';
 import cactusPng from '../../assets/sprites/enemies/cactus.png';
@@ -85,12 +86,12 @@ import bossDefeatMp3 from '../../assets/audio/sfx/boss-defeat.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
-import { catorceStart } from '../sim/catorce';
+import { catorcePlate, catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
-import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, lookInfo } from '../ui/catorceLooks';
+import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
 import { blockAt } from '../sim/block';
@@ -623,6 +624,12 @@ export interface PonchoDebug {
    */
   catorceDrawn(): { body: { x0: number; x1: number; y0: number; y1: number }; look: string; left: boolean; lamps: number; flash: 'red' | 'white' | null; plume: { x0: number; x1: number; y0: number; y1: number; frame: number } | null; rock: number } | null;
   /**
+   * GDD-BOS-04: her plate "14" as last drawn once she is defeated, or null when none was (not defeated, or a level without her), read back from its image (L-010): its
+   * bottom middle `x`, `y`, its drawn box `x0`, `x1`, `y0`, `y1` (its 12 x 12 px cell, whichever frame), the name of
+   * its frame (`plate0` level, `plate1` tilted) and its `depth` (3.15: in front of her, 3, and of the burst's pieces, 3.1; under the impact star, 3.25).
+   */
+  catorcePlateDrawn(): { x: number; y: number; x0: number; x1: number; y0: number; y1: number; look: string; depth: number } | null;
+  /**
    * GDD-BOS-04: La Catorce's tells as last drawn, or null in a level without her, read back from the images (the visible ones only): the
    * particles (`kind` 'ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit', 'impact', 'plank', 'nail', 'coal', 'shard' or 'half', the frame's name in `look`, the
    * image's x and y, its drawn box `x0`, `x1`, `y0`, `y1` (what an origin changes and `y` does not), its `depth`, whether it is mirrored), la purga's
@@ -881,6 +888,8 @@ export class PlayScene extends Phaser.Scene {
    */
   private catorceSprite!: Phaser.GameObjects.Image;
   private catorcePlumeSprite!: Phaser.GameObjects.Image;
+  private catorcePlateSprite!: Phaser.GameObjects.Image;
+  private catorcePlatePainted: ReturnType<PonchoDebug['catorcePlateDrawn']> = null;
   private catorcePainted: ReturnType<PonchoDebug['catorceDrawn']> = null;
   /**
    * GDD-BOS-04: her tells' effects (`catorceFx`, `src/ui/catorceFx.ts`): the particles of her smoke, sparks and dust (`catorceFx`, one image
@@ -1153,6 +1162,7 @@ export class PlayScene extends Phaser.Scene {
       this.load.spritesheet('catorce', laCatorcePng, { frameWidth: CATORCE_ART.frameW * ART_SCALE, frameHeight: CATORCE_ART.frameH * ART_SCALE });
       this.load.spritesheet('catorce-plume', catorcePlumePng, { frameWidth: CATORCE_ART.plume.w * ART_SCALE, frameHeight: CATORCE_ART.plume.h * ART_SCALE });
       this.load.image('catorce-fx', catorceFxPng);
+      this.load.spritesheet('catorce-plate', catorcePlatePng, { frameWidth: CATORCE_ART.plate.w * ART_SCALE, frameHeight: CATORCE_ART.plate.h * ART_SCALE });
     }
     // GDD-ENM-02: the enemies and the defeat poof, one row of frames each (`ENEMY_LOOKS`). Every level loads them, they are small, but the
     // Armadillo's and the Cacomixtle's, each only in a level that has one (GDD-ENM-04, GDD-TEC-03; `sheetsFor`).
@@ -1308,6 +1318,8 @@ export class PlayScene extends Phaser.Scene {
     if (this.level.catorce) {
       this.catorceSprite = this.add.image(0, 0, 'catorce', 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(3);
       this.catorcePlumeSprite = this.add.image(0, 0, 'catorce-plume', 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(2.9);
+      // Her plate once she is defeated, as Don Zopilote's crown: one image on its bottom middle, never mirrored, in front of her (3) and of the burst's pieces (3.1), under the impact star (3.25).
+      this.catorcePlateSprite = this.add.image(0, 0, 'catorce-plate', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(3.15).setVisible(false);
       // Her tells' sheet is one image: each frame is cut by name, its cell in art px.
       for (const look of CATORCE_FX_LOOKS) {
         const { x, y, w, h } = CATORCE_FX_FRAMES[look];
@@ -1841,6 +1853,7 @@ export class PlayScene extends Phaser.Scene {
           return c ? { x: c.x, mode: c.mode, age: c.age, hits: c.hits, dir: c.dir, armoured: c.armoured, home: c.home.map((h) => h.phase) } : null;
         },
         catorceDrawn: () => this.catorcePainted,
+        catorcePlateDrawn: () => this.catorcePlatePainted,
         catorceFxDrawn: () => this.catorceFxPainted,
         homeDrawn: () => this.homePainted,
         setCatorce: (hits) => {
@@ -1984,6 +1997,7 @@ export class PlayScene extends Phaser.Scene {
     const sprite = this.catorceSprite;
     const plume = this.catorcePlumeSprite;
     sprite.setVisible(c !== null);
+    this.drawCatorcePlate(def, c);
     this.homeGfx.clear();
     this.homeImages?.forEach((im) => im.setVisible(false));
     if (!c) {
@@ -2013,6 +2027,18 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
+   * Her plate (GDD-BOS-04), from `catorcePlate`: hidden while it is null (she is not defeated, or the run has no state for her: a fresh run after a quit has none
+   * defeated), else shown at its bottom middle in its level frame or, tilted, its turned one; never mirrored, and not interpolated, as the crown is not. Its position,
+   * frame and visibility are set every frame (L-069). Read back from the image (`PonchoDebug.catorcePlateDrawn`, L-010).
+   */
+  private drawCatorcePlate(def: NonNullable<Level['catorce']>, c: NonNullable<RunState['catorce']> | null): void {
+    const plate = c ? catorcePlate(def, c) : null;
+    const image = this.catorcePlateSprite.setVisible(plate !== null);
+    if (plate) image.setPosition(plate.x, plate.y).setFrame(plate.tilted ? 1 : 0);
+    this.catorcePlatePainted = image.visible ? { x: image.x, y: image.y, ...drawnBox(image), look: CATORCE_PLATE_LOOKS[Number(image.frame.name)]!, depth: image.depth } : null;
+  }
+
+  /**
    * La Catorce's tells (GDD-BOS-04), after her sprite: each particle (`catorceFxLook`) from a pool of images, la purga's steam along the floor
    * ahead of her, the three sparks under her wheels and the studs' white overlay, from `catorceTells` and `studsBox`. Each image has its frame,
    * origin, depth, mirroring, position and visibility set every frame (L-069); `c` is null when the run has no state for her. What was drawn
@@ -2026,8 +2052,8 @@ export class PlayScene extends Phaser.Scene {
       // A ring and a puff are smoke behind her, with her plume; the brake sparks and the dust in front of her wheels, the motes and the grit in front of her
       // too, a shoe on the floor behind her wheels (she runs over it). The dust, a shoe, a grain of grit and a hit's pieces (a plank, a nail, the coal ring, a
       // shard, a half of a cart) stand on their bottom. The impact star is in front of the held cart's front layer (3.2) and of her (3): 3.25.
-      const smoke = fx.kind === 'ring' || fx.kind === 'puff';
-      const stands = fx.kind === 'dust' || fx.kind === 'shoe' || fx.kind === 'grit' || fx.kind === 'plank' || fx.kind === 'nail' || fx.kind === 'coal' || fx.kind === 'shard' || fx.kind === 'half';
+      const smoke = fx.kind === 'ring' || fx.kind === 'puff' || fx.kind === 'steam';
+      const stands = fx.kind === 'dust' || fx.kind === 'shoe' || fx.kind === 'grit' || fx.kind === 'plank' || fx.kind === 'nail' || fx.kind === 'coal' || fx.kind === 'shard' || fx.kind === 'half' || fx.kind === 'steam';
       const depth = smoke ? 2.9 : fx.kind === 'shoe' ? 2.95 : fx.kind === 'impact' ? 3.25 : 3.1;
       this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : 0.5).setDepth(depth).setFlipX(look.flip).setPosition(look.x, look.y);
     });

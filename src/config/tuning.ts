@@ -726,7 +726,12 @@ export const CATORCE = {
  * bottom on the frame's bottom); `columns` frames across, her `looks` facing right and then, from a new row, the same looks facing left. In
  * her telegraph her wheels turn a quarter every `spinSteps` steps; in her charge a quarter every `turnPx` px she runs (a wheel 8 px across).
  * She is drawn squashed for `slamSteps` steps after a slam. Defeated, she flashes white for `defeatFlashSteps` steps, is plain for as many,
- * then lies as a wreck. Her armour's `plume` is `w` x `h` px, its middle `ahead` px ahead of her box's middle (her middle stud's), its foot `rise` px under her box's top, a frame every `steps` steps.
+ * then lies as a wreck: the wreck's lens goes through four looks as her headlamp's cold flame fades to lamp amber (GDD-BOS-04, "Her defeat", the main session's reading,
+ * Proposed), `defeatFade` the age each one starts (`wreckCold`, `wreckOut`, `wreckEmber`, then `wreck`; the plain look before ends where the first starts). Her armour's `plume` is
+ * `w` x `h` px, its middle `ahead` px ahead of her box's middle (her middle stud's), its foot `rise` px under her box's top, a frame every `steps` steps. Her number plate, which pops off
+ * when she is defeated and tumbles to the floor (GDD-BOS-04 and GDD-BOS-02's crown rule, the main session's reading, Proposed): its painted bottom middle on her cab is `plate.x`
+ * px from her box's back (facing right) and `plate.y` px under its top (an art test measures both from her drawing), and each frame of its sheet is `plate.w` x `plate.h` px, the
+ * turned drawing being 6 across and 11.5 up (12 by 23 drawing px, as an art test pins).
  */
 export const CATORCE_ART = {
   frameW: 72,
@@ -734,12 +739,14 @@ export const CATORCE_ART = {
   boxX: 4,
   boxY: 4,
   columns: 8,
-  looks: 49,
+  looks: 52,
   spinSteps: 2,
   turnPx: 2 * Math.PI,
   slamSteps: 4,
   defeatFlashSteps: 4,
   plume: { w: 6, h: 10, ahead: 1.25, rise: 4, steps: 8 },
+  defeatFade: [8, 16, 24, 30],
+  plate: { x: 9.75, y: 21, w: 12, h: 12 },
 } as const;
 
 /**
@@ -778,6 +785,11 @@ export const CATORCE_ART = {
  * across and `shards.vy[i]` up under `brake.gravity`, gone after `shards.life` steps or at the floor. The lamp is `lamps[k]` px across from her box's back
  * (rear to front; mirrored when she faces left) and `lampY` px down from its top: `LAMPS` of `scripts/art/catorce.mjs` over 2, those being in her box's
  * drawing px (an art test compares them). Tables, not chance, so no two pieces share both speeds and the burst never forms a row (L-120).
+ * Her defeat's sigh (GDD-BOS-04, "Her defeat", the main session's reading, Proposed): a column of white steam rises from her valve, over her middle stud where her armour's plume stands (`CATORCE_ART.plume.ahead` ahead of her middle the way she faces), to the top of the
+ * screen. While she is defeated and the run is in play a puff is born on every `steam.every`th step from the first after the hit (`(age - 1) % every` 0, never the hit's step),
+ * puff k `steam.dx[k % 8]` px beside that (mirrored when she faces left) and her look's drop under the top of her studs' white overlay (`studs.y`, a px above the studs themselves), rising at
+ * `steam.vy[k % 8]` px/s with no gravity, its frame `steam0`, `steam1` and `steam2` from the ages in `steam.frames`; gone once its whole cell is above the screen's top (its bottom y
+ * under 0) or after `steam.life` steps. Tables, not chance, so the column never forms a row (L-120).
  */
 export const CATORCE_FX = {
   ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,
@@ -802,6 +814,7 @@ export const CATORCE_FX = {
   shards: { count: 3, life: 30, vx: [-50, 25, 70], vy: [120, 165, 95] },
   lamps: [24.5, 33, 41.5],
   lampY: 15,
+  steam: { every: 2, vy: [240, 228, 252, 234, 246, 222, 258, 237], dx: [0, -1, 1, -0.5, 1.5, -1.5, 0.5, -1], frames: [0, 10, 25], life: 90 },
 } as const;
 
 /**
@@ -814,7 +827,7 @@ export const HIT_STOP = { hurtSteps: 4, defeatSteps: 12 } as const;
  * GDD-BOS-01: the screen shake, drawn only: the world is drawn `px` down for `flipSteps` steps, then `px` up for as many, and so on, for
  * `steps` steps from the step the shake starts; a `dying` shake has the size `ceil(px * (1 - age / steps))` instead. La Estrella: landing on
  * an awning, thudding on the floor, the tear, her empty pot reaching the floor at her defeat. Don Zopilote: a dive sticking him in the
- * sand, his body reaching the floor at his defeat (GDD-BOS-02). La Catorce: her slam at a stop in phases 2 and 3, and her first charge in phase 3 breaking a wheel stop (GDD-BOS-04).
+ * sand, his body reaching the floor at his defeat (GDD-BOS-02). La Catorce: her slam at a stop in phases 2 and 3, her first charge in phase 3 breaking a wheel stop, and her number plate first touching the floor at her defeat (GDD-BOS-04).
  */
 export const SHAKE = {
   flipSteps: 2,
@@ -826,6 +839,7 @@ export const SHAKE = {
   bossDefeat: { px: 3, steps: 16, dying: false },
   catorceSlam: { px: 1, steps: 6, dying: false },
   catorceStop: { px: 2, steps: 10, dying: false },
+  catorceDefeat: { px: 3, steps: 16, dying: false },
 } as const;
 
 /** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. */

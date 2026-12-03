@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATORCE } from '../config/tuning';
+import { CATORCE, CATORCE_ART } from '../config/tuning';
 import { catorceBox, catorceStart, type CatorceMode, type CatorceState } from '../sim/catorce';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { CATORCE_LOOKS } from './catorceLooks';
@@ -77,7 +77,27 @@ describe("GDD-BOS-04 La Catorce's pose", () => {
   });
 
   it('GDD-BOS-04 pose defeated: white for 4 steps, plain for 4, then the wreck', () => {
-    expect([0, 3, 4, 7, 8, 59, 60].map((age) => lookOf({ mode: 'defeated', hits: 3, age }))).toEqual(['defeatedWhite', 'defeatedWhite', 'defeated', 'defeated', 'wreck', 'wreck', 'wreck']);
+    // At age 30 and on the wreck (the fade's end, below); ages 8 to 29 are the fade's looks.
+    expect([0, 3, 4, 7, 30, 59, 60].map((age) => lookOf({ mode: 'defeated', hits: 3, age }))).toEqual(['defeatedWhite', 'defeatedWhite', 'defeated', 'defeated', 'wreck', 'wreck', 'wreck']);
+  });
+
+  it("GDD-BOS-04 her headlamp's cold flame fades to lamp amber over 30 steps", () => {
+    // GDD-BOS-04: "her headlamp's cold flame fades to lamp amber over 30 steps", through the palette's own steps: the cold flame from age 8 (after her white 4 and plain 4),
+    // the lens gallery deep from 16, a first ember from 24 and lamp amber (the wreck) from 30. Facing either way, the same look; her frame 52 looks on facing left (56 on).
+    const want: Record<number, string> = {
+      0: 'defeatedWhite', 3: 'defeatedWhite', 4: 'defeated', 7: 'defeated',
+      8: 'wreckCold', 15: 'wreckCold', 16: 'wreckOut', 23: 'wreckOut', 24: 'wreckEmber', 29: 'wreckEmber', 30: 'wreck', 59: 'wreck',
+    };
+    for (const dir of [1, -1] as const) {
+      for (const [age, look] of Object.entries(want)) {
+        const pose = catorcePose(DEF, she({ mode: 'defeated', hits: 3, age: Number(age), dir }));
+        expect(pose.look, `age ${age} dir ${dir}`).toBe(look);
+        expect([pose.left, pose.frame], `age ${age} dir ${dir}`).toEqual([dir < 0, (CATORCE_LOOKS as readonly string[]).indexOf(look) + (dir < 0 ? 56 : 0)]);
+      }
+    }
+    // Her sheet: the wreck then its three fade stages, 48, 49, 50 and 51 (the wreck's lens last).
+    expect(CATORCE_LOOKS.slice(46)).toEqual(['defeated', 'defeatedWhite', 'wreck', 'wreckCold', 'wreckOut', 'wreckEmber']);
+    expect([CATORCE_ART.defeatFade, CATORCE_ART.defeatFlashSteps]).toEqual([[8, 16, 24, 30], 4]);
   });
 
   it('GDD-BOS-04 pose facing: drawn facing the way she runs', () => {
@@ -101,7 +121,7 @@ describe("GDD-BOS-04 La Catorce's pose", () => {
     expect(catorcePose(DEF, she({ mode: 'defeated', hits: 3, armoured: true })).plume).toBeNull();
   });
 
-  it('GDD-BOS-04 pose looks: 36 of her 49 looks are ever posed, 13 never with these numbers', () => {
+  it('GDD-BOS-04 pose looks: 39 of her 52 looks are ever posed, 13 never with these numbers', () => {
     // Every state the fight can hold: in phase p (hits p, lamps 3 - p) her rest (none in phase 3), her telegraph armoured or not, her charge
     // at every whole x between the phase's stops either way, armoured or not; hurt after hits 1 and 2; defeated after the third.
     const posed = new Set<string>();
@@ -115,20 +135,22 @@ describe("GDD-BOS-04 La Catorce's pose", () => {
     for (const hits of [1, 2]) for (let age = 0; age < CATORCE.hurtSteps; age++) pose({ mode: 'hurt', hits, age });
     for (let age = 0; age < CATORCE.defeatSteps; age++) pose({ mode: 'defeated', hits: 3, age });
     // Her red flash (ages 0 to 3 of every 8) meets the wheel quarters 0 and 1 only (floor(age / 2) % 4), plain meets 2 and 3 only: 12 spins
-    // never posed. Phase 3's slam is in a telegraph at ages 0 to 3, always red: slamRed1, never slam1. 12 + 1 = 13; 49 - 13 = 36.
+    // never posed. Phase 3's slam is in a telegraph at ages 0 to 3, always red: slamRed1, never slam1. 12 + 1 = 13; 52 - 13 = 39 (36 before the fade's three looks).
     const never = CATORCE_LOOKS.filter((look) => !posed.has(look));
     expect(never).toEqual(['spin3_0', 'spin3_1', 'spinRed3_2', 'spinRed3_3', 'spin2_0', 'spin2_1', 'spinRed2_2', 'spinRed2_3', 'spin1_0', 'spin1_1', 'spinRed1_2', 'spinRed1_3', 'slam1']);
-    expect([CATORCE_LOOKS.length, posed.size]).toEqual([49, 36]);
+    expect([CATORCE_LOOKS.length, posed.size]).toEqual([52, 39]);
   });
 
   it('GDD-BOS-04 pose frame: her look\'s place in her sheet, 56 on facing left', () => {
     // The start: spinRed3_0 (3), facing left: 59; the same facing right: 3.
     expect(catorcePose(DEF, catorceStart(DEF, 0)).frame).toBe(59);
     expect(catorcePose(DEF, { ...catorceStart(DEF, 0), dir: 1 }).frame).toBe(3);
-    // rest3 is the first frame, the wreck the 49th (48), each 56 on facing left.
+    // rest3 is the first frame, the wreck the 49th (48) and its fade's looks 49 to 51, each 56 on facing left.
     expect(catorcePose(DEF, she({ mode: 'rest', hits: 0, age: 10, dir: 1 })).frame).toBe(0);
     expect(catorcePose(DEF, she({ mode: 'rest', hits: 0, age: 10, dir: -1 })).frame).toBe(56);
-    expect(catorcePose(DEF, she({ mode: 'defeated', hits: 3, age: 20, dir: 1 })).frame).toBe(48);
-    expect(catorcePose(DEF, she({ mode: 'defeated', hits: 3, age: 20, dir: -1 })).frame).toBe(104);
+    expect(catorcePose(DEF, she({ mode: 'defeated', hits: 3, age: 40, dir: 1 })).frame).toBe(48);
+    expect(catorcePose(DEF, she({ mode: 'defeated', hits: 3, age: 40, dir: -1 })).frame).toBe(104);
+    expect([8, 16, 24].map((age) => catorcePose(DEF, she({ mode: 'defeated', hits: 3, age, dir: 1 })).frame)).toEqual([49, 50, 51]);
+    expect([8, 16, 24].map((age) => catorcePose(DEF, she({ mode: 'defeated', hits: 3, age, dir: -1 })).frame)).toEqual([105, 106, 107]);
   });
 });

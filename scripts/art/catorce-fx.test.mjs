@@ -78,7 +78,7 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
 
   it('GDD-BOS-04 the fx sheet', () => {
     // The looks, in the order the game names them.
-    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit', 'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR']);
+    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit', 'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR', 'steam0', 'steam1', 'steam2']);
     expect(CATORCE_FX_LOOKS).toEqual(FX_LOOKS);
     expect(Object.keys(FX_FRAMES)).toEqual(FX_LOOKS);
     // The scene cuts the sheet by `CATORCE_FX_FRAMES`, which it cannot take from the script: the same cells.
@@ -174,9 +174,12 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
   it('GDD-BOS-04 the shed floor and turn frames: stops, pale sleepers, shoe, mote and grit', () => {
     // The sheet grew by rows under the tells' and the floor's (L-068: 576 x 500 art px, well under 4096), and the old rows' cells are the pixels they were: the
     // first 79 game px of rows (316 art px, the sheet before the hits' polish) hash as it did (measured, 2026-12-02).
-    expect([sheet.width, sheet.height]).toEqual([576, 500]);
+    // (The sheet grew again for the defeat's steam, under the hits' rows: 576 x 596 art px, and the first 125 game px of rows, 500 art px, the sheet as it stood before the steam,
+    // hash as it did, measured 2026-12-03.)
+    expect([sheet.width, sheet.height]).toEqual([576, 596]);
     const rgba = Buffer.from(sheet.toRgba());
     expect(createHash('sha256').update(rgba.subarray(0, 576 * 316 * 4)).digest('hex')).toBe('268cfa53392ce54ccc965be834f21e0e3dd7f12167f18f061138b4ef552d4dc4');
+    expect(createHash('sha256').update(rgba.subarray(0, 576 * 500 * 4)).digest('hex')).toBe('c28693ad148ce1b9996c9c2afacff88cc5cb6d4691b652bef3ba365a6d61c976');
     const size = (look) => [FX_FRAMES[look].w, FX_FRAMES[look].h];
     expect([size('stop'), size('stopBroken'), size('sleeper'), size('shoe'), size('mote0'), size('mote1'), size('grit')]).toEqual([[16, 8], [16, 8], [12, 3], [8, 4], [2, 2], [2, 2], [1, 2]]);
     expect([FX_FRAMES.stop.y, FX_FRAMES.sleeper.y, FX_FRAMES.shoe.y, FX_FRAMES.mote0.y, FX_FRAMES.grit.y]).toEqual([60, 68, 71, 75, 77]);
@@ -430,10 +433,63 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     for (const [x, y] of [[1, 11], [2, 10]]) expect([halves[0](2 * x, 2 * y), halves[0](2 * x + 1, 2 * y + 1)]).not.toContain(SIERRA_PALETTE.timberLit);
   });
 
+  it('GDD-BOS-04 the steam frames: three round puffs growing, mist white with a steel shade on the lower right, the last checkered, none outlined', () => {
+    // GDD-BOS-04: "a column of white steam rises from her valve". Cells 6 x 6, 8 x 8 and 10 x 10 game px (the plan's, Proposed), appended under the hits' rows (the old rows
+    // are the pixels they were: the hash in the frames test above), origin bottom middle like the dust: the puff's lowest row is its cell's last. Mist white, steel on its
+    // lower right (light from the upper left, GDD-ART-05); an effect, so no outline; only the last fades by a checker (a drawn-only effect, GDD-ART-05).
+    expect([FX_FRAMES.steam0, FX_FRAMES.steam1, FX_FRAMES.steam2]).toEqual([{ x: 0, y: 125, w: 6, h: 6 }, { x: 0, y: 131, w: 8, h: 8 }, { x: 0, y: 139, w: 10, h: 10 }]);
+    expect(CATORCE_FX_FRAMES.steam2).toEqual(FX_FRAMES.steam2);
+    const dp = (look, x, y) => sheet.get(FX_FRAMES[look].x * K + x * 2, FX_FRAMES[look].y * K + y * 2);
+    const hex = SIERRA_PALETTE;
+    for (const look of ['steam0', 'steam1', 'steam2']) {
+      const { x, y, w, h } = FX_FRAMES[look];
+      const cells = inCell(look);
+      const colours = new Set(cells.map(([px, py]) => sheet.get(px, py)));
+      expect(colours, look).toEqual(new Set([hex.mistWhite, hex.steel]));
+      expect(colours.has(OUTLINE), `${look} outline`).toBe(false);
+      // Round and filling its cell (within a drawing px a side: the checker can take an edge), standing on its bottom row.
+      const xs = cells.map(([px]) => px - x * K);
+      const ys = cells.map(([, py]) => py - y * K);
+      const [pw, ph] = [(Math.max(...xs) - Math.min(...xs) + 1) / K, (Math.max(...ys) - Math.min(...ys) + 1) / K];
+      expect([pw >= w - 0.5 && pw <= w, ph >= h - 0.5 && ph <= h], `${look} ${pw} x ${ph}`).toEqual([true, true]);
+      expect(Math.max(...ys) + 1, `${look} bottom`).toBe(h * K);
+      // Light from the upper left: every steel pixel has empty space to its right, below it or at its lower right (the cell's own edge counts as empty), and the first
+      // painted pixel of the top row is mist white.
+      const at = (u, v) => (u >= 0 && v >= 0 && u < w * 2 && v < h * 2 ? dp(look, u, v) : null);
+      let steel = 0;
+      for (let v = 0; v < h * 2; v++) {
+        for (let u = 0; u < w * 2; u++) {
+          if (at(u, v) !== hex.steel) continue;
+          steel++;
+          expect([at(u + 1, v), at(u, v + 1), at(u + 1, v + 1)].includes(null), `${look} steel ${u},${v}`).toBe(true);
+        }
+      }
+      expect(steel, `${look} steel`).toBeGreaterThan(2);
+      const top = [...Array(w * 2).keys()].map((u) => at(u, Math.min(...ys.map((py) => Math.floor(py / 2))))).find((c) => c !== null);
+      expect(top, `${look} top`).toBe(hex.mistWhite);
+    }
+    // Only the last is checkered: no pixel of it has all four neighbours painted, while the first two are solid bodies with a core of them.
+    const full = (look) => {
+      const { w, h } = FX_FRAMES[look];
+      let n = 0;
+      for (let y = 1; y < h * 2 - 1; y++) for (let x = 1; x < w * 2 - 1; x++) if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => dp(look, x + dx, y + dy) !== null)) n++;
+      return n;
+    };
+    expect([full('steam0') > 0, full('steam1') > 0, full('steam2')]).toEqual([true, true, 0]);
+    const count = (look) => inCell(look).length;
+    expect(count('steam0')).toBeLessThan(count('steam1'));
+    // The three frames are three pictures.
+    const picture = (look) => inCell(look).map(([px, py]) => `${px - FX_FRAMES[look].x * K},${py - FX_FRAMES[look].y * K},${sheet.get(px, py)}`).join(' ');
+    expect(new Set(['steam0', 'steam1', 'steam2'].map(picture)).size).toBe(3);
+    // The steam's tuning is the plan's: a puff on every second step from the first after the hit, up at 222 to 258 px/s, 90 steps at most, a frame from 0, 10 and 25.
+    expect(CATORCE_FX.steam.vy).toHaveLength(CATORCE_FX.steam.dx.length);
+    for (const table of [CATORCE_FX.steam.vy, CATORCE_FX.steam.dx]) expect(table.slice(1).every((v, i) => v !== table[i]), 'no two neighbours alike').toBe(true);
+  });
+
   it('GDD-BOS-04 the studs overlay covers her studs', () => {
     expect(CATORCE_FX_LOOKS).toContain('studs');
-    // lookOffset is lookParts's dx and dy, in game px (a drawing px is half), over all 49 looks.
-    expect(LOOKS).toHaveLength(49);
+    // lookOffset is lookParts's dx and dy, in game px (a drawing px is half), over all 52 looks.
+    expect(LOOKS).toHaveLength(52);
     for (const look of LOOKS) {
       const [parts] = lookParts(look);
       expect(lookOffset(look), look).toEqual({ dx: (parts.dx ?? 0) / 2, dy: (parts.dy ?? 0) / 2 });
