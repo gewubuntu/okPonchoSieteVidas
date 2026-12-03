@@ -3,6 +3,8 @@ import { SHAKE } from '../config/tuning';
 import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_1_4 } from '../levels/level1-4';
 import { LEVEL_2_4 } from '../levels/level2-4';
+import { runBot } from '../levels/bots';
+import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { bossStart, hitBoss, type BossState, type RockState } from './boss';
 import { catorceStart, type CatorceState } from './catorce';
@@ -52,6 +54,8 @@ const train = (catorce: CatorceState): RunState => ({ ...startRun(LEVEL_3_4), ca
 /** She charging left at 82 in phase `hits + 1`. */
 const charge = (hits: number): CatorceState => ({ ...catorceStart(LEVEL_3_4.catorce!, hits), mode: 'charge', armoured: false, age: 100, x: 82, dir: -1 });
 const after = (hits: number, mode: CatorceState['mode']): CatorceState => ({ ...charge(hits), mode, age: 0, x: 80, dir: 1 });
+/** She defeated `age` steps ago at her left wall (x 32, facing right) unless `o` says otherwise. */
+const defeatedAt = (age: number, o: Partial<CatorceState> = {}): CatorceState => ({ ...catorceStart(LEVEL_3_4.catorce!, 3), mode: 'defeated', armoured: false, x: 32, dir: 1, age, ...o });
 
 /** A shake of `def` that has run `age` steps. */
 const shake = (def: ShakeDef, age: number): Shake => ({ ...def, age });
@@ -245,6 +249,34 @@ describe('GDD-BOS-01 shake starts', () => {
     }
     expect(slams.length).toBeGreaterThan(2);
     expect(found).toEqual(slams);
+  });
+
+  it("GDD-BOS-01 GDD-BOS-04 her plate's first touch on the floor shakes the shed 3 px for 16 steps", () => {
+    // GDD-BOS-04: "3 px for 16 steps when her plate first touches the floor". At her left wall (x 32, facing right) the plate first touches at age 14 (worked in
+    // `catorce.test.ts`: y 224.5 at age 14 against 220.5 at 13) and rests at 18: the shake is found going from age 13 to age 14 and on no other step.
+    const DEFEAT: ShakeDef = { px: 3, steps: 16, dying: false };
+    expect(SHAKE.catorceDefeat).toEqual(DEFEAT);
+    const found = (x: number, dir: 1 | -1, from: number, o: Partial<RunState> = {}) => shakeStarts({ ...train(defeatedAt(from, { x, dir })), ...o }, train(defeatedAt(from + 1, { x, dir })), LEVEL_3_4);
+    for (let age = 0; age < 40; age++) expect(found(32, 1, age), `left wall ${age} to ${age + 1}`).toEqual(age === 13 ? DEFEAT : null);
+    // The right wall, facing left, the same ages; and the middle.
+    for (let age = 0; age < 40; age++) expect(found(448, -1, age), `right wall ${age} to ${age + 1}`).toEqual(age === 13 ? DEFEAT : null);
+    expect(found(240, -1, 13)).toEqual(DEFEAT);
+    expect(found(240, -1, 14)).toBeNull();
+    // The hit's own step (her charge to defeated, age 0) shakes nothing, nor does the step after it.
+    expect(shakeStarts(train(charge(2)), train(after(2, 'defeated')), LEVEL_3_4)).toBeNull();
+    expect(shakeStarts(train(defeatedAt(0)), train(defeatedAt(1)), LEVEL_3_4)).toBeNull();
+    // Only while the run is playing (as the slam's rule reads): the step a respawn runs, and a run that is over, start none.
+    expect(found(32, 1, 13, { phase: 'respawning' })).toBeNull();
+    expect(found(32, 1, 13, { phase: 'clear' })).toBeNull();
+    // A life lost in the step before the plate's first touch (age 13 to 14): the run puts her back to her phase's telegraph (no longer defeated, her plate gone): no shake, and no crash.
+    expect(shakeStarts(train(defeatedAt(13)), train(catorceStart(LEVEL_3_4.catorce!, 2)), LEVEL_3_4)).toBeNull();
+    // No defeat, no shake: her phase 3 rest 14 steps on.
+    expect(shakeStarts(train(after(2, 'rest')), train({ ...after(2, 'rest'), age: 14 }), LEVEL_3_4)).toBeNull();
+    // Her real defeat in the bot's fight (step 1307): the one shake from the hit to the clear (step 1367) is on step 1321, the plate's first touch (age 14).
+    const all = [base(), ...runBot(fightTasks(), base(), LEVEL_3_4, 4000).states];
+    const steps = Array.from({ length: 60 }, (_, i) => 1308 + i).filter((i) => shakeStarts(all[i - 1]!, all[i]!, LEVEL_3_4) !== null);
+    expect(steps).toEqual([1321]);
+    expect(shakeStarts(all[1320]!, all[1321]!, LEVEL_3_4)).toEqual(DEFEAT);
   });
 });
 

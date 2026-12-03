@@ -828,3 +828,102 @@ describe('GDD-BOS-04 La Catorce hit polish', () => {
     for (const kind of NEW) expect(CATORCE_FX_LOOKS).toContain(catorceFxLook({ kind, x: 100, y: 200, vx: 0, vy: 0, age: 0, dir: 1, i: 0 }).look);
   });
 });
+
+// GDD-BOS-04's defeat polish (the main session's readings, Proposed): "a column of white steam rises from her valve to the top of the screen". The expected numbers
+// are the plan's, worked here. A puff is born on every other step of her defeat from its age 1 (ages 1, 3, 5, ...; never the hit's step, age 0), over her middle
+// stud, where her armour's plume stands (1.25 px ahead of her middle, the way she faces; the main session's decision), 3 px under her top, and her look's drop: 1 px in `defeatedWhite` and `defeated`, ages 0 to 7, 1.5 px in the wreck's looks from age
+// 8), moved by its table's x offset, rising at its table's speed (px/s). Its frame is steam0 up to age 9, steam1 from 10 and steam2 from 25; it is gone once its bottom
+// is above the screen's top (y < 0) or at 90 steps. At her left wall (x 32, her box 0 to 64, y 192 to 224, facing right) puff 0, born at age 1, is at (30, 196)
+// rising 240 px/s (4 px a step): y 196 - 4 n is 0 at n = 49 (still there: not above the top) and -4 at n = 50, so it is gone 50 steps after its birth, at her age 51,
+// before the clear screen at age 60.
+const STEAM_VY = [240, 228, 252, 234, 246, 222, 258, 237];
+const STEAM_DX = [0, -1, 1, -0.5, 1.5, -1.5, 0.5, -1];
+/** Her states from the step she is defeated (age 0) to age `n`, at `x` facing `dir`. */
+const lying = (x: number, dir: 1 | -1, n: number): CatorceState[] => Array.from({ length: n + 1 }, (_, age) => she({ mode: 'defeated', hits: 3, x, dir, age, armoured: false }));
+const steamBirths = (states: readonly CatorceState[]) => births(drive(states), 'steam');
+/** The steam left after one step with her at rest from `q`, to read its life alone. */
+const afterRest = (q: CatorceFx) => stepCatorceFx([q], play(she({ mode: 'rest' })), play(she({ mode: 'rest' })), LEVEL_3_4).filter((f) => f.kind === 'steam');
+describe('GDD-BOS-04 La Catorce defeat steam', () => {
+  it('GDD-BOS-04 a column of white steam rises from her valve to the top of the screen', () => {
+    const states = lying(32, 1, 60);
+    const out = drive(states);
+    const born = births(out, 'steam');
+    // At ages 1, 3, 5 ... 59: 30 puffs, none on the hit's step (age 0) nor on an even age.
+    expect(born.map((b) => states[b.step + 1]!.age)).toEqual(Array.from({ length: 30 }, (_, k) => 2 * k + 1));
+    expect(out[0]!.filter((p) => p.kind === 'steam' && p.age === 0).map((p) => p.i)).toEqual([0]);
+    // The step into the defeat (her charge to defeated, age 0) and every step before it: none.
+    const charge = she({ mode: 'charge', hits: 2, x: 32, dir: 1, age: 90 });
+    expect(stepCatorceFx([], play(charge), play(states[0]!), LEVEL_3_4).filter((p) => p.kind === 'steam')).toEqual([]);
+    for (const mode of ['rest', 'telegraph', 'charge', 'hurt'] as const) {
+      expect(stepCatorceFx([], play(she({ mode, hits: 2, age: 20 })), play(she({ mode, hits: 2, age: 21 })), LEVEL_3_4).filter((p) => p.kind === 'steam'), mode).toEqual([]);
+    }
+    // Born over her middle stud: x 32 + 1.25 = 33.25 plus the table's offset, y 192 + 3 + 1 under the first looks, on to age 7, and 192 + 3 + 1.5 from age 8 (the wreck's looks).
+    born.forEach(({ fx }, k) => {
+      const age = 2 * k + 1;
+      expect(fx, `puff ${k}`).toEqual({ kind: 'steam', x: 33.25 + STEAM_DX[k % 8]!, y: 195 + (age < 8 ? 1 : 1.5), vx: 0, vy: -STEAM_VY[k % 8]!, age: 0, dir: 1, i: k });
+    });
+    expect(born[3]!.fx.y).toBe(196); // age 7: defeated, 1 px
+    expect(born[4]!.fx.y).toBe(196.5); // age 9: wreckCold, 1.5 px
+    // No two neighbours alike in speed or place (L-120): the column never forms a straight line of equal puffs.
+    for (let k = 1; k < born.length; k++) expect([born[k]!.fx.x === born[k - 1]!.fx.x, born[k]!.fx.vy === born[k - 1]!.fx.vy], `puff ${k}`).toEqual([false, false]);
+    // Its frames by age: steam0 to age 9, steam1 from 10, steam2 from 25; it rises at its speed.
+    const first = (age: number) => catorceFxLook({ ...born[0]!.fx, age });
+    expect([0, 9, 10, 24, 25, 49].map((age) => first(age).look)).toEqual(['steam0', 'steam0', 'steam1', 'steam1', 'steam2', 'steam2']);
+    expect([first(0), first(10), first(49)].map((l) => [l.x, l.y, l.flip])).toEqual([[33.25, 196, false], [33.25, 156, false], [33.25, 0, false]]);
+    // It is gone on the step its bottom is above the top: puff 0 is at y 0 at age 49 and gone at 50, i.e. at her age 51 (born at 1); the next ones by their speeds.
+    const alive = (k: number, age: number) => out[born[k]!.step + age]?.some((p) => p.kind === 'steam' && p.i === k) ?? false;
+    expect([alive(0, 49), alive(0, 50)]).toEqual([true, false]);
+    // Puff 1: 228 px/s is 3.8 px a step from 196: 196 - 3.8 n is below 0 from n = 52 (-1.6; n = 51 is 2.2).
+    expect([alive(1, 51), alive(1, 52)]).toEqual([true, false]);
+    // Puff 2 (252 px/s, 4.2 a step): 196 - 4.2 n < 0 from n = 47 (-1.4; 46 is 2.8).
+    expect([alive(2, 46), alive(2, 47)]).toEqual([true, false]);
+    // The first leaves 51 steps into her defeat, before the clear screen's 60; none lasts to its life of 90.
+    expect(states[born[0]!.step + 1 + 50]!.age).toBe(51);
+    // The most puffs on screen at once over her defeat, measured over her ages 1 to 60: 25 (reached at age 49, as puff 24 is born, and again on and off to age 57; 24 at 52 and at 58 to 60).
+    const most = Math.max(...out.map((fx) => fx.filter((p) => p.kind === 'steam').length));
+    expect(out.map((fx) => fx.filter((p) => p.kind === 'steam').length).indexOf(most) + 1).toBe(49);
+    expect(most).toBe(25);
+  });
+
+  it('GDD-BOS-04 the steam is born only while she is defeated and the run is in play', () => {
+    const [a, b] = [she({ mode: 'defeated', hits: 3, x: 32, dir: 1, age: 2 }), she({ mode: 'defeated', hits: 3, x: 32, dir: 1, age: 3 })];
+    const fresh = (phase: RunState['phase']) => stepCatorceFx([], play(a), play(b, phase), LEVEL_3_4).filter((p) => p.kind === 'steam');
+    expect(fresh('playing')).toHaveLength(1);
+    // A run that is clear or over holds none, a respawn clears them all.
+    expect(fresh('clear')).toEqual([]);
+    expect(fresh('gameover')).toEqual([]);
+    expect(fresh('respawning')).toEqual([]);
+    const old: CatorceFx = { kind: 'steam', x: 30, y: 100, vx: 0, vy: -240, age: 5, dir: 1, i: 0 };
+    expect(stepCatorceFx([old], play(a), play(b, 'respawning'), LEVEL_3_4)).toEqual([]);
+    // Every other age: age 4 is not a birth.
+    const c = she({ mode: 'defeated', hits: 3, x: 32, dir: 1, age: 4 });
+    expect(stepCatorceFx([], play(b), play(c), LEVEL_3_4).filter((p) => p.kind === 'steam')).toEqual([]);
+  });
+
+  it('GDD-BOS-04 the steam is born at her valve mirrored when she faces left', () => {
+    // At the right wall (x 448, her box 416 to 480) facing left: 1.25 px ahead of her middle (to the left): 446.75, its table's offset mirrored too; the same heights and speeds.
+    const born = steamBirths(lying(448, -1, 12));
+    expect(born.map((b) => b.fx.x)).toEqual([0, 1, 2, 3, 4, 5].map((k) => 446.75 - STEAM_DX[k]!));
+    expect(born.map((b) => b.fx.y)).toEqual([196, 196, 196, 196, 196.5, 196.5]);
+    expect(born.map((b) => b.fx.vy)).toEqual([0, 1, 2, 3, 4, 5].map((k) => -STEAM_VY[k]!));
+    for (const { fx } of born) expect(fx).toMatchObject({ kind: 'steam', dir: -1, vx: 0 });
+    // Facing right at the same wall: 448 + 1.25, then the offset -1 of puff 1.
+    expect(steamBirths(lying(448, 1, 4)).map((b) => b.fx.x)).toEqual([449.25, 448.25]);
+    // The steam stays between the walls: a puff at her left wall is born at x 31.75 or more (33.25 less the table's -1.5).
+    for (const { fx } of steamBirths(lying(32, 1, 60))) expect([fx.x >= 0, fx.x <= 480]).toEqual([true, true]);
+  });
+
+  it("GDD-BOS-04 the steam's look rises from where it was born, bottom middle", () => {
+    const p: CatorceFx = { kind: 'steam', x: 29, y: 196, vx: 0, vy: -228, age: 0, dir: 1, i: 1 };
+    expect(catorceFxLook({ ...p, age: 10 })).toEqual({ look: 'steam1', x: 29, y: 196 - 38, flip: false });
+    expect(catorceFxLook({ ...p, age: 30 })).toEqual({ look: 'steam2', x: 29, y: 196 - 114, flip: false });
+    expect(CATORCE_FX.steam).toEqual({ every: 2, vy: STEAM_VY, dx: STEAM_DX, frames: [0, 10, 25], life: 90 });
+    // Its life of 90 steps bounds a puff that never leaves the screen (one born low and slow): gone at age 90, there at 89.
+    const slow: CatorceFx = { ...p, y: 220, vy: -1, age: 88 };
+    expect(afterRest(slow)).toHaveLength(1);
+    expect(afterRest({ ...slow, age: 89 })).toEqual([]);
+    // Only the steam goes at the top of the screen: a smoke ring above it (a ring's bottom at y -50) is not culled by the steam's rule.
+    const ring: CatorceFx = { kind: 'ring', x: 100, y: -50, vx: 0, vy: -15, age: 5, dir: 1, i: 0 };
+    expect(stepCatorceFx([ring], play(she({ mode: 'rest' })), play(she({ mode: 'rest' })), LEVEL_3_4).filter((f) => f.kind === 'ring')).toHaveLength(1);
+  });
+});

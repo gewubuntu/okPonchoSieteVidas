@@ -8,6 +8,8 @@
 // and glass shards of a scoring cart's burst, and the two halves of a cart that does not count. Effects nothing touches, so none is outlined but the halves,
 // which are cut from the cart's own outlined drawing and keep its outline, the cut edge's too (user, 2026-12-02: "Keep the outline (Recommended)", an exception
 // to GDD-ART-05 for a broken cart's halves).
+// And her defeat's polish (GDD-BOS-04, "Her defeat", user, 2026-12-03: "go ahead with D3d"): the steam that rises from her valve, three round puffs growing, mist white with a
+// steel shade on the lower right, the last fading by a checker (a drawn-only effect, GDD-ART-05), not outlined.
 import { ellipse, Grid, rect } from './raster.mjs';
 import { paste, scaled, OUTLINE } from './enemies1/kit.mjs';
 import { COLD_FLAME, COLD_FLAME_DEEP, STUD_TOP, STUDS, W3 } from './catorce.mjs';
@@ -50,6 +52,10 @@ const FAMILIES = [
   { name: 'coal', n: 3, w: 24, h: 6 },
   { name: 'shard', n: 1, w: 2, h: 2 },
   { name: 'half', n: 2, names: ['halfL', 'halfR'], w: 16, h: 16 },
+  // Her defeat's steam, appended under those: a puff each in its own row, 6 x 6, 8 x 8 and 10 x 10 game px, standing on the cell's bottom row.
+  { name: 'steam0', n: 1, w: 6, h: 6 },
+  { name: 'steam1', n: 1, w: 8, h: 8 },
+  { name: 'steam2', n: 1, w: 10, h: 10 },
 ];
 /** A family's frame names: `names` where it has its own, else the name, with the frame's index unless there is one. */
 const namesOf = ({ name, n, names }) => names ?? (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name}${i}`));
@@ -419,6 +425,19 @@ function half(side) {
   return g;
 }
 
+/**
+ * A puff of her valve's steam, `size` drawing px across and standing on its bottom row: a round cloud of three lobes, mist white, steel along its lower right edge (light from the
+ * upper left, as `body` paints). `fade`: the checker of a drawn-only effect, half its pixels taken.
+ */
+function steam(size, fade) {
+  const g = new Grid(size, size);
+  const s = size;
+  const lobes = [[s * 0.5, s * 0.52, s * 0.48], [s * 0.3, s * 0.7, s * 0.3], [s * 0.7, s * 0.72, s * 0.28]];
+  body(g, (x, y) => lobes.some(([cx, cy, r]) => ellipse(cx, cy, r, r)(x, y)), [MIST, MIST, STEEL]);
+  if (fade) thin(g, (x, y) => (x + y) % 2 === 0);
+  return g;
+}
+
 /** One frame by name, in its cell. */
 function drawFrame(name) {
   const legend = { A: AMBER, M: MIST };
@@ -473,6 +492,9 @@ function drawFrame(name) {
     case 'shard': return shard();
     case 'halfL': return half(0);
     case 'halfR': return half(1);
+    case 'steam0': return steam(12, false);
+    case 'steam1': return steam(16, false);
+    case 'steam2': return steam(20, true);
     default: {
       // The three studs all mist white (no steel shade), each with a glint a row above its middle.
       const g = new Grid(STUDS_AT.w, STUDS_AT.h);

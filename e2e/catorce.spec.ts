@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_3_4, LEVEL_3_4_HOME } from '../src/levels/level3-4';
 import type { PonchoDebug } from '../src/scenes/PlayScene';
-import { catorceBox, catorceStart } from '../src/sim/catorce';
+import { catorceBox, catorcePlate, catorceStart } from '../src/sim/catorce';
 import { CATORCE_FX } from '../src/config/tuning';
 import { catorceFxLook, type CatorceFx } from '../src/ui/catorceFx';
 import { mineGroundFrame } from '../src/ui/groundTiles';
@@ -464,14 +464,19 @@ test('GDD-BOS-04 3-4 her defeat clears the level 1.0 s later, 3-4 saved, Next le
     const c = d.catorceDrawn();
     return c?.look === 'defeatedWhite' && c.lamps === 0 && c.flash === 'white' && c.plume === null && d.bossBar().pips === 0 && d.bossBar().outlines === 3;
   });
-  // White for 4 steps, plain for 4, then the wreck: 8 steps on (one of them stepped above).
-  const wreck = await api(page, () => {
-    window.__PONCHO__!.step(7);
-    return window.__PONCHO__!.catorceDrawn();
+  // White for 4 steps, plain for 4, then the fade of her headlamp's cold flame to lamp amber in four looks (GDD-BOS-04, "Her defeat"): the wreck with the lens
+  // cold from age 8, out from 16, an ember from 24 and the amber eye of the wreck from 30. Each read after the steps to it, in one task (one step is stepped above, age 1).
+  const fade = await api(page, () => {
+    const d = window.__PONCHO__!;
+    return [7, 8, 8, 6].map((n) => {
+      d.step(n);
+      return { age: d.catorce()!.age, drawn: d.catorceDrawn() };
+    });
   });
-  expect(wreck).toMatchObject({ look: 'wreck', lamps: 0, flash: null, plume: null });
+  expect(fade.map((f) => [f.age, f.drawn!.look])).toEqual([[8, 'wreckCold'], [16, 'wreckOut'], [24, 'wreckEmber'], [30, 'wreck']]);
+  for (const f of fade) expect(f.drawn).toMatchObject({ lamps: 0, flash: null, plume: null });
   // 1.0 s (60 steps) after the hit: the clear screen.
-  await api(page, () => window.__PONCHO__!.step(51));
+  await api(page, () => window.__PONCHO__!.step(29));
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
   await api(page, () => window.__PONCHO__!.step(1));
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
@@ -485,6 +490,171 @@ test('GDD-BOS-04 3-4 her defeat clears the level 1.0 s later, 3-4 saved, Next le
   expect(saved.levels['3-4']).toMatchObject({ hilos: '', medal: 'gold', cleared: true });
   // The run of World 3 starts anew at 3-1, whatever level it was in.
   expect(saved.progress.worldAt).toMatchObject({ '3': '3-1' });
+});
+
+/** What `catorcePlate` has for her at `age` in the run read at the left wall (the oracle: her state, the plate's rule). */
+const plateAt = (run: { x: number; dir: number; age: number }) => catorcePlate(DEF, { ...catorceStart(DEF, 2), x: run.x, dir: run.dir < 0 ? -1 : 1, hits: 3, mode: 'defeated', age: run.age })!;
+
+test('GDD-BOS-04 3-4 her plate pops off at her defeat and tumbles to the floor, shaking the shed 3 px', async ({ page }) => {
+  await arena(page);
+  // By debug steps from the hit (no hold), her ages 0 to 59 (the clear screen is age 60): at each the plate as drawn, the shake and her look, read in one task (L-042).
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    // Phase 3 from its start, the left cart sent so that it breaks on her one step after her slam at the left wall (step 197), as the defeat test above: her third hit.
+    d.setCatorce(2);
+    d.step(143);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.catorce()!.hits < 3) {
+      d.step(1);
+      n++;
+    }
+    const ages = [];
+    for (let age = 0; age < 60; age++) {
+      if (age > 0) d.step(1);
+      const fx = d.catorceFxDrawn()!.particles;
+      ages.push({ run: d.catorce()!, plate: d.catorcePlateDrawn(), shake: d.shake(), look: d.catorceDrawn()!.look, body: d.catorceDrawn()!.body, others: fx.filter((p) => p.kind !== 'impact').map((p) => p.depth), impact: fx.filter((p) => p.kind === 'impact').map((p) => p.depth) });
+    }
+    return { n, ages, phase: d.phase() };
+  });
+  expect(seen.n).toBe(55);
+  expect(seen.phase).toBe('playing');
+  const at = (age: number) => seen.ages[age]!;
+  // Age 0, the hit's step: her third hit at the left wall facing right (x 32, her box x 0 to 64), the plate at its start on her cab: its bottom middle 9.75 across from her
+  // back and 192 + 21 + 1 (her drop in the defeatedWhite look) = 214, level, drawn over her (3) and under the impact star (3.25).
+  expect(at(0).run).toMatchObject({ x: 32, dir: 1, mode: 'defeated', hits: 3, age: 0 });
+  expect(at(0).look).toBe('defeatedWhite');
+  expect(at(0).plate).toMatchObject({ x: 9.75, y: 214, look: 'plate0', depth: 3.15 });
+  expect(at(0).plate!.x0).toBeGreaterThanOrEqual(at(0).body.x0);
+  expect(at(0).plate!.x1).toBeLessThanOrEqual(at(0).body.x1);
+  expect(at(0).plate!.y1).toBeCloseTo(214, 6);
+  expect(at(0).plate!.y0).toBeCloseTo(202, 6);
+  expect(at(0).plate!.depth, 'over her (depth 3)').toBeGreaterThan(3);
+  expect(at(0).impact, 'the star is over the plate').toEqual([3.25]);
+  // Every age against the logic's plate (the oracle), drawn on its bottom middle in its 12 px cell, level or tilted, in front of the burst's pieces (3.1) and of her.
+  for (const { run, plate, others } of seen.ages) {
+    const want = plateAt(run);
+    const label = `age ${run.age}`;
+    expect(plate, label).not.toBeNull();
+    expect(plate!.x, label).toBeCloseTo(want.x, 6);
+    expect(plate!.y, label).toBeCloseTo(want.y, 6);
+    expect(plate!.look, label).toBe(want.tilted ? 'plate1' : 'plate0');
+    expect((plate!.x0 + plate!.x1) / 2, label).toBeCloseTo(plate!.x, 6);
+    expect(plate!.x1 - plate!.x0, label).toBeCloseTo(12, 6);
+    expect(plate!.y1, label).toBeCloseTo(plate!.y, 6);
+    expect(plate!.y1 - plate!.y0, label).toBeCloseTo(12, 6);
+    expect(plate!.depth, label).toBe(3.15);
+    for (const depth of others) expect(depth, label).toBeLessThan(3.15);
+  }
+  // The tumble (worked at the left wall): up at 180 px/s under 1800 px/s², across 45 px/s towards the middle: the first touch at age 14 at x 9.75 + 45 * 14 / 60 = 20.25
+  // on the floor (224), the bounce at 0.3 of its speed and the rest from age 18 at x 9.75 + 45 * 18 / 60 = 23.25, for good.
+  expect(seen.ages.slice(0, 14).every((a) => a.plate!.y < 224), 'in the air before age 14').toBe(true);
+  expect([at(14).plate!.x, at(14).plate!.y]).toEqual([20.25, 224]);
+  expect(seen.ages.slice(15, 18).every((a) => a.plate!.y <= 224), 'the bounce').toBe(true);
+  expect(seen.ages.slice(14, 18).some((a) => a.plate!.y < 224), 'lifted by the bounce').toBe(true);
+  for (let age = 18; age < 60; age++) expect([at(age).plate!.x, at(age).plate!.y, at(age).plate!.look], `age ${age}`).toEqual([23.25, 224, 'plate0']);
+  // The frame is tilted on every other 4 steps in the air, level from 16 and at rest (it is still tilted at the touch on 14 and through the bounce).
+  expect(seen.ages.map((a) => a.plate!.look === 'plate1').flatMap((tilted, age) => (tilted ? [age] : []))).toEqual([4, 5, 6, 7, 12, 13, 14, 15]);
+  // The shake: 3 px for 16 steps from the step her plate first touches the floor (age 14): none of 3 px before it, `{ px: 3 }` on it at its age 0 and the 15 after,
+  // and gone on the 16th (age 30). Her slam's shake of 1 px a step before the hit is what the first steps read.
+  expect(seen.ages.slice(0, 14).map((a) => a.shake?.px ?? 0).every((px) => px !== 3), 'no 3 px shake before the touch').toBe(true);
+  expect(at(13).shake?.px === 3).toBe(false);
+  expect(at(14).shake).toMatchObject({ px: 3, age: 0, dying: false });
+  for (let age = 14; age < 30; age++) expect(at(age).shake, `age ${age}`).toMatchObject({ px: 3, age: age - 14, dying: false });
+  expect(seen.ages.slice(30).map((a) => a.shake)).toEqual(Array(30).fill(null));
+});
+
+test("GDD-BOS-04 3-4 her plate's shake is drawn level with Screen shake Off", async ({ page }) => {
+  // The save with the Screen shake row Off (GDD-UI-02, GDD-PRG-02), as `e2e/shake.spec.ts`: the shake is tracked but drawn at 0, by the path every shake takes.
+  await page.addInitScript(
+    ([key, text]) => localStorage.setItem(key!, text!),
+    [SAVE_KEY, '{"version":1,"settings":{"master":10,"effects":10,"language":"en","shake":"off"},"progress":{"tutorialPlayed":true}}'],
+  );
+  await arena(page);
+  expect(await api(page, () => window.__PONCHO__!.settings().shake)).toBe('off');
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    // Phase 3 from its start, the left cart sent so that it breaks on her one step after her slam at the left wall (step 197), as the defeat test above: her third hit.
+    d.setCatorce(2);
+    d.step(143);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.catorce()!.hits < 3) {
+      d.step(1);
+      n++;
+    }
+    d.step(14);
+    return { run: d.catorce()!, shake: d.shake(), scrollY: d.cameraScrollY() };
+  });
+  expect(seen.run).toMatchObject({ mode: 'defeated', age: 14 });
+  expect(seen.shake).toMatchObject({ px: 3, age: 0, offset: 0 });
+  expect(seen.scrollY).toBe(0);
+});
+
+test('GDD-BOS-04 3-4 a column of white steam rises from her valve to the top of the screen', async ({ page }) => {
+  await arena(page);
+  // By debug steps from the hit, her ages 0 to 59: the steam puffs drawn at each, with her look and the whole count drawn, read in one task (L-042).
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    // Phase 3 from its start, the left cart sent so that it breaks on her one step after her slam at the left wall (step 197), as the defeat test above: her third hit.
+    d.setCatorce(2);
+    d.step(143);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.catorce()!.hits < 3) {
+      d.step(1);
+      n++;
+    }
+    const ages = [];
+    for (let age = 0; age < 60; age++) {
+      if (age > 0) d.step(1);
+      const fx = d.catorceFxDrawn()!.particles;
+      ages.push({ age, steam: fx.filter((p) => p.kind === 'steam'), total: fx.length, stale: fx.filter((p) => p.kind === 'stale').length, look: d.catorceDrawn()!.look });
+    }
+    return ages;
+  });
+  const { steam } = CATORCE_FX;
+  // None on the hit's step (the hold keeps age 0). One puff born on every second step after it, at her middle stud: x 32 + 1.25 (the plume's place ahead of her middle,
+  // facing right) + the table's offset, y 192 + 3 (the studs' top) + her look's drop (1 in her white and plain looks, 1.5 in the wreck's), rising at the table's speed.
+  expect(seen[0]!.steam).toEqual([]);
+  const born = (k: number): CatorceFx => ({ kind: 'steam', x: 33.25 + steam.dx[k % 8]!, y: 192 + 3 + (1 + 2 * k < 8 ? 1 : 1.5), vx: 0, vy: -steam.vy[k % 8]!, age: 0, dir: 1, i: k });
+  expect(seen[1]!.steam).toHaveLength(1);
+  expect(seen[1]!.steam[0]).toMatchObject({ look: 'steam0', x: 33.25, y: 196, y1: 196, depth: 2.9, flip: false });
+  expect((seen[1]!.steam[0]!.x0 + seen[1]!.steam[0]!.x1) / 2).toBeCloseTo(33.25, 6);
+  expect(seen[1]!.steam[0]!.x1 - seen[1]!.steam[0]!.x0, 'steam0 is 6 px across').toBeCloseTo(6, 6);
+  // Each age against `catorceFxLook` over the puffs born by then (k born at age 2k + 1), the ones whose bottom has not passed the screen's top, in the order they were born.
+  const looks = new Set<string>();
+  let peak = 0;
+  let steamPeak = 0;
+  for (const { age, steam: drawn, total, stale } of seen) {
+    const want = Array.from({ length: Math.ceil(age / 2) }, (_, k) => k)
+      .map((k) => catorceFxLook({ ...born(k), age: age - (2 * k + 1) }))
+      .filter((l) => l.y >= 0);
+    expect(drawn.map((p) => [p.look, p.x, p.y1]), `age ${age}`).toEqual(want.map((l) => [l.look, l.x, l.y]));
+    for (const p of drawn) {
+      expect([p.depth, p.flip, p.y, p.x1 - p.x0 > 0], `age ${age}`).toEqual([2.9, false, p.y1, true]);
+      looks.add(p.look);
+    }
+    expect(stale, `age ${age}`).toBe(0);
+    peak = Math.max(peak, total);
+    steamPeak = Math.max(steamPeak, drawn.length);
+  }
+  // The column rises from y 196 at 4 px a step: the first puff's bottom is at the screen's top (y 0) on her age 50 (its age 49) and it is gone on 51; the column is whole
+  // before the clear screen.
+  expect(seen[50]!.steam[0]).toMatchObject({ look: 'steam2', x: 33.25, y1: 0 });
+  expect(seen[51]!.steam[0]!.y1, 'the first is gone, the second is the oldest').toBeGreaterThan(0);
+  expect(seen[51]!.steam.length, 'one born, one gone').toBe(seen[50]!.steam.length);
+  // Its frames by age: steam0 from 0, steam1 from 10, steam2 from 25.
+  expect(looks, 'the three frames are seen').toEqual(new Set(['steam0', 'steam1', 'steam2']));
+  expect(seen[10]!.steam.map((p) => p.look), 'puff 0 is 9 steps old').toEqual(['steam0', 'steam0', 'steam0', 'steam0', 'steam0']);
+  expect(seen[11]!.steam[0]!.look, 'puff 0 is 10 steps old').toBe('steam1');
+  expect(seen[25]!.steam[0]!.look, 'puff 0 is 24 steps old').toBe('steam1');
+  expect(seen[26]!.steam[0]!.look, 'puff 0 is 25 steps old').toBe('steam2');
+  // The most puffs on screen at once is 25 (first on her age 49; later one is born on each odd age as the oldest goes), all drawn: the pool of effect images grows
+  // as needed and shows none stale (read above at every age), and the whole count of particles with the phase 3's motes and shoes is 33 here (not asserted).
+  expect(steamPeak).toBe(25);
+  expect(peak).toBeGreaterThanOrEqual(steamPeak);
+  expect(seen[59]!.steam.length).toBeGreaterThan(15);
 });
 
 test('GDD-BOS-04 3-4 a lost life keeps her hits and starts her phase at its right stop', async ({ page }) => {
@@ -516,6 +686,7 @@ test('GDD-BOS-04 a level without her draws none of her tells', async ({ page }) 
   expect(await api(page, () => window.__PONCHO__!.catorce())).toBeNull();
   expect(await api(page, () => window.__PONCHO__!.catorceDrawn())).toBeNull();
   expect(await api(page, () => window.__PONCHO__!.catorceFxDrawn())).toBeNull();
+  expect(await api(page, () => window.__PONCHO__!.catorcePlateDrawn())).toBeNull();
   expect(errors).toEqual([]);
 });
 
@@ -649,6 +820,7 @@ test('GDD-BOS-04 3-4 her charge leaves a trail of puffs that stay where they lef
   near(puffs[1]!.x, 331.333, 1);
   near(puffs[1]!.y, 191, 1);
   expect(puffs.map((p) => p.look)).toEqual(['puff2', 'puff0']);
+  expect(puffs.map((p) => p.depth), 'smoke behind her (3), with her plume').toEqual([2.9, 2.9]);
   // Five steps on they have stayed where they left her and risen 2.5 px.
   expect(seen.later.run.age).toBe(45);
   const later = seen.later.fx.particles.filter((p) => p.kind === 'puff');
@@ -702,6 +874,7 @@ test('GDD-BOS-04 3-4 her slam throws brake sparks and dust, and her armour\'s st
   near(left.x, 42);
   near(right.x, 118);
   expect([left, right].map((p) => [p.look, p.flip, Math.round(p.y)])).toEqual([['dust0', true, 224], ['dust0', false, 224]]);
+  expect([left, right].map((p) => Math.round(p.y1)), 'the dust stands on its bottom middle').toEqual([224, 224]);
   // Nothing else is new: the last puff of her charge (it lives 30 steps) is still there, and no ring.
   expect(particles.filter((p) => p.kind !== 'brake' && p.kind !== 'dust').map((p) => p.kind)).toEqual(['puff']);
   // Her armour's studs are gone with it, and no la purga or sparks at rest.
@@ -740,6 +913,7 @@ test('GDD-BOS-04 3-4 a smoke ring leaves her stack every 0.5 s at rest', async (
   expect([ring.kind, ring.look, ring.flip]).toEqual(['ring', 'ring0', false]);
   near(ring.x, 98);
   near(ring.y, 192);
+  expect(ring.depth, 'smoke behind her (3), with her plume').toBe(2.9);
   // 30 steps later a second ring, and the first has risen 7.5 px (15 px a second) and moved to its second frame (every 20 steps).
   expect(seen.two.run).toMatchObject({ mode: 'rest', age: 60 });
   expect(seen.two.particles.map((p) => [p.kind, p.look])).toEqual([['ring', 'ring1'], ['ring', 'ring0']]);
@@ -823,12 +997,14 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
       d.step(1);
       n++;
     }
-    return { n, particles: d.catorceFxDrawn()!.particles.length, impact: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'impact').length, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()!, cart: d.carts()[0]! };
+    return { n, particles: d.catorceFxDrawn()!.particles.length, impact: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'impact').length, plate: d.catorcePlateDrawn(), stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()!, cart: d.carts()[0]! };
   });
   expect(onScreen.n).toBe(198);
   expect(onScreen.run).toMatchObject({ x: 32, hits: 3, mode: 'defeated' });
   expect(onScreen.particles).toBeGreaterThanOrEqual(8);
   expect(onScreen.impact).toBe(1);
+  // Her plate is on screen, at its start on her cab on the hit's step (GDD-BOS-04): the quit below must take it away.
+  expect(onScreen.plate).toMatchObject({ x: 9.75, y: 214, look: 'plate0' });
   expect(onScreen.cart).toMatchObject({ phase: 'gone', held: true });
   expect(onScreen.stops).toEqual(['stopBroken', 'stopBroken']);
   const seen = await page.evaluate(async () => {
@@ -846,14 +1022,21 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
     for (let i = 0; i < 300 && !d.pauseDrawn().menu.shown; i++) await io.frame();
     // The menu is up: no step runs, her burst is as it was.
     const menu = d.catorceFxDrawn()!.particles.length;
+    const menuPlate = d.catorcePlateDrawn();
+    const menuRun = d.catorce()!;
     const menuCart = d.carts()[0]!;
     for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) io.press(code, keyCode);
     for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
     await io.frame();
     await io.frame();
-    return { menu, menuCart, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), cart: d.carts()[0]! };
+    return { menu, menuPlate, menuRun, menuCart, title: d.titleDrawn().shown, run: d.catorce()!, plate: d.catorcePlateDrawn(), particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), cart: d.carts()[0]! };
   });
   expect(seen.menu).toBeGreaterThan(0);
+  // The pause menu opens in her defeat's first steps (before the clear screen, her age 60): her plate is still drawn, where the logic has it, when the quit starts.
+  expect(seen.menuRun).toMatchObject({ mode: 'defeated', hits: 3 });
+  expect(seen.menuRun.age).toBeLessThan(60);
+  expect(seen.menuPlate).not.toBeNull();
+  expect(seen.menuPlate!.x).toBeCloseTo(plateAt(seen.menuRun).x, 6);
   // The hold keeps its cart through the pause menu (no step runs); the fresh run's own cart shows under the title, held no more.
   expect(seen.menuCart).toMatchObject({ phase: 'gone', held: true });
   expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
@@ -863,6 +1046,23 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
   expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
   expect(seen.particles).toEqual([]);
   expect(seen.stops).toEqual(['stop', 'stop']);
+  // Her plate follows the run, which has no defeat now: none under the title.
+  expect(seen.plate).toBeNull();
+  // And none once the fight starts again from the title (Enter), nor her steam: her phase 1 in its first steps.
+  const again = await page.evaluate(async () => {
+    const d = window.__PONCHO__!;
+    const io = { frame: () => new Promise<void>((r) => requestAnimationFrame(() => r())) };
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', keyCode: 13, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Enter', keyCode: 13, bubbles: true }));
+    for (let i = 0; i < 300 && d.titleDrawn().shown; i++) await io.frame();
+    const start = d.ticks();
+    for (let i = 0; i < 300 && d.ticks() < start + 5; i++) await io.frame();
+    return { title: d.titleDrawn().shown, plate: d.catorcePlateDrawn(), steam: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'steam').length, run: d.catorce()! };
+  });
+  expect(again.title).toBe(false);
+  expect(again.run).toMatchObject({ hits: 0, mode: 'telegraph' });
+  expect(again.plate).toBeNull();
+  expect(again.steam).toBe(0);
 });
 
 // GDD-BOS-04: the shed's floor and phase 3's turn (phase D3b), drawn only (the main session's readings, Proposed): the low rail wall to wall with a buffer

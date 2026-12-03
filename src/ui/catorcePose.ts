@@ -27,7 +27,7 @@ const named = (name: string): CatorceLook => CATORCE_LOOKS[(CATORCE_LOOKS as rea
  */
 export const catorceSlammed = (c: CatorceState): boolean => c.age < CATORCE_ART.slamSteps && (c.mode === 'rest' || (c.mode === 'telegraph' && CATORCE.restSteps[catorcePhaseIndex(c.hits)] === 0 && !c.armoured));
 
-/** Her look in `c`: by her mode, the lamps still lit, her flash (on for `CATORCE.flashSteps` and off for as many) and her wheels' turn. */
+/** Her look in `c`: by her mode, the lamps still lit, her flash (on for `CATORCE.flashSteps` and off for as many), her wheels' turn and, defeated, her age. */
 function lookOf(c: CatorceState, left: boolean): CatorceLook {
   const lamps = CATORCE.hits - c.hits;
   const on = Math.floor(c.age / CATORCE.flashSteps) % 2 === 0;
@@ -46,14 +46,16 @@ function lookOf(c: CatorceState, left: boolean): CatorceLook {
     case 'hurt':
       return named(`${on ? 'hurtWhite' : 'hurt'}${lamps}`);
   }
-  // Defeated.
-  return c.age < CATORCE_ART.defeatFlashSteps ? 'defeatedWhite' : c.age < 2 * CATORCE_ART.defeatFlashSteps ? 'defeated' : 'wreck';
+  // Defeated: white, plain, then the wreck as her headlamp's cold flame fades to lamp amber (each look from its age in `defeatFade`).
+  const [cold, out, ember, wreck] = CATORCE_ART.defeatFade;
+  if (c.age < CATORCE_ART.defeatFlashSteps) return 'defeatedWhite';
+  return c.age < cold ? 'defeated' : c.age < out ? 'wreckCold' : c.age < ember ? 'wreckOut' : c.age < wreck ? 'wreckEmber' : 'wreck';
 }
 
 /**
  * GDD-BOS-04: her pose in `c`, the design's frame choices: at rest parked, in her telegraph her wheels spinning and her red flash, in her
  * charge her wheels rolling, squashed for `CATORCE_ART.slamSteps` after a slam, hurt with the lamps left and her white flash, defeated white,
- * plain and then a wreck; facing the way she runs. Her plume stands over her middle stud (`CATORCE_ART.plume.ahead` ahead of her box's middle) while her
+ * plain and then a wreck whose headlamp fades from the cold flame to lamp amber over `CATORCE_ART.defeatFade`'s 30 steps; facing the way she runs. Her plume stands over her middle stud (`CATORCE_ART.plume.ahead` ahead of her box's middle) while her
  * armour holds.
  */
 export function catorcePose(def: Catorce, c: CatorceState): CatorcePose {

@@ -53,6 +53,9 @@ const DIGITS = {
   4: ['#.#', '#.#', '#.#', '###', '..#', '..#', '..#'],
 };
 
+/** Her number plate on her cab (box drawing px, facing right): the rect `drawCatorce` paints in brass; `drawPlate` is it with a 1 px outline (GDD-BOS-04). */
+export const PLATE = { x: 9, y: 31, w: 21, h: 10 };
+
 /** Where her plate's digits sit in her box (drawing px), facing right; 9 x 7. */
 export const DIGITS_AT = { x: 14, y: 32, w: 9, h: 7 };
 
@@ -65,6 +68,9 @@ export function drawDigits() {
 
 const P = (x, y) => [BOX.x0 + x, BOX.y0 + y];
 const at = (test) => (x, y) => test(x - BOX.x0, y - BOX.y0);
+
+/** The eyes of the wreck (her defeat's end, and the fade to it): the lamp on her smokebox is dull and her brow level. */
+const WRECKED = ['amber', 'out', 'fadeCold', 'ember'];
 
 /** One wheel on `g`, its crank pin at `turn` quarter turns: a steel-lit tyre, a dark web, two spokes, a counterweight opposite the pin, the hub. */
 function drawWheel(g, cx, turn) {
@@ -85,7 +91,8 @@ function drawWheel(g, cx, turn) {
 
 /**
  * Her frame. `turn`: the wheels' quarter turn (0 to 3). `lamps`: how many of her three hit lamps burn. `eye`: her headlamp, 'dim' (rest),
- * 'full' (telegraph and charge), 'squint' (hurt), 'amber' (defeated) or 'out'. `dx`, `dy`: her body moved on her springs, her wheels
+ * 'full' (telegraph and charge), 'squint' (hurt), 'amber' (the wreck) or 'out', and the stages of the wreck's fade from the cold flame to the amber: 'fadeCold' (the cold
+ * flame's deep shade alone in the lens, no bright core: darker than the squint before it), 'out' and 'ember' (the amber's first glow). `dx`, `dy`: her body moved on her springs, her wheels
  * staying on the rail (rock back -2, squash +2 and +4, sag 0 and +3). `open`: her firebox door open, the cold flame through her cab
  * (phase 3). `plate`: her number plate on her cab (gone when defeated); `digits`: its "14" drawn on it.
  */
@@ -116,7 +123,7 @@ export function drawCatorce({ turn = 0, lamps = 3, eye = 'dim', dx = 0, dy = 0, 
   g.fill(B(rect(34, 31, 1, 11)), W3.lampAmber);
   // Her plate "14": lamp amber, its digits iron dark.
   if (plate) {
-    shaded(g, B(rect(9, 31, 21, 10)), BRASS);
+    shaded(g, B(rect(PLATE.x, PLATE.y, PLATE.w, PLATE.h)), BRASS);
     // The digits can be left off: a left-facing frame is drawn without them, mirrored, and they are pasted back unmirrored (`drawLook`, DIGITS_AT).
     if (digits) paste(g, drawDigits(), ...bp(DIGITS_AT.x, DIGITS_AT.y));
   } else {
@@ -148,7 +155,7 @@ export function drawCatorce({ turn = 0, lamps = 3, eye = 'dim', dx = 0, dy = 0, 
   // The round brass lamp on her smokebox's top, ahead of the stack.
   shaded(g, B(rect(108, 17, 4, 4)), IRON_FLAT);
   shaded(g, B(ellipse(113, 13, 5, 5)), BRASS);
-  g.fill(B(ellipse(113.5, 13.5, 2.5, 2.5)), eye === 'amber' || eye === 'out' ? W3.ochreShade : W3.ochreLight);
+  g.fill(B(ellipse(113.5, 13.5, 2.5, 2.5)), WRECKED.includes(eye) ? W3.ochreShade : W3.ochreLight);
 
   // The hit lamps: a brass ring, the cold flame inside while it burns.
   LAMPS.forEach(([x, y], i) => {
@@ -162,13 +169,14 @@ export function drawCatorce({ turn = 0, lamps = 3, eye = 'dim', dx = 0, dy = 0, 
   shaded(g, B(ellipse(hx, hy, 9, 11)), IRON, { lightDepth: 1, darkDepth: 2 });
   g.fill(B(ellipse(hx + 0.5, hy + 0.5, 7, 9)), W3.galleryDeep);
   const lens = B(ellipse(hx + 1, hy + 1.5, 5, 6.5));
-  g.fill(lens, { dim: COLD_FLAME_DEEP, full: COLD_FLAME, squint: W3.galleryDeep, amber: W3.rockDeep, out: W3.galleryDeep }[eye]);
+  g.fill(lens, { dim: COLD_FLAME_DEEP, full: COLD_FLAME, squint: W3.galleryDeep, amber: W3.rockDeep, out: W3.galleryDeep, fadeCold: COLD_FLAME_DEEP, ember: W3.rockDeep }[eye]);
   if (eye === 'dim') g.fill(B(ellipse(hx + 2, hy + 3, 2.6, 3.2)), COLD_FLAME);
   if (eye === 'full') g.fill(B(ellipse(hx + 2, hy + 1.5, 2.6, 3.4)), W3.mist);
   if (eye === 'amber') g.fill(B(ellipse(hx + 1.5, hy + 3, 2.6, 3)), W3.lampAmber);
+  if (eye === 'ember') g.fill(B(ellipse(hx + 1.5, hy + 3, 2.6, 3)), W3.ochreShade);
   if (eye === 'squint') g.fill((x, y) => lens(x, y) && B(stroke([[hx - 3, hy - 3], [hx + 4, hy + 1.5], [hx - 3, hy + 6]], 1.5))(x, y), COLD_FLAME);
   // The brow: a hood over the lens, lower toward her front, so she frowns; level and heavy when she is defeated.
-  const brow = eye === 'amber' || eye === 'out' ? [[hx - 9, hy - 9], [hx + 11, hy - 9], [hx + 11, hy - 2], [hx - 9, hy - 2]] : eye === 'full' ? [[hx - 10, hy - 13], [hx + 12, hy - 7], [hx + 12, hy - 3], [hx - 10, hy - 9]] : [[hx - 10, hy - 13], [hx + 12, hy - 5], [hx + 12, hy], [hx - 10, hy - 7]];
+  const brow = WRECKED.includes(eye) ? [[hx - 9, hy - 9], [hx + 11, hy - 9], [hx + 11, hy - 2], [hx - 9, hy - 2]] : eye === 'full' ? [[hx - 10, hy - 13], [hx + 12, hy - 7], [hx + 12, hy - 3], [hx - 10, hy - 9]] : [[hx - 10, hy - 13], [hx + 12, hy - 5], [hx + 12, hy], [hx - 10, hy - 7]];
   shaded(g, B(polygon(brow)), IRON_FLAT);
 
   // The running board, the step under her cab, the cylinder and the cowcatcher, its slats steel.
@@ -207,14 +215,15 @@ function flash(src, tone) {
 /**
  * The looks, in the sheet's order: `rest`, `spin` (her telegraph: wheels spinning on the spot), `spinRed` (its red flash), `run` (her
  * charge) and `slam` each with the number of lamps still lit (3, 2 or 1: phases 1, 2 and 3) and, where her wheels turn, the quarter turn
- * (0 to 3); `hurt` with the lamps left after the hit. Phase 3 has no rest, so no `rest1`; its slam falls in a telegraph, so `slamRed1`.
+ * (0 to 3); `hurt` with the lamps left after the hit. Phase 3 has no rest, so no `rest1`; its slam falls in a telegraph, so `slamRed1`. After the wreck, her headlamp's
+ * fade from the cold flame to lamp amber (GDD-BOS-04): the wreck's body with the lens at an earlier stage, `wreckCold`, `wreckOut` and `wreckEmber`.
  */
 export const LOOKS = [
   'rest3', 'rest2',
   ...[3, 2, 1].flatMap((l) => [0, 1, 2, 3].flatMap((t) => [`spin${l}_${t}`, `spinRed${l}_${t}`])),
   ...[3, 2, 1].flatMap((l) => [0, 1, 2, 3].map((t) => `run${l}_${t}`)),
   'slam3', 'slam2', 'slam1', 'slamRed1',
-  'hurt2', 'hurtWhite2', 'hurt1', 'hurtWhite1', 'defeated', 'defeatedWhite', 'wreck',
+  'hurt2', 'hurtWhite2', 'hurt1', 'hurtWhite1', 'defeated', 'defeatedWhite', 'wreck', 'wreckCold', 'wreckOut', 'wreckEmber',
 ];
 
 /** What `drawCatorce` is given for a look, and the flash laid over it. A lamp count of 1 is phase 3: her firebox open. */
@@ -222,6 +231,10 @@ export function lookParts(look) {
   if (look === 'defeated') return [{ lamps: 0, eye: 'squint', dy: 2, plate: false }, null];
   if (look === 'defeatedWhite') return [{ lamps: 0, eye: 'squint', dy: 2, plate: false }, WHITE];
   if (look === 'wreck') return [{ lamps: 0, eye: 'amber', dy: 3, plate: false }, null];
+  // The fade's stages: the wreck's body, its lens not yet amber.
+  if (look === 'wreckCold') return [{ lamps: 0, eye: 'fadeCold', dy: 3, plate: false }, null];
+  if (look === 'wreckOut') return [{ lamps: 0, eye: 'out', dy: 3, plate: false }, null];
+  if (look === 'wreckEmber') return [{ lamps: 0, eye: 'ember', dy: 3, plate: false }, null];
   const m = /^(rest|spinRed|spin|run|slamRed|slam|hurtWhite|hurt)(\d)(?:_(\d))?$/.exec(look);
   if (!m) throw new Error(`no look ${look}`);
   const [, kind, l, t] = m;
@@ -296,12 +309,61 @@ export function drawPlumeSheet() {
   return scaled(g, 2);
 }
 
-/** Her plate "14" alone, 22 x 12 drawing px, for its tumble when she is defeated. */
+/** Her plate "14" alone, 23 x 12 drawing px of it and its outline in a 24 x 14 grid, for its tumble when she is defeated (GDD-BOS-04). */
 export function drawPlate() {
   const g = new Grid(24, 14);
-  shaded(g, rect(1, 1, 21, 10), BRASS);
+  shaded(g, rect(1, 1, PLATE.w, PLATE.h), BRASS);
   paste(g, drawDigits(), 6, 2);
   g.outline(OUTLINE, 1);
   return g;
 }
 
+/** A grid turned a quarter clockwise: (x, y) to (height - 1 - y, x), `width` x `height` becoming `height` x `width`. Never a mirror. */
+function turned(src) {
+  const g = new Grid(src.height, src.width);
+  for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) g.set(src.height - 1 - y, x, src.get(x, y));
+  return g;
+}
+
+/**
+ * Her plate turned a quarter (14 x 24 drawing px): its long side upright and its digits turned with it, never mirrored. Drawn as the plate again, not the level plate's pixels
+ * turned, so its light comes from the upper left as every drawing's does (GDD-ART-05): the plate's rect where the turn puts it (x 3 to 12, y 1 to 21) and its digits turned.
+ */
+export function drawPlateTurned() {
+  const g = new Grid(14, 24);
+  shaded(g, rect(3, 1, PLATE.h, PLATE.w), BRASS);
+  paste(g, turned(drawDigits()), 5, 6);
+  g.outline(OUTLINE, 1);
+  return g;
+}
+
+/** The painted part of `src` alone: its first and last painted columns and rows. */
+function cropped(src) {
+  let [x0, x1, y0, y1] = [Infinity, -1, Infinity, -1];
+  for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (src.get(x, y) !== null) [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+  const g = new Grid(x1 - x0 + 1, y1 - y0 + 1);
+  paste(g, src, -x0, -y0);
+  return g;
+}
+
+/** A frame of her plate's sheet, 24 x 24 drawing px (12 x 12 game px): the plate's painted part on its bottom row, centred across, so it stands on the floor where it lands. */
+const PLATE_CELL = 24;
+function inPlateCell(plate) {
+  const g = new Grid(PLATE_CELL, PLATE_CELL);
+  const art = cropped(plate);
+  paste(g, art, (PLATE_CELL - art.width) >> 1, PLATE_CELL - art.height);
+  return g;
+}
+
+/** Her plate's two frames: level, then turned a quarter (as it spins in the air). */
+export const drawPlateFrames = () => [inPlateCell(drawPlate()), inPlateCell(drawPlateTurned())];
+
+/** The frames' cells in game px (`CATORCE_PLATE_FRAMES` of `src/ui/catorceLooks.ts`; a test compares them). */
+export const PLATE_FRAMES = { plate0: { x: 0, y: 0, w: 12, h: 12 }, plate1: { x: 12, y: 0, w: 12, h: 12 } };
+
+/** The plate's sheet in art px: its two frames side by side (96 x 48 art px). */
+export function drawPlateSheet() {
+  const g = new Grid(PLATE_CELL * 2, PLATE_CELL);
+  drawPlateFrames().forEach((f, i) => paste(g, f, i * PLATE_CELL, 0));
+  return scaled(g, 2);
+}

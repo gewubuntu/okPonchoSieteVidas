@@ -3,9 +3,9 @@
 // And the shed's floor and her phase 3's turn: the wheel stops (whole, then broken by her first charge), the pale sleepers of the drop spots, her
 // brake shoes dropped as phase 3 starts, the dust that sifts from the trusses at her slams once a stop is broken and the grit from a home tile's warning.
 // And her hits' polish (GDD-BOS-04, "Hit feedback"): the impact star a scoring cart's first touch holds, the burst of planks, nails, coal and glass shards
-// that follows it, and the two halves of a cart that does not count.
+// that follows it, and the two halves of a cart that does not count. And her defeat (GDD-BOS-04, "Her defeat"): the column of white steam that rises from her valve.
 // Pure, no Phaser, like `defeatFx.ts`: the scene draws what this says.
-import { BASE_WIDTH, CATORCE, CATORCE_FX, CRUMBLE, GRAVITY, SHAKE, STEP, TICK_HZ, TILE } from '../config/tuning';
+import { BASE_WIDTH, CATORCE, CATORCE_ART, CATORCE_FX, CRUMBLE, GRAVITY, SHAKE, STEP, TICK_HZ, TILE } from '../config/tuning';
 import { fallingBox, rollCarts } from '../sim/cart';
 import { catorceBox, catorcePhaseIndex, type Catorce, type CatorceState } from '../sim/catorce';
 import { overlaps, type Box } from '../sim/enemy';
@@ -15,7 +15,7 @@ import { catorcePose, catorceSlammed } from './catorcePose';
 import { CATORCE_FX_FRAMES, lookOffset, type CatorceFxLook } from './catorceLooks';
 import { BUFFER_SIZE, RAIL_ART } from './railLook';
 
-export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit' | 'impact' | 'plank' | 'nail' | 'coal' | 'shard' | 'half';
+export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit' | 'impact' | 'plank' | 'nail' | 'coal' | 'shard' | 'half' | 'steam';
 
 /** One particle. */
 export interface CatorceFx {
@@ -43,20 +43,23 @@ const FRAME2 = [0, 1] as const;
 /** Her three wheels' middles (box px from the left, facing right; `CATORCE_FX.wheels`). */
 const WHEEL_X = CATORCE_FX.wheels;
 const { vx: BRAKE_VX, vy: BRAKE_VY } = CATORCE_FX.brake;
-const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT, burst: BURST, shards: SHARDS, coal: COAL } = CATORCE_FX;
+const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT, burst: BURST, shards: SHARDS, coal: COAL, steam: STEAM } = CATORCE_FX;
 /**
  * How many steps each kind lives: a shoe lies until a lost life, a grain of grit ends at the floor, a brake spark too (a life bounds its table's), the
- * impact star one step (the hit's frame), the burst's pieces, the coal ring and the shards by their tables, a half at the floor.
+ * impact star one step (the hit's frame), the burst's pieces, the coal ring and the shards by their tables, a half at the floor, a puff of steam at the top of the
+ * screen (`stepCatorceFx`) or by its life.
  */
 const LIFE: Record<CatorceFxKind, number> = {
   ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life, shoe: Infinity, mote: TRUSS.life, grit: Infinity,
-  impact: 1, plank: BURST.life, nail: BURST.life, coal: COAL.life, shard: SHARDS.life, half: Infinity,
+  impact: 1, plank: BURST.life, nail: BURST.life, coal: COAL.life, shard: SHARDS.life, half: Infinity, steam: STEAM.life,
 };
 /** The frames the coal ring goes through, a new one every `coal.frame` steps. */
 const COALS = ['coal0', 'coal1', 'coal2'] as const;
 /** The kinds that fall to the floor and end there, and the frames of a plank, in turn. */
 const FALLERS: ReadonlySet<CatorceFxKind> = new Set(['plank', 'nail', 'shard', 'half']);
 const PLANKS = ['plank0', 'plank1'] as const;
+/** The frames a puff of steam goes through, from the ages in `steam.frames`. */
+const STEAMS = ['steam0', 'steam1', 'steam2'] as const;
 
 /** Her stack's top in `c`: where her smoke leaves (`CATORCE_FX.stack`, the drawing's). */
 export const stackAt = (def: Catorce, c: CatorceState): { x: number; y: number } => ({ x: c.x + (c.dir < 0 ? -1 : 1) * CATORCE_FX.stack.ahead, y: catorceBox(def, c).y0 + CATORCE_FX.stack.top });
@@ -141,7 +144,8 @@ export function heldCart(before: CartRun, after: CartRun, level: CartLevel): { r
  * brake shoes on the step phase 3 starts (a hurt that ends in her telegraph with two hits, while playing) and a grain of grit under each home tile in
  * its warning, every `grit.every` steps of it. A shoe is born at her wheels 0 and 2 (the rear and the front) at her x. The shed's walls stop them: her arena is one screen wide (GDD-BOS-04), and a particle
  * whose middle is past a wall (x below 0 or above `BASE_WIDTH`) is dropped, so at a wall stop the dust on the wall's side is never born and a brake
- * spark that reaches the wall ends there (the main session's reading, Proposed).
+ * spark that reaches the wall ends there (the main session's reading, Proposed). Her defeat's steam (the main session's reading, Proposed): while she is defeated and the run is in play a puff is born at her
+ * valve on every `steam.every`th step from the first after the hit (her age 1, 3, 5 ..., never the hit's step, age 0, which the hit-stop holds), and it is gone once its bottom is above the screen's top.
  */
 export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: CartRun, level: CartLevel, stops: CatorceStops = stopsFresh): readonly CatorceFx[] {
   const def = level.catorce;
@@ -149,7 +153,7 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
   // The aged ones. A brake spark falling to the floor ends its life early; the life bounds the table's sparks whatever their speeds. A mote's life (150
   // steps, 100 px of its fall) ends it long before the floor.
   const grown = fx.map((p) => ({ ...p, age: p.age + 1 }));
-  const aged = grown.filter((p) => p.age < LIFE[p.kind] && (p.kind !== 'brake' || brakeY(p, p.age) < def.floor) && (p.kind !== 'grit' || gritY(p, p.age) < def.floor) && (!FALLERS.has(p.kind) || fellY(p, p.age) < def.floor));
+  const aged = grown.filter((p) => p.age < LIFE[p.kind] && (p.kind !== 'brake' || brakeY(p, p.age) < def.floor) && (p.kind !== 'grit' || gritY(p, p.age) < def.floor) && (!FALLERS.has(p.kind) || fellY(p, p.age) < def.floor) && (p.kind !== 'steam' || catorceFxLook(p).y >= 0));
   const b = before.catorce!;
   const a = after.catorce!;
   const fresh: CatorceFx[] = [];
@@ -195,6 +199,14 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
       fresh.push({ kind: 'grit', x: tile.col * TILE + GRIT.at[k]!, y: (tile.row + 1) * TILE, vx: 0, vy: GRIT.fall, age: 0, dir: 1, i: k });
     }
   });
+  // Her defeat's sigh: a puff of white steam from her valve (over her middle stud, where her armour's plume stands: `plume.ahead` ahead of her middle the way she faces, with its table's offset mirrored when she faces left, under the studs' top by the
+  // look's drop on this step), puff k of the column rising at its table's speed. Not on the hit's step (age 0: `(0 - 1) % every` is not 0) and only while the run is in play.
+  if (a.mode === 'defeated' && after.phase === 'playing' && (a.age - 1) % STEAM.every === 0) {
+    const k = Math.floor((a.age - 1) / STEAM.every);
+    const body = catorceBox(def, a);
+    const across = CATORCE_ART.plume.ahead + STEAM.dx[k % STEAM.dx.length]!;
+    fresh.push({ kind: 'steam', x: a.x + a.dir * across, y: body.y0 + CATORCE_FX.studs.y + lookOffset(catorcePose(def, a).look).dy, vx: 0, vy: -STEAM.vy[k % STEAM.vy.length]!, age: 0, dir: a.dir, i: k });
+  }
   // A cart's hit (GDD-BOS-04, "Hit feedback"). The one that scores is held: its impact star is born with a life of one step, so it is there through the
   // hit-stop and gone on the next step, and the burst is born as it ages out, at its middle. A cart that broke on her and does not count breaks in halves.
   for (const c of breaking(before, after, level)) {
@@ -231,7 +243,7 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
  * rise from where they were born; a brake spark flies and falls (its frame dims after 10 steps); the dust drifts outwards on the floor. A shoe
  * drops `shoe.drop` px to the floor in `shoe.fallSteps` steps and lies; a mote falls and drifts sideways, its second frame from `truss.frame`; a grain falls.
  * The impact star stays at the middle of the overlap; the coal ring stays on her roof, a frame every `coal.frame` steps; a plank, a nail and a shard fly at
- * their speed across and fall (`fallY`); a half drops straight down.
+ * their speed across and fall (`fallY`); a half drops straight down. A puff of steam rises from where it was born, its frame by its age (`steam.frames`).
  */
 export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y: number; flip: boolean } {
   const rise = (p.vy * p.age) / TICK_HZ;
@@ -243,6 +255,7 @@ export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y
   if (p.kind === 'grit') return { look: 'grit', x: p.x, y: gritY(p, p.age), flip: false };
   if (p.kind === 'impact') return { look: 'star', x: p.x, y: p.y, flip: false };
   if (p.kind === 'coal') return { look: COALS[Math.min(2, Math.floor(p.age / COAL.frame))]!, x: p.x, y: p.y, flip: false };
+  if (p.kind === 'steam') return { look: STEAMS[STEAM.frames.filter((from) => p.age >= from).length - 1]!, x: p.x, y: p.y + rise, flip: false };
   // The pieces fall from where they were thrown (a half straight down): their bottom middle.
   const at = { x: p.x + (p.vx * p.age) / TICK_HZ, y: fellY(p, p.age) };
   if (p.kind === 'plank') return { look: PLANKS[p.i % 2]!, ...at, flip: false };
