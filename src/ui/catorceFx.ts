@@ -2,8 +2,11 @@
 // sparks and floor dust of her slam, and, from her state alone, la purga's steam, the sparks under her wheels, her rock back and her white studs.
 // And the shed's floor and her phase 3's turn: the wheel stops (whole, then broken by her first charge), the pale sleepers of the drop spots, her
 // brake shoes dropped as phase 3 starts, the dust that sifts from the trusses at her slams once a stop is broken and the grit from a home tile's warning.
+// And her hits' polish (GDD-BOS-04, "Hit feedback"): the impact star a scoring cart's first touch holds, the burst of planks, nails, coal and glass shards
+// that follows it, and the two halves of a cart that does not count.
 // Pure, no Phaser, like `defeatFx.ts`: the scene draws what this says.
-import { BASE_WIDTH, CATORCE, CATORCE_FX, CRUMBLE, SHAKE, TICK_HZ, TILE } from '../config/tuning';
+import { BASE_WIDTH, CATORCE, CATORCE_FX, CRUMBLE, GRAVITY, SHAKE, STEP, TICK_HZ, TILE } from '../config/tuning';
+import { fallingBox, rollCarts } from '../sim/cart';
 import { catorceBox, catorcePhaseIndex, type Catorce, type CatorceState } from '../sim/catorce';
 import { overlaps, type Box } from '../sim/enemy';
 import type { Level, RunState } from '../sim/run';
@@ -12,12 +15,12 @@ import { catorcePose, catorceSlammed } from './catorcePose';
 import { CATORCE_FX_FRAMES, lookOffset, type CatorceFxLook } from './catorceLooks';
 import { BUFFER_SIZE, RAIL_ART } from './railLook';
 
-export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit';
+export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit' | 'impact' | 'plank' | 'nail' | 'coal' | 'shard' | 'half';
 
 /** One particle. */
 export interface CatorceFx {
   readonly kind: CatorceFxKind;
-  /** Where it was born: its middle (dust, a shoe and a grain of grit: its bottom middle). */
+  /** Where it was born: its middle (dust, a shoe, a grain of grit, the burst's pieces, the coal ring and a half: its bottom middle). */
   readonly x: number;
   readonly y: number;
   /** Its speed in px/s. */
@@ -25,9 +28,9 @@ export interface CatorceFx {
   readonly vy: number;
   /** Steps since it was born (0 on the step it is born). */
   readonly age: number;
-  /** The way it faces, or flies, or drifts. */
+  /** The way it faces, or flies, or drifts (a half: the way its cart rolled). */
   readonly dir: 1 | -1;
-  /** Its index in its burst. */
+  /** Its index in its burst (a half: 0 the screen's left one, 1 the right one; an impact: its cart's rail). */
   readonly i: number;
 }
 
@@ -40,9 +43,20 @@ const FRAME2 = [0, 1] as const;
 /** Her three wheels' middles (box px from the left, facing right; `CATORCE_FX.wheels`). */
 const WHEEL_X = CATORCE_FX.wheels;
 const { vx: BRAKE_VX, vy: BRAKE_VY } = CATORCE_FX.brake;
-const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT } = CATORCE_FX;
-/** How many steps each kind lives: a shoe lies until a lost life, a grain of grit ends at the floor, a brake spark too (a life bounds its table's). */
-const LIFE: Record<CatorceFxKind, number> = { ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life, shoe: Infinity, mote: TRUSS.life, grit: Infinity };
+const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT, burst: BURST, shards: SHARDS, coal: COAL } = CATORCE_FX;
+/**
+ * How many steps each kind lives: a shoe lies until a lost life, a grain of grit ends at the floor, a brake spark too (a life bounds its table's), the
+ * impact star one step (the hit's frame), the burst's pieces, the coal ring and the shards by their tables, a half at the floor.
+ */
+const LIFE: Record<CatorceFxKind, number> = {
+  ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life, shoe: Infinity, mote: TRUSS.life, grit: Infinity,
+  impact: 1, plank: BURST.life, nail: BURST.life, coal: COAL.life, shard: SHARDS.life, half: Infinity,
+};
+/** The frames the coal ring goes through, a new one every `coal.frame` steps. */
+const COALS = ['coal0', 'coal1', 'coal2'] as const;
+/** The kinds that fall to the floor and end there, and the frames of a plank, in turn. */
+const FALLERS: ReadonlySet<CatorceFxKind> = new Set(['plank', 'nail', 'shard', 'half']);
+const PLANKS = ['plank0', 'plank1'] as const;
 
 /** Her stack's top in `c`: where her smoke leaves (`CATORCE_FX.stack`, the drawing's). */
 export const stackAt = (def: Catorce, c: CatorceState): { x: number; y: number } => ({ x: c.x + (c.dir < 0 ? -1 : 1) * CATORCE_FX.stack.ahead, y: catorceBox(def, c).y0 + CATORCE_FX.stack.top });
@@ -52,6 +66,71 @@ const brakeY = (p: CatorceFx, age: number): number => p.y + (p.vy * age) / TICK_
 
 /** A grain of grit's height after `age` steps: it falls `grit.fall` px/s from the home tile's underside. */
 const gritY = (p: CatorceFx, age: number): number => p.y + (p.vy * age) / TICK_HZ;
+
+/**
+ * Where a thing launched from height `y0` at `vy0` px/s (down is positive) is after `age` steps of falling under `gravity` px/s squared, its speed capped at
+ * `cap` px/s: one step at a time, as `rollCarts` does a cart's fall (the speed after the step, then the height by the average of the two).
+ */
+export function fallY(y0: number, vy0: number, age: number, gravity: number, cap: number): number {
+  let y = y0;
+  let vy = vy0;
+  for (let k = 0; k < age; k++) {
+    const next = Math.min(vy + gravity * STEP, cap);
+    y += ((vy + next) / 2) * STEP;
+    vy = next;
+  }
+  return y;
+}
+
+/** The height of a falling piece's bottom after `age` steps: a shard falls like a brake spark (light glass), everything else like a cart. */
+const fellY = (p: CatorceFx, age: number): number => (p.kind === 'shard' ? fallY(p.y, p.vy, age, CATORCE_FX.brake.gravity, Infinity) : fallY(p.y, p.vy, age, GRAVITY.falling, GRAVITY.terminalVelocity));
+
+/** A cart that broke on her this step: its rail, its touch box, the speed it fell at, the way it rolled and whether it is the one that scored. */
+interface Breaking {
+  readonly rail: number;
+  readonly box: Box;
+  readonly vy: number;
+  readonly dir: 1 | -1;
+  readonly scores: boolean;
+}
+
+type CartRun = Pick<RunState, 'catorce' | 'phase'> & Partial<Pick<RunState, 'carts'>>;
+type CartLevel = Pick<Level, 'catorce'> & Partial<Pick<Level, 'rails'>>;
+
+/**
+ * The carts that broke on her on the step from `before` to `after` (the main session's reading of GDD-BOS-04, Proposed): a cart that was falling and is gone,
+ * its touch box (the falling box after this step's roll, which is what `stepRun` hands `stepCatorce`) over her box after the step (shared edges do not
+ * overlap), the step playing before and after. The one that scores is the first in rail order that was not ridden off, when she was hit: `stepCatorce`'s order.
+ */
+function breaking(before: CartRun, after: CartRun, level: CartLevel): Breaking[] {
+  const def = level.catorce;
+  const rails = level.rails;
+  if (!def || !rails || !before.carts || !after.carts || before.phase !== 'playing' || after.phase !== 'playing') return [];
+  const her = catorceBox(def, after.catorce!);
+  const rolled = rollCarts(rails, before.carts);
+  const hit = after.catorce!.hits > before.catorce!.hits;
+  let scored = false;
+  const out: Breaking[] = [];
+  rails.forEach((rail, i) => {
+    if (before.carts![i]!.phase !== 'falling' || after.carts![i]!.phase !== 'gone') return;
+    const b = fallingBox(rail, rolled[i]!)!;
+    const box = { x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h };
+    if (!overlaps(box, her)) return;
+    const scores = hit && !scored && before.carts![i]!.ridden !== true;
+    scored ||= scores;
+    out.push({ rail: i, box, vy: rolled[i]!.fall!.vy, dir: rail.dir, scores });
+  });
+  return out;
+}
+
+/**
+ * The scoring cart's first touch, the frame the hit-stop holds: its rail and its touch box on the step it scores, and null on every other step. The scene keeps
+ * it through the hit-stop and draws the cart there with the vagoneta's frames, under the impact star (GDD-BOS-04).
+ */
+export function heldCart(before: CartRun, after: CartRun, level: CartLevel): { rail: number; box: Box } | null {
+  const held = breaking(before, after, level).find((c) => c.scores);
+  return held ? { rail: held.rail, box: held.box } : null;
+}
 
 /**
  * The particles after one step from `before` to `after`: each ages a step and is dropped at its life, a brake spark and a grain of grit also when
@@ -64,12 +143,13 @@ const gritY = (p: CatorceFx, age: number): number => p.y + (p.vy * age) / TICK_H
  * whose middle is past a wall (x below 0 or above `BASE_WIDTH`) is dropped, so at a wall stop the dust on the wall's side is never born and a brake
  * spark that reaches the wall ends there (the main session's reading, Proposed).
  */
-export function stepCatorceFx(fx: readonly CatorceFx[], before: Pick<RunState, 'catorce' | 'phase'>, after: Pick<RunState, 'catorce' | 'phase'>, level: Pick<Level, 'catorce'>, stops: CatorceStops = stopsFresh): readonly CatorceFx[] {
+export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: CartRun, level: CartLevel, stops: CatorceStops = stopsFresh): readonly CatorceFx[] {
   const def = level.catorce;
   if (!def || after.phase === 'respawning') return [];
   // The aged ones. A brake spark falling to the floor ends its life early; the life bounds the table's sparks whatever their speeds. A mote's life (150
   // steps, 100 px of its fall) ends it long before the floor.
-  const aged = fx.map((p) => ({ ...p, age: p.age + 1 })).filter((p) => p.age < LIFE[p.kind] && (p.kind !== 'brake' || brakeY(p, p.age) < def.floor) && (p.kind !== 'grit' || gritY(p, p.age) < def.floor));
+  const grown = fx.map((p) => ({ ...p, age: p.age + 1 }));
+  const aged = grown.filter((p) => p.age < LIFE[p.kind] && (p.kind !== 'brake' || brakeY(p, p.age) < def.floor) && (p.kind !== 'grit' || gritY(p, p.age) < def.floor) && (!FALLERS.has(p.kind) || fellY(p, p.age) < def.floor));
   const b = before.catorce!;
   const a = after.catorce!;
   const fresh: CatorceFx[] = [];
@@ -115,6 +195,31 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: Pick<RunState, '
       fresh.push({ kind: 'grit', x: tile.col * TILE + GRIT.at[k]!, y: (tile.row + 1) * TILE, vx: 0, vy: GRIT.fall, age: 0, dir: 1, i: k });
     }
   });
+  // A cart's hit (GDD-BOS-04, "Hit feedback"). The one that scores is held: its impact star is born with a life of one step, so it is there through the
+  // hit-stop and gone on the next step, and the burst is born as it ages out, at its middle. A cart that broke on her and does not count breaks in halves.
+  for (const c of breaking(before, after, level)) {
+    if (c.scores) {
+      const her = catorceBox(def, a);
+      fresh.push({ kind: 'impact', x: (Math.max(c.box.x0, her.x0) + Math.min(c.box.x1, her.x1)) / 2, y: (Math.max(c.box.y0, her.y0) + Math.min(c.box.y1, her.y1)) / 2, vx: 0, vy: 0, age: 0, dir: a.dir, i: c.rail });
+    } else {
+      for (const i of [0, 1]) fresh.push({ kind: 'half', x: c.box.x0 + (i + 0.5) * (c.box.x1 - c.box.x0) / 2, y: c.box.y1, vx: 0, vy: c.vy, age: 0, dir: c.dir, i });
+    }
+  }
+  // (An impact lives one step, `LIFE.impact`, so every impact in `grown` has aged out: the first test of the held cart covers it.)
+  for (const hit of grown.filter((p) => p.kind === 'impact')) {
+    for (let i = 0; i < BURST.planks + BURST.nails; i++) {
+      fresh.push({ kind: i < BURST.planks ? 'plank' : 'nail', x: hit.x, y: hit.y, vx: BURST.vx[i]!, vy: -BURST.vy[i]!, age: 0, dir: BURST.vx[i]! < 0 ? -1 : 1, i });
+    }
+    const body = catorceBox(def, a);
+    // The coal ring's bottom is on her drawn top at the impact's x, in the look she shows on this step: her roof's table at the whole px column from her back, and her look's drop.
+    const col = Math.min(63, Math.max(0, Math.floor(a.dir < 0 ? body.x1 - hit.x : hit.x - body.x0)));
+    fresh.push({ kind: 'coal', x: hit.x, y: body.y0 + CATORCE_FX.roof[col]! + lookOffset(catorcePose(def, a).look).dy, vx: 0, vy: 0, age: 0, dir: 1, i: 0 });
+    // The lamp that goes out: her hits' count is the lamps out, the front one first (rear to front in `lamps`).
+    const lamp = CATORCE_FX.lamps[CATORCE_FX.lamps.length - a.hits]!;
+    for (let i = 0; i < SHARDS.count; i++) {
+      fresh.push({ kind: 'shard', x: a.dir < 0 ? body.x1 - lamp : body.x0 + lamp, y: body.y0 + CATORCE_FX.lampY, vx: SHARDS.vx[i]!, vy: -SHARDS.vy[i]!, age: 0, dir: a.dir, i });
+    }
+  }
   return [...aged, ...fresh].filter((p) => {
     const { x } = catorceFxLook(p);
     return x >= 0 && x <= BASE_WIDTH;
@@ -125,6 +230,8 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: Pick<RunState, '
  * The frame a particle shows and where: the middle of its cell (dust, a shoe and a grain of grit: its bottom middle), and whether it is drawn mirrored. A ring and a puff
  * rise from where they were born; a brake spark flies and falls (its frame dims after 10 steps); the dust drifts outwards on the floor. A shoe
  * drops `shoe.drop` px to the floor in `shoe.fallSteps` steps and lies; a mote falls and drifts sideways, its second frame from `truss.frame`; a grain falls.
+ * The impact star stays at the middle of the overlap; the coal ring stays on her roof, a frame every `coal.frame` steps; a plank, a nail and a shard fly at
+ * their speed across and fall (`fallY`); a half drops straight down.
  */
 export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y: number; flip: boolean } {
   const rise = (p.vy * p.age) / TICK_HZ;
@@ -134,6 +241,15 @@ export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y
   if (p.kind === 'shoe') return { look: 'shoe', x: p.x, y: p.y - SHOE.drop * (1 - Math.min(p.age, SHOE.fallSteps) / SHOE.fallSteps), flip: p.dir < 0 };
   if (p.kind === 'mote') return { look: p.age < TRUSS.frame ? 'mote0' : 'mote1', x: p.x + (p.vx * p.age) / TICK_HZ, y: p.y + rise, flip: false };
   if (p.kind === 'grit') return { look: 'grit', x: p.x, y: gritY(p, p.age), flip: false };
+  if (p.kind === 'impact') return { look: 'star', x: p.x, y: p.y, flip: false };
+  if (p.kind === 'coal') return { look: COALS[Math.min(2, Math.floor(p.age / COAL.frame))]!, x: p.x, y: p.y, flip: false };
+  // The pieces fall from where they were thrown (a half straight down): their bottom middle.
+  const at = { x: p.x + (p.vx * p.age) / TICK_HZ, y: fellY(p, p.age) };
+  if (p.kind === 'plank') return { look: PLANKS[p.i % 2]!, ...at, flip: false };
+  if (p.kind === 'nail') return { look: 'nail', ...at, flip: false };
+  if (p.kind === 'shard') return { look: 'shard', ...at, flip: false };
+  // A half of a cart that rolled left is drawn mirrored, the screen's left half being the cart's front, the sheet's right one.
+  if (p.kind === 'half') return { look: (p.i === 0) === (p.dir > 0) ? 'halfL' : 'halfR', ...at, flip: p.dir < 0 };
   return { look: DUST[Math.min(2, Math.floor(p.age / CATORCE_FX.dust.dustFrame))]!, x: p.x + p.dir * CATORCE_FX.dust.spread * p.age, y: p.y, flip: p.dir < 0 };
 }
 

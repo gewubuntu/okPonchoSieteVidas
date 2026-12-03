@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_3_4, LEVEL_3_4_HOME } from '../src/levels/level3-4';
+import type { PonchoDebug } from '../src/scenes/PlayScene';
 import { catorceBox, catorceStart } from '../src/sim/catorce';
+import { CATORCE_FX } from '../src/config/tuning';
+import { catorceFxLook, type CatorceFx } from '../src/ui/catorceFx';
 import { mineGroundFrame } from '../src/ui/groundTiles';
 import { boot, clearOfButtons, nearHex, openGame, pixelsAt, stepUntil, tapAt, waitForResults } from './helpers';
 
@@ -12,6 +15,11 @@ import { boot, clearOfButtons, nearHex, openGame, pixelsAt, stepUntil, tapAt, wa
 // and `src/levels/level3-4.ts` (L-062): her box 64 x 32 on the floor (y 192 to 224), her stops at x 80 and 400 in phases 1 and 2, home at columns 14
 // and 15 (x 224 and 240), her first slam at the left stop on step 270, her second at 1170, and a cart set rolling at m 16 hits her 55 steps later.
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
+/** One drawn particle of `catorceFxDrawn()` and one cart of `carts()`, as the debug hooks give them. */
+type Particle = NonNullable<ReturnType<PonchoDebug['catorceFxDrawn']>>['particles'][number];
+type CartRead = ReturnType<PonchoDebug['carts']>[number];
+/** Whether two figures are the same to 0.01 px. */
+const within = (a: number, b: number) => Math.abs(a - b) < 0.01;
 const DEF = LEVEL_3_4.catorce!;
 const SAVE_KEY = 'poncho-siete-vidas';
 /** The step of her second slam at the left stop in phase 1 (her first, on step 270, is the one that ends her armour). */
@@ -165,15 +173,17 @@ test('GDD-BOS-04 3-4 a cart that lands on her takes a pip and flashes her white'
   await api(page, () => window.__PONCHO__!.setCart(0, 'rolling', 16));
   const staged = await api(page, () => window.__PONCHO__!.hitStop().held);
   // Then the game's own loop runs the hit, read once a frame (L-073), her state, drawing, bar and the hold's count together (L-033).
+  type Frame = { hits: number; mode: string; age: number; flash: string | null; look: string; lamps: number; plume: unknown; pips: number; outlines: number; held: number; left: number; particles: Particle[]; cart: CartRead };
   const frames = await page.evaluate(
     () =>
-      new Promise<{ hits: number; mode: string; age: number; flash: string | null; look: string; lamps: number; plume: unknown; pips: number; outlines: number; held: number }[]>((resolve) => {
+      new Promise<Frame[]>((resolve) => {
         const d = window.__PONCHO__!;
-        const out: { hits: number; mode: string; age: number; flash: string | null; look: string; lamps: number; plume: unknown; pips: number; outlines: number; held: number }[] = [];
+        const out: Frame[] = [];
         const tick = () => {
           const c = d.catorce()!;
           const drawn = d.catorceDrawn()!;
-          out.push({ hits: c.hits, mode: c.mode, age: c.age, flash: drawn.flash, look: drawn.look, lamps: drawn.lamps, plume: drawn.plume, pips: d.bossBar().pips, outlines: d.bossBar().outlines, held: d.hitStop().held });
+          // The hold's count, the effects drawn and the left cart, read with her state in this one callback (L-033).
+          out.push({ hits: c.hits, mode: c.mode, age: c.age, flash: drawn.flash, look: drawn.look, lamps: drawn.lamps, plume: drawn.plume, pips: d.bossBar().pips, outlines: d.bossBar().outlines, held: d.hitStop().held, left: d.hitStop().left, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! });
           // Read to the end of her hurt time, whatever the frames' pace (L-042): the first frame past it ends the read.
           if ((c.hits > 0 && c.mode !== 'hurt') || out.length > 600) {
             d.pause(true);
@@ -198,6 +208,210 @@ test('GDD-BOS-04 3-4 a cart that lands on her takes a pip and flashes her white'
   }
   // The hit-stop holds 4 loop ticks, no more (HIT_STOP.hurtSteps, GDD-BOS-01).
   expect(frames.at(-1)!.held - staged).toBe(4);
+  // GDD-BOS-04, "Hit feedback": the frame the hold keeps is the cart's first touch on her roof (the cart's box x 38.5 to 70.5, y 179.125 to 195.125, the left
+  // rail's cart 23 steps after it leaves its broken end) with the impact star at the middle of the overlap with her box (x 48 to 112, y 192 to 224): x
+  // (48 + 70.5) / 2 = 59.25, y (192 + 195.125) / 2 = 193.5625. The star is in front of the cart's front layer (3.2) and of her (3), at 3.25; her body is white.
+  // On every frame read while the hold runs: exactly one star, the cart drawn gone but held (its drawn box), none of the burst. The hold is 4 ticks
+  // (about 67 ms), so a slow frame can run the hit, the hold and the next step at once and no frame sees it (L-042): its drawing is pinned by the debug
+  // steps in the burst's test below, and here each frame the loop does show inside it is checked.
+  const hold = frames.filter((f) => f.hits === 1 && f.left > 0);
+  const NEW_KINDS = ['plank', 'nail', 'coal', 'shard'];
+  for (const f of hold) {
+    const stars = f.particles.filter((p) => p.kind === 'impact');
+    expect(stars, `left ${f.left}`).toHaveLength(1);
+    expect(stars[0]!.look).toBe('star');
+    expect(stars[0]!.x).toBeCloseTo(59.25, 2);
+    expect(stars[0]!.y).toBeCloseTo(193.5625, 2);
+    expect(stars[0]!.depth).toBe(3.25);
+    expect(f.particles.filter((p) => NEW_KINDS.includes(p.kind))).toEqual([]);
+    expect(f.cart).toMatchObject({ phase: 'gone', held: true });
+    expect(f.cart.x).toBeCloseTo(38.5, 2);
+    expect(f.cart.y).toBeCloseTo(179.125, 2);
+    expect(f.cart.w).toBeCloseTo(32, 2);
+    expect(f.cart.h).toBeCloseTo(16, 2);
+    expect(f.cart.flip, 'the left rail rolls left, its cart is mirrored').toBe(true);
+    expect(f.cart.layers!.front).toBeLessThan(3.25);
+    expect(f.look).toBe('hurtWhite2');
+  }
+  // Every frame that shows the star is a held one (the cart drawn with it), and the star is on no frame with no hit.
+  for (const f of frames) expect([f.hits, f.particles.some((p) => p.kind === 'impact')], `age ${f.age}`).not.toEqual([0, true]);
+  for (const f of frames.filter((g) => g.particles.some((p) => p.kind === 'impact'))) expect(f.cart).toMatchObject({ held: true });
+  // The first frame after the hold's step: the star is gone, the cart is not drawn, and the burst is out (the frame may have run more than one step, which
+  // the counts do not show: a plank, a nail or a shard lives far longer than a frame): 6 planks, 4 nails, 1 coal ring, 3 shards, in their looks.
+  const after = frames.find((f) => f.hits === 1 && f.left === 0 && !f.particles.some((p) => p.kind === 'impact'))!;
+  expect(after).toBeDefined();
+  const count = (kind: string) => after.particles.filter((p) => p.kind === kind);
+  expect([count('plank').length, count('nail').length, count('coal').length, count('shard').length]).toEqual([6, 4, 1, 3]);
+  expect(new Set(count('plank').map((p) => p.look))).toEqual(new Set(['plank0', 'plank1']));
+  expect(count('nail')[0]!.look).toBe('nail');
+  expect(count('coal')[0]!.look).toBe('coal0');
+  expect(count('shard')[0]!.look).toBe('shard');
+  expect(after.cart).toEqual({ phase: 'gone' });
+  expect(after.cart.held).toBeUndefined();
+  // And no frame after the hold's end shows the cart held again.
+  for (const f of frames.slice(frames.indexOf(after))) expect(f.cart.held, `age ${f.age}`).toBeUndefined();
+});
+
+test("GDD-BOS-04 3-4 a scoring cart's burst is drawn where its pieces are", async ({ page }) => {
+  await arena(page);
+  // The first hit by the debug steps (no hold), then the burst step by step, what is drawn read after each step (every step redraws what it stepped, L-042).
+  // Phase 1 afresh, her slam at the left stop is step 270 (her armour ends there): the left cart set rolling 55 steps before the step after it, and the steps
+  // to the first hit counted, as the shots' `hitHer(1)` does.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(270 - 54);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.catorce()!.hits < 1) {
+      d.step(1);
+      n++;
+    }
+    const hit = { n, hits: d.catorce()!.hits, left: d.hitStop().left, look: d.catorceDrawn()!.look, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! };
+    const ages: { age: number; particles: typeof hit.particles }[] = [];
+    for (let age = 0; age <= 45; age++) {
+      d.step(1);
+      ages.push({ age, particles: d.catorceFxDrawn()!.particles });
+    }
+    return { hit, ages, run: d.catorce()! };
+  });
+  expect(seen.hit).toMatchObject({ n: 55, hits: 1, left: 0 });
+  // The star is born at the hit's step and drawn there; no burst yet.
+  const star = seen.hit.particles.filter((p) => p.kind === 'impact');
+  expect(star).toHaveLength(1);
+  expect(star[0]!.x).toBeCloseTo(59.25, 2);
+  expect(star[0]!.y).toBeCloseTo(193.5625, 2);
+  expect(seen.hit.particles.filter((p) => ['plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
+  expect(seen.hit.cart).toMatchObject({ phase: 'gone', held: true });
+  // The frame the hold keeps, as the loop's test above reads it when a frame lands in the hold: the star in front of the held cart's front layer and of her,
+  // the cart at its touch box (x 38.5 to 70.5, y 179.125 to 195.125), mirrored as the left rail rolls left, and her white (L-042: pinned here by steps).
+  expect(star[0]!.look).toBe('star');
+  expect(star[0]!.depth).toBe(3.25);
+  expect(seen.hit.cart.x).toBeCloseTo(38.5, 2);
+  expect(seen.hit.cart.y).toBeCloseTo(179.125, 2);
+  expect(seen.hit.cart.w).toBeCloseTo(32, 2);
+  expect(seen.hit.cart.h).toBeCloseTo(16, 2);
+  expect(seen.hit.cart.flip, 'the left rail rolls left, its cart is mirrored').toBe(true);
+  expect(seen.hit.cart.layers!.front).toBeLessThan(3.25);
+  expect(seen.hit.look).toBe('hurtWhite2');
+  // The burst's pieces as the logic has them (a plank, a nail and a shard are born at the impact's middle, the shards at her front lamp: her box's x 48 and
+  // 41.5 across, 15 down from her roof, 192, her phase at the left stop facing right), and each one's drawn place against `catorceFxLook` at its age.
+  const at = { x: star[0]!.x, y: star[0]!.y };
+  const { burst, shards } = CATORCE_FX;
+  const born: CatorceFx[] = [
+    ...burst.vx.map((vx, i): CatorceFx => ({ kind: i < 6 ? 'plank' : 'nail', ...at, vx, vy: -burst.vy[i]!, age: 0, dir: vx < 0 ? -1 : 1, i })),
+    ...shards.vx.map((vx, i): CatorceFx => ({ kind: 'shard', x: 89.5, y: 207, vx, vy: -shards.vy[i]!, age: 0, dir: 1, i })),
+  ];
+  const oracle = (kind: string, age: number) => born.filter((p) => p.kind === kind).map((p) => catorceFxLook({ ...p, age }));
+  let planksGone = -1;
+  let shardsGone = -1;
+  for (const { age, particles } of seen.ages) {
+    expect(particles.map((p) => p.kind), `age ${age}`).not.toContain('stale');
+    expect(particles.map((p) => p.kind), `age ${age}`).not.toContain('impact');
+    for (const kind of ['plank', 'nail', 'shard']) {
+      const drawn = particles.filter((p) => p.kind === kind);
+      const want = oracle(kind, age);
+      // The pieces still alive are a part of the burst in the order they were born: each drawn one is the next of them that sits where it should (a piece
+      // that reached the floor, the wall or its age is gone), on its bottom middle: y1 and y are the look's y, the middle of its box is its x, depth 3.1.
+      let k = 0;
+      for (const p of drawn) {
+        while (k < want.length && !(want[k]!.look === p.look && within((p.x0 + p.x1) / 2, want[k]!.x) && within(p.y1, want[k]!.y))) k++;
+        expect(k, `age ${age} ${kind} at ${p.x0}, ${p.y1}`).toBeLessThan(want.length);
+        k++;
+        expect(p.y, `age ${age} ${kind}`).toBeCloseTo(p.y1, 6);
+        expect(p.depth).toBe(3.1);
+      }
+    }
+    const coal = particles.filter((p) => p.kind === 'coal');
+    if (age < 24) {
+      expect(coal, `age ${age}`).toHaveLength(1);
+      expect(coal[0]!.look).toBe(['coal0', 'coal1', 'coal2'][Math.floor(age / 8)]);
+      expect([coal[0]!.y1, coal[0]!.depth, (coal[0]!.x0 + coal[0]!.x1) / 2]).toEqual([194.5, 3.1, 59.25]);
+    } else expect(coal, `age ${age}`).toEqual([]);
+    if (planksGone < 0 && !particles.some((p) => p.kind === 'plank' || p.kind === 'nail')) planksGone = age;
+    if (shardsGone < 0 && !particles.some((p) => p.kind === 'shard')) shardsGone = age;
+  }
+  // Born with her step after the hit: 6 planks, 4 nails, 1 coal ring (her drawn roof at the impact, 192 + 2 + her hurt look's 0.5 = 194.5) and 3 shards at her front lamp (x 89.5, the glass 207), none of them alike.
+  const first = seen.ages[0]!.particles;
+  expect(['plank', 'nail', 'coal', 'shard'].map((k) => first.filter((p) => p.kind === k).length)).toEqual([6, 4, 1, 3]);
+  expect(first.filter((p) => p.kind === 'shard').map((p) => [(p.x0 + p.x1) / 2, p.y1])).toEqual([[89.5, 207], [89.5, 207], [89.5, 207]]);
+  const spread = seen.ages[3]!.particles.filter((p) => p.kind === 'plank' || p.kind === 'nail').map((p) => `${p.x} ${p.y}`);
+  expect(new Set(spread).size).toBe(10);
+  // The coal ring's last frame on its age 23. Measured over the run: every plank and nail has reached the floor by their age 18 (the first nails at 13, the
+  // last at 17; so the age 40 never ends one here), the last shard at 28 (under its lighter gravity, a shard lives longer), and none is left showing after.
+  expect(seen.ages[23]!.particles.find((p) => p.kind === 'coal')!.look).toBe('coal2');
+  expect([12, 13, 17].map((a) => ['plank', 'nail'].map((k) => seen.ages[a]!.particles.filter((p) => p.kind === k).length))).toEqual([[6, 4], [6, 3], [0, 2]]);
+  expect([planksGone, shardsGone]).toEqual([18, 28]);
+  expect(seen.ages.at(-1)!.particles.filter((p) => ['plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
+});
+
+test('GDD-BOS-04 3-4 a cart that does not count breaks in two halves', async ({ page }) => {
+  await arena(page);
+  // A cart that breaks on her while she is armoured: phase 1 afresh, 205 steps (her slam, that ends her armour, is step 270), the left cart set rolling,
+  // and it breaks on her roof 55 steps later, on step 260. No hit: no impact, no hold, no white flash.
+  const armoured = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(205);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.carts()[0]!.phase !== 'gone') {
+      d.step(1);
+      n++;
+    }
+    const broke = { n, run: d.catorce()!, left: d.hitStop().left, drawn: d.catorceDrawn()!, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! };
+    let gone = 0;
+    while (gone < 60 && d.catorceFxDrawn()!.particles.some((p) => p.kind === 'half')) {
+      d.step(1);
+      gone++;
+    }
+    return { broke, gone, after: d.catorceFxDrawn()!.particles, cart: d.carts()[0]! };
+  });
+  expect(armoured.broke.n).toBe(55);
+  // Still armoured, no hit: her hits stay 0, no hold, her look is not white.
+  expect(armoured.broke.run).toMatchObject({ hits: 0, armoured: true });
+  expect(armoured.broke.left).toBe(0);
+  expect(armoured.broke.drawn.flash).toBeNull();
+  const halves = armoured.broke.particles.filter((p) => p.kind === 'half');
+  expect(armoured.broke.particles.filter((p) => ['impact', 'plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
+  // Two halves of 16 x 16, the screen's left one the cart's front (the left rail's cart rolls left, drawn mirrored), their bottoms where the cart's box ends (y
+  // 195.125), their middles 8 px either side of the box's middle (54.5): 46.5 and 62.5, in front of the cart's layers' place but behind her sprite, 3.1.
+  expect(halves.map((p) => [p.look, p.flip])).toEqual([['halfR', true], ['halfL', true]]);
+  expect(halves.map((p) => (p.x0 + p.x1) / 2)).toEqual([46.5, 62.5]);
+  for (const h of halves) expect([h.y1, h.x1 - h.x0, h.y1 - h.y0, h.depth]).toEqual([195.125, 16, 16, 3.1]);
+  // The cart is not drawn, and not held.
+  expect(armoured.broke.cart).toEqual({ phase: 'gone' });
+  // They drop straight down (x unchanged) until their bottoms reach the floor: gone on the 5th step.
+  expect(armoured.gone).toBe(5);
+  expect(armoured.after.filter((p) => p.kind === 'half')).toEqual([]);
+  expect(armoured.after.map((p) => p.kind)).not.toContain('stale');
+
+  // The same while she is hurt, her 60 steps after the first hit (the cart set again 1 step after it, and breaking on her 55 steps later, her age 56).
+  const hurt = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(270 - 54);
+    d.setCart(0, 'rolling', 16);
+    let n = 0;
+    while (n < 100 && d.catorce()!.hits < 1) {
+      d.step(1);
+      n++;
+    }
+    d.step(1);
+    d.setCart(0, 'rolling', 16);
+    n = 0;
+    while (n < 100 && d.carts()[0]!.phase !== 'gone') {
+      d.step(1);
+      n++;
+    }
+    return { n, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, cart: d.carts()[0]!, left: d.hitStop().left };
+  });
+  expect(hurt.n).toBe(55);
+  expect(hurt.run).toMatchObject({ hits: 1, mode: 'hurt' });
+  expect(hurt.left).toBe(0);
+  expect(hurt.particles.filter((p) => p.kind === 'half').map((p) => [p.look, (p.x0 + p.x1) / 2, p.y1])).toEqual([['halfR', 46.5, 195.125], ['halfL', 62.5, 195.125]]);
+  expect(hurt.particles.filter((p) => p.kind === 'impact')).toEqual([]);
+  expect(hurt.cart).toEqual({ phase: 'gone' });
 });
 
 test('GDD-BOS-04 3-4 her defeat clears the level 1.0 s later, 3-4 saved, Next level greyed', async ({ page }) => {
@@ -222,15 +436,37 @@ test('GDD-BOS-04 3-4 her defeat clears the level 1.0 s later, 3-4 saved, Next le
   });
   expect(steps).toBe(55);
   expect(await api(page, () => window.__PONCHO__!.catorce())).toMatchObject({ hits: 3, mode: 'defeated', age: 0 });
+  // GDD-BOS-04, "Hit feedback": her third hit is a scoring cart too. On its step (stepped, so no hold) the star is drawn at the middle of the overlap of
+  // the cart's box (x 38.5 to 70.5, y 179.125 to 195.125) and her box at the left wall (x 0 to 64, y 192 to 224): x (38.5 + 64) / 2 = 51.25, y 193.5625, with
+  // the cart held there and her body white; no burst yet.
+  const hitStep = await api(page, () => ({ particles: window.__PONCHO__!.catorceFxDrawn()!.particles, cart: window.__PONCHO__!.carts()[0]!, drawn: window.__PONCHO__!.catorceDrawn()! }));
+  expect(hitStep.drawn).toMatchObject({ look: 'defeatedWhite', flash: 'white' });
+  const stars = hitStep.particles.filter((p) => p.kind === 'impact');
+  expect(stars).toHaveLength(1);
+  expect([stars[0]!.look, stars[0]!.x, stars[0]!.y, stars[0]!.depth]).toEqual(['star', 51.25, 193.5625, 3.25]);
+  expect(hitStep.cart).toMatchObject({ phase: 'gone', held: true });
+  expect(hitStep.particles.filter((p) => ['plank', 'nail', 'coal', 'shard'].includes(p.kind))).toEqual([]);
+  // One step later: the star and the held cart are gone, the burst is out, and the shards leave her rear lamp, the last one lit (24.5 across from her box's
+  // back, x 0 at the wall, facing right after the slam that turned her round), 15 px down from her roof: x 24.5, y 207.
+  const burst = await api(page, () => {
+    window.__PONCHO__!.step(1);
+    return { particles: window.__PONCHO__!.catorceFxDrawn()!.particles, cart: window.__PONCHO__!.carts()[0]!, drawn: window.__PONCHO__!.catorceDrawn()!, run: window.__PONCHO__!.catorce()! };
+  });
+  expect(burst.run).toMatchObject({ x: 32, dir: 1, mode: 'defeated', age: 1 });
+  expect(['impact', 'plank', 'nail', 'coal', 'shard'].map((k) => burst.particles.filter((p) => p.kind === k).length)).toEqual([0, 6, 4, 1, 3]);
+  expect(burst.particles.filter((p) => p.kind === 'shard').map((p) => [(p.x0 + p.x1) / 2, p.y1])).toEqual([[24.5, 207], [24.5, 207], [24.5, 207]]);
+  expect(burst.cart).toEqual({ phase: 'gone' });
+  // Her coal ring is on her drawn roof at the impact (x 51.25, column 51, 0 px down) in her defeated look (1 down): 192 + 0 + 1 = 193.
+  expect(burst.particles.filter((p) => p.kind === 'coal').map((p) => [(p.x0 + p.x1) / 2, p.y1])).toEqual([[51.25, 193]]);
   // Drawn defeated on the hit's step (age 0): her white flash, no lamp lit, no plume, three outlines on the bar, read together (L-033).
   await page.waitForFunction(() => {
     const d = window.__PONCHO__!;
     const c = d.catorceDrawn();
     return c?.look === 'defeatedWhite' && c.lamps === 0 && c.flash === 'white' && c.plume === null && d.bossBar().pips === 0 && d.bossBar().outlines === 3;
   });
-  // White for 4 steps, plain for 4, then the wreck: 8 steps on.
+  // White for 4 steps, plain for 4, then the wreck: 8 steps on (one of them stepped above).
   const wreck = await api(page, () => {
-    window.__PONCHO__!.step(8);
+    window.__PONCHO__!.step(7);
     return window.__PONCHO__!.catorceDrawn();
   });
   expect(wreck).toMatchObject({ look: 'wreck', lamps: 0, flash: null, plume: null });
@@ -573,24 +809,27 @@ test('GDD-BOS-04 3-4 a lost life clears her effects', async ({ page }) => {
 test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await arena(page);
-  // Her slam's burst on screen (the sparks last 20 steps, the dust 24) and both wheel stops broken, the game left paused by the debug pause for the
-  // quit to start from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), and her slam at the left
-  // wall (x 32) is the step her charge ends. Poncho is kept out of her lane (her slams drop the home tile he stands on).
+  // Her slam's burst on screen (the sparks last 20 steps, the dust 24), both wheel stops broken and the cart of her last hit held, the game left paused by
+  // the debug pause for the quit to start from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), her slam
+  // at the left wall (x 32) is step 197 and the cart set rolling at step 143 breaks on her the step after it (her third hit, 198: stepped by hand, so the
+  // cart it held is held). Poncho is kept out of her lane (her slams drop the home tile he stands on).
   const onScreen = await page.evaluate(() => {
     const d = window.__PONCHO__!;
     d.setCatorce(2);
-    let prev = d.catorce()!.mode;
-    for (let n = 0; n < 400; n++) {
+    let n = 0;
+    while (n < 400 && d.catorce()!.hits < 3) {
+      if (n === 143) d.setCart(0, 'rolling', 16);
       d.teleport(240, 40);
       d.step(1);
-      const mode = d.catorce()!.mode;
-      if (prev === 'charge' && mode !== 'charge') break;
-      prev = mode;
+      n++;
     }
-    return { particles: d.catorceFxDrawn()!.particles.length, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()! };
+    return { n, particles: d.catorceFxDrawn()!.particles.length, impact: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'impact').length, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), run: d.catorce()!, cart: d.carts()[0]! };
   });
-  expect(onScreen.run).toMatchObject({ x: 32, hits: 2 });
+  expect(onScreen.n).toBe(198);
+  expect(onScreen.run).toMatchObject({ x: 32, hits: 3, mode: 'defeated' });
   expect(onScreen.particles).toBeGreaterThanOrEqual(8);
+  expect(onScreen.impact).toBe(1);
+  expect(onScreen.cart).toMatchObject({ phase: 'gone', held: true });
   expect(onScreen.stops).toEqual(['stopBroken', 'stopBroken']);
   const seen = await page.evaluate(async () => {
     const d = window.__PONCHO__!;
@@ -607,13 +846,18 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
     for (let i = 0; i < 300 && !d.pauseDrawn().menu.shown; i++) await io.frame();
     // The menu is up: no step runs, her burst is as it was.
     const menu = d.catorceFxDrawn()!.particles.length;
+    const menuCart = d.carts()[0]!;
     for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) io.press(code, keyCode);
     for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
     await io.frame();
     await io.frame();
-    return { menu, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look) };
+    return { menu, menuCart, title: d.titleDrawn().shown, run: d.catorce()!, particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), cart: d.carts()[0]! };
   });
   expect(seen.menu).toBeGreaterThan(0);
+  // The hold keeps its cart through the pause menu (no step runs); the fresh run's own cart shows under the title, held no more.
+  expect(seen.menuCart).toMatchObject({ phase: 'gone', held: true });
+  expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
+  expect(seen.cart.held).toBeUndefined();
   // The title over a fresh run: her phase 1 at its start, none of the burst, and both wheel stops whole again.
   expect(seen.title).toBe(true);
   expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });

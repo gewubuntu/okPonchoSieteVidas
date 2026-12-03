@@ -8,7 +8,7 @@ import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '
 import { freshCrumbles } from '../sim/crumble';
 import { spawn } from '../sim/movement';
 import type { RunState } from '../sim/run';
-import { catorceFxLook, catorceTells, dropSleeperLooks, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from './catorceFx';
+import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from './catorceFx';
 import { CATORCE_FX_LOOKS } from './catorceLooks';
 
 // GDD-BOS-04: La Catorce's tells, drawn only (the simulation reads none of them): la purga along the floor ahead of her in her telegraph, her rock
@@ -518,5 +518,313 @@ describe('GDD-BOS-04 La Catorce tells', () => {
     expect(CATORCE_FX.ringSteps).toBe(30);
     expect(CATORCE_FX.purga).toEqual({ w: 48, h: 12, steps: 4 });
     expect(CATORCE_FX.rock).toEqual({ steps: 4, px: 1 });
+  });
+});
+
+// GDD-BOS-04's hit polish (the main session's readings, Proposed; the numbers worked out here from the plan and the GDD, not read from the code under test).
+// The left rail's cart leaves its broken end at x 112 rolling left at 150 px/s and first passes her roof 23 steps later, its middle at x 54.5 (box 38.5 to
+// 70.5), its bottom at 195.125 (box y 179.125 to 195.125: the fall is at 360 px/s by then, 6 px a step), against her at x 80 (box 48 to 112, y 192 to 224): the
+// overlap is x 48 to 70.5 across, so its middle 59.25, and y 192 to 195.125, so its middle 193.5625. The right rail mirrors it about x 240.
+type Carted = Pick<RunState, 'catorce' | 'phase' | 'carts'>;
+const withCarts = (catorce: CatorceState, carts: RunState['carts'], phase: RunState['phase'] = 'playing'): Carted => ({ catorce, phase, carts });
+const gone = (m: number) => ({ phase: 'gone' as const, m });
+const ofKind = (fx: readonly CatorceFx[], kind: CatorceFx['kind']) => fx.filter((p) => p.kind === kind);
+/** The coal ring a hand-built impact at `x` becomes on her at the left stop, hurt, as [x, y]. */
+const coalAt = (x: number) => {
+  const her = she({ mode: 'hurt', hits: 1, x: 80, dir: 1, armoured: false, age: 0 });
+  const held = withCarts(her, [{ phase: 'gone', m: 0 }, { phase: 'waiting', m: 16 }]);
+  const impact: CatorceFx = { kind: 'impact', x, y: 193, vx: 0, vy: 0, age: 1, dir: 1, i: 0 };
+  const [coal] = ofKind(stepCatorceFx([impact], held, held, LEVEL_3_4), 'coal');
+  return [coal!.x, coal!.y];
+};
+/** A particle's drawn y after `age` steps. */
+const yAt = (p: CatorceFx, age: number) => catorceFxLook({ ...p, age }).y;
+
+describe('GDD-BOS-04 La Catorce hit polish', () => {
+  const all = [base(), ...runBot(fightTasks(), base(), LEVEL_3_4, 4000).states];
+  /** The real run's step into the first hit (her phase 1 at the left stop): the cart falling on the left rail, then gone. */
+  const [hitBefore, hitAfter] = [all[351]!, all[352]!];
+  const falling = hitBefore.carts[0]!;
+  /** A step in which a falling cart (the real one, on rail `rail`) breaks on her at `x`, facing `dir`, from `hitsBefore` hits: scoring unless said (`hit` false), her `mode` before. */
+  function breakOn(o: { rail?: 0 | 1; x?: number; dir?: 1 | -1; hitsBefore?: number; hit?: boolean; mode?: CatorceMode; armoured?: boolean; ridden?: boolean }) {
+    const rail = o.rail ?? 0;
+    const b = she({ mode: o.mode ?? 'rest', hits: o.hitsBefore ?? 0, x: o.x ?? (rail === 0 ? 80 : 400), dir: o.dir ?? 1, armoured: o.armoured ?? false, age: 10 });
+    const a: CatorceState = o.hit === false ? b : { ...b, hits: b.hits + 1, mode: b.hits + 1 >= 3 ? 'defeated' : 'hurt', age: 0 };
+    const cart = { ...falling, ...(o.ridden ? { ridden: true } : {}) };
+    const before = rail === 0 ? [cart, { phase: 'waiting' as const, m: 16 }] : [{ phase: 'waiting' as const, m: 16 }, cart];
+    const after = rail === 0 ? [gone(cart.m), { phase: 'waiting' as const, m: 16 }] : [{ phase: 'waiting' as const, m: 16 }, gone(cart.m)];
+    return { before: withCarts(b, before), after: withCarts(a, after) };
+  }
+  /** The coal ring born on the burst step of a break from `o`. */
+  const coalOf = (o: Parameters<typeof breakOn>[0]) => {
+    const { before, after } = breakOn(o);
+    return ofKind(stepCatorceFx(stepCatorceFx([], before, after, LEVEL_3_4), after, after, LEVEL_3_4), 'coal').map((p) => [p.x, p.y]);
+  };
+  const NEW = ['impact', 'plank', 'nail', 'coal', 'shard', 'half'] as const;
+  const news = (fx: readonly CatorceFx[]) => fx.filter((p) => (NEW as readonly string[]).includes(p.kind));
+
+  it("GDD-BOS-04 a scoring cart's first touch is held with a star at the boxes' overlap and the cart drawn there", () => {
+    // The real run's first hit, from the left rail.
+    expect([hitBefore.catorce!.hits, hitAfter.catorce!.hits, hitAfter.catorce!.x, hitAfter.carts[0]!.phase]).toEqual([0, 1, 80, 'gone']);
+    const fx = stepCatorceFx([], hitBefore, hitAfter, LEVEL_3_4);
+    const star = ofKind(fx, 'impact');
+    expect(star).toHaveLength(1);
+    expect([star[0]!.x, star[0]!.y, star[0]!.age]).toEqual([59.25, 193.5625, 0]);
+    expect(catorceFxLook(star[0]!)).toEqual({ look: 'star', x: 59.25, y: 193.5625, flip: false });
+    expect(heldCart(hitBefore, hitAfter, LEVEL_3_4)).toEqual({ rail: 0, box: { x0: 38.5, x1: 70.5, y0: 179.125, y1: 195.125 } });
+    // Nothing else of the polish is born on the hit step.
+    expect(news(fx).map((p) => p.kind)).toEqual(['impact']);
+    // On the next step it is gone, and the held cart with it.
+    expect(ofKind(stepCatorceFx(fx, hitAfter, all[353]!, LEVEL_3_4), 'impact')).toEqual([]);
+    expect(heldCart(hitAfter, all[353]!, LEVEL_3_4)).toBeNull();
+    // The right rail, mirrored: her at x 400 (box 368 to 432); the box 409.5 to 441.5, overlap 409.5 to 432, middle 420.75.
+    const right = breakOn({ rail: 1, dir: -1 });
+    const mirrored = ofKind(stepCatorceFx([], right.before, right.after, LEVEL_3_4), 'impact');
+    expect(mirrored).toHaveLength(1);
+    expect([mirrored[0]!.x, mirrored[0]!.y]).toEqual([420.75, 193.5625]);
+    expect(heldCart(right.before, right.after, LEVEL_3_4)).toEqual({ rail: 1, box: { x0: 409.5, x1: 441.5, y0: 179.125, y1: 195.125 } });
+    // The second and third hits of the real run (her moving in her charge, the third her defeat: a scoring cart too) hold their star the same way.
+    for (const step of [877, 1307]) {
+      const held = heldCart(all[step - 1]!, all[step]!, LEVEL_3_4);
+      const her = all[step]!.catorce!;
+      expect(held, `step ${step}`).toEqual({ rail: 0, box: { x0: 38.5, x1: 70.5, y0: 179.125, y1: 195.125 } });
+      const impact = ofKind(stepCatorceFx([], all[step - 1]!, all[step]!, LEVEL_3_4), 'impact');
+      expect(impact, `step ${step}`).toHaveLength(1);
+      expect(impact[0]!.x, `step ${step}`).toBeCloseTo((Math.max(38.5, her.x - 32) + Math.min(70.5, her.x + 32)) / 2, 9);
+    }
+    // And the box is the cart rolled this step, not the one the step began with (a step higher: y 173.125 to 189.125, which does not meet her roof at 192).
+    expect(heldCart(hitBefore, hitAfter, LEVEL_3_4)!.box.y1).toBe(195.125);
+  });
+
+  it('GDD-BOS-04 a scoring cart bursts on the first step after the hit-stop', () => {
+    const fx1 = stepCatorceFx([], hitBefore, hitAfter, LEVEL_3_4);
+    const fx2 = stepCatorceFx(fx1, hitAfter, all[353]!, LEVEL_3_4);
+    // Nothing of the burst on the hit step itself.
+    for (const kind of ['plank', 'nail', 'coal', 'shard'] as const) expect(ofKind(fx1, kind), kind).toEqual([]);
+    const born = (kind: CatorceFx['kind']) => ofKind(fx2, kind).filter((p) => p.age === 0);
+    expect([born('plank').length, born('nail').length, born('coal').length, born('shard').length]).toEqual([6, 4, 1, 3]);
+    // Six planks then four nails, each at the impact's middle with the launch speeds of its table entry (px/s across, the speed up taken off y): half each way.
+    const vx = [-60, 90, -120, 45, -90, 135, 75, -45, 105, -135];
+    const up = [150, 180, 120, 195, 135, 165, 210, 105, 225, 90];
+    const pieces = [...born('plank'), ...born('nail')];
+    expect(pieces.map((p) => p.kind)).toEqual([...Array(6).fill('plank'), ...Array(4).fill('nail')]);
+    pieces.forEach((p, i) => expect([p.x, p.y, p.vx, p.vy, p.i], `piece ${i}`).toEqual([59.25, 193.5625, vx[i], -up[i]!, i]));
+    expect(vx.filter((v) => v < 0)).toHaveLength(5);
+    expect(new Set(vx.map((v, i) => `${v},${up[i]}`)).size).toBe(10);
+    // The coal ring sits on her drawn roof at the impact's x: her box's top 192, her roof there 2 px down (column 11 from her back, x 59.25 - 48) and her hurt look's
+    // 0.5; the ring and the shards sit there on the burst step.
+    expect(born('coal').map((p) => [p.x, p.y])).toEqual([[59.25, 194.5]]);
+    // Falling like a cart: 2250 px/s squared, 360 at most (a step is a 60th of a second: the speed grows 37.5 a step, and `rollCarts` moves a cart by the mean of
+    // its speed before and after). Plank 3, thrown up at 195 px/s from 193.5625, is at 190.625 after one step, 188.3125 after two, 215.0625 after 15 (it reaches
+    // 360 on step 15), 221.0625 after 16 and 227.0625 after 17: past the floor (224), so it is gone on step 17.
+    const plank3 = pieces[3]!;
+    [[1, 190.625], [2, 188.3125], [15, 215.0625], [16, 221.0625]].forEach(([age, want]) => expect(yAt(plank3, age!), `plank 3 age ${age}`).toBeCloseTo(want!, 9));
+    expect(catorceFxLook({ ...plank3, age: 2 }).x).toBeCloseTo(59.25 + (45 * 2) / 60, 9);
+    const walk = (p: CatorceFx, n: number) => {
+      let now: readonly CatorceFx[] = [p];
+      const seen: number[] = [];
+      for (let k = 1; k <= n; k++) {
+        now = stepCatorceFx(now, hitAfter, hitAfter, LEVEL_3_4);
+        seen.push(now.length);
+      }
+      return seen;
+    };
+    // Gone at the floor, the step its bottom reaches it: plank 3 on step 17 (alive on 16), the first nail (210 up: 223.3125 on step 17 and 229.3125 on step 18)
+    // on step 18. With no cap on the fall it would be 224.375 on step 17, past the floor, and gone a step early.
+    const plankSeen = walk(pieces[3]!, 18);
+    expect([plankSeen[15], plankSeen[16]]).toEqual([1, 0]);
+    expect(yAt(pieces[6]!, 17)).toBeCloseTo(223.3125, 9);
+    expect(yAt(pieces[6]!, 18)).toBeCloseTo(229.3125, 9);
+    const nailSeen = walk(pieces[6]!, 19);
+    expect([nailSeen[16], nailSeen[17]]).toEqual([1, 0]);
+    // A piece high above the floor is gone at age 40, not before: a plank thrown up from y -1000 is alive at age 39 and gone at 40.
+    const high: CatorceFx = { kind: 'plank', x: 100, y: -1000, vx: 0, vy: -100, age: 38, dir: 1, i: 0 };
+    const [a39] = stepCatorceFx([high], hitAfter, hitAfter, LEVEL_3_4);
+    expect(a39!.age).toBe(39);
+    expect(stepCatorceFx([a39!], hitAfter, hitAfter, LEVEL_3_4)).toEqual([]);
+    // A half whose bottom reaches the floor exactly is gone (218 + 6 = 224): 'reaches' is not 'is past'.
+    const onFloor: CatorceFx = { kind: 'half', x: 100, y: 218, vx: 0, vy: 360, age: 0, dir: 1, i: 0 };
+    expect(stepCatorceFx([onFloor], hitAfter, hitAfter, LEVEL_3_4)).toEqual([]);
+    expect(stepCatorceFx([{ ...onFloor, y: 217.5 }], hitAfter, hitAfter, LEVEL_3_4)).toHaveLength(1);
+    // Its fall is the cart's, not the brake sparks' (900): thrown up at 180 px/s it is at 55.125 on step 20 (y 0 start); with the brake's gravity it would be -10.
+    const thrown: CatorceFx = { kind: 'plank', x: 100, y: 0, vx: 0, vy: -180, age: 0, dir: 1, i: 0 };
+    expect(yAt(thrown, 20)).toBeCloseTo(55.125, 9);
+    expect(yAt(thrown, 14)).toBeCloseTo(yAt({ ...thrown, kind: 'nail' }, 14), 9);
+    // The coal ring keeps to her roof through its frames: coal0, coal1 from step 8, coal2 from 16, and is gone at 24.
+    const coal = born('coal')[0]!;
+    expect([0, 7, 8, 15, 16, 23].map((age) => catorceFxLook({ ...coal, age }).look)).toEqual(['coal0', 'coal0', 'coal1', 'coal1', 'coal2', 'coal2']);
+    expect(catorceFxLook({ ...coal, age: 10 })).toEqual({ look: 'coal1', x: 59.25, y: 194.5, flip: false });
+    const coalSeen = walk({ ...coal, age: 22 }, 2);
+    expect(coalSeen).toEqual([1, 0]);
+    // Planks and nails are in turn; the burst's pieces all differ in place a few steps on (no regular row, L-120).
+    expect(pieces.slice(0, 6).map((p) => catorceFxLook({ ...p, age: 3 }).look)).toEqual(['plank0', 'plank1', 'plank0', 'plank1', 'plank0', 'plank1']);
+    expect(new Set(pieces.map((p) => { const l = catorceFxLook({ ...p, age: 3 }); return `${l.x},${l.y}`; })).size).toBe(10);
+  });
+
+  it('GDD-BOS-04 the coal ring sits on her drawn roof at the impact, in the look she shows on its birth step', () => {
+    // The left stop, hurt (0.5 down): her box top 192, her roof 2 px down at column 11 (impact x 59.25 less her back 48, whole px).
+    expect(coalOf({})).toEqual([[59.25, 194.5]]);
+    // The left wall in phase 3 (x 32, box 0 to 64): impact x (38.5 + 64) / 2 = 51.25, column 51 where she is drawn to her top, and defeated (1 down): 192 + 0 + 1.
+    expect(coalOf({ x: 32, hitsBefore: 2 })).toEqual([[51.25, 193]]);
+    // Facing left at the right stop (box 368 to 432): impact x 420.75, 11.25 from her back at her right, so column 11 and the same 2 px: 192 + 2 + 0.5. Indexed
+    // from her left edge it would be column 52, 0 px down: 192.5.
+    expect(coalOf({ rail: 1, dir: -1 })).toEqual([[420.75, 194.5]]);
+    // Hurt at the wall's first hit: the same column 51, 0 + 0.5. And an impact left of her back or right of her front takes the end columns, 0 (3 down) and 63 (28.5).
+    expect(coalOf({ x: 32 })).toEqual([[51.25, 192.5]]);
+    // A hand-built impact at x on her at the left stop, hurt: the column is the whole px (floor), not the nearest one.
+    // 68.75 is 20.75 from her back: column 20 (2.5 down), not 21 (3.5): 192 + 2.5 + 0.5.
+    expect(coalAt(68.75)).toEqual([68.75, 195]);
+    for (const [x, down] of [[5, 3], [200, 28.5]] as const) expect(coalAt(x), `x ${x}`).toEqual([x, 192 + down + 0.5]);
+  });
+
+  it('GDD-BOS-04 the lamp that goes out pops the shards', () => {
+    // Her lamps are 24.5, 33 and 41.5 px from her box's back (rear to front) and 15 down: `LAMPS` of the art, in her box's drawing px, over 2. The front one
+    // goes out first: the first hit takes the front, the second the middle, the third the rear. At x 80 (box 48 to 112, top 192) facing right the back is the left.
+    const lamps = [41.5, 33, 24.5];
+    for (const hitsBefore of [0, 1, 2]) {
+      for (const dir of [1, -1] as const) {
+        const { before, after } = breakOn({ hitsBefore, dir });
+        const burst = stepCatorceFx(stepCatorceFx([], before, after, LEVEL_3_4), after, after, LEVEL_3_4);
+        const shards = ofKind(burst, 'shard');
+        expect(shards, `hit ${hitsBefore + 1} dir ${dir}`).toHaveLength(3);
+        const want = dir > 0 ? 48 + lamps[hitsBefore]! : 112 - lamps[hitsBefore]!;
+        shards.forEach((p, i) => expect([p.x, p.y, p.vx, p.vy, p.i], `hit ${hitsBefore + 1} dir ${dir} shard ${i}`).toEqual([want, 207, [-50, 25, 70][i], -([120, 165, 95][i] ?? 0), i]));
+      }
+    }
+    // Facing right at the left stop: the first hit 89.5, the second 81, the third 72.5; facing left at x 400 the front lamp is at 432 - 41.5 = 390.5.
+    const right = breakOn({ rail: 1, dir: -1 });
+    expect(ofKind(stepCatorceFx(stepCatorceFx([], right.before, right.after, LEVEL_3_4), right.after, right.after, LEVEL_3_4), 'shard')[0]!.x).toBe(390.5);
+    // They fall light, like the brake sparks (900 px/s squared), and end at 30 steps or at the floor: the first, thrown up at 120 from 207, is at 205.125 after
+    // one step, 223.5 after 22 and 227.125 after 23, so gone on step 23.
+    const shard = ofKind(stepCatorceFx(stepCatorceFx([], hitBefore, hitAfter, LEVEL_3_4), hitAfter, hitAfter, LEVEL_3_4), 'shard')[0]!;
+    expect(shard.x).toBe(89.5);
+    expect(catorceFxLook({ ...shard, age: 1 }).y).toBeCloseTo(205.125, 9);
+    expect(catorceFxLook({ ...shard, age: 22 }).y).toBeCloseTo(223.5, 9);
+    expect(catorceFxLook({ ...shard, age: 23 }).y).toBeCloseTo(227.125, 9);
+    const stay = (p: CatorceFx, n: number) => {
+      let now: readonly CatorceFx[] = [p];
+      const seen: number[] = [];
+      for (let k = 0; k < n; k++) seen.push((now = stepCatorceFx(now, hitAfter, hitAfter, LEVEL_3_4)).length);
+      return seen;
+    };
+    const seen = stay(shard, 24);
+    expect([seen[21], seen[22]]).toEqual([1, 0]);
+    // A shard that is high is gone at age 30.
+    const high = stay({ ...shard, y: -1000, age: 28 }, 2);
+    expect(high).toEqual([1, 0]);
+  });
+
+  it('GDD-BOS-04 a cart that does not count breaks in two halves that drop straight down', () => {
+    // Armoured (her phase start until the slam), hurt (her 60 steps after a hit) and ridden off: each breaks on her and she is not hit.
+    const cases: [string, ReturnType<typeof breakOn>][] = [
+      ['armoured', breakOn({ hit: false, mode: 'telegraph', armoured: true })],
+      ['hurt', breakOn({ hit: false, mode: 'hurt' })],
+      ['ridden', breakOn({ hit: false, ridden: true })],
+    ];
+    for (const [name, { before, after }] of cases) {
+      const fx = stepCatorceFx([], before, after, LEVEL_3_4);
+      const halves = ofKind(fx, 'half');
+      // The left rail's cart (it rolled left): box 38.5 to 70.5, its halves' middles 46.5 and 62.5, bottom 195.125, the cart's own 360 px/s down, vx 0.
+      expect(halves.map((p) => [p.x, p.y, p.vx, p.vy, p.i, p.dir]), name).toEqual([[46.5, 195.125, 0, 360, 0, -1], [62.5, 195.125, 0, 360, 1, -1]]);
+      // Mirrored with the cart: the screen's left half is the cart's front, the sheet's right half.
+      expect(halves.map((p) => catorceFxLook(p)), name).toEqual([{ look: 'halfR', x: 46.5, y: 195.125, flip: true }, { look: 'halfL', x: 62.5, y: 195.125, flip: true }]);
+      expect(news(fx).map((p) => p.kind), name).toEqual(['half', 'half']);
+      expect(heldCart(before, after, LEVEL_3_4), name).toBeNull();
+      // No burst on this step or the next.
+      const next = stepCatorceFx(fx, after, after, LEVEL_3_4);
+      expect(news(next).map((p) => p.kind), name).toEqual(['half', 'half']);
+      // They drop straight down: x stays, y falls at 360 px/s from 195.125 (6 px a step), so 201.125 after one step, 219.125 after 4 and gone on step 5.
+      let now: readonly CatorceFx[] = fx;
+      const seen: number[] = [];
+      for (let k = 1; k <= 5; k++) {
+        now = stepCatorceFx(now, after, after, LEVEL_3_4);
+        seen.push(now.length);
+        if (k < 5) expect(now.map((p) => [catorceFxLook(p).x, catorceFxLook(p).y]), `${name} age ${k}`).toEqual([[46.5, 195.125 + 6 * k], [62.5, 195.125 + 6 * k]]);
+      }
+      expect(seen, name).toEqual([2, 2, 2, 2, 0]);
+    }
+    // The right rail's cart rolled right, drawn unmirrored: box 409.5 to 441.5, her at x 400.
+    const right = breakOn({ rail: 1, hit: false, mode: 'hurt' });
+    const halves = ofKind(stepCatorceFx([], right.before, right.after, LEVEL_3_4), 'half');
+    expect(halves.map((p) => catorceFxLook(p))).toEqual([{ look: 'halfL', x: 417.5, y: 195.125, flip: false }, { look: 'halfR', x: 433.5, y: 195.125, flip: false }]);
+  });
+
+  it('GDD-BOS-04 two carts on one step: the first in order that scores is held and bursts, the other breaks in halves', () => {
+    // Two rails with the left rail's geometry (the arena's own cannot have both carts over her box at once), both carts breaking on her at x 80 on one step.
+    const rails = [LEVEL_3_4.rails![0]!, LEVEL_3_4.rails![0]!];
+    const level = { catorce: DEF, rails };
+    const b = she({ mode: 'rest', hits: 0, x: 80, dir: 1, age: 10 });
+    const a: CatorceState = { ...b, hits: 1, mode: 'hurt', age: 0 };
+    const step = (ridden: readonly [boolean, boolean]) => {
+      const before = withCarts(b, [{ ...falling, ...(ridden[0] ? { ridden: true } : {}) }, { ...falling, ...(ridden[1] ? { ridden: true } : {}) }]);
+      const after = withCarts(a, [gone(falling.m), gone(falling.m)]);
+      return { before, after, fx: stepCatorceFx([], before, after, level) };
+    };
+    const first = step([false, false]);
+    expect(ofKind(first.fx, 'impact').map((p) => p.i)).toEqual([0]);
+    expect(heldCart(first.before, first.after, level)!.rail).toBe(0);
+    expect(ofKind(first.fx, 'half')).toHaveLength(2);
+    // The first is ridden off: the second scores (the first is not the one that hit her), and the first breaks in halves.
+    const second = step([true, false]);
+    expect(ofKind(second.fx, 'impact').map((p) => p.i)).toEqual([1]);
+    expect(heldCart(second.before, second.after, level)!.rail).toBe(1);
+    expect(ofKind(second.fx, 'half')).toHaveLength(2);
+    // Both ridden off: neither can have scored, so there is no impact and no held cart, and both carts break in halves (four of them).
+    const none = step([true, true]);
+    expect(ofKind(none.fx, 'impact')).toEqual([]);
+    expect(ofKind(none.fx, 'half')).toHaveLength(4);
+    expect(heldCart(none.before, none.after, level)).toBeNull();
+  });
+
+  it('GDD-BOS-04 a cart broken on a tile or out of the level gets nothing', () => {
+    // A cart that goes from falling to gone with no overlap with her (she is at the other end).
+    const far = breakOn({ x: 400, dir: -1, hit: false, mode: 'rest' });
+    expect(news(stepCatorceFx([], far.before, far.after, LEVEL_3_4))).toEqual([]);
+    expect(heldCart(far.before, far.after, LEVEL_3_4)).toBeNull();
+    // A shared edge: the cart's bottom exactly on her roof (192), 186 before the roll plus the step's 6: no overlap, so no impact and no halves.
+    const edge = breakOn({ hit: false, mode: 'rest' });
+    const edgeBefore = withCarts(edge.before.catorce!, [{ ...falling, fall: { ...falling.fall!, y: 186 } }, { phase: 'waiting', m: 16 }]);
+    expect(news(stepCatorceFx([], edgeBefore, edge.after, LEVEL_3_4))).toEqual([]);
+    expect(heldCart(edgeBefore, edge.after, LEVEL_3_4)).toBeNull();
+    // A shade lower (it overlaps by a thousandth of a px) it does break on her.
+    const lower = withCarts(edge.before.catorce!, [{ ...falling, fall: { ...falling.fall!, y: 186.001 } }, { phase: 'waiting', m: 16 }]);
+    expect(ofKind(stepCatorceFx([], lower, edge.after, LEVEL_3_4), 'half')).toHaveLength(2);
+    // A cart that was not falling, or is not gone, breaks on nothing; and a step that is not played (a respawn is the clear below) gives nothing.
+    const still = withCarts(edge.before.catorce!, [{ ...falling }, { phase: 'waiting', m: 16 }]);
+    expect(news(stepCatorceFx([], edge.before, still, LEVEL_3_4))).toEqual([]);
+    const rolling = withCarts(edge.before.catorce!, [{ phase: 'rolling', m: 60 }, { phase: 'waiting', m: 16 }]);
+    expect(news(stepCatorceFx([], rolling, edge.after, LEVEL_3_4))).toEqual([]);
+    for (const [bp, ap] of [['respawning', 'playing'], ['playing', 'clear'], ['clear', 'playing']] as const) {
+      const b = { ...edge.before, phase: bp };
+      const a = { ...edge.after, phase: ap };
+      expect(news(stepCatorceFx([], b, a, LEVEL_3_4)), `${bp} to ${ap}`).toEqual([]);
+      expect(heldCart(b, a, LEVEL_3_4), `${bp} to ${ap}`).toBeNull();
+    }
+    // Missing what a cart's break needs: a level with no rails or no boss, or a step whose run state has no carts before it or none after, gives nothing.
+    const hit = breakOn({});
+    expect(heldCart(hit.before, hit.after, LEVEL_3_4)).not.toBeNull();
+    expect(heldCart(hit.before, hit.after, { catorce: DEF })).toBeNull();
+    expect(heldCart(hit.before, hit.after, { rails: LEVEL_3_4.rails! })).toBeNull();
+    expect(heldCart({ catorce: hit.before.catorce, phase: 'playing' }, hit.after, LEVEL_3_4)).toBeNull();
+    expect(heldCart(hit.before, { catorce: hit.after.catorce, phase: 'playing' }, LEVEL_3_4)).toBeNull();
+    // With no carts given (the older tests' states) none of the new kinds comes.
+    expect(news(stepCatorceFx([], play(she({ mode: 'rest' })), play({ ...she({ mode: 'rest' }), hits: 1, mode: 'hurt' }), LEVEL_3_4))).toEqual([]);
+  });
+
+  it('GDD-BOS-04 a lost life clears the hit\'s effects', () => {
+    const { before, after } = breakOn({});
+    const mid = stepCatorceFx(stepCatorceFx([], before, after, LEVEL_3_4), after, after, LEVEL_3_4);
+    const notCounted = breakOn({ hit: false, mode: 'hurt' });
+    const halves = stepCatorceFx([], notCounted.before, notCounted.after, LEVEL_3_4);
+    const lot = [...mid, ...halves, ...stepCatorceFx([], before, after, LEVEL_3_4)];
+    expect(new Set(lot.map((p) => p.kind))).toEqual(new Set(['plank', 'nail', 'coal', 'shard', 'half', 'impact']));
+    expect(stepCatorceFx(lot, after, { ...after, phase: 'respawning' }, LEVEL_3_4)).toEqual([]);
+    // The shed's walls stop them: a plank thrown past x 0 or 480 is dropped, one on the screen is kept.
+    const edge: CatorceFx = { kind: 'plank', x: 5, y: 150, vx: -135, vy: -150, age: 5, dir: -1, i: 5 };
+    expect(stepCatorceFx([edge], after, after, LEVEL_3_4)).toEqual([]);
+    expect(stepCatorceFx([{ ...edge, vx: 135 }], after, after, LEVEL_3_4)).toHaveLength(1);
+    const far: CatorceFx = { kind: 'nail', x: 475, y: 150, vx: 135, vy: -150, age: 5, dir: 1, i: 6 };
+    expect(stepCatorceFx([far], after, after, LEVEL_3_4)).toEqual([]);
+    for (const kind of NEW) expect(CATORCE_FX_LOOKS).toContain(catorceFxLook({ kind, x: 100, y: 200, vx: 0, vy: 0, age: 0, dir: 1, i: 0 }).look);
   });
 });

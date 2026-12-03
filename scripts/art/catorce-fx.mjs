@@ -4,9 +4,14 @@
 // right and is drawn in a cell; the game mirrors the sparks, la purga and the dust for the left.
 // Under them the shed's floor and her phase 3's turn (GDD-BOS-04, "Rail, buffers, stops", user, 2026-12-02): the wheel stop, whole and broken, the pale
 // sleepers of a drop spot, a brake shoe, a mote of the trusses' dust and a grain of grit, all scenery or effects that nothing touches, so none is outlined.
+// And her hits' polish (GDD-BOS-04, "Hit feedback", user, 2026-12-02: "go ahead with D3c", the hits first): the white impact star, the planks, nails, coal ring
+// and glass shards of a scoring cart's burst, and the two halves of a cart that does not count. Effects nothing touches, so none is outlined but the halves,
+// which are cut from the cart's own outlined drawing and keep its outline, the cut edge's too (user, 2026-12-02: "Keep the outline (Recommended)", an exception
+// to GDD-ART-05 for a broken cart's halves).
 import { ellipse, Grid, rect } from './raster.mjs';
-import { paste, scaled } from './enemies1/kit.mjs';
-import { STUD_TOP, STUDS, W3 } from './catorce.mjs';
+import { paste, scaled, OUTLINE } from './enemies1/kit.mjs';
+import { COLD_FLAME, COLD_FLAME_DEEP, STUD_TOP, STUDS, W3 } from './catorce.mjs';
+import { drawCartFrames } from './rails.mjs';
 import { SIERRA_PALETTE } from './sierra.mjs';
 
 const MIST = W3.mist;
@@ -14,7 +19,7 @@ const STEEL = W3.steel;
 const SHADE = W3.galleryBase;
 const AMBER = W3.lampAmber;
 const HAZE = SIERRA_PALETTE.skyHorizon;
-const { timberLit: TIMBER_LIT, timber: TIMBER, timberDark: TIMBER_DARK, ironDark: IRON, peakLit: PEAK_LIT, ochreShade: OCHRE_SHADE, rockDeep: ROCK_DEEP } = SIERRA_PALETTE;
+const { timberLit: TIMBER_LIT, timber: TIMBER, timberDark: TIMBER_DARK, ironDark: IRON, peakLit: PEAK_LIT, ochreShade: OCHRE_SHADE, rockDeep: ROCK_DEEP, rust: RUST, galleryDeep: GALLERY_DEEP } = SIERRA_PALETTE;
 
 /**
  * The effects, in the sheet's order: each family's frames (`name` + index, bar `studs`), the size of its cell in game px and how many frames.
@@ -36,6 +41,15 @@ const FAMILIES = [
   { name: 'shoe', n: 1, w: 8, h: 4 },
   { name: 'mote', n: 2, w: 2, h: 2 },
   { name: 'grit', n: 1, w: 1, h: 2 },
+  // A hit's polish, appended under those too: the impact star (16 x 16, one frame), the burst's plank pieces (6 x 3 cells: the two planks sit on the cell's
+  // bottom, 6 x 2 and 5 x 3), a nail (1 x 3), the coal ring's three frames (24 x 6 cells, the ring growing from 12 x 3 to 24 x 6), a glass shard (2 x 2) and a
+  // broken cart's two halves (16 x 16 each, the cart's frame cut in two).
+  { name: 'star', n: 1, w: 16, h: 16 },
+  { name: 'plank', n: 2, w: 6, h: 3 },
+  { name: 'nail', n: 1, w: 1, h: 3 },
+  { name: 'coal', n: 3, w: 24, h: 6 },
+  { name: 'shard', n: 1, w: 2, h: 2 },
+  { name: 'half', n: 2, names: ['halfL', 'halfR'], w: 16, h: 16 },
 ];
 /** A family's frame names: `names` where it has its own, else the name, with the frame's index unless there is one. */
 const namesOf = ({ name, n, names }) => names ?? (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name}${i}`));
@@ -280,6 +294,131 @@ function mote(fading) {
   return fromRows(fading ? ['PP..', 'PP..', '..PP', '..PP'] : ['PPPP', 'PPPP', 'PP..', 'PP..'], { P: PEAK_LIT });
 }
 
+/**
+ * The impact star, 32 x 32 drawing px (16 x 16 game px): a four-pointed star of mist white, its long points up, down, left and right and a short one on
+ * each diagonal, shaded from the upper left (steel on the lower right edges), with a lamp amber core and a mist white glint in it. The flash a hit holds.
+ */
+function star() {
+  const g = new Grid(32, 32);
+  const shape = (x, y) => {
+    const u = Math.abs(x - 16);
+    const v = Math.abs(y - 16);
+    const cross = (u <= 4.6 * (1 - v / 18) && v <= 16) || (v <= 4.6 * (1 - u / 18) && u <= 16);
+    const diagonal = u + v <= 17 && Math.abs(u - v) <= 3.6 * (1 - (u + v) / 34);
+    // (The cross and the diagonals cover the star's middle: no disc is needed there.)
+    return cross || diagonal;
+  };
+  body(g, shape, [MIST, MIST, STEEL]);
+  g.fill(ellipse(16, 16, 4.2, 4.2), AMBER);
+  g.fill(ellipse(15, 15, 1.6, 1.6), MIST);
+  return g;
+}
+
+/**
+ * A plank of the burst, on the bottom of a 6 x 3 game px cell (12 x 6 drawing px). The first is a timber board 6 x 2 game px with both ends snapped on a
+ * slant, lit on its top and left and dark under; the second a 5 x 3 piece of the cart's own wall, rust under a steel rim with its rock deep seam lower right.
+ */
+function plank(rust) {
+  const g = new Grid(12, 6);
+  const rows = rust ? ['.#########', '##########', '##########', '##########', '##########', '#########.'] : ['###########.', '############', '############', '.###########'];
+  const part = shaded(rows, rust ? [STEEL, RUST, ROCK_DEEP] : TIMBER_SHADES);
+  paste(g, part, rust ? 1 : 0, 6 - rows.length);
+  if (!rust) g.set(9, 3, IRON);
+  return g;
+}
+
+/** A nail of the burst, 2 x 6 drawing px (1 x 3 game px): a steel head over an iron shaft lit on its left. */
+const nail = () => fromRows(['SS', 'SI', 'SI', 'SI', 'SI', '.I'], { S: STEEL, I: IRON });
+
+/**
+ * A ring of coal dust, `w` x `h` drawing px, flat: a hollow ellipse of gallery deep with iron dark along its lit upper left, so it stands off her roof's iron
+ * and off the shed's stone alike. Like the smoke ring it fades by a checker (GDD-ART-05: a drawn-only effect), `fade` the share of its pixels taken.
+ */
+function coalRing(w, h, fade) {
+  const g = new Grid(w, h);
+  const outer = ellipse(w / 2, h / 2, w / 2, h / 2);
+  const inner = ellipse(w / 2, h / 2, (w / 2) * 0.58, (h / 2) * 0.4);
+  const band = (x, y) => outer(x, y) && !inner(x, y);
+  fill(g, band, GALLERY_DEEP);
+  fill(g, (x, y) => band(x, y) && (!band(x, y - 1) || !band(x - 1, y)) && x < w * 0.7 && y < h * 0.7, IRON);
+  if (fade === 1) thin(g, (x, y) => x % 2 === 0 && y % 2 === 0);
+  if (fade === 2) thin(g, (x, y) => (x + y) % 2 === 0);
+  return g;
+}
+
+/**
+ * A shard of her lamp's glass, 4 x 4 drawing px (2 x 2 game px): three of its four game px, the bottom right one clear, in the lamp's cold flame with the
+ * mist white glint her lamps carry (`drawCatorce`), its lower end in the flame's deep shade.
+ */
+const shard = () => fromRows(['MMCC', 'MMCC', 'CD..', 'DD..'], { M: MIST, C: COLD_FLAME, D: COLD_FLAME_DEEP });
+
+/** The dust the rolling cart raises on the rail, in game px (rails.mjs's `DUST.rolling0`), which a cart in the air does not carry. */
+const cartRail = { dust: [[1, 11], [2, 10]] };
+
+/**
+ * The cart as a falling one is drawn (its last rolling look, `rolling0`: the bounce's low frame, `rolling1`, shows it a pixel lower), 64 x 32 drawing px: its
+ * back layer under its front layer, as the scene draws them together, from the vagoneta's own outlined art (4 art px a game px, so each drawing px is the pixel
+ * at every second art pixel), without the dust it raises on the rail (rails.mjs's `DUST.rolling0`, game px (1, 11) and (2, 10)): the rail is gone.
+ */
+export function cartWhole() {
+  const frame = drawCartFrames().find((f) => f.look === 'rolling0');
+  const g = new Grid(64, 32);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) g.set(x, y, frame.front.get(2 * x, 2 * y) ?? frame.back.get(2 * x, 2 * y));
+  for (const [x, y] of cartRail.dust) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) if (g.get(2 * x + i, 2 * y + j) === TIMBER_LIT) g.set(2 * x + i, 2 * y + j, null);
+  return g;
+}
+
+/**
+ * How many drawing px each row of the cut takes off the half's inner edge: the break is a jagged line, not a straight one, and the two halves' differ. Row
+ * by row down the 32 rows of the cell; the cart's tub is rows 0 to 21 and its wheels end at row 23.
+ */
+export const CUT = {
+  left: [1, 1, 2, 4, 3, 1, 0, 1, 3, 5, 4, 2, 1, 0, 2, 4, 3, 1, 1, 2, 0, 1, 0, 0],
+  right: [2, 0, 1, 3, 5, 4, 2, 1, 0, 2, 3, 5, 3, 1, 0, 1, 3, 4, 2, 0, 1, 3, 1, 0],
+};
+/** The splinters each half keeps at its break: [row, length in drawing px] reaching out past the cut, timber lit on its top and timber under. */
+export const SPLINTERS = { left: [[9, 4], [16, 2]], right: [[4, 4], [12, 2]] };
+
+/**
+ * One half of the cart, 32 x 32 drawing px (16 x 16 game px): the cart's left (`side` 0) or right half, the break a jagged line (`CUT`) with two splinters
+ * of timber (`SPLINTERS`) reaching out of it, the break edge outlined like the rest of the cart (GDD-ART-05; an exception for a broken cart's halves,
+ * user, 2026-12-02). Facing right, as the cart is drawn: the game mirrors them for a cart that rolled left.
+ */
+function half(side) {
+  const whole = cartWhole();
+  const cut = side === 0 ? CUT.left : CUT.right;
+  const g = new Grid(32, 32);
+  const gone = new Grid(32, 32);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      // The half's own column x is the cart's column x (left) or 32 + x (right); the cut takes `cut[y]` columns off the inner edge.
+      const keep = side === 0 ? x < 32 - (cut[y] ?? 0) : x >= (cut[y] ?? 0);
+      const c = whole.get(side === 0 ? x : 32 + x, y);
+      if (c === null) continue;
+      if (keep) g.set(x, y, c);
+      else gone.set(x, y, true);
+    }
+  }
+  // The break edge: every pixel the cut left beside one it took is outline.
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      if (g.get(x, y) !== null && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => gone.get(x + dx, y + dy) === true)) g.set(x, y, OUTLINE);
+    }
+  }
+  // The splinters: a run of timber out of the break, outlined above, below and at its tip.
+  for (const [y, len] of side === 0 ? SPLINTERS.left : SPLINTERS.right) {
+    const edge = side === 0 ? 31 - cut[y] : cut[y];
+    const way = side === 0 ? 1 : -1;
+    for (let k = 1; k <= len; k++) {
+      const x = edge + way * k;
+      g.set(x, y, k === 1 ? TIMBER_LIT : TIMBER);
+      for (const dy of [-1, 1]) if (g.get(x, y + dy) === null) g.set(x, y + dy, OUTLINE);
+    }
+    g.set(edge + way * (len + 1), y, OUTLINE);
+  }
+  return g;
+}
+
 /** One frame by name, in its cell. */
 function drawFrame(name) {
   const legend = { A: AMBER, M: MIST };
@@ -324,6 +463,16 @@ function drawFrame(name) {
     case 'mote0': return mote(false);
     case 'mote1': return mote(true);
     case 'grit': return fromRows(['SS', 'SS', 'KK', 'KK'], { S: OCHRE_SHADE, K: ROCK_DEEP });
+    case 'star': return star();
+    case 'plank0': return plank(false);
+    case 'plank1': return plank(true);
+    case 'nail': return nail();
+    case 'coal0': return inCell(coalRing(24, 6, 0), 48, 12, true);
+    case 'coal1': return inCell(coalRing(36, 10, 1), 48, 12, true);
+    case 'coal2': return inCell(coalRing(48, 12, 2), 48, 12, true);
+    case 'shard': return shard();
+    case 'halfL': return half(0);
+    case 'halfR': return half(1);
     default: {
       // The three studs all mist white (no steel shade), each with a glint a row above its middle.
       const g = new Grid(STUDS_AT.w, STUDS_AT.h);

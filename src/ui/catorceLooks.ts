@@ -48,11 +48,14 @@ export function lookOffset(look: CatorceLook): { dx: number; dy: number } {
  * The frames of her effects' sheet (`assets/sprites/boss/catorce-fx.png`, `scripts/art/catorce-fx.mjs`), in its order (a test compares them):
  * her stack's smoke ring (three frames), a chuff's puff, the sparks under her wheels, a brake spark, the floor dust, la purga's steam and the
  * overlay that whitens her three studs; then the shed's floor and her phase 3's turn: the wheel stop whole and broken, the pair of pale sleepers
- * of a drop spot, a brake shoe, a mote of the trusses' dust (two frames) and a grain of grit.
+ * of a drop spot, a brake shoe, a mote of the trusses' dust (two frames) and a grain of grit; then her hits' polish: the impact star, the burst's two
+ * planks, a nail, the coal ring's three frames, a glass shard and a broken cart's two halves (the screen's left one and the right one of the cart drawn
+ * rolling right).
  */
 export const CATORCE_FX_LOOKS = [
   'ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs',
   'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit',
+  'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR',
 ] as const;
 export type CatorceFxLook = (typeof CATORCE_FX_LOOKS)[number];
 
@@ -85,4 +88,14 @@ export const CATORCE_FX_FRAMES: Record<CatorceFxLook, { readonly x: number; read
   mote0: { x: 0, y: 75, w: 2, h: 2 },
   mote1: { x: 2, y: 75, w: 2, h: 2 },
   grit: { x: 0, y: 77, w: 1, h: 2 },
+  star: { x: 0, y: 79, w: 16, h: 16 },
+  plank0: { x: 0, y: 95, w: 6, h: 3 },
+  plank1: { x: 6, y: 95, w: 6, h: 3 },
+  nail: { x: 0, y: 98, w: 1, h: 3 },
+  coal0: { x: 0, y: 101, w: 24, h: 6 },
+  coal1: { x: 24, y: 101, w: 24, h: 6 },
+  coal2: { x: 48, y: 101, w: 24, h: 6 },
+  shard: { x: 0, y: 107, w: 2, h: 2 },
+  halfL: { x: 0, y: 109, w: 16, h: 16 },
+  halfR: { x: 16, y: 109, w: 16, h: 16 },
 };

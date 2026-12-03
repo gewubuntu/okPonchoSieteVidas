@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catorceFxLook, catorceTells, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
+import { catorceFxLook, catorceTells, heldCart, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { catorcePose } from '../ui/catorcePose';
 import { CATORCE_FX_LOOKS, CATORCE_LOOKS } from '../ui/catorceLooks';
 import { runBot } from './bots';
@@ -42,8 +42,8 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
 
   it('GDD-BOS-04 her effects stay on screen and few over the whole fight', () => {
     // The tells' particles and la purga, over the bot's whole fight (L-059): each look is one of the effects sheet's, its middle (dust, shoes, grit and la purga
-    // by their bottoms, on the floor) is on the screen, there are never more than 26 at once, and every kind is seen: the shoes and the motes (the bot reaches
-    // phase 3, so the stops break) and the grit (phase 2's slams warn the home tiles). The peak was 24 before the shoes, motes and grit; measured over this fight it is now 26 (3 puffs, 10 brake sparks, 1 dust, 2 shoes, 8 motes, 2 grit), the bound as far as needed.
+    // by their bottoms, on the floor) is on the screen, there are never more than 26 at once, and every kind is seen, the hits' impact stars, planks, nails, coal rings and shards among them: the shoes and the motes (the bot reaches
+    // phase 3, so the stops break) and the grit (phase 2's slams warn the home tiles). The peak was 24 before the shoes, motes and grit; measured over this fight it is 26 (3 puffs, 10 brake sparks, 1 dust, 2 shoes, 8 motes, 2 grit), the bound as far as needed; the hits' polish does not raise it: a scoring cart's burst is at most 6 planks, 4 nails, 1 coal ring and 3 shards with the 2 smoke rings of her rest (16 at step 353). The three scoring carts of the fight (steps 352, 877 and 1307) hold a star and burst; no cart of this fight breaks on her without scoring (the bot rides each one off from the left rail into her), so the halves are not seen here (the unit tests of `src/ui/catorceFx.test.ts` cover them), nor are they in the fight.
     const b = runBot(fightTasks(), base(), LEVEL_3_4, 4000);
     expect(b.states).toHaveLength(1367);
     const all = [base(), ...b.states];
@@ -51,8 +51,10 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
     let stops: CatorceStops = stopsFresh;
     let most = 0;
     const kinds = new Set<string>();
+    const held: number[] = [];
     for (const [i, r] of all.entries()) {
       if (i > 0) {
+        if (heldCart(all[i - 1]!, r, LEVEL_3_4)) held.push(i);
         stops = stepCatorceStops(stops, r, DEF).stops;
         fx = stepCatorceFx(fx, all[i - 1]!, r, LEVEL_3_4, stops);
       }
@@ -70,7 +72,9 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
       if (tells.purga) expect([tells.purga.box.x0 >= 0, tells.purga.box.x1 <= 480, tells.purga.box.y1], `step ${i} purga`).toEqual([true, true, FLOOR]);
     }
     expect(most, 'the most at once').toBeLessThanOrEqual(26);
-    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit']));
+    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit', 'impact', 'plank', 'nail', 'coal', 'shard']));
+    // The star is held on the three hits' steps and no other.
+    expect(held).toEqual([352, 877, 1307]);
     // Her phase 3 breaks both wheel stops by the end of the fight, and they stay broken.
     expect(stops).toEqual([true, true]);
   });
