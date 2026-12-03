@@ -46,7 +46,7 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
 
   it('GDD-BOS-04 3-4 her headlamp fades through its looks and her plate stays in the room and rests on the floor before the clear screen', () => {
     // Over her real defeat (step 1307 to the clear on 1367): her looks in turn are the white, plain, then the three fade looks and the wreck, each from the age it starts (8, 16, 24,
-    // 30), her frame in the room at every one; the plate, a 12 by 12 frame on its bottom middle (the turned one 7 across and 12 up), is inside the screen and above the floor, first
+    // 30), her frame in the room at every one; the plate, a 12 by 12 frame on its bottom middle (the turned drawing 6 across and 11.5 up), is inside the screen and above the floor, first
     // touches it at age 14 and rests there from 18.
     const b = runBot(fightTasks(), base(), LEVEL_3_4, 4000);
     const all = [base(), ...b.states];

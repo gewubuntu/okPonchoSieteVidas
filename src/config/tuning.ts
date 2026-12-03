@@ -731,7 +731,7 @@ export const CATORCE = {
  * `w` x `h` px, its middle `ahead` px ahead of her box's middle (her middle stud's), its foot `rise` px under her box's top, a frame every `steps` steps. Her number plate, which pops off
  * when she is defeated and tumbles to the floor (GDD-BOS-04 and GDD-BOS-02's crown rule, the main session's reading, Proposed): its painted bottom middle on her cab is `plate.x`
  * px from her box's back (facing right) and `plate.y` px under its top (an art test measures both from her drawing), and each frame of its sheet is `plate.w` x `plate.h` px, the
- * turned frame being 7 across and 12 up.
+ * turned drawing being 6 across and 11.5 up (12 by 23 drawing px, as an art test pins).
  */
 export const CATORCE_ART = {
   frameW: 72,

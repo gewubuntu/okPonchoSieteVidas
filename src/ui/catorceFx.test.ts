@@ -833,7 +833,7 @@ describe('GDD-BOS-04 La Catorce hit polish', () => {
 // are the plan's, worked here. A puff is born on every other step of her defeat from its age 1 (ages 1, 3, 5, ...; never the hit's step, age 0), over her middle
 // stud, where her armour's plume stands (1.25 px ahead of her middle, the way she faces; the main session's decision), 3 px under her top, and her look's drop: 1 px in `defeatedWhite` and `defeated`, ages 0 to 7, 1.5 px in the wreck's looks from age
 // 8), moved by its table's x offset, rising at its table's speed (px/s). Its frame is steam0 up to age 9, steam1 from 10 and steam2 from 25; it is gone once its bottom
-// is above the screen's top (y < 0) or at 90 steps. At her left wall (x 32, her box 0 to 64, y 192 to 224, facing right) puff 0, born at age 1, is at (30, 196)
+// is above the screen's top (y < 0) or at 90 steps. At her left wall (x 32, her box 0 to 64, y 192 to 224, facing right) puff 0, born at age 1, is at (33.25, 196)
 // rising 240 px/s (4 px a step): y 196 - 4 n is 0 at n = 49 (still there: not above the top) and -4 at n = 50, so it is gone 50 steps after its birth, at her age 51,
 // before the clear screen at age 60.
 const STEAM_VY = [240, 228, 252, 234, 246, 222, 258, 237];

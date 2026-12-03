@@ -1506,3 +1506,13 @@ Retired IDs: L-046
 - **Rule:** A plan for a burst of particles gives each particle its own birth offset and speed (a fixed table, not chance) so that the burst never forms a regular row or grid, and names the backdrop details it must not look like. Its shot scenario asserts that the particles' positions differ, and the main session judges the burst over its backdrop in the game's screenshot, not only in the lineup.
 - **Recurrence:** 1
 - **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the particle bursts line)
+
+## L-121 A figure corrected during the work stayed in the comments written from the plan
+
+- **Date:** 2026-12-03
+- **Area:** tests, process
+- **What went wrong:** Two of my plan's figures for La Catorce's defeat (GDD-BOS-04, phase D3d) were corrected during the work. The plate's frame went from 12 x 7 to 12 x 12 (the implementer's report), and the steam's birth x moved from the studs' rear edge, 30, to over the middle stud, 33.25 (the main session). The code, the asserts and the GDD took the new figures. Three comments kept the old ones: a turned plate "7 across and 12 up" in `src/config/tuning.ts` and `src/levels/level3-4.sprite.test.ts`, which the art test pins at 12 by 23 drawing px (6 by 11.5), and puff 0 "at (30, 196)" in `src/ui/catorceFx.test.ts`. The review of PR #154 found them after the push.
+- **Root cause:** A correction was carried into the code and the tests that fail on it. Nothing fails on a comment, and nobody searched the diff for the old figure once it was replaced.
+- **Rule:** When a planned figure is corrected during the work, by the implementer's report or by the main session, grep the branch's diff for the old figure (`git diff origin/main | grep -n '<old>'`) and fix every comment, plan note and GDD line that still states it, in the same change.
+- **Recurrence:** 1
+- **Promoted:** no
