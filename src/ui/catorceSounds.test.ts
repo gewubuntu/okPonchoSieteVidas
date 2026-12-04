@@ -3,11 +3,14 @@ import { runBot } from '../levels/bots';
 import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { SHAKE } from '../config/tuning';
+import { fallingBox, rollCarts } from '../sim/cart';
 import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '../sim/catorce';
 import { spawn } from '../sim/movement';
 import { startRun, stepRun, type RunState } from '../sim/run';
 import type { Sfx } from '../sim/sfx';
-import { puffBorn, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from './catorceFx';
+import { shakeStarts } from '../sim/shake';
+import { heldCart, missed, puffBorn, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from './catorceFx';
 import { catorceLoop, catorceSounds } from './catorceSounds';
 
 // GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (phase D4a, the main session's readings, Proposed). One sound for each thing drawn: her telegraph's whistle
@@ -25,6 +28,9 @@ const next = (c: CatorceState): CatorceState => moveCatorce(DEF, c, spawn(240, 1
 /** The sounds of the step from `c` to the state after it. */
 const after = (c: CatorceState): Sfx[] => catorceSounds(play(c), play(next(c)), LEVEL_3_4);
 const names = (sounds: readonly Sfx[]) => sounds.map((s) => s.name);
+/** The bot's whole fight, run once for the tests that read it: the run's state before the first step and after each one. */
+let fightMemo: RunState[] | null = null;
+const fight = (): RunState[] => (fightMemo ??= [base(), ...runBot(fightTasks(), base(), LEVEL_3_4, 4000).states]);
 
 /** The effects after each step of `all`, from none, with the wheel stops as the scene keeps them. */
 function drawn(all: readonly RunState[]): CatorceFx[][] {
@@ -105,7 +111,7 @@ describe('GDD-BOS-04 3-4 her cycle sounds', () => {
     // Measured over the fight (the bot's 1367 steps, hits on steps 352, 877 and 1307): how many of each, and the first step of each.
     const total = (name: string) => steps.reduce((n, i) => n + count(i, name), 0);
     const firstOf = (name: string) => steps.find((i) => count(i, name) > 0);
-    const seen = Object.fromEntries(['whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox'].map((n) => [n, { total: total(n), first: firstOf(n) }]));
+    const seen = Object.fromEntries(['whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell'].map((n) => [n, { total: total(n), first: firstOf(n) }]));
     expect(seen).toEqual(MEASURED);
     // Phase 3 bangs open once.
     expect(seen.firebox!.total).toBe(1);
@@ -238,8 +244,244 @@ describe('GDD-BOS-04 3-4 her cycle sounds', () => {
     expect(catorceSounds(play(rest), play(null), LEVEL_3_4)).toEqual([]);
     expect(catorceSounds(play(null), play(next(rest)), LEVEL_3_4)).toEqual([]);
     expect(catorceSounds(play(null), play(null), LEVEL_3_4)).toEqual([]);
+    // A falling cart gone in a level without her (the rails, no her): none, whatever her state in the run (phase D4b).
+    const hit = breakOn({});
+    expect(heard(hit)).toEqual([{ name: 'crash' }]);
+    expect(heard(hit, { rails: LEVEL_3_4.rails! })).toEqual([]);
+    const far = breakOn({ x: 400, dir: -1, hit: false, mode: 'rest' });
+    expect(heard(far)).toEqual([{ name: 'splinter' }]);
+    expect(heard(far, { rails: LEVEL_3_4.rails! })).toEqual([]);
+    expect(heard(far, LEVEL_1_1)).toEqual([]);
+    // And her defeat's steps in a level without her: none.
+    expect(catorceSounds(play(lying(0)), play(lying(1)), LEVEL_1_1)).toEqual([]);
+    expect(catorceSounds(play(lying(13)), play(lying(14)), LEVEL_1_1)).toEqual([]);
   });
 });
+
+// GDD-BOS-04, GDD-AUD-02: La Catorce's hits' and defeat's sounds (phase D4b, the main session's readings, Proposed, but for when her defeat's sounds play, which the user decided on
+// 2026-12-04: "With what's drawn": the falling whistle and the sigh start together right after the freeze, as her first puff of steam rises; the bell rings when her plate first
+// hits the floor, with the shed's shake). One sound for each thing drawn: the crash on the step a cart scores (its impact star is born, the hit-stop starts), a clang on a step
+// a cart breaks on her and does not count (the halves are born), a splinter on a step a cart falls and breaks but not on her, then her defeat's falling whistle and sigh on the
+// first step after the hit-stop (her age 1) and her bell on the step her plate first touches the floor (her age 14 at the left wall facing right).
+//
+// The cart fixtures are `catorceFx.test.ts`'s (the real run's first hit, her phase 1 at the left stop: the left rail's cart falls, 23 steps after it leaves its end its box is
+// x 38.5 to 70.5, y 179.125 to 195.125 against hers x 48 to 112, y 192 to 224), copied here.
+type Carted = Pick<RunState, 'catorce' | 'phase' | 'clock' | 'carts'>;
+const withCarts = (catorce: CatorceState, carts: RunState['carts'], phase: RunState['phase'] = 'playing'): Carted => ({ catorce, phase, clock: 500, carts });
+const gone = (m: number) => ({ phase: 'gone' as const, m });
+const waiting = { phase: 'waiting' as const, m: 16 };
+/** Her states in her third hit's defeat at the left wall facing right (x 32), from age 0 (the hit's step) to `age`. */
+const lying = (age: number): CatorceState => she({ mode: 'defeated', hits: 3, x: 32, dir: 1, age, armoured: false });
+/** The real run's first hit: the step from 351 to 352, and the falling cart (the left rail's) of the step before it. */
+const falling = () => fight()[351]!.carts[0]!;
+/** A step in which a falling cart (the real one, on rail `rail`) breaks on her at `x`, facing `dir`, from `hitsBefore` hits: scoring unless said (`hit` false), her `mode` before. */
+function breakOn(o: { rail?: 0 | 1; x?: number; dir?: 1 | -1; hitsBefore?: number; hit?: boolean; mode?: CatorceMode; armoured?: boolean; ridden?: boolean }) {
+  const rail = o.rail ?? 0;
+  const b = she({ mode: o.mode ?? 'rest', hits: o.hitsBefore ?? 0, x: o.x ?? (rail === 0 ? 80 : 400), dir: o.dir ?? 1, armoured: o.armoured ?? false, age: 10 });
+  const a: CatorceState = o.hit === false ? b : { ...b, hits: b.hits + 1, mode: b.hits + 1 >= 3 ? 'defeated' : 'hurt', age: 0 };
+  const cart = { ...falling(), ...(o.ridden ? { ridden: true } : {}) };
+  const carts = rail === 0 ? [cart, waiting] : [waiting, cart];
+  const left = rail === 0 ? [gone(cart.m), waiting] : [waiting, gone(cart.m)];
+  return { before: withCarts(b, carts), after: withCarts(a, left) };
+}
+const heard = (o: { before: Carted; after: Carted }, level: Parameters<typeof catorceSounds>[2] = LEVEL_3_4) => catorceSounds(o.before, o.after, level);
+
+describe('GDD-BOS-04 La Catorce hits and defeat sounds', () => {
+  it('GDD-BOS-04 3-4 a scoring cart crashes on the step it scores', () => {
+    // The first hit from her rest at the left stop (hits 0 to 1): `heldCart` is the cart's touch box, the impact star is born and the hit-stop starts. The crash and nothing else.
+    const hit = breakOn({});
+    expect(heldCart(hit.before, hit.after, LEVEL_3_4)).not.toBeNull();
+    expect(heard(hit)).toEqual([{ name: 'crash' }]);
+    // The same from the right rail, facing left; and her third hit, her defeat's (hits 2 to 3): a scoring cart too, so the crash and nothing else on that step.
+    const right = breakOn({ rail: 1, dir: -1 });
+    expect(heldCart(right.before, right.after, LEVEL_3_4)).not.toBeNull();
+    expect(heard(right)).toEqual([{ name: 'crash' }]);
+    const third = breakOn({ hitsBefore: 2 });
+    expect(third.after.catorce).toMatchObject({ hits: 3, mode: 'defeated', age: 0 });
+    expect(heard(third)).toEqual([{ name: 'crash' }]);
+    // The steps after it: the cart is gone, the burst's step (the hit-stop's first step, hurt at age 1) and the next ones give no crash.
+    const hurt = hit.after.catorce!;
+    expect(heard({ before: hit.after, after: withCarts({ ...hurt, age: 1 }, [gone(falling().m), waiting]) })).toEqual([]);
+    expect(heard({ before: withCarts({ ...hurt, age: 1 }, [gone(falling().m), waiting]), after: withCarts({ ...hurt, age: 2 }, [gone(falling().m), waiting]) })).toEqual([]);
+    // The real run's first hit: the step from 351 to 352 crashes, the burst's step (to 353) does not.
+    expect(catorceSounds(fight()[351]!, fight()[352]!, LEVEL_3_4)).toEqual([{ name: 'crash' }]);
+    expect(catorceSounds(fight()[352]!, fight()[353]!, LEVEL_3_4)).toEqual([]);
+  });
+
+  it('GDD-BOS-04 3-4 a cart that does not count clangs', () => {
+    // Armoured (her phase's start until her slam), hurt (her 60 steps after a hit) and ridden off (the cart left its rail with Poncho in it): each breaks on her and she is not
+    // hit, so its halves are born (`catorceFx.test.ts`), one clang and no crash. The two cases of her state are the ones the step before is in.
+    const cases: [string, ReturnType<typeof breakOn>][] = [
+      ['armoured', breakOn({ hit: false, mode: 'telegraph', armoured: true })],
+      ['hurt', breakOn({ hit: false, mode: 'hurt' })],
+      ['ridden', breakOn({ hit: false, ridden: true })],
+      ['right rail, hurt', breakOn({ rail: 1, dir: -1, hit: false, mode: 'hurt' })],
+    ];
+    for (const [name, o] of cases) {
+      expect(heldCart(o.before, o.after, LEVEL_3_4), name).toBeNull();
+      expect(heard(o), name).toEqual([{ name: 'clang' }]);
+    }
+  });
+
+  it('GDD-BOS-04 3-4 two carts on one step: the crash and the clang are both heard, and two clangs are one', () => {
+    // Two rails with the left rail's geometry (the arena's own cannot have both carts over her box at once), both carts breaking on her at x 80 on one step.
+    const rails = [LEVEL_3_4.rails![0]!, LEVEL_3_4.rails![0]!];
+    const level = { catorce: DEF, rails };
+    const b = she({ mode: 'rest', hits: 0, x: 80, dir: 1, age: 10 });
+    const hit: CatorceState = { ...b, hits: 1, mode: 'hurt', age: 0 };
+    const two = (ridden: readonly [boolean, boolean], a: CatorceState) => ({
+      before: withCarts(b, [{ ...falling(), ...(ridden[0] ? { ridden: true } : {}) }, { ...falling(), ...(ridden[1] ? { ridden: true } : {}) }]),
+      after: withCarts(a, [gone(falling().m), gone(falling().m)]),
+    });
+    // The first scores and the second breaks in halves: both heard, the crash first. The first ridden off: the second scores, the first halves: the same two.
+    expect(heard(two([false, false], hit), level)).toEqual([{ name: 'crash' }, { name: 'clang' }]);
+    expect(heard(two([true, false], hit), level)).toEqual([{ name: 'crash' }, { name: 'clang' }]);
+    // Neither counts (she is not hit: both ridden off, or hurt): four halves are born and one clang is heard, once a step.
+    expect(heard(two([true, true], hit), level)).toEqual([{ name: 'clang' }]);
+    expect(heard(two([false, false], b), level)).toEqual([{ name: 'clang' }]);
+  });
+
+  it('GDD-BOS-04 3-4 a miss splinters', () => {
+    // A cart that goes from falling to gone with no overlap with her (she is at the other end).
+    const far = breakOn({ x: 400, dir: -1, hit: false, mode: 'rest' });
+    expect(missed(far.before, far.after, LEVEL_3_4)).toBe(true);
+    expect(heard(far)).toEqual([{ name: 'splinter' }]);
+    // A shared edge: the cart's bottom exactly on her roof (192), 186 before the roll plus the step's 6: no overlap, so it breaks on a tile: a splinter. A thousandth of a px lower it
+    // overlaps by that and breaks on her, which does not count: a clang and no splinter.
+    const edge = breakOn({ hit: false, mode: 'rest' });
+    const at = (y: number) => withCarts(edge.before.catorce!, [{ ...falling(), fall: { ...falling().fall!, y } }, waiting]);
+    expect(heard({ before: at(186), after: edge.after })).toEqual([{ name: 'splinter' }]);
+    expect(heard({ before: at(186.001), after: edge.after })).toEqual([{ name: 'clang' }]);
+    // `missed` itself: what it needs of the level and the run (her, the rails, the carts before and after) and that the step is played on both sides; none of them, none.
+    expect(missed(far.before, far.after, { rails: LEVEL_3_4.rails! })).toBe(false);
+    expect(missed(far.before, far.after, { catorce: DEF })).toBe(false);
+    expect(missed({ catorce: far.before.catorce, phase: 'playing' }, far.after, LEVEL_3_4)).toBe(false);
+    expect(missed(far.before, { catorce: far.after.catorce, phase: 'playing' }, LEVEL_3_4)).toBe(false);
+    expect(missed({ ...far.before, phase: 'respawning' }, far.after, LEVEL_3_4)).toBe(false);
+    expect(missed(far.before, { ...far.after, phase: 'clear' }, LEVEL_3_4)).toBe(false);
+    // A cart that was not falling before, or is not gone after, breaks on nothing: none.
+    const still = withCarts(edge.before.catorce!, [{ ...falling() }, waiting]);
+    const rolling = withCarts(edge.before.catorce!, [{ phase: 'rolling', m: 60 }, waiting]);
+    expect(heard({ before: at(186), after: still })).toEqual([]);
+    expect(heard({ before: rolling, after: edge.after })).toEqual([]);
+    // A step that is not played on both sides: none (a respawn's end, the clear, the clear's restart).
+    for (const [bp, ap] of [['respawning', 'playing'], ['playing', 'clear'], ['clear', 'playing']] as const) {
+      expect(heard({ before: { ...far.before, phase: bp }, after: { ...far.after, phase: ap } }), `${bp} to ${ap}`).toEqual([]);
+    }
+    // Two misses on one step: one splinter, once a step. A miss and a clang on one step: both.
+    const rails = [LEVEL_3_4.rails![0]!, LEVEL_3_4.rails![0]!];
+    const level = { catorce: DEF, rails };
+    const away = she({ mode: 'rest', hits: 0, x: 400, dir: -1, age: 10 });
+    const twoMisses = { before: withCarts(away, [falling(), falling()]), after: withCarts(away, [gone(falling().m), gone(falling().m)]) };
+    expect(heard(twoMisses, level)).toEqual([{ name: 'splinter' }]);
+    // One cart on her, hurt (the left rail's geometry at x 80: a clang) and one well above her (its box y 100 before the step: no overlap, a miss), on one step: both heard.
+    const here = she({ mode: 'hurt', hits: 1, x: 80, dir: 1, age: 10 });
+    const mixed = { before: withCarts(here, [falling(), { ...falling(), fall: { ...falling().fall!, y: 100 } }]), after: withCarts(here, [gone(falling().m), gone(falling().m)]) };
+    expect(heard(mixed, { catorce: DEF, rails })).toEqual([{ name: 'clang' }, { name: 'splinter' }]);
+    // The step that defeats her: the scoring cart crashes and a second cart still falling well above her is gone with it at once (`stepRun`), no break drawn: no splinter.
+    const third = she({ mode: 'rest', hits: 2, x: 80, dir: 1, age: 10 });
+    const beaten: CatorceState = { ...third, hits: 3, mode: 'defeated', age: 0 };
+    const defeat = { before: withCarts(third, [falling(), { ...falling(), fall: { ...falling().fall!, y: 100 } }]), after: withCarts(beaten, [gone(falling().m), gone(falling().m)]) };
+    expect(missed(defeat.before, defeat.after, { catorce: DEF, rails })).toBe(false);
+    expect(heard(defeat, { catorce: DEF, rails })).toEqual([{ name: 'crash' }]);
+    // The same two carts on a step that does not defeat her (she is not hit, the first breaks on her in halves): the second is a miss.
+    const spared = { ...defeat, after: withCarts(third, [gone(falling().m), gone(falling().m)]) };
+    expect(missed(spared.before, spared.after, { catorce: DEF, rails })).toBe(true);
+  });
+
+  it('GDD-BOS-04 3-4 her defeat: the falling whistle and the sigh after the hit-stop, the bell as her plate lands', () => {
+    // At the left stop facing right (x 32): the hit's step (her charge or rest to defeated at age 0, with the scoring cart) is the crash only. The hit-stop holds 12 steps, no step
+    // runs; the next step makes her age 1: her steam's first puff is born (age 1: (1 - 1) % 2 is 0), the falling whistle and the sigh together. Ages 3 and 5 are later puffs: none.
+    expect(heard(breakOn({ hitsBefore: 2 }))).toEqual([{ name: 'crash' }]);
+    const step = (age: number) => catorceSounds(play(lying(age)), play(lying(age + 1)), LEVEL_3_4);
+    expect(step(0)).toEqual([{ name: 'whistleFall' }, { name: 'sigh' }]);
+    for (const age of [1, 2, 3, 4, 5, 6, 7]) expect(step(age), `to age ${age + 1}`).toEqual([]);
+    // The bell: her plate first touches the floor on her 14th step after the hit (y 224.5 at age 14 against 220.5 at 13, `catorce.test.ts`): 13 to 14 and no other.
+    expect(step(13)).toEqual([{ name: 'bell' }]);
+    for (const age of [12, 14, 15, 16, 17, 18, 19]) expect(step(age), `to age ${age + 1}`).toEqual([]);
+    // Over the whole defeat to the clear screen (ages 0 to 60): the three sounds each once.
+    const all = Array.from({ length: 60 }, (_, age) => names(step(age)));
+    expect(all.flat()).toEqual(['whistleFall', 'sigh', 'bell']);
+    expect(all.map((n, i) => (n.length > 0 ? i + 1 : 0)).filter(Boolean)).toEqual([1, 14]);
+    // The other side: facing left at the right wall (x 448) the plate lands on the same step, and at the middle too.
+    for (const [x, dir] of [[448, -1], [240, -1], [240, 1], [100, -1]] as const) {
+      const at = (age: number) => she({ mode: 'defeated', hits: 3, x, dir, age, armoured: false });
+      expect(catorceSounds(play(at(13)), play(at(14)), LEVEL_3_4), `x ${x}`).toEqual([{ name: 'bell' }]);
+      expect(catorceSounds(play(at(0)), play(at(1)), LEVEL_3_4), `x ${x}`).toEqual([{ name: 'whistleFall' }, { name: 'sigh' }]);
+    }
+    // Only while Poncho is in play: the step a respawn ends (before not playing, her defeat frozen) and the step that loses a life (after not playing) have none.
+    expect(catorceSounds(play(lying(0), 'respawning'), play(lying(1)), LEVEL_3_4)).toEqual([]);
+    expect(catorceSounds(play(lying(13), 'respawning'), play(lying(14)), LEVEL_3_4)).toEqual([]);
+    expect(catorceSounds(play(lying(0)), play(lying(1), 'respawning'), LEVEL_3_4)).toEqual([]);
+    expect(catorceSounds(play(lying(13)), play(lying(14), 'respawning'), LEVEL_3_4)).toEqual([]);
+    // She is not defeated: her phase 2 rest's step 0 to 1 and 13 to 14 give none of them (her rest is 60 steps).
+    expect(names(after(she({ mode: 'rest', hits: 1, age: 0, x: 80, dir: 1 })))).toEqual([]);
+    expect(names(after(she({ mode: 'rest', hits: 1, age: 13, x: 80, dir: 1 })))).toEqual([]);
+  });
+
+  it('GDD-BOS-04 3-4 over her real fight every scoring cart crashes, and her defeat whistles, sighs and rings once', () => {
+    const all = fight();
+    const fx = drawn(all);
+    const steps = fx.map((_, k) => k + 1);
+    const heardAt = steps.map((i) => catorceSounds(all[i - 1]!, all[i]!, LEVEL_3_4));
+    const count = (i: number, name: string) => heardAt[i - 1]!.filter((s) => s.name === name).length;
+    const born = (i: number, kind: CatorceFx['kind']) => fx[i - 1]!.filter((p) => p.kind === kind && p.age === 0);
+    for (const i of steps) {
+      const at = `step ${i}`;
+      // Each is born with its drawn tell, once a step: a crash with the held cart, a clang with the halves (however many), a splinter with a miss, her defeat's pair with the first puff of
+      // her steam and the bell with the shake of her plate's touch.
+      expect(count(i, 'crash'), `${at} crash`).toBe(heldCart(all[i - 1]!, all[i]!, LEVEL_3_4) !== null ? 1 : 0);
+      expect(count(i, 'clang'), `${at} clang`).toBe(born(i, 'half').length > 0 ? 1 : 0);
+      expect(count(i, 'splinter'), `${at} splinter`).toBe(missed(all[i - 1]!, all[i]!, LEVEL_3_4) ? 1 : 0);
+      const first = born(i, 'steam').filter((p) => p.i === 0).length;
+      expect(count(i, 'whistleFall'), `${at} whistleFall`).toBe(first);
+      expect(count(i, 'sigh'), `${at} sigh`).toBe(first);
+      expect(count(i, 'bell'), `${at} bell`).toBe(shakeStarts(all[i - 1]!, all[i]!, LEVEL_3_4) === SHAKE.catorceDefeat ? 1 : 0);
+    }
+    const total = (name: string) => steps.reduce((n, i) => n + count(i, name), 0);
+    const where = (name: string) => steps.filter((i) => count(i, name) > 0);
+    // Measured over the bot's fight (1367 steps; hits on 352, 877 and 1307; she is defeated on 1307, her steam's first puff on 1308 and her plate's first touch on 1321).
+    expect(where('crash')).toEqual([352, 877, 1307]);
+    expect(where('whistleFall')).toEqual([1308]);
+    expect(where('sigh')).toEqual([1308]);
+    expect(where('bell')).toEqual([1321]);
+    expect({ clang: where('clang'), splinter: where('splinter') }).toEqual(MEASURED_HITS);
+    expect([total('crash'), total('whistleFall'), total('sigh'), total('bell')]).toEqual([3, 1, 1, 1]);
+  });
+
+  it('GDD-BOS-04 3-4 every cart that misses her breaks on a tile', () => {
+    // 3-4's data: no spikes (`breakCarts` also ends a cart on a spike's hurting part), and the rows under the floor's top (rows 15 and 16, to the level's bottom at 272) solid across
+    // every column of the room. Row 14, the floor's top, is solid but for the two springs' cells (columns 12 and 17), which a cart 2 tiles wide never falls through: it meets the
+    // tile beside the cell, and a cart falling at most 6 px a step (360 px/s) reaches row 15 (y 240) with its 16 px height whatever it does. So every cart that misses her ends on a tile.
+    const { world } = LEVEL_3_4;
+    expect(LEVEL_3_4.spikes).toEqual([]);
+    expect(world.height).toBe(17);
+    for (let tx = 0; tx < world.width; tx++) for (const ty of [15, 16]) expect(world.solidTile(tx, ty), `column ${tx} row ${ty}`).toBe(true);
+    expect(Array.from({ length: world.width }, (_, tx) => tx).filter((tx) => !world.solidTile(tx, 14))).toEqual([12, 17]);
+    // The real run: from the level's start (she telegraphs at the right stop, then charges left: x 360 on step 60) a cart set rolling at m 16 leaves its broken end on step 32 and breaks
+    // 28 steps later, on step 60, nowhere near her (her box is x 328 to 392 there, the carts' boxes at the walls' side of the broken ends): a miss, a splinter and no clang or crash.
+    // It breaks on the floor's top row (its bottom just past 224, within a step's 6 px of it), beside the walls, 80 px or more from the springs' cells (x 192 to 208 and 272 to 288).
+    for (const rail of [0, 1] as const) {
+      let run: RunState = { ...base(), carts: base().carts.map((c, i) => (i === rail ? { phase: 'rolling' as const, m: 16 } : c)), invulnerable: 1e9 };
+      const seen: { step: number; sounds: string[]; box: ReturnType<typeof fallingBox> }[] = [];
+      for (let i = 1; i <= 120; i++) {
+        const before = run;
+        run = stepRun(before, { move: 0, jumpHeld: false }, LEVEL_3_4);
+        if (before.carts[rail]!.phase === 'falling' && run.carts[rail]!.phase === 'gone') {
+          seen.push({ step: i, sounds: names(catorceSounds(before, run, LEVEL_3_4)), box: fallingBox(LEVEL_3_4.rails![rail]!, rollCarts(LEVEL_3_4.rails!, before.carts)[rail]!) });
+        }
+      }
+      expect(seen.map(({ step, sounds }) => ({ step, sounds })), `rail ${rail}`).toEqual([{ step: 60, sounds: ['splinter'] }]);
+      const box = seen[0]!.box!;
+      expect(box.y + box.h, `rail ${rail} bottom`).toBeGreaterThan(224);
+      expect(box.y + box.h, `rail ${rail} bottom`).toBeLessThanOrEqual(230);
+      expect(rail === 0 ? box.x + box.w <= 112 : box.x >= 368, `rail ${rail} beside its wall`).toBe(true);
+    }
+  });
+});
+
+/** Measured over the bot's fight (`level3-4.bot.test.ts`, 1367 steps): the steps a clang and a splinter are heard on (the bot's carts all score: none of either). */
+const MEASURED_HITS = { clang: [] as number[], splinter: [] as number[] };
 
 /** Measured over the bot's fight (`level3-4.bot.test.ts`, 1367 steps): each sound's count and the step it first plays on. */
 const MEASURED = {
@@ -251,4 +493,11 @@ const MEASURED = {
   brakeClang: { total: 2, first: 617 },
   creak: { total: 2, first: 617 },
   firebox: { total: 1, first: 937 },
+  // Her hits' and defeat's (phase D4b).
+  crash: { total: 3, first: 352 },
+  clang: { total: 0, first: undefined },
+  splinter: { total: 0, first: undefined },
+  whistleFall: { total: 1, first: 1308 },
+  sigh: { total: 1, first: 1308 },
+  bell: { total: 1, first: 1321 },
 };

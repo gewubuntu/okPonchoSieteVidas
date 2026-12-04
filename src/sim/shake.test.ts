@@ -280,6 +280,16 @@ describe('GDD-BOS-01 shake starts', () => {
   });
 });
 
+describe('GDD-BOS-04 her plate shake needs her on both sides of the step', () => {
+  it("GDD-BOS-04 her plate's touch starts no shake with her on one side of the step only", () => {
+    // Her defeat from age 13 to 14 starts the shake (above); with her state null on one side (a run without her has none) it starts none, and does not throw.
+    const touch = train(defeatedAt(14));
+    expect(shakeStarts(train(defeatedAt(13)), touch, LEVEL_3_4)).toEqual({ px: 3, steps: 16, dying: false });
+    expect(shakeStarts({ ...train(defeatedAt(13)), catorce: null }, touch, LEVEL_3_4)).toBeNull();
+    expect(shakeStarts(train(defeatedAt(13)), { ...touch, catorce: null }, LEVEL_3_4)).toBeNull();
+  });
+});
+
 describe('GDD-BOS-01 shake size and rhythm', () => {
   it("GDD-BOS-01 shake: the tear's 4 px dies away 4 for 5 steps, then 3, 2 and 1 for 5 steps each", () => {
     // 4 * (1 - age / 20), rounded up: ages 0 to 4 are 4 (3.2 at age 4 rounds up to 4), 5 to 9 are 3, 10 to 14 are 2, 15 to 19 are 1.

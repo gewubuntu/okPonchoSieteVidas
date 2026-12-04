@@ -8,7 +8,7 @@ import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '
 import { freshCrumbles } from '../sim/crumble';
 import { spawn } from '../sim/movement';
 import type { RunState } from '../sim/run';
-import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from './catorceFx';
+import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, steamBorn, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from './catorceFx';
 import { CATORCE_FX_LOOKS } from './catorceLooks';
 
 // GDD-BOS-04: La Catorce's tells, drawn only (the simulation reads none of them): la purga along the floor ahead of her in her telegraph, her rock
@@ -843,7 +843,19 @@ const lying = (x: number, dir: 1 | -1, n: number): CatorceState[] => Array.from(
 const steamBirths = (states: readonly CatorceState[]) => births(drive(states), 'steam');
 /** The steam left after one step with her at rest from `q`, to read its life alone. */
 const afterRest = (q: CatorceFx) => stepCatorceFx([q], play(she({ mode: 'rest' })), play(she({ mode: 'rest' })), LEVEL_3_4).filter((f) => f.kind === 'steam');
+/** She at her left wall facing right in `mode` (defeated unless said), her third hit's, `age` steps on. */
+const wreck = (age: number, mode: CatorceMode = 'defeated') => she({ mode, hits: 3, x: 32, dir: 1, age });
 describe('GDD-BOS-04 La Catorce defeat steam', () => {
+  it('GDD-BOS-04 her steam is born only while the run is in play, on her ages 1, 3, 5 of her defeat', () => {
+    // The definition the drawing and her defeat's sounds share (`steamBorn`): defeated, the run in play, an odd age (1, 3, 5 ...: `steam.every` 2 from age 1).
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((age) => steamBorn(wreck(age), { phase: 'playing' }))).toEqual([false, true, false, true, false, true, false, true]);
+    for (const phase of ['respawning', 'clear', 'gameover'] as const) expect(steamBorn(wreck(1), { phase }), phase).toBe(false);
+    for (const mode of ['rest', 'telegraph', 'charge', 'hurt'] as const) expect(steamBorn(wreck(1, mode), { phase: 'playing' }), mode).toBe(false);
+    // The drawing: a puff on her age 1 in play, none on the clear screen's step or a game over's (a respawn clears them all).
+    expect(stepCatorceFx([], play(wreck(0)), play(wreck(1)), LEVEL_3_4).filter((p) => p.kind === 'steam')).toHaveLength(1);
+    for (const phase of ['clear', 'gameover'] as const) expect(stepCatorceFx([], play(wreck(0)), play(wreck(1), phase), LEVEL_3_4).filter((p) => p.kind === 'steam'), phase).toEqual([]);
+  });
+
   it('GDD-BOS-04 a column of white steam rises from her valve to the top of the screen', () => {
     const states = lying(32, 1, 60);
     const out = drive(states);

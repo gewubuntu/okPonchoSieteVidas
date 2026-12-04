@@ -6,8 +6,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  renderArmourLoop, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump, renderLand, renderLifeLost,
-  renderMeow, renderPurga, renderStomp, renderTick, renderWhistle,
+  renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
+  renderLand, renderLifeLost, renderMeow, renderPurga, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
 } from './effects.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
 
@@ -37,6 +37,13 @@ const sounds = [
   ['creak', renderCreak()],
   ['firebox', renderFirebox()],
   ['armour', renderArmourLoop()],
+  // GDD-BOS-04: her hits' and her defeat's sounds.
+  ['crash', renderCrash()],
+  ['clang', renderClang()],
+  ['splinter', renderSplinter()],
+  ['whistle-fall', renderWhistleFall()],
+  ['sigh', renderSigh()],
+  ['bell', renderBell()],
 ];
 
 /**
