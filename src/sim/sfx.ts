@@ -11,7 +11,9 @@ import type { RunState } from './run';
 export type SfxName =
   | 'lifeLost' | 'meow' | 'jump' | 'land' | 'claw' | 'stomp' | 'hilo' | 'tick' | 'hiss' | 'grunt' | 'bossDefeat'
   // GDD-BOS-04: La Catorce's cycle (`src/ui/catorceSounds.ts`, not worked out here).
-  | 'whistle' | 'purga' | 'chuff' | 'idle' | 'brake' | 'brakeClang' | 'creak' | 'firebox';
+  | 'whistle' | 'purga' | 'chuff' | 'idle' | 'brake' | 'brakeClang' | 'creak' | 'firebox'
+  // GDD-BOS-04: her hits and her defeat (`src/ui/catorceSounds.ts`).
+  | 'crash' | 'clang' | 'splinter' | 'whistleFall' | 'sigh' | 'bell';
 
 export interface Sfx {
   readonly name: SfxName;

@@ -101,6 +101,18 @@ import fireboxOgg from '../../assets/audio/sfx/firebox.ogg';
 import fireboxMp3 from '../../assets/audio/sfx/firebox.mp3';
 import armourOgg from '../../assets/audio/sfx/armour.ogg';
 import armourWav from '../../assets/audio/sfx/armour.wav';
+import crashOgg from '../../assets/audio/sfx/crash.ogg';
+import crashMp3 from '../../assets/audio/sfx/crash.mp3';
+import clangOgg from '../../assets/audio/sfx/clang.ogg';
+import clangMp3 from '../../assets/audio/sfx/clang.mp3';
+import splinterOgg from '../../assets/audio/sfx/splinter.ogg';
+import splinterMp3 from '../../assets/audio/sfx/splinter.mp3';
+import whistleFallOgg from '../../assets/audio/sfx/whistle-fall.ogg';
+import whistleFallMp3 from '../../assets/audio/sfx/whistle-fall.mp3';
+import sighOgg from '../../assets/audio/sfx/sigh.ogg';
+import sighMp3 from '../../assets/audio/sfx/sigh.mp3';
+import bellOgg from '../../assets/audio/sfx/bell.ogg';
+import bellMp3 from '../../assets/audio/sfx/bell.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
@@ -168,7 +180,7 @@ const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation:
 const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
-const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour'].map((n) => `sfx-${n}`);
+const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell'].map((n) => `sfx-${n}`);
 
 /** A sound the scene loops, as the game's sound manager (no audio, HTML5 or WebAudio) makes it. */
 type LoopSound = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
@@ -1225,6 +1237,13 @@ export class PlayScene extends Phaser.Scene {
     this.load.audio('sfx-firebox', [fireboxOgg, fireboxMp3]);
     // GDD-AUD-02: the loop's fallback is a WAV, not an MP3, whose padded ends would tick on each turn where the browser does not trim them.
     this.load.audio('sfx-armour', [armourOgg, armourWav]);
+    // GDD-BOS-04: her hits' and her defeat's sounds.
+    this.load.audio('sfx-crash', [crashOgg, crashMp3]);
+    this.load.audio('sfx-clang', [clangOgg, clangMp3]);
+    this.load.audio('sfx-splinter', [splinterOgg, splinterMp3]);
+    this.load.audio('sfx-whistleFall', [whistleFallOgg, whistleFallMp3]);
+    this.load.audio('sfx-sigh', [sighOgg, sighMp3]);
+    this.load.audio('sfx-bell', [bellOgg, bellMp3]);
     // GDD-WLD-10, GDD-WLD-11: World 2's awning, cordel and rollo sheets, only for a level that has them.
     if (hasMarketThings(this.level)) loadMarketThings(this);
     // GDD-WLD-05, GDD-ART-06: World 3's rock ledge, its two frames a tile each, only in a Sierra level with crumbling tiles (GDD-TEC-03).

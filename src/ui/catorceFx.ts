@@ -127,6 +127,28 @@ function breaking(before: CartRun, after: CartRun, level: CartLevel): Breaking[]
 }
 
 /**
+ * What the carts that broke on her this step did, one definition for the drawing and the sounds (`catorceSounds.ts`, GDD-BOS-04): whether one scored (its impact star is born and the
+ * hit-stop holds it: `heldCart`) and whether one broke in halves, which does not count (armoured, hurt, ridden off, or the second cart on a scoring step).
+ */
+export function cartBreaks(before: CartRun, after: CartRun, level: CartLevel): { scores: boolean; halves: boolean } {
+  const broke = breaking(before, after, level);
+  return { scores: broke.some((c) => c.scores), halves: broke.some((c) => !c.scores) };
+}
+
+/**
+ * A cart that fell and broke, and not on her: a rail whose cart was falling before the step and is gone after it, both steps playing, that `breaking` does not list (it broke on a tile, the
+ * floor or a home tile: 3-4 has no spikes and its floor is solid but for its springs' cells, which a cart 2 tiles wide never falls through, so these are all a cart can break on). Not on the
+ * step that defeats her: every cart and anything falling is gone at once there (`stepRun`), with no break drawn. No cart, no rails or no her in the level: false.
+ */
+export function missed(before: CartRun, after: CartRun, level: CartLevel): boolean {
+  const rails = level.rails;
+  if (!level.catorce || !rails || !before.carts || !after.carts || before.phase !== 'playing' || after.phase !== 'playing') return false;
+  if (after.catorce!.mode === 'defeated') return false;
+  const onHer = new Set(breaking(before, after, level).map((c) => c.rail));
+  return rails.some((_, i) => before.carts![i]!.phase === 'falling' && after.carts![i]!.phase === 'gone' && !onHer.has(i));
+}
+
+/**
  * The scoring cart's first touch, the frame the hit-stop holds: its rail and its touch box on the step it scores, and null on every other step. The scene keeps
  * it through the hit-stop and draws the cart there with the vagoneta's frames, under the impact star (GDD-BOS-04).
  */
@@ -153,6 +175,12 @@ export function puffBorn(b: CatorceState, a: CatorceState): boolean {
   const dist = (n: number) => (n * CATORCE.speed[catorcePhaseIndex(a.hits)]) / TICK_HZ;
   return Math.floor(dist(a.age) / CATORCE_FX.chuffPx) > Math.floor(dist(a.age - 1) / CATORCE_FX.chuffPx);
 }
+
+/**
+ * A puff of her defeat's steam is born (`a` her state after the step, in play): on every `steam.every`th step from the first after the hit (her age 1, 3, 5 ..., never the hit's step, age 0,
+ * which the hit-stop holds). The column's first puff, at her age 1, is where her defeat's falling whistle and sigh begin (`catorceSounds.ts`).
+ */
+export const steamBorn = (a: CatorceState, after: Pick<RunState, 'phase'>): boolean => a.mode === 'defeated' && after.phase === 'playing' && (a.age - 1) % STEAM.every === 0;
 
 /** A slam is an arrival while playing: the step a respawn ends resets her from a frozen charge to her phase's telegraph, which is no slam. */
 export const slammed = (before: CartRun, after: CartRun): boolean => before.phase === 'playing' && before.catorce!.mode === 'charge' && (after.catorce!.mode === 'rest' || after.catorce!.mode === 'telegraph');
@@ -222,7 +250,7 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
   });
   // Her defeat's sigh: a puff of white steam from her valve (over her middle stud, where her armour's plume stands: `plume.ahead` ahead of her middle the way she faces, with its table's offset mirrored when she faces left, under the studs' top by the
   // look's drop on this step), puff k of the column rising at its table's speed. Not on the hit's step (age 0: `(0 - 1) % every` is not 0) and only while the run is in play.
-  if (a.mode === 'defeated' && after.phase === 'playing' && (a.age - 1) % STEAM.every === 0) {
+  if (steamBorn(a, after)) {
     const k = Math.floor((a.age - 1) / STEAM.every);
     const body = catorceBox(def, a);
     const across = CATORCE_ART.plume.ahead + STEAM.dx[k % STEAM.dx.length]!;

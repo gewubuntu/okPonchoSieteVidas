@@ -1,5 +1,5 @@
 import { BOSS, SHAKE } from '../config/tuning';
-import { catorcePhaseIndex, catorcePlate } from './catorce';
+import { catorcePhaseIndex, plateLanded } from './catorce';
 import type { Level, RunState } from './run';
 
 /** GDD-BOS-01: what starts a shake: its size in px, how many steps it lasts, and whether it dies away over them. */
@@ -21,7 +21,7 @@ export interface Shake extends ShakeDef {
  * his height), or, when the hit that defeats him found him lying there (stuck in the sand), the step after that hit (his defeat's age 0). A hit on
  * a boss starts none. La Catorce: her slam, a charge that ends at a stop (charge to rest, or to telegraph in phase 3) in phases 2 and 3 (GDD-BOS-04);
  * a charge that ends in a hit (hurt or defeated) is not a slam, and phase 1's slam shakes nothing; her defeat, the step her plate first touches the floor
- * (`catorcePlate`, `touched` turning true, while the run is playing; a hit on her starts none). A step that starts two (no real arena can) starts the bigger. Drawn only: the simulation never
+ * (`plateLanded`, while the run is playing; a hit on her starts none). A step that starts two (no real arena can) starts the bigger. Drawn only: the simulation never
  * reads a shake.
  */
 export function shakeStarts(before: RunState, after: RunState, level: Level): ShakeDef | null {
@@ -49,11 +49,7 @@ export function shakeStarts(before: RunState, after: RunState, level: Level): Sh
   // While playing: the step a respawn ends puts her from a frozen charge back to her phase's telegraph, which is no slam.
   if (c0 && c1 && before.phase === 'playing' && c0.mode === 'charge' && (c1.mode === 'rest' || c1.mode === 'telegraph') && catorcePhaseIndex(c1.hits) >= 1) found.push(SHAKE.catorceSlam);
   // Her plate's first touch on the floor (GDD-BOS-04), while playing as the slam: the step `touched` turns true, not its bounce's rest. `catorcePlate` is null unless she is defeated.
-  if (c0 && c1 && before.phase === 'playing') {
-    const p0 = catorcePlate(level.catorce!, c0);
-    const p1 = catorcePlate(level.catorce!, c1);
-    if (p0 && p1 && !p0.touched && p1.touched) found.push(SHAKE.catorceDefeat);
-  }
+  if (c0 && c1 && before.phase === 'playing' && plateLanded(level.catorce!, c0, c1)) found.push(SHAKE.catorceDefeat);
   return found.reduce<ShakeDef | null>((best, s) => (best === null || s.px > best.px ? s : best), null);
 }
 

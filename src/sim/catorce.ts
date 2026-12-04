@@ -193,3 +193,13 @@ export function catorcePlate(def: Catorce, c: CatorceState): Plate | null {
   }
   return { x, y, touched, resting: false, tilted: Math.floor(c.age / BOSS_DEFEAT.crownSpinSteps) % 2 === 1 };
 }
+
+/**
+ * The step her plate first touches the floor (GDD-BOS-04): it has not touched in `c0` and has in `c1`, the step after, both with her defeated (`catorcePlate` is null otherwise). One
+ * definition for the shed's shake (`shake.ts`) and the bell (`src/ui/catorceSounds.ts`); each adds its own test that the run is in play.
+ */
+export function plateLanded(def: Catorce, c0: CatorceState, c1: CatorceState): boolean {
+  const p0 = catorcePlate(def, c0);
+  const p1 = catorcePlate(def, c1);
+  return p0 !== null && p1 !== null && !p0.touched && p1.touched;
+}

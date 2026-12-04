@@ -1440,6 +1440,262 @@ test('GDD-BOS-04 3-4 her charge chuffs as many times as it puffs', async ({ page
   expect(seen.same).toBe(true);
 });
 
+// GDD-BOS-04, GDD-AUD-02: La Catorce's hits' and defeat's sounds (phase D4b, the main session's readings, Proposed, but for when her defeat's play: the user's, 2026-12-04), through the
+// audio system, read as the cycle's are: what `sfx()` logs and `sfxPlayed()` hands to it (rate 1 and the default Effects volume, 1: Master 10 times Effects 10, as `e2e/sfx.spec.ts`). The steps
+// are debug steps (no hit-stop) read one at a time in one task (L-042, L-073); the hit-stop is the game's own loop, read a frame at a time and asserted only where a frame is in it.
+
+test('GDD-BOS-04 3-4 a scoring cart crashes, through the audio system', async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  // By debug steps: her phase 1 afresh, her second slam at the left stop on step 1170 (she is unarmoured, resting there), the left cart set rolling at m 16: it breaks on her roof
+  // 55 steps later, on the first hit. The hit's step logs the crash and nothing else, the burst's step (the next one) and the rest of her hurt time none.
+  const stepped = await page.evaluate((n) => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(n);
+    d.setCart(0, 'rolling', 16);
+    const read = () => {
+      const from = d.sfx().length;
+      const playedFrom = d.sfxPlayed().length;
+      d.step(1);
+      return { log: d.sfx().slice(from), played: d.sfxPlayed().slice(playedFrom) };
+    };
+    let hit = read();
+    let steps = 1;
+    while (steps < 100 && d.catorce()!.hits < 1) {
+      hit = read();
+      steps++;
+    }
+    const after = Array.from({ length: 59 }, read);
+    return { steps, hit, hurt: d.catorce()!, after };
+  }, SECOND_LEFT_SLAM);
+  expect(stepped.steps).toBe(55);
+  expect(stepped.hit.log).toEqual(['crash']);
+  expect(stepped.hit.played).toEqual([{ key: 'sfx-crash', rate: 1, volume: 1 }]);
+  expect(stepped.hurt).toMatchObject({ hits: 1, mode: 'hurt', age: 59 });
+  expect(stepped.after.flatMap((r) => r.log), 'the burst and the rest of her hurt time').toEqual([]);
+  // Through the game's own loop (L-021): the hit holds 4 ticks (HIT_STOP.hurtSteps) and plays its crash once, not again in the hold, on the burst's step or after, to the end of her hurt time.
+  type Frame = { hits: number; mode: string; left: number; crashes: number };
+  const frames = await page.evaluate(
+    (n) =>
+      new Promise<{ frames: Frame[]; played: { key: string; rate: number; volume: number }[] }>((resolve) => {
+        const d = window.__PONCHO__!;
+        d.pause(true);
+        d.setCatorce(0);
+        d.step(n);
+        d.setCart(0, 'rolling', 16);
+        const from = d.sfx().length;
+        const playedFrom = d.sfxPlayed().length;
+        const out: Frame[] = [];
+        const tick = () => {
+          const c = d.catorce()!;
+          out.push({ hits: c.hits, mode: c.mode, left: d.hitStop().left, crashes: d.sfx().slice(from).filter((s) => s === 'crash').length });
+          if ((c.hits > 0 && c.mode !== 'hurt') || out.length > 600) {
+            d.pause(true);
+            resolve({ frames: out, played: d.sfxPlayed().slice(playedFrom).filter((p) => p.key === 'sfx-crash') });
+          } else requestAnimationFrame(tick);
+        };
+        d.pause(false);
+        requestAnimationFrame(tick);
+      }),
+    SECOND_LEFT_SLAM,
+  );
+  expect(frames.frames.filter((f) => f.hits === 0).every((f) => f.crashes === 0), 'none before the hit').toBe(true);
+  expect(frames.frames.filter((f) => f.hits === 1).length).toBeGreaterThan(0);
+  for (const f of frames.frames.filter((g) => g.hits === 1)) expect(f.crashes, `left ${f.left}`).toBe(1);
+  expect(frames.played).toEqual([{ key: 'sfx-crash', rate: 1, volume: 1 }]);
+});
+
+test('GDD-BOS-04 3-4 a cart that does not count clangs, through the audio system', async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  // Armoured: phase 1 afresh, 205 steps (her slam is step 270), the left cart set rolling, and it breaks on her roof 55 steps later. The step it breaks logs the clang and nothing else
+  // (no hit, no crash); the halves' fall (5 steps) and the steps after it log no clang.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const run = (n: number) => {
+      const from = d.sfx().length;
+      const playedFrom = d.sfxPlayed().length;
+      d.step(n);
+      return { log: d.sfx().slice(from), played: d.sfxPlayed().slice(playedFrom) };
+    };
+    d.setCatorce(0);
+    d.step(205);
+    d.setCart(0, 'rolling', 16);
+    let broke = run(1);
+    let n = 1;
+    const before: string[] = [];
+    while (n < 100 && d.carts()[0]!.phase !== 'gone') {
+      before.push(...broke.log);
+      broke = run(1);
+      n++;
+    }
+    const armoured = { n, broke, before, run: d.catorce()! };
+    const next = run(10);
+    // Hurt: the first hit, the cart set again one step after it, and it breaks on her 55 steps later, in her hurt time.
+    d.setCatorce(0);
+    d.step(270 - 54);
+    d.setCart(0, 'rolling', 16);
+    let m = 0;
+    let hit = run(1);
+    while (m < 100 && d.catorce()!.hits < 1) {
+      hit = run(1);
+      m++;
+    }
+    run(1);
+    d.setCart(0, 'rolling', 16);
+    let hurt = run(1);
+    let k = 1;
+    const between: string[] = [];
+    while (k < 100 && d.carts()[0]!.phase !== 'gone') {
+      between.push(...hurt.log);
+      hurt = run(1);
+      k++;
+    }
+    return { armoured, next, hit, hurt: { k, hurt, between, run: d.catorce()! } };
+  });
+  expect(seen.armoured.n).toBe(55);
+  expect(seen.armoured.run).toMatchObject({ hits: 0, armoured: true });
+  expect(seen.armoured.broke.log).toEqual(['clang']);
+  expect(seen.armoured.broke.played).toEqual([{ key: 'sfx-clang', rate: 1, volume: 1 }]);
+  expect(seen.armoured.before, 'no crash or clang before it breaks').not.toContain('clang');
+  expect(seen.armoured.before).not.toContain('crash');
+  expect(seen.next.log, 'the halves falling and the steps after it').not.toContain('clang');
+  expect(seen.next.log).not.toContain('crash');
+  // The first hit scores (a crash, as above), and the cart that breaks on her in her hurt time clangs on its step with no second crash.
+  expect(seen.hit.log).toEqual(['crash']);
+  expect(seen.hurt.run).toMatchObject({ hits: 1, mode: 'hurt' });
+  expect(seen.hurt.k).toBe(55);
+  expect(seen.hurt.hurt.log).toEqual(['clang']);
+  expect(seen.hurt.hurt.played).toEqual([{ key: 'sfx-clang', rate: 1, volume: 1 }]);
+  expect(seen.hurt.between).not.toContain('crash');
+  expect(seen.hurt.between).not.toContain('clang');
+});
+
+test('GDD-BOS-04 3-4 a cart that misses her splinters, through the audio system', async ({ page }) => {
+  await arena(page);
+  // Her phase 1 afresh: she telegraphs at the right stop and charges left (x 360 on step 60), and the left cart set rolling at once leaves its broken end on step 32 and breaks on the floor
+  // 28 steps later, far from her. The step it breaks logs the splinter and nothing else; no clang, no crash on any step.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.setCart(0, 'rolling', 16);
+    const from = d.sfx().length;
+    const playedFrom = d.sfxPlayed().length;
+    let broke: string[] = [];
+    let n = 0;
+    while (n < 100 && d.carts()[0]!.phase !== 'gone') {
+      const at = d.sfx().length;
+      d.step(1);
+      broke = d.sfx().slice(at);
+      n++;
+    }
+    return { n, broke, log: d.sfx().slice(from), run: d.catorce()!, played: d.sfxPlayed().slice(playedFrom).filter((p) => p.key === 'sfx-splinter') };
+  });
+  expect(seen.n).toBe(60);
+  expect(seen.run).toMatchObject({ hits: 0, mode: 'charge' });
+  expect(seen.run.x).toBeCloseTo(360, 6);
+  expect(seen.broke).toEqual(['splinter']);
+  expect(seen.log.filter((s) => s === 'splinter')).toHaveLength(1);
+  expect(seen.log).not.toContain('clang');
+  expect(seen.log).not.toContain('crash');
+  expect(seen.played).toEqual([{ key: 'sfx-splinter', rate: 1, volume: 1 }]);
+});
+
+test('GDD-BOS-04 3-4 her defeat whistles, sighs and rings, through the audio system', async ({ page }) => {
+  await arena(page);
+  // By debug steps from the hit (no hold), her ages 0 to 59: at each the sounds the step logged, the plate's place and the shake, read in one task (L-042). Phase 3 from its start, the left
+  // cart sent so that it breaks on her one step after her slam at the left wall (step 197): her third hit, as the defeat's tests above.
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(2);
+    d.step(143);
+    d.setCart(0, 'rolling', 16);
+    const read = () => {
+      const from = d.sfx().length;
+      const playedFrom = d.sfxPlayed().length;
+      d.step(1);
+      return { log: d.sfx().slice(from), played: d.sfxPlayed().slice(playedFrom), run: d.catorce()!, plate: d.catorcePlateDrawn(), shake: d.shake() };
+    };
+    let hit = read();
+    let n = 1;
+    while (n < 100 && d.catorce()!.hits < 3) {
+      hit = read();
+      n++;
+    }
+    const ages = [hit, ...Array.from({ length: 59 }, read)];
+    return { n, ages };
+  });
+  expect(seen.n).toBe(55);
+  const at = (age: number) => seen.ages[age]!;
+  expect(at(0).run).toMatchObject({ hits: 3, mode: 'defeated', age: 0 });
+  // The hit's step: the crash only. The hit-stop is 12 ticks of the loop (read below); the first step after it, her age 1, whistles and sighs, at rate 1 and the Effects volume.
+  expect(at(0).log).toEqual(['crash']);
+  expect(at(1).run.age).toBe(1);
+  expect(at(1).log).toEqual(['whistleFall', 'sigh']);
+  expect(at(1).played).toEqual([{ key: 'sfx-whistleFall', rate: 1, volume: 1 }, { key: 'sfx-sigh', rate: 1, volume: 1 }]);
+  // The bell: on the step her plate first touches the floor (age 14, at x 20.25 on the floor, 224), the step the 3 px shake starts (age 0 of it), and no other step.
+  expect(at(13).plate!.y).toBeLessThan(224);
+  expect([at(14).plate!.x, at(14).plate!.y]).toEqual([20.25, 224]);
+  expect(at(14).shake).toMatchObject({ px: 3, age: 0 });
+  expect(at(14).log).toEqual(['bell']);
+  expect(at(14).played).toEqual([{ key: 'sfx-bell', rate: 1, volume: 1 }]);
+  expect(at(13).shake?.px === 3).toBe(false);
+  for (let age = 2; age < 60; age++) if (age !== 14) expect(at(age).log, `age ${age}`).toEqual([]);
+  // Once each over her defeat.
+  const all = seen.ages.flatMap((a) => a.log);
+  expect(all).toEqual(['crash', 'whistleFall', 'sigh', 'bell']);
+});
+
+test("GDD-BOS-04 3-4 her defeat's whistle and sigh wait for the end of the hit-stop", async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  // Phase 3 from its start, the cart sent as above, then the game's own loop: the hit holds 12 ticks (HIT_STOP.defeatSteps) in which no step runs. Read a frame at a time (L-042): on every
+  // frame in the hold the crash is played and neither the falling whistle nor the sigh, and the first frame that has them has seen all 12 held ticks and her step after them.
+  await api(page, () => {
+    window.__PONCHO__!.setCatorce(2);
+    window.__PONCHO__!.step(143);
+    window.__PONCHO__!.setCart(0, 'rolling', 16);
+  });
+  type Frame = { hits: number; age: number; left: number; held: number; log: string[] };
+  const read = await page.evaluate(
+    () =>
+      new Promise<{ staged: number; frames: Frame[] }>((resolve) => {
+        const d = window.__PONCHO__!;
+        const from = d.sfx().length;
+        const staged = d.hitStop().held;
+        const out: Frame[] = [];
+        const tick = () => {
+          const c = d.catorce()!;
+          out.push({ hits: c.hits, age: c.age, left: d.hitStop().left, held: d.hitStop().held, log: d.sfx().slice(from) });
+          // To her plate's first touch (age 14, the bell), read to the end of it whatever the frames' pace (L-042).
+          if ((c.hits === 3 && c.age > 14) || out.length > 600) {
+            d.pause(true);
+            resolve({ staged, frames: out });
+          } else requestAnimationFrame(tick);
+        };
+        d.pause(false);
+        requestAnimationFrame(tick);
+      }),
+  );
+  const count = (f: Frame, name: string) => f.log.filter((s) => s === name).length;
+  const defeated = read.frames.filter((f) => f.hits === 3);
+  expect(defeated.length).toBeGreaterThan(0);
+  // Every frame in the hold (a slow frame may run past it whole, so none is required): the crash is in the log once, the defeat's two and the bell are not.
+  for (const f of defeated.filter((g) => g.left > 0)) expect([count(f, 'crash'), count(f, 'whistleFall'), count(f, 'sigh'), count(f, 'bell')], `held ${f.held - read.staged}`).toEqual([1, 0, 0, 0]);
+  // The first frame with the falling whistle: after all 12 held ticks, the sigh with it, her age 1 or more.
+  const first = defeated.find((f) => count(f, 'whistleFall') > 0)!;
+  expect(first).toBeDefined();
+  expect(first.held - read.staged).toBe(12);
+  expect(first.left).toBe(0);
+  expect(first.age).toBeGreaterThanOrEqual(1);
+  expect(count(first, 'sigh')).toBe(1);
+  // And once each at the end of the read: the crash, the falling whistle, the sigh and the bell (her age passed 14).
+  const last = defeated.at(-1)!;
+  expect(last.age).toBeGreaterThan(14);
+  expect([count(last, 'crash'), count(last, 'whistleFall'), count(last, 'sigh'), count(last, 'bell')]).toEqual([1, 1, 1, 1]);
+});
+
 /** One animation frame of the page, as the loop's per-frame work needs. */
 const frames = (page: Page, n = 2) =>
   page.evaluate(async (count) => {
