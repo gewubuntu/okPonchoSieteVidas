@@ -1,10 +1,14 @@
-// Encodes the generated sound effects into assets/audio/sfx/ as Ogg Vorbis and MP3 (browsers differ on which they play).
-// Needs ffmpeg on the PATH. The encoded files are committed, so only run this after changing a sound.
+// Encodes the generated sound effects into assets/audio/sfx/ as Ogg Vorbis and MP3 (browsers differ on which they play), a loop as Ogg Vorbis and WAV (`LOOPS`).
+// Needs ffmpeg on the PATH. The encoded files are committed, so only run this after changing a sound, and name the files to encode
+// (`node scripts/audio/make-sfx.mjs whistle brake-clang`): with none named it encodes them all, which rewrites every committed file.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderBossDefeat, renderClaw, renderGrunt, renderHilo, renderHiss, renderJump, renderLand, renderLifeLost, renderMeow, renderStomp, renderTick } from './effects.mjs';
+import {
+  renderArmourLoop, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump, renderLand, renderLifeLost,
+  renderMeow, renderPurga, renderStomp, renderTick, renderWhistle,
+} from './effects.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'audio', 'sfx');
@@ -23,11 +27,41 @@ const sounds = [
   ['hiss', renderHiss()],
   ['grunt', renderGrunt()],
   ['boss-defeat', renderBossDefeat()],
+  // GDD-BOS-04: La Catorce's cycle sounds; the armour's is a loop.
+  ['whistle', renderWhistle()],
+  ['purga', renderPurga()],
+  ['chuff', renderChuff()],
+  ['idle', renderIdle()],
+  ['brake', renderBrake()],
+  ['brake-clang', renderBrakeClang()],
+  ['creak', renderCreak()],
+  ['firebox', renderFirebox()],
+  ['armour', renderArmourLoop()],
 ];
 
+/**
+ * GDD-AUD-02: a loop ships as Ogg and WAV, not MP3: an MP3's encoder pads its start and end, which a browser that does not read its gapless header plays
+ * as a tick on every turn of the loop; a WAV holds the samples exactly.
+ */
+const LOOPS = new Set(['armour']);
+
+const wanted = process.argv.slice(2);
+for (const name of wanted) {
+  if (!sounds.some(([known]) => known === name)) {
+    console.error(`no sound named ${name}`);
+    process.exit(1);
+  }
+}
+
 for (const [name, samples] of sounds) {
+  if (wanted.length > 0 && !wanted.includes(name)) continue;
   const wav = toWav(samples);
-  for (const [ext, codec] of [['ogg', ['-c:a', 'libvorbis', '-q:a', '4']], ['mp3', ['-c:a', 'libmp3lame', '-q:a', '4']]]) {
+  if (LOOPS.has(name)) {
+    const file = join(outDir, `${name}.wav`);
+    writeFileSync(file, wav);
+    console.log(`wrote ${file}`);
+  }
+  for (const [ext, codec] of [['ogg', ['-c:a', 'libvorbis', '-q:a', '4']], ...(LOOPS.has(name) ? [] : [['mp3', ['-c:a', 'libmp3lame', '-q:a', '4']]])]) {
     const file = join(outDir, `${name}.${ext}`);
     const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'wav', '-i', 'pipe:0', ...codec, file], { input: wav });
     if (r.status !== 0) {

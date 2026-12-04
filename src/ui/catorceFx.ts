@@ -136,6 +136,32 @@ export function heldCart(before: CartRun, after: CartRun, level: CartLevel): { r
 }
 
 /**
+ * Where her drawn tells are born, one definition for the drawing and the sounds (`catorceSounds.ts`, GDD-BOS-04): a smoke ring on every `CATORCE_FX.ringSteps`th step of her rest
+ * (her state after the step).
+ */
+export const ringBorn = (a: CatorceState): boolean => a.mode === 'rest' && a.age > 0 && a.age % CATORCE_FX.ringSteps === 0;
+
+/**
+ * A puff each time her run crosses a turn of her wheels, in her charge and in her phase 3 telegraph as if she ran on (the main session's reading, Proposed): the chuffs of the
+ * speed of her phase. `b` is her state before the step and `a` after it. None at her age 0, where she has run nothing: the step a lost life resets her frozen phase 3 telegraph
+ * to a fresh one, so every puff drawn has its chuff (GDD-BOS-04).
+ */
+export function puffBorn(b: CatorceState, a: CatorceState): boolean {
+  const chuffing = (a.mode === 'charge' && b.mode === 'charge') || (a.mode === 'telegraph' && b.mode === 'telegraph' && catorcePhaseIndex(a.hits) === 2);
+  if (!chuffing || a.age === 0) return false;
+  // The distance run after age n: she does not move on the step into the charge.
+  const dist = (n: number) => (n * CATORCE.speed[catorcePhaseIndex(a.hits)]) / TICK_HZ;
+  return Math.floor(dist(a.age) / CATORCE_FX.chuffPx) > Math.floor(dist(a.age - 1) / CATORCE_FX.chuffPx);
+}
+
+/** A slam is an arrival while playing: the step a respawn ends resets her from a frozen charge to her phase's telegraph, which is no slam. */
+export const slammed = (before: CartRun, after: CartRun): boolean => before.phase === 'playing' && before.catorce!.mode === 'charge' && (after.catorce!.mode === 'rest' || after.catorce!.mode === 'telegraph');
+
+/** Phase 3 starts: her brake shoes drop under her rear and front wheels (a respawn that ends in her hurt, which is no start, is not while playing). */
+export const phase3Started = (before: CartRun, after: CartRun): boolean =>
+  before.phase === 'playing' && before.catorce!.mode === 'hurt' && after.catorce!.mode === 'telegraph' && catorcePhaseIndex(after.catorce!.hits) === 2;
+
+/**
  * The particles after one step from `before` to `after`: each ages a step and is dropped at its life, a brake spark and a grain of grit also when
  * it is at the floor; a step that loses a life clears them all, as `stepDefeats` does. Then what the step emits, from her states: a ring on every
  * `CATORCE_FX.ringSteps`th step of her rest, a puff each time her run crosses a turn of her wheels (in her phase 3 telegraph too: "her chuffing never
@@ -157,22 +183,17 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
   const b = before.catorce!;
   const a = after.catorce!;
   const fresh: CatorceFx[] = [];
-  if (a.mode === 'rest' && a.age > 0 && a.age % CATORCE_FX.ringSteps === 0) {
+  if (ringBorn(a)) {
     const { x, y } = stackAt(def, a);
     fresh.push({ kind: 'ring', x, y, vx: 0, vy: -CATORCE_FX.ringRise * TICK_HZ, age: 0, dir: a.dir, i: 0 });
   }
   // Her charge, and her phase 3 telegraph as if she ran on (the main session's reading, Proposed): the chuffs of the speed of her phase.
-  const chuffing = (a.mode === 'charge' && b.mode === 'charge') || (a.mode === 'telegraph' && b.mode === 'telegraph' && catorcePhaseIndex(a.hits) === 2);
-  if (chuffing) {
-    // The distance run after age n: she does not move on the step into the charge.
-    const dist = (n: number) => (n * CATORCE.speed[catorcePhaseIndex(a.hits)]) / TICK_HZ;
-    if (Math.floor(dist(a.age) / CATORCE_FX.chuffPx) > Math.floor(dist(a.age - 1) / CATORCE_FX.chuffPx)) {
-      const { x, y } = stackAt(def, a);
-      fresh.push({ kind: 'puff', x, y, vx: 0, vy: -CATORCE_FX.puffRise * TICK_HZ, age: 0, dir: a.dir, i: 0 });
-    }
+  if (puffBorn(b, a)) {
+    const { x, y } = stackAt(def, a);
+    fresh.push({ kind: 'puff', x, y, vx: 0, vy: -CATORCE_FX.puffRise * TICK_HZ, age: 0, dir: a.dir, i: 0 });
   }
-  // A slam is an arrival while playing: the step a respawn ends resets her from a frozen charge to her phase's telegraph, which is no slam.
-  if (before.phase === 'playing' && b.mode === 'charge' && (a.mode === 'rest' || a.mode === 'telegraph')) {
+  // A slam (`slammed`).
+  if (slammed(before, after)) {
     // Where her front wheel was as she ran in (8 px ahead of her middle the way she ran; drawn, she has turned round by then), on the floor,
     // the sparks flying on the way she ran.
     for (let i = 0; i < CATORCE_FX.brake.count; i++) {
@@ -186,8 +207,8 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
       for (let i = 0; i < TRUSS.count; i++) fresh.push({ kind: 'mote', x: x0 + ((i + 0.5) * CATORCE.width) / TRUSS.count, y: TRUSS.y + TRUSS.dy[i]!, vx: TRUSS.sway[i]!, vy: TRUSS.fall[i]!, age: 0, dir: 1, i });
     }
   }
-  // Phase 3 starts: her brake shoes drop under her rear and front wheels (a respawn that ends in her hurt, which is no start, is not while playing).
-  if (before.phase === 'playing' && b.mode === 'hurt' && a.mode === 'telegraph' && catorcePhaseIndex(a.hits) === 2) {
+  // Phase 3 starts (`phase3Started`): her brake shoes drop under her rear and front wheels.
+  if (phase3Started(before, after)) {
     const body = catorceBox(def, a);
     SHOE.wheels.forEach((w, i) => fresh.push({ kind: 'shoe', x: a.dir < 0 ? body.x1 - WHEEL_X[w] : body.x0 + WHEEL_X[w], y: def.floor, vx: 0, vy: 0, age: 0, dir: a.dir, i }));
   }

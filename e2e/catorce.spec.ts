@@ -1349,3 +1349,208 @@ test('GDD-BOS-04 3-4 the home tile her slam starts trickles grit through its war
   });
   expect(idle).toEqual({ home: ['idle', 'idle'], grit: 0 });
 });
+
+// GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (phase D4a, the main session's readings, Proposed), through the audio system: what `sfx()` logs and `sfxPlayed()` hands to it, and the
+// armour's loop, read back from Phaser's sound object (`sfxLoops()`). Each test reads what it asserts in one task (L-042, L-073): the steps are debug steps, and the
+// playing and stopping of the loop, which is per frame, is read a frame after what it follows. The default Effects volume (Master 10 times Effects 10) is 1, as `e2e/sfx.spec.ts` has it.
+
+test("GDD-BOS-04 3-4 her telegraph whistles at her phase's pitch and her stop squeals, through the audio system", async ({ page }) => {
+  test.setTimeout(90_000);
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    // The level's first step ran in real frames before the pause: her telegraph she starts the level in.
+    const opening = { log: d.sfx().slice(0, 2), played: d.sfxPlayed().slice(0, 2) };
+    d.setCatorce(0);
+    d.pause(true);
+    /** `n` debug steps, and what was handed to the audio system on them. */
+    const go = (n: number) => {
+      const from = d.sfx().length;
+      d.step(n);
+      return { log: d.sfx().slice(from), played: d.sfxPlayed().slice(from) };
+    };
+    // Her phase 1 from its start: the slam is step 270, her rest's 180 steps end in the telegraph on step 450; the second slam at the left stop is step 1170.
+    go(269);
+    const slam = { ...go(1), run: d.catorce()! };
+    const rest = go(179);
+    const whistle = { ...go(1), run: d.catorce()! };
+    go(1170 - 450 - 1);
+    const second = { ...go(1), run: d.catorce()! };
+    // The left cart set rolling hits her 55 steps later (her hurt, 60 steps), and her phase 2 telegraph is on step 60 of her hurt: the whistle a whole tone higher.
+    d.setCart(0, 'rolling', 16);
+    go(55);
+    const hit = d.catorce()!;
+    go(59);
+    const phase2 = { ...go(1), run: d.catorce()! };
+    return { opening, slam, rest, whistle, second, hit, phase2 };
+  });
+  // The telegraph she starts the level in whistles on the level's first step, at semitones 0 (rate 1), with la purga's hiss, at the Effects volume.
+  expect(seen.opening.log).toEqual(['whistle:0', 'purga']);
+  expect(seen.opening.played).toEqual([{ key: 'sfx-whistle', rate: 1, volume: 1 }, { key: 'sfx-purga', rate: 1, volume: 1 }]);
+  // Her first phase-1 slam: the brake's squeal and nothing else on that step.
+  expect(seen.slam.run).toMatchObject({ mode: 'rest', age: 0, hits: 0, x: 80 });
+  expect(seen.slam.log).toEqual(['brake']);
+  expect(seen.slam.played).toEqual([{ key: 'sfx-brake', rate: 1, volume: 1 }]);
+  // Her rest idles with each smoke ring (ages 30, 60, 90, 120 and 150 of its 180 steps: the 179 steps after the slam's step), then her telegraph's whistle at semitones 0.
+  expect(seen.rest.log).toEqual(Array(5).fill('idle'));
+  expect(seen.whistle.run).toMatchObject({ mode: 'telegraph', age: 0, hits: 0 });
+  expect(seen.whistle.log).toEqual(['whistle:0', 'purga']);
+  expect(seen.whistle.played).toEqual([{ key: 'sfx-whistle', rate: 1, volume: 1 }, { key: 'sfx-purga', rate: 1, volume: 1 }]);
+  expect(seen.second.run).toMatchObject({ mode: 'rest', age: 0, hits: 0, x: 80 });
+  expect(seen.second.log).toEqual(['brake']);
+  // Her phase 2: the whistle a whole tone higher (2 ** (2 / 12), 1.122462), la purga's hiss at its own pitch.
+  expect(seen.hit).toMatchObject({ hits: 1, mode: 'hurt' });
+  expect(seen.phase2.run).toMatchObject({ mode: 'telegraph', age: 0, hits: 1 });
+  expect(seen.phase2.log).toEqual(['whistle:2', 'purga']);
+  expect(seen.phase2.played.map((p) => [p.key, p.volume])).toEqual([['sfx-whistle', 1], ['sfx-purga', 1]]);
+  expect(seen.phase2.played[0]!.rate).toBeCloseTo(2 ** (2 / 12), 10);
+  expect(seen.phase2.played[1]!.rate).toBe(1);
+});
+
+test('GDD-BOS-04 3-4 her charge chuffs as many times as it puffs', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    let chuffs = 0;
+    let puffs = 0;
+    const same: boolean[] = [];
+    let n = 0;
+    let prev = d.catorce()!.mode;
+    // Her telegraph's 30 steps and her charge's 240 to the slam at the left stop; a chuff in the log and a puff born (age 0: at the top of her stack, y 192, a step's rise
+    // above it after) are read together on each step.
+    for (; n < 400; n++) {
+      const from = d.sfx().length;
+      d.step(1);
+      const chuff = d.sfx().slice(from).filter((s) => s === 'chuff').length;
+      const born = d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'puff' && Math.abs(p.y - 192) < 1e-6).length;
+      chuffs += chuff;
+      puffs += born;
+      same.push(chuff === born);
+      const mode = d.catorce()!.mode;
+      if (prev === 'charge' && mode === 'rest') break;
+      prev = mode;
+    }
+    return { n, chuffs, puffs, same: same.every(Boolean) };
+  });
+  // The slam is step 270; a chuff on each turn of her wheels (every 25.13 px at 80 px/s): 12 in the 240 steps of charge (the 13th turn is at 76.1 px past the 320 px run).
+  expect(seen.n).toBe(269);
+  expect(seen.puffs).toBe(12);
+  expect(seen.chuffs).toBe(12);
+  expect(seen.same).toBe(true);
+});
+
+/** One animation frame of the page, as the loop's per-frame work needs. */
+const frames = (page: Page, n = 2) =>
+  page.evaluate(async (count) => {
+    for (let i = 0; i < count; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }, n);
+/** A key tap in one task (L-006): down and up inside one frame. */
+const tapKey = (page: Page, code: string, keyCode: number) =>
+  page.evaluate(
+    ({ code: c, keyCode: k }) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: c, keyCode: k, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: c, keyCode: k, bubbles: true }));
+    },
+    { code, keyCode },
+  );
+const loops = (page: Page) => page.evaluate(() => window.__PONCHO__!.sfxLoops());
+
+test("GDD-BOS-04 3-4 her armour's hiss loops while it lasts and stops when the game is paused or she slams", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  test.setTimeout(90_000);
+  await arena(page);
+  // Her phase 1 from its start, one step in, the game held by the debug pause (which is no player's pause): she is armoured, so the loop plays, looping, at the Effects volume,
+  // and goes on playing from one start through every frame after (a start of a sound that plays starts it again from its beginning).
+  await page.evaluate(() => {
+    window.__PONCHO__!.setCatorce(0);
+    window.__PONCHO__!.step(1);
+  });
+  await frames(page);
+  const first = (await loops(page))[0]!;
+  expect(first).toMatchObject({ key: 'sfx-armour', playing: true, loop: true, volume: 1 });
+  expect(first.starts).toBeGreaterThanOrEqual(1);
+  await frames(page, 5);
+  expect(await loops(page)).toEqual([first]);
+  // The player's pause: it stops on the next frames; resumed, it plays again, started once.
+  await tapKey(page, 'Escape', 27);
+  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
+  await frames(page);
+  expect(await loops(page)).toEqual([{ ...first, playing: false }]);
+  // The settings screen, opened from the pause (still paused): the Effects volume one down, and the loop's volume is 0.9 at once, while it is not playing.
+  for (const [code, keyCode] of [['ArrowDown', 40], ['Enter', 13]] as const) await tapKey(page, code, keyCode);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  await tapKey(page, 'ArrowDown', 40);
+  await tapKey(page, 'ArrowLeft', 37);
+  await page.waitForFunction(() => window.__PONCHO__!.settings().effects === 9);
+  await frames(page);
+  expect(await loops(page)).toEqual([{ ...first, playing: false, volume: expect.closeTo(0.9, 10) }]);
+  // Back out of the settings and the pause: it plays again, at the new volume, started once more.
+  await tapKey(page, 'Escape', 27);
+  await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown);
+  await tapKey(page, 'Escape', 27);
+  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  await frames(page, 5);
+  expect(await loops(page)).toEqual([{ ...first, volume: expect.closeTo(0.9, 10), starts: first.starts + 1 }]);
+  // Her first slam (step 270: her armour ends): it stops, and plays again once a phase starts and she is armoured again.
+  await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(270);
+  });
+  await frames(page);
+  const slammed = await page.evaluate(() => ({ run: window.__PONCHO__!.catorce()!, loops: window.__PONCHO__!.sfxLoops() }));
+  expect(slammed.run).toMatchObject({ mode: 'rest', age: 0, armoured: false });
+  expect(slammed.loops[0]).toMatchObject({ playing: false, starts: first.starts + 1 });
+  await page.evaluate(() => window.__PONCHO__!.setCatorce(1));
+  await frames(page, 5);
+  expect((await loops(page))[0]).toMatchObject({ playing: true, starts: first.starts + 2 });
+});
+
+test("GDD-BOS-04 3-4 her armour's hiss stops when the game quits to the title, and when the level is replaced", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  test.setTimeout(90_000);
+  await arena(page);
+  await page.evaluate(() => {
+    window.__PONCHO__!.setCatorce(0);
+    window.__PONCHO__!.step(1);
+  });
+  await frames(page);
+  expect((await loops(page))[0]!.playing).toBe(true);
+  // Quit to the title from the pause menu (Escape, Down, Down, Enter), as `GDD-BOS-04 3-4 quitting to the title clears her effects`: the address names 3-4, so "Start" plays it
+  // again and the scene is kept with the title over a fresh run, her armour on and the level not in play: no loop plays.
+  await tapKey(page, 'Escape', 27);
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) await tapKey(page, code, keyCode);
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await frames(page);
+  const title = await page.evaluate(() => ({ run: window.__PONCHO__!.catorce()!, phase: window.__PONCHO__!.phase(), loops: window.__PONCHO__!.sfxLoops() }));
+  expect(title.run).toMatchObject({ armoured: true, hits: 0 });
+  expect(title.phase).toBe('playing');
+  expect(title.loops).toEqual([expect.objectContaining({ key: 'sfx-armour', playing: false, loop: true, volume: 1 })]);
+});
+
+test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that a quit replaces", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  test.setTimeout(90_000);
+  await arena(page);
+  await page.evaluate(() => {
+    window.__PONCHO__!.setCatorce(0);
+    window.__PONCHO__!.step(1);
+  });
+  await frames(page);
+  expect((await loops(page))[0]!.playing).toBe(true);
+  // "Quit to title" where "Start" no longer plays this level (the address now names the sandbox) takes this scene away and puts a fresh one in its place (`backToTitle`, `replaceWith`).
+  // Escape and the picks of the menu come in one frame, so no frame stops the loop before the scene goes (L-109): only its leaving does.
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/?level=sandbox');
+    for (const [code, keyCode] of [['Escape', 27], ['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, keyCode, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
+    }
+  });
+  await page.waitForFunction(() => window.__PONCHO__!.level() === 'sandbox');
+  await frames(page, 5);
+  // Only the new scene's own hiss is in the sound manager, and it is not playing: the old one was stopped and removed.
+  expect(await loops(page)).toEqual([{ key: 'sfx-armour', playing: false, loop: true, volume: 1, starts: 0 }]);
+});
