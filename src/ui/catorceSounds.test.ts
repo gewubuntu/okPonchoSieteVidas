@@ -7,7 +7,7 @@ import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '
 import { spawn } from '../sim/movement';
 import { startRun, stepRun, type RunState } from '../sim/run';
 import type { Sfx } from '../sim/sfx';
-import { stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from './catorceFx';
+import { puffBorn, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from './catorceFx';
 import { catorceLoop, catorceSounds } from './catorceSounds';
 
 // GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (phase D4a, the main session's readings, Proposed). One sound for each thing drawn: her telegraph's whistle
@@ -153,9 +153,10 @@ describe('GDD-BOS-04 3-4 her cycle sounds', () => {
     // The restart after the last life starts the fight afresh (`restarting`, her hits back to 0): her frozen phase 3 telegraph gives way to phase 1's at semitones 0, the pitch of
     // the state she is in after the step and not of the one before.
     expect(catorceSounds(play(she({ mode: 'charge', hits: 2, x: 300, dir: -1, age: 50 }), 'respawning'), play(catorceStart(DEF, 0)), LEVEL_3_4)).toEqual([{ name: 'whistle', semitones: 0 }, { name: 'purga' }]);
-    // Her phase 3 telegraph frozen as the life was lost (she chuffs as she runs on in it, GDD-BOS-04): the step play resumes whistles and la purga's hiss, and the drawing's
-    // puff of that step (a fresh telegraph after a frozen one, `puffBorn`) is no chuff: nothing is heard but the respawn's whistle.
+    // Her phase 3 telegraph frozen as the life was lost (she chuffs as she runs on in it, GDD-BOS-04): the step play resumes whistles and la purga's hiss, and draws no puff
+    // (a fresh telegraph at age 0 has run nothing, `puffBorn`), so no puff is drawn without its chuff.
     const frozen3 = she({ mode: 'telegraph', hits: 2, x: 200, dir: -1, age: 10, armoured: false });
+    expect(puffBorn(frozen3, catorceStart(DEF, 2))).toBe(false);
     expect(catorceSounds(play(frozen3, 'respawning'), play(catorceStart(DEF, 2)), LEVEL_3_4)).toEqual([{ name: 'whistle', semitones: 4 }, { name: 'purga' }]);
     // The wait's other steps (the same state frozen, her telegraph at age 0, the run not playing), and the step that loses the life from the step she whistled
     // on (she stays as she was while it is lost), play nothing.

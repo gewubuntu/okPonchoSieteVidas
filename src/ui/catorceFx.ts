@@ -143,11 +143,12 @@ export const ringBorn = (a: CatorceState): boolean => a.mode === 'rest' && a.age
 
 /**
  * A puff each time her run crosses a turn of her wheels, in her charge and in her phase 3 telegraph as if she ran on (the main session's reading, Proposed): the chuffs of the
- * speed of her phase. `b` is her state before the step and `a` after it.
+ * speed of her phase. `b` is her state before the step and `a` after it. None at her age 0, where she has run nothing: the step a lost life resets her frozen phase 3 telegraph
+ * to a fresh one, so every puff drawn has its chuff (GDD-BOS-04).
  */
 export function puffBorn(b: CatorceState, a: CatorceState): boolean {
   const chuffing = (a.mode === 'charge' && b.mode === 'charge') || (a.mode === 'telegraph' && b.mode === 'telegraph' && catorcePhaseIndex(a.hits) === 2);
-  if (!chuffing) return false;
+  if (!chuffing || a.age === 0) return false;
   // The distance run after age n: she does not move on the step into the charge.
   const dist = (n: number) => (n * CATORCE.speed[catorcePhaseIndex(a.hits)]) / TICK_HZ;
   return Math.floor(dist(a.age) / CATORCE_FX.chuffPx) > Math.floor(dist(a.age - 1) / CATORCE_FX.chuffPx);

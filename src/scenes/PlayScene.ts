@@ -100,7 +100,7 @@ import creakMp3 from '../../assets/audio/sfx/creak.mp3';
 import fireboxOgg from '../../assets/audio/sfx/firebox.ogg';
 import fireboxMp3 from '../../assets/audio/sfx/firebox.mp3';
 import armourOgg from '../../assets/audio/sfx/armour.ogg';
-import armourMp3 from '../../assets/audio/sfx/armour.mp3';
+import armourWav from '../../assets/audio/sfx/armour.wav';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
@@ -1223,7 +1223,8 @@ export class PlayScene extends Phaser.Scene {
     this.load.audio('sfx-brakeClang', [brakeClangOgg, brakeClangMp3]);
     this.load.audio('sfx-creak', [creakOgg, creakMp3]);
     this.load.audio('sfx-firebox', [fireboxOgg, fireboxMp3]);
-    this.load.audio('sfx-armour', [armourOgg, armourMp3]);
+    // GDD-AUD-02: the loop's fallback is a WAV, not an MP3, whose padded ends would tick on each turn where the browser does not trim them.
+    this.load.audio('sfx-armour', [armourOgg, armourWav]);
     // GDD-WLD-10, GDD-WLD-11: World 2's awning, cordel and rollo sheets, only for a level that has them.
     if (hasMarketThings(this.level)) loadMarketThings(this);
     // GDD-WLD-05, GDD-ART-06: World 3's rock ledge, its two frames a tile each, only in a Sierra level with crumbling tiles (GDD-TEC-03).

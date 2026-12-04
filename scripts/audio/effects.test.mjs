@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   renderArmourLoop, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump, renderLand, renderLifeLost,
@@ -414,5 +417,11 @@ describe('GDD-AUD-02 armour loop sound', () => {
   });
   it('is deterministic', () => {
     expect(toWav(renderArmourLoop()).equals(toWav(p.samples))).toBe(true);
+  });
+  it('ships as Ogg and WAV, the WAV its render exactly, and no MP3, whose padded ends would tick on each turn', () => {
+    const dir = fileURLToPath(new URL('../../assets/audio/sfx/', import.meta.url));
+    expect(readFileSync(join(dir, 'armour.wav')).equals(toWav(renderArmourLoop()))).toBe(true);
+    expect(existsSync(join(dir, 'armour.ogg'))).toBe(true);
+    expect(existsSync(join(dir, 'armour.mp3'))).toBe(false);
   });
 });

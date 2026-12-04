@@ -1516,3 +1516,23 @@ Retired IDs: L-046
 - **Rule:** When a planned figure is corrected during the work, by the implementer's report or by the main session, grep the branch's diff for the old figure (`git diff origin/main | grep -n '<old>'`) and fix every comment, plan note and GDD line that still states it, in the same change.
 - **Recurrence:** 1
 - **Promoted:** no
+
+## L-122 A GDD sentence promised "one for each" while my own test pinned an exception
+
+- **Date:** 2026-12-04
+- **Area:** gdd, tests
+- **What went wrong:** In PR #155 (GDD-BOS-04, D4a) the GDD said her chuffing "stays one chuff for each puff drawn" (the user's decision, 2026-12-03), while `src/ui/catorceSounds.test.ts` pinned, with a comment saying so, a puff drawn with no chuff on the step play resumes in her phase 3 telegraph. The `pr-reviewer` found it after the push; the fix draws no puff at her age 0.
+- **Root cause:** I wrote the test's exception as intended behaviour and the GDD's sentence from the user's words, and never read one against the other: the stale-sentence hunt (L-013) looks for sentences a change makes false, not for an exception a new test pins against a sentence worded for every case.
+- **Rule:** When a test pins an exception ("no chuff", "none", "not on the step ...") to a rule the GDD words for every case ("each", "every", "one for each"), make the code meet the rule or write the exception into the GDD's sentence, in the same commit; and the plan's or the report's list of exceptions is read against the GDD's sentences on that thing before the gate.
+- **Recurrence:** 1
+- **Promoted:** no
+
+## L-123 A loop shipped as MP3, whose encoder pads its ends
+
+- **Date:** 2026-12-04
+- **Area:** art
+- **What went wrong:** In PR #155 the armour's 0.8 s loop was encoded as Ogg and MP3 like every one-shot. `armour.ogg` decodes to its 35280 samples; `armour.mp3` decodes to 36864 with about 15 ms of near-silence at its ends unless the browser reads its gapless header, so a browser that falls back to MP3 would tick on each turn of the loop. The `pr-reviewer` found it after the push.
+- **Root cause:** The encoding pipeline was built for one-shots, where an MP3's encoder delay and padding are inaudible, and the loop's tests measured the render (its seam, its length), not the files the game ships.
+- **Rule:** A looping sound is checked in the files the game loads, not only in its render: it ships in formats that keep its length exactly (Ogg Vorbis, which is lossy but adds no padding, and WAV, which keeps every sample; never MP3), and a test compares the committed WAV with the render.
+- **Recurrence:** 1
+- **Promoted:** scripts/audio/effects.test.mjs (the armour loop ships as Ogg and WAV, the WAV its render exactly, no MP3); scripts/audio/make-sfx.mjs (`LOOPS`)
