@@ -83,6 +83,24 @@ import gruntOgg from '../../assets/audio/sfx/grunt.ogg';
 import gruntMp3 from '../../assets/audio/sfx/grunt.mp3';
 import bossDefeatOgg from '../../assets/audio/sfx/boss-defeat.ogg';
 import bossDefeatMp3 from '../../assets/audio/sfx/boss-defeat.mp3';
+import whistleOgg from '../../assets/audio/sfx/whistle.ogg';
+import whistleMp3 from '../../assets/audio/sfx/whistle.mp3';
+import purgaOgg from '../../assets/audio/sfx/purga.ogg';
+import purgaMp3 from '../../assets/audio/sfx/purga.mp3';
+import chuffOgg from '../../assets/audio/sfx/chuff.ogg';
+import chuffMp3 from '../../assets/audio/sfx/chuff.mp3';
+import idleOgg from '../../assets/audio/sfx/idle.ogg';
+import idleMp3 from '../../assets/audio/sfx/idle.mp3';
+import brakeOgg from '../../assets/audio/sfx/brake.ogg';
+import brakeMp3 from '../../assets/audio/sfx/brake.mp3';
+import brakeClangOgg from '../../assets/audio/sfx/brake-clang.ogg';
+import brakeClangMp3 from '../../assets/audio/sfx/brake-clang.mp3';
+import creakOgg from '../../assets/audio/sfx/creak.ogg';
+import creakMp3 from '../../assets/audio/sfx/creak.mp3';
+import fireboxOgg from '../../assets/audio/sfx/firebox.ogg';
+import fireboxMp3 from '../../assets/audio/sfx/firebox.mp3';
+import armourOgg from '../../assets/audio/sfx/armour.ogg';
+import armourMp3 from '../../assets/audio/sfx/armour.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
@@ -92,6 +110,7 @@ import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
+import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
 import { blockAt } from '../sim/block';
@@ -148,8 +167,15 @@ const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation:
 /** A sheet's frames stand on their bottom middle (a walker's feet), or the Zopilote's, the Murciélago's and the poof's on their middle. */
 const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'poof';
 
-/** GDD-AUD-02: the cache keys of every sound effect. */
-const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat'].map((n) => `sfx-${n}`);
+/** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
+const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour'].map((n) => `sfx-${n}`);
+
+/** A sound the scene loops, as the game's sound manager (no audio, HTML5 or WebAudio) makes it. */
+type LoopSound = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
+/** What the debug hook reads of a sound: the `loop` and the `currentConfig` (where the sound's `volume` setter writes the volume it is given) that its base class has at run time but its types leave out. */
+type LoopRead = Phaser.Sound.BaseSound & { loop: boolean; currentConfig: { volume: number } };
+/** How many times each looping sound was started (Phaser's play event), for `sfxLoops`: playing a sound that plays starts it again from its beginning. */
+const STARTS = new WeakMap<Phaser.Sound.BaseSound, number>();
 /** GDD-CTL-02: the pads the browser reports now. `getGamepads` can throw where a permissions policy forbids it. */
 const readGamepads = () => {
   try {
@@ -310,6 +336,13 @@ export interface PonchoDebug {
   sfxLoaded(): boolean;
   /** Every sound effect handed to the audio system, with the playback rate and the volume it was given (GDD-AUD-02, GDD-AUD-01). */
   sfxPlayed(): { key: string; rate: number; volume: number }[];
+  /**
+   * Every looping sound the sound manager holds (GDD-BOS-04: the armour's hiss, `sfx-armour`, one for each scene that has not been taken away: the one a scene leaves behind that is not
+   * stopped and removed shows up here), read from Phaser's sound object, not from what the scene decided: its key, whether it is playing now, whether it loops and the volume it was given (`currentConfig.volume`, which its `volume` setter writes: the gain node's own value waits for the audio thread to render, which a browser with no sound output may never do).
+   * Playing is true from the frame the scene starts it, also while the browser keeps audio locked until a first gesture (GDD-AUD-01). `starts` is how many times Phaser started it (its play event):
+   * one for each time the scene wanted it after not wanting it, and no more while it plays.
+   */
+  sfxLoops(): { key: string; playing: boolean; loop: boolean; volume: number; starts: number }[];
   /** Every vibration handed to the browser so far, in milliseconds (GDD-CTL-03); empty where the platform has no `navigator.vibrate`. */
   vibrations(): number[];
   /** Triangles the HUD was asked to draw as cracking (GDD-LIFE-02): the place in the row and the fill and crack alpha. The pixels themselves are checked by reading the screenshot. */
@@ -1010,6 +1043,8 @@ export class PlayScene extends Phaser.Scene {
   private ofrendasKey = '';
   private sfxLog: string[] = [];
   private sfxPlayed: { key: string; rate: number; volume: number }[] = [];
+  /** GDD-BOS-04: La Catorce's armour, the game's first looping sound (`catorceLoop` says when it plays; `updateArmour` plays and stops it each frame). */
+  private armourLoop!: LoopSound;
   private vibrationLog: number[] = [];
   /** GDD-AUD-02: how far up the scale the hilo notes have climbed. */
   private hiloCombo: HiloCombo = NO_COMBO;
@@ -1180,6 +1215,15 @@ export class PlayScene extends Phaser.Scene {
     this.load.audio('sfx-hiss', [hissOgg, hissMp3]);
     this.load.audio('sfx-grunt', [gruntOgg, gruntMp3]);
     this.load.audio('sfx-bossDefeat', [bossDefeatOgg, bossDefeatMp3]);
+    this.load.audio('sfx-whistle', [whistleOgg, whistleMp3]);
+    this.load.audio('sfx-purga', [purgaOgg, purgaMp3]);
+    this.load.audio('sfx-chuff', [chuffOgg, chuffMp3]);
+    this.load.audio('sfx-idle', [idleOgg, idleMp3]);
+    this.load.audio('sfx-brake', [brakeOgg, brakeMp3]);
+    this.load.audio('sfx-brakeClang', [brakeClangOgg, brakeClangMp3]);
+    this.load.audio('sfx-creak', [creakOgg, creakMp3]);
+    this.load.audio('sfx-firebox', [fireboxOgg, fireboxMp3]);
+    this.load.audio('sfx-armour', [armourOgg, armourMp3]);
     // GDD-WLD-10, GDD-WLD-11: World 2's awning, cordel and rollo sheets, only for a level that has them.
     if (hasMarketThings(this.level)) loadMarketThings(this);
     // GDD-WLD-05, GDD-ART-06: World 3's rock ledge, its two frames a tile each, only in a Sierra level with crumbling tiles (GDD-TEC-03).
@@ -1583,6 +1627,12 @@ export class PlayScene extends Phaser.Scene {
     // A scene removed for the next level (`startNext`) is destroyed without a shutdown, so both events clean up.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeListeners);
     this.events.once(Phaser.Scenes.Events.DESTROY, removeListeners);
+    // GDD-BOS-04: the armour's loop is the sound manager's, which outlives the scene, so the scene stops it (a destroy stops it, and is safe twice) on leaving the level, and when it is replaced for the next.
+    this.armourLoop = this.sound.add('sfx-armour', { loop: true });
+    this.armourLoop.on(Phaser.Sound.Events.PLAY, (sound: Phaser.Sound.BaseSound) => STARTS.set(sound, (STARTS.get(sound) ?? 0) + 1));
+    const hushArmour = () => this.armourLoop.destroy();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, hushArmour);
+    this.events.once(Phaser.Scenes.Events.DESTROY, hushArmour);
 
     // GDD-UI-02: the title screen, over everything: the level standing still under a veil like the game-over screen's, the
     // HUD included. The touch buttons are hidden while it is up.
@@ -1903,6 +1953,7 @@ export class PlayScene extends Phaser.Scene {
         touch: () => this.touch.debug(),
         sfxLoaded: () => SFX_KEYS.every((key) => this.cache.audio.exists(key)),
         sfxPlayed: () => this.sfxPlayed,
+        sfxLoops: () => this.sound.getAll('sfx-armour').filter((sound): sound is LoopRead => !sound.pendingRemove).map((sound) => ({ key: sound.key, playing: sound.isPlaying, loop: sound.loop, volume: sound.currentConfig.volume, starts: STARTS.get(sound) ?? 0 })),
         vibrations: () => this.vibrationLog,
         record: () => {
           const record = this.recorder?.record();
@@ -2949,6 +3000,7 @@ export class PlayScene extends Phaser.Scene {
     const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo);
     this.hiloCombo = combo;
     for (const sound of sounds) this.playSfx(sound.name, sound.semitones);
+    for (const sound of catorceSounds(before, this.run, this.level)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-04: after the others, the same way
     const vibration = stepVibration(before, this.run);
     if (vibration !== null) this.vibrate(vibration);
     // Do not smear the picture across a respawn: only interpolate while playing on both sides of the step.
@@ -3268,6 +3320,21 @@ export class PlayScene extends Phaser.Scene {
     this.drawPause();
     this.drawTitle();
     this.drawSettings();
+    this.updateArmour();
+  }
+
+  /**
+   * GDD-BOS-04: the armour's loop, each frame (the pause is per frame, not per step): played when `catorceLoop` wants it and it is not playing (Phaser starts a sound on a locked context
+   * all the same, GDD-AUD-01, and it is heard from the unlock), stopped when it wants none, and at the Effects
+   * volume now (the settings screen's row takes hold at once). The pause is the player's pause menu, its settings screen and the title (`pauseState.paused`, `title.shown`), not the
+   * test hook's `pause()`, which only holds the steps still.
+   */
+  private updateArmour(): void {
+    const wants = catorceLoop(this.run, this.level, this.pauseState.paused || this.title.shown) !== null;
+    // Phaser's `stop` does nothing to a sound that is not playing (so no guard on it), but its `play` starts a sound that is playing again from its beginning.
+    if (!wants) this.armourLoop.stop();
+    else if (!this.armourLoop.isPlaying) this.armourLoop.play();
+    this.armourLoop.volume = sfxVolume(this.settings);
   }
 
   /**

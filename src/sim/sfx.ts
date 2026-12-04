@@ -8,11 +8,14 @@ import { flipPose } from './respawnFlip';
 import { revealedLines } from './results';
 import type { RunState } from './run';
 
-export type SfxName = 'lifeLost' | 'meow' | 'jump' | 'land' | 'claw' | 'stomp' | 'hilo' | 'tick' | 'hiss' | 'grunt' | 'bossDefeat';
+export type SfxName =
+  | 'lifeLost' | 'meow' | 'jump' | 'land' | 'claw' | 'stomp' | 'hilo' | 'tick' | 'hiss' | 'grunt' | 'bossDefeat'
+  // GDD-BOS-04: La Catorce's cycle (`src/ui/catorceSounds.ts`, not worked out here).
+  | 'whistle' | 'purga' | 'chuff' | 'idle' | 'brake' | 'brakeClang' | 'creak' | 'firebox';
 
 export interface Sfx {
   readonly name: SfxName;
-  /** For 'hilo': semitones above the root G5. For 'jump' on an awning's held rebound: semitones above the jump sound (GDD-WLD-10). */
+  /** For 'hilo': semitones above the root G5. For 'jump' on an awning's held rebound: semitones above the jump sound (GDD-WLD-10). For 'whistle': semitones above La Catorce's D5 and F#5 (GDD-BOS-04). */
   readonly semitones?: number;
 }
 

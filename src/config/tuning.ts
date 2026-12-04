@@ -897,6 +897,12 @@ export const LEVEL_RULES = {
 export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_HZ), hiloScale: [0, 2, 4, 5, 7, 9, 11, 12] } as const;
 
 /**
+ * GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (the main session's readings, Proposed). Her telegraph's whistle is raised `whistleSemitones[phase]` semitones in her phase 1, 2 and 3
+ * ("her telegraph whistle a step higher in each phase", a whole tone each), so the ear hears the phase.
+ */
+export const CATORCE_SFX = { whistleSemitones: [0, 2, 4] } as const;
+
+/**
  * GDD-UI-05: tutorial tips. A tip fades in and out over `fadeSteps` (0.2 s); its highlight pulses every `pulseSteps` (0.8 s), growing
  * by up to `growPx` on each side while its arrow bobs `bobPx`, and stands `marginPx` outside its tiles with dashes of `dashPx` and
  * gaps of `gapPx` and an arrow `arrowPx` wide with its tip `arrowGapPx` above the outline. The text box's top is `boxTop` from the screen's top, with `boxPad` of room round the

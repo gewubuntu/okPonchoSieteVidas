@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { renderBossDefeat, renderClaw, renderGrunt, renderHilo, renderHiss, renderJump, renderLand, renderLifeLost, renderMeow, renderStomp, renderTick } from './effects.mjs';
+import {
+  renderArmourLoop, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump, renderLand, renderLifeLost,
+  renderMeow, renderPurga, renderStomp, renderTick, renderWhistle,
+} from './effects.mjs';
 import { SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
 /** Measures a rendered sound. `level` is the energy of one frequency in a stretch (Goertzel), as an amplitude. */
@@ -39,6 +43,15 @@ const sounds = [
   ['hiss', renderHiss, 0.4],
   ['grunt', renderGrunt, 0.25],
   ['boss defeat', renderBossDefeat, 0.9],
+  // GDD-BOS-04, La Catorce's cycle (the lengths are the GDD's, written out here).
+  ['whistle', renderWhistle, 0.5],
+  ['purga', renderPurga, 0.3],
+  ['chuff', renderChuff, 0.12],
+  ['idle', renderIdle, 0.8],
+  ['brake', renderBrake, 0.5],
+  ['brake clang', renderBrakeClang, 0.8],
+  ['creak', renderCreak, 0.7],
+  ['firebox', renderFirebox, 0.45],
 ];
 
 for (const [name, render, seconds] of sounds) {
@@ -230,5 +243,176 @@ describe('GDD-AUD-02 boss defeat sound', () => {
   it('fades while it falls', () => {
     expect(p.rms(0, 0.2)).toBeGreaterThan(2 * p.rms(0.4, 0.2));
     expect(p.rms(0.4, 0.2)).toBeGreaterThan(2 * p.rms(0.7, 0.1));
+  });
+});
+
+// GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (phase D4a, the main session's readings, Proposed). Measured on the samples (L-011); the notes, the lengths and the
+// peaks are the GDD's and the plan's, written out here.
+const peakOf = (samples) => samples.reduce((m, s) => Math.max(m, Math.abs(s)), 0);
+
+describe('GDD-AUD-02 the sounds made before La Catorce\'s are as they were', () => {
+  // The peak argument `finish` gained is 0.8 unless given: each older render's WAV bytes hash as they did before it (taken from the render on the commit before).
+  const before = {
+    renderJump: 'd86b0efa93784fe7c9f2904461491f07a6799f91c34783a7893b41d75babc6ce',
+    renderLand: '9d40dd0db9085f6e951f2fcedd93ddb1c963d0bbc987c5087e5d95cc9048af7a',
+    renderClaw: '3e1552bb93e837a0fced954420873f352f401495824edb176e0cdf9d04f6ec70',
+    renderStomp: '983f841e16fb3ca83c5d93d02cc86f80537b39fc87edd69df21c2e880f05111f',
+    renderHilo: '839272e46192f99e1cd7e7d913b6cd254bac61e04b2f75ae6382e730c66d5c8e',
+    renderLifeLost: 'a5dde49d86dae386b72495259ef8985fb5ee0cb228dc308505984427b289fa19',
+    renderMeow: '7ed37ad7fd50ad14bd85ec8f682a456f637f829003289eafc60d402a5c52ab73',
+    renderTick: 'add1615387c5f812d68232458ef97e07af177b7d46f22027e4bba32def54705f',
+    renderHiss: '8ec886424e43924fd7ba27651a04887bdc9b53bb2fbed0ca8ee367cb9fa43185',
+    renderGrunt: 'fc8ded305c39c0e5d2abe48c0c430dc8bc20f8bbe1281c63c4deb28383ad56ff',
+    renderBossDefeat: '3e34d65138a898804e65f53c3ca81bcdccba732e31881660edfbe7d2b3fcec77',
+  };
+  const renders = { renderJump, renderLand, renderClaw, renderStomp, renderHilo, renderLifeLost, renderMeow, renderTick, renderHiss, renderGrunt, renderBossDefeat };
+  for (const [name, hash] of Object.entries(before)) {
+    it(`${name} is byte for byte what it was`, () => {
+      expect(createHash('sha256').update(toWav(renders[name]())).digest('hex')).toBe(hash);
+    });
+  }
+});
+
+describe('GDD-AUD-02 La Catorce\'s sounds peak at their levels', () => {
+  // The levels of the plan (Proposed): the loudest sound of her fight, the crash, will be 0.8 (phase D4b); these are quieter, and la purga and the idle hiss quietest.
+  const levels = [
+    ['whistle', renderWhistle, 0.6],
+    ['brake', renderBrake, 0.6],
+    ['brake clang', renderBrakeClang, 0.6],
+    ['firebox', renderFirebox, 0.6],
+    ['creak', renderCreak, 0.5],
+    ['chuff', renderChuff, 0.4],
+    ['purga', renderPurga, 0.35],
+    ['idle', renderIdle, 0.35],
+    ['armour loop', renderArmourLoop, 0.3],
+  ];
+  for (const [name, render, peak] of levels) {
+    it(`${name} peaks at ${peak}`, () => {
+      expect(peakOf(render())).toBeCloseTo(peak, 4);
+    });
+  }
+  it('la purga and the idle hiss are quieter than the whistle they sound under', () => {
+    expect(peakOf(renderPurga())).toBeLessThan(peakOf(renderWhistle()));
+    expect(peakOf(renderIdle())).toBeLessThan(peakOf(renderWhistle()));
+  });
+});
+
+describe('GDD-AUD-02 whistle sound', () => {
+  const p = probe(renderWhistle());
+  it('plays D5 then F#5, two notes in turn', () => {
+    // D5 is 587.33 Hz and F#5 739.99 Hz: the first note is heard early and not late, the second the other way round.
+    expect(p.level(587.33, 0.03, 0.12)).toBeGreaterThan(3 * p.level(739.99, 0.03, 0.12));
+    expect(p.level(739.99, 0.25, 0.2)).toBeGreaterThan(3 * p.level(587.33, 0.25, 0.2));
+    expect(p.level(587.33, 0.03, 0.12)).toBeGreaterThan(0.1);
+    expect(p.level(739.99, 0.25, 0.2)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('GDD-AUD-02 brake sound', () => {
+  const p = probe(renderBrake());
+  it('is a squeal near 2.6 kHz', () => {
+    expect(p.level(2600, 0, 0.3)).toBeGreaterThan(10 * p.level(800, 0, 0.3));
+    expect(p.level(2600, 0, 0.3)).toBeGreaterThan(0.01);
+  });
+});
+
+describe('GDD-AUD-02 brake clang sound', () => {
+  const p = probe(renderBrakeClang());
+  it('squeals as the brake does, then ends in an iron clang on a 220 Hz fundamental', () => {
+    expect(p.level(2600, 0, 0.25)).toBeGreaterThan(3 * p.level(800, 0, 0.25));
+    // The clang's fundamental (and its partials 2.76, 5.40 and 8.93 times it) comes after 0.3 s: strong after 0.35 s, far weaker over the squeal's first 0.2 s.
+    expect(p.level(220, 0.35, 0.1)).toBeGreaterThan(4 * p.level(220, 0, 0.2));
+    expect(p.level(220, 0.35, 0.1)).toBeGreaterThan(0.03);
+    expect(p.level(220 * 2.76, 0.35, 0.1)).toBeGreaterThan(4 * p.level(220 * 2.76, 0, 0.2));
+  });
+});
+
+describe('GDD-AUD-02 chuff sound', () => {
+  const p = probe(renderChuff());
+  it('is low: a burst of noise under 600 Hz', () => {
+    expect(p.level(300, 0, 0.1)).toBeGreaterThan(5 * p.level(4000, 0, 0.1));
+    expect(crossingRate(p.samples, 0, 0.08)).toBeLessThan(2000);
+  });
+  it('is quick: its first 30 ms hold most of it', () => {
+    expect(p.rms(0, 0.03)).toBeGreaterThan(3 * p.rms(0.08, 0.04));
+  });
+});
+
+describe('GDD-AUD-02 purga sound', () => {
+  const p = probe(renderPurga());
+  it('is a wet hiss around 1.5 kHz that bubbles', () => {
+    // Most of its energy is round 1.5 kHz (1 to 2.2 kHz), little above 4 kHz.
+    const around = Math.hypot(...[1000, 1300, 1600, 1900, 2200].map((hz) => p.level(hz, 0.02, 0.26)));
+    const above = Math.hypot(...[4000, 4500, 5000, 5500, 6000].map((hz) => p.level(hz, 0.02, 0.26)));
+    expect(around).toBeGreaterThan(3 * above);
+    // The bubbling: the level in 10 ms windows rises and falls (a swell has a dip either side), not a steady hiss.
+    const windows = Array.from({ length: 25 }, (_, i) => p.rms(0.02 + i * 0.01, 0.01));
+    const swells = windows.filter((w, i) => i >= 2 && i < 23 && windows.slice(i - 2, i + 3).every((o) => o <= w));
+    expect(swells.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('GDD-AUD-02 idle sound', () => {
+  const p = probe(renderIdle());
+  it('is a chuff in its first 0.12 s, then a soft high hiss fading', () => {
+    // The chuff is low (a few hundred crossings a second, as the chuff's own), the hiss after it high; the hiss fades out.
+    expect(crossingRate(p.samples, 0, 0.1)).toBeLessThan(2000);
+    expect(crossingRate(p.samples, 0.2, 0.5)).toBeGreaterThan(4000);
+    expect(p.rms(0.15, 0.2)).toBeGreaterThan(0.01);
+    expect(p.rms(0.15, 0.2)).toBeGreaterThan(2 * p.rms(0.65, 0.1));
+  });
+});
+
+describe('GDD-AUD-02 creak sound', () => {
+  const p = probe(renderCreak());
+  it('is a low timber creak around 80 Hz', () => {
+    const low = Math.max(...[70, 80, 90].map((hz) => p.level(hz, 0, 0.35)));
+    expect(low).toBeGreaterThan(0.015);
+    expect(low).toBeGreaterThan(10 * p.level(2500, 0, 0.35));
+  });
+  it('has grit pattering under it: loud clicks over the low part', () => {
+    // The grit is sparse noise clicks: a few 1 ms windows far above the creak's own level there.
+    const windows = Array.from({ length: 600 }, (_, i) => p.rms(0.05 + i * 0.001, 0.001));
+    const typical = [...windows].sort((a, b) => a - b)[300];
+    expect(windows.filter((w) => w > 3 * typical).length).toBeGreaterThanOrEqual(3);
+  });
+  it('lets each grit burst die out before the next one starts: the render is pinned', () => {
+    // A burst never restarts while one still sounds, a rule no statistic of the render shows: the WAV bytes of the render (the sound's seed and numbers, taken from this run).
+    expect(createHash('sha256').update(toWav(renderCreak())).digest('hex')).toBe('bbfa7a393d4752d18bfb3b7bd990d65ff704942259844ad396e434336b13cc17');
+  });
+});
+
+describe('GDD-AUD-02 firebox sound', () => {
+  const p = probe(renderFirebox());
+  it('is an iron bang: loudest at once, then dying fast', () => {
+    expect(p.rms(0, 0.05)).toBeGreaterThan(3 * p.rms(0.3, 0.15));
+    expect(p.level(140, 0, 0.1)).toBeGreaterThan(0.03);
+  });
+});
+
+describe('GDD-AUD-02 armour loop sound', () => {
+  const p = probe(renderArmourLoop());
+  const jumps = Array.from({ length: p.samples.length - 1 }, (_, i) => Math.abs(p.samples[i + 1] - p.samples[i]));
+  it('is exactly 0.8 s long', () => {
+    expect(p.samples.length).toBe(Math.floor(0.8 * SAMPLE_RATE));
+  });
+  it('is a steady hiss at its start, middle and end: noise around 4 kHz', () => {
+    for (const from of [0, 0.35, 0.7]) expect(p.rms(from, 0.1), `from ${from}`).toBeGreaterThan(0.03);
+    expect(crossingRate(p.samples, 0, 0.8)).toBeGreaterThan(5000);
+    expect(p.level(4000, 0, 0.8) + p.level(3800, 0, 0.8) + p.level(4200, 0, 0.8)).toBeGreaterThan(p.level(500, 0, 0.8) + p.level(300, 0, 0.8) + p.level(700, 0, 0.8));
+  });
+  it('has no fade at its ends', () => {
+    expect(p.rms(0.75, 0.05)).toBeGreaterThan(0.5 * p.rms(0.375, 0.05));
+    expect(p.rms(0, 0.05)).toBeGreaterThan(0.5 * p.rms(0.375, 0.05));
+  });
+  it('leads from its last sample into its first as any two neighbours do', () => {
+    const seam = Math.abs(p.samples[p.samples.length - 1] - p.samples[0]);
+    // No bigger a jump than the biggest between neighbouring samples inside it, and, since a raw cut of noise is a jump of two unrelated samples, no bigger than the
+    // jumps are typically (1.5 times their rms).
+    expect(seam).toBeLessThanOrEqual(Math.max(...jumps));
+    expect(seam).toBeLessThanOrEqual(1.5 * Math.sqrt(jumps.reduce((a, j) => a + j * j, 0) / jumps.length));
+  });
+  it('is deterministic', () => {
+    expect(toWav(renderArmourLoop()).equals(toWav(p.samples))).toBe(true);
   });
 });
