@@ -9,6 +9,7 @@ import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
 } from './effects.mjs';
+import { decodedPeak, SHIPPED_PEAK } from './decoded.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'audio', 'sfx');
@@ -73,6 +74,12 @@ for (const [name, samples] of sounds) {
     const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'wav', '-i', 'pipe:0', ...codec, file], { input: wav });
     if (r.status !== 0) {
       console.error(`ffmpeg failed for ${file}: ${r.stderr?.toString() ?? r.error}`);
+      process.exit(1);
+    }
+    // L-123: the file as it plays, not its render; an encoding that comes back over full scale would be clipped by the browser.
+    const peak = decodedPeak(file);
+    if (peak > SHIPPED_PEAK) {
+      console.error(`${file} decodes to a peak of ${peak.toFixed(3)}, over ${SHIPPED_PEAK}: the browser would clip it. Lower the render's peak.`);
       process.exit(1);
     }
     console.log(`wrote ${file}`);

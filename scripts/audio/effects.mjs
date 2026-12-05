@@ -1,7 +1,7 @@
 // GDD-AUD-02: the other sound effects (jump, land, claw, stomp, hilo pickup, life lost, meow, tick, Don Zopilote's hiss, grunt and
 // defeat, GDD-BOS-02, and La Catorce's cycle, her hits and her defeat, GDD-BOS-04), synthesised from code as
 // placeholders until real audio exists (Open Question 9). Each is a mono Float64Array in -0.8 to 0.8 (La Catorce's quieter, by the peak
-// each is given, but for the crash, 0.95, the loudest sound of her fight), under a second long, deterministic (noise is seeded) and fading to silence at the end, but for the armour's loop, which
+// each is given), under a second long, deterministic (noise is seeded) and fading to silence at the end, but for the armour's loop, which
 // has no fade. `scripts/audio/make-sfx.mjs` encodes them.
 import { SAMPLE_RATE } from './ofrenda.mjs';
 
@@ -44,15 +44,16 @@ export const FIREBOX = { duration: 0.45, hz: 140, partials: [1, 1.59, 2.14, 2.65
 export const ARMOUR = { duration: 0.8, render: 0.85, fade: 0.05, hz: 4000, seed: 2333, peak: 0.3 };
 
 /**
- * La Catorce's hits and her defeat (GDD-BOS-04, the main session's readings, Proposed; the lengths are the GDD's). The crash: wood crashing on iron with her whistle cracking, the loudest sound of
- * the fight: a thump at `thump` Hz and a burst of splintering noise (`wood`, `splinters` a second, in the first `woodTau` seconds), over an iron strike (partials of `iron` times `hz`, weighted by `ironAmps`, decaying with
- * `ironTaus`), and a blip of her whistle at `crack` Hz (D5) that breaks up into noise over `crackFor` seconds, all pushed through a saturation of `drive` so that it is dense, and scaled to `peak`.
+ * La Catorce's hits and her defeat (GDD-BOS-04, the main session's readings, Proposed; the lengths are the GDD's). The crash: wood crashing on iron with her whistle cracking, as loud to the ear
+ * as the loudest of Poncho's own sounds: a thump at `thump` Hz and a burst of splintering noise (`wood`, `splinters` a second, in the first `woodTau` seconds), over an iron strike (partials of `iron` times `hz`, weighted by `ironAmps`, decaying with
+ * `ironTaus`), and a blip of her whistle at `crack` Hz (D5) that breaks up into noise over `crackFor` seconds, all pushed through a saturation of `drive` so that it is dense, and scaled to `peak`: dense noise that its encoding
+ * lifts by up to about 1.9 times (MP3), so 0.5 keeps the shipped files under full scale (0.954 measured) (user, 2026-12-05: "Clean, B (Recommended)"), as loud to the ear as Poncho's jump.
  * The clang: a flat strike, partials of `clang` times `hz`, a hard attack and a fast decay with `taus`, no noise. The splinter: sparse crackles (`rate` a second at first, falling with `rateTau`),
  * each a burst of `burst` samples of noise, low-passed at `hz` and decaying with `tau`: dull. The whistle's fall: her whistle's tone gliding an octave down, `from` (A#5, her phase 3 whistle's
  * high note) to `to` (A#4) in exponential steps over the sound, with a breath of `breath` growing to `breathEnd` and the tone fading over its last `fade` seconds. The sigh: noise band-passed from
  * `from` to `to` Hz with a slow `attack` and a decay `tau`. The bell: one stroke, partials of `partials` times `hz` (C5) with the amplitudes `amps`, each decaying with its own of `taus`.
  */
-export const CRASH = { duration: 0.7, thump: 120, thumpTau: 0.07, wood: 9, woodTau: 0.09, splinters: 900, hz: 180, iron: [1, 2.76, 5.4, 8.93], ironAmps: [1, 0.3, 0.25, 0.15], ironTaus: [0.3, 0.2, 0.12, 0.07], crack: 587.33, crackFor: 0.25, drive: 0.5, peak: 0.95 };
+export const CRASH = { duration: 0.7, thump: 120, thumpTau: 0.07, wood: 9, woodTau: 0.09, splinters: 900, hz: 180, iron: [1, 2.76, 5.4, 8.93], ironAmps: [1, 0.3, 0.25, 0.15], ironTaus: [0.3, 0.2, 0.12, 0.07], crack: 587.33, crackFor: 0.25, drive: 0.5, peak: 0.5 };
 export const CLANG = { duration: 0.25, hz: 330, clang: [1, 2.76, 5.4], amps: [1, 0.6, 0.35], taus: [0.06, 0.04, 0.025], peak: 0.55 };
 export const SPLINTER = { duration: 0.45, rate: 700, rateTau: 0.14, burst: 150, hz: 1200, tau: 0.15, peak: 0.5 };
 export const WHISTLE_FALL = { duration: 0.9, from: 932.33, to: 466.16, attack: 0.02, breath: 0.1, breathEnd: 0.6, fade: 0.3, peak: 0.55 };
@@ -461,7 +462,7 @@ const struck = (t, hz, ratios, taus, amps = ratios.map(() => 1)) => ratios.reduc
 
 /**
  * The crash: wood crashing on iron with her whistle cracking. A thump and splintering noise (sparse spikes of noise, each its own size) over the iron's inharmonic strike, and a blip of
- * D5 that gives way to noise, saturated so it is dense (the loudest sound of her fight).
+ * D5 that gives way to noise, saturated so it is dense (as loud to the ear as the loudest of Poncho's own sounds).
  */
 export function renderCrash() {
   const out = buffer(CRASH.duration);

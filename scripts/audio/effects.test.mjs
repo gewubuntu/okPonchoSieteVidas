@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { decodedPeak, hasFfmpeg, SHIPPED_PEAK } from './decoded.mjs';
 import * as effects from './effects.mjs';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
@@ -34,7 +36,7 @@ const probe = (samples) => ({
   },
 });
 
-// The durations are written out from GDD-AUD-02, not read back from the module under test. A fourth entry is a sound's peak where it is not the usual 0.8 (the crash's, 0.95).
+// The durations are written out from GDD-AUD-02, not read back from the module under test.
 const sounds = [
   ['jump', renderJump, 0.15],
   ['land', renderLand, 0.12],
@@ -56,8 +58,8 @@ const sounds = [
   ['brake clang', renderBrakeClang, 0.8],
   ['creak', renderCreak, 0.7],
   ['firebox', renderFirebox, 0.45],
-  // GDD-BOS-04, her hits' and defeat's sounds (phase D4b, the main session's readings, Proposed): the crash is the loudest sound of the fight.
-  ['crash', renderCrash, 0.7, 0.95],
+  // GDD-BOS-04, her hits' and defeat's sounds (phase D4b, the main session's readings, Proposed).
+  ['crash', renderCrash, 0.7],
   ['clang', renderClang, 0.25],
   ['splinter', renderSplinter, 0.45],
   ['whistle fall', renderWhistleFall, 0.9],
@@ -65,7 +67,7 @@ const sounds = [
   ['bell', renderBell, 0.95],
 ];
 
-for (const [name, render, seconds, limit = 0.8] of sounds) {
+for (const [name, render, seconds] of sounds) {
   describe(`GDD-AUD-02 ${name} sound`, () => {
     const p = probe(render());
 
@@ -84,7 +86,7 @@ for (const [name, render, seconds, limit = 0.8] of sounds) {
     });
 
     it('stays within range and is deterministic', () => {
-      expect(p.samples.every((s) => Math.abs(s) <= limit + 1e-9)).toBe(true);
+      expect(p.samples.every((s) => Math.abs(s) <= 0.8 + 1e-9)).toBe(true);
       expect(toWav(render()).equals(toWav(p.samples))).toBe(true);
     });
   });
@@ -298,9 +300,10 @@ describe('GDD-AUD-02 the sounds made before La Catorce\'s are as they were', () 
 });
 
 describe('GDD-AUD-02 La Catorce\'s sounds peak at their levels', () => {
-  // The levels of the plan (Proposed): the loudest sound of her fight is the crash, 0.95 (phase D4b); her cycle's are quieter, and la purga and the idle hiss quietest.
+  // The levels of the plan (Proposed): the crash at 0.5, which its encoding lifts to just under full scale (user, 2026-12-05: "Clean, B (Recommended)"; the shipped files'
+  // own test below); her cycle's at 0.6 or under, and la purga and the idle hiss quietest.
   const levels = [
-    ['crash', renderCrash, 0.95],
+    ['crash', renderCrash, 0.5],
     ['clang', renderClang, 0.55],
     ['splinter', renderSplinter, 0.5],
     ['whistle fall', renderWhistleFall, 0.55],
@@ -453,30 +456,82 @@ describe('GDD-AUD-02 armour loop sound', () => {
   });
 });
 
+// L-123: every committed sound file as it plays, decoded, stays under full scale, so the browser never clips it (the crash's encoding came back 1.85 times its render, GDD-BOS-04).
+// It needs ffmpeg, which `make-sfx.mjs` (the only maker of these files, and needing ffmpeg itself) also runs to refuse such a file; where ffmpeg is missing this test is skipped.
+describe('GDD-AUD-02 shipped sound files', () => {
+  const dir = fileURLToPath(new URL('../../assets/audio/sfx/', import.meta.url));
+  const files = readdirSync(dir).filter((f) => /\.(ogg|mp3|wav)$/.test(f));
+  it('allows full scale less a hair, never more', () => {
+    expect(SHIPPED_PEAK).toBeLessThan(1);
+    expect(SHIPPED_PEAK).toBeGreaterThan(0.95);
+  });
+  it.skipIf(!hasFfmpeg())('reads a decoded peak of either sign', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'peak-')), 'p.wav');
+    writeFileSync(file, toWav(Float64Array.from([0, 0.25, -0.75, 0.5, 0])));
+    expect(decodedPeak(file)).toBeCloseTo(0.75, 3);
+  });
+  it.skipIf(!hasFfmpeg())('every one decodes under full scale', () => {
+    expect(files).toContain('crash.ogg');
+    expect(files).toContain('crash.mp3');
+    for (const f of files) expect(decodedPeak(join(dir, f)), f).toBeLessThanOrEqual(SHIPPED_PEAK);
+  });
+});
+
 // GDD-BOS-04, GDD-AUD-02: La Catorce's hits' and defeat's sounds (phase D4b, the main session's readings, Proposed). Measured on the samples (L-011); the notes, the lengths and the
-// peaks are the GDD's and the plan's, written out here. The loudest 50 ms window's rms of a sound, stepping 5 ms.
+// peaks are the GDD's and the plan's, written out here. How loud a sound is to the ear: its loudest 50 ms window's rms, stepping 5 ms, after the K-weighting of loudness meters
+// (ITU-R BS.1770: a high shelf of +4 dB from about 1.7 kHz and a high-pass at 38 Hz, worked out for this sample rate), so that a dense noise and a pure tone are compared as heard.
+const biquad = (b0, b1, b2, a1, a2) => {
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  return (x) => {
+    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    [x2, x1, y2, y1] = [x1, x, y1, y];
+    return y;
+  };
+};
+const kWeight = (samples) => {
+  const fs = SAMPLE_RATE;
+  // The shelf.
+  const A = 10 ** (3.999843853973347 / 40);
+  let w0 = (2 * Math.PI * 1681.974450955533) / fs;
+  let al = Math.sin(w0) / (2 * 0.7071752369554196);
+  let c = Math.cos(w0);
+  const r = 2 * Math.sqrt(A) * al;
+  const s0 = A + 1 - (A - 1) * c + r;
+  const shelf = biquad((A * (A + 1 + (A - 1) * c + r)) / s0, (-2 * A * (A - 1 + (A + 1) * c)) / s0, (A * (A + 1 + (A - 1) * c - r)) / s0, (2 * (A - 1 - (A + 1) * c)) / s0, (A + 1 - (A - 1) * c - r) / s0);
+  // The high-pass.
+  w0 = (2 * Math.PI * 38.13547087602444) / fs;
+  al = Math.sin(w0) / (2 * 0.5003270373238773);
+  c = Math.cos(w0);
+  const h0 = 1 + al;
+  const high = biquad((1 + c) / 2 / h0, -(1 + c) / h0, (1 + c) / 2 / h0, (-2 * c) / h0, (1 - al) / h0);
+  return Float64Array.from(samples, (x) => high(shelf(x)));
+};
 const loudest = (samples) => {
-  const p = probe(samples);
+  const p = probe(kWeight(samples));
   let best = 0;
   for (let from = 0; from + 0.05 <= samples.length / SAMPLE_RATE; from += 0.005) best = Math.max(best, p.rms(from, 0.05));
   return best;
 };
 
-describe('GDD-AUD-02 crash sound, the loudest of the fight', () => {
+describe('GDD-AUD-02 crash sound, as loud as the loudest of Poncho\'s own', () => {
   const p = probe(renderCrash());
   // Every render in the module (her cycle's, Poncho's, the boss's) and the ofrenda's, except the crash: every sound that can play in 3-4.
   const others = [...Object.entries(effects).filter(([name, f]) => /^render[A-Z]/.test(name) && typeof f === 'function' && name !== 'renderCrash').map(([name, f]) => [name, f]), ['renderOfrenda', renderOfrenda]];
-  it('is louder than every other render, by its loudest 50 ms window', () => {
+  it('is as loud to the ear as the jump, the loudest of the rest, and louder than every other', () => {
     // Sanity on the list: it holds Poncho's, the boss's, her cycle's and the ofrenda's.
     const names = others.map(([name]) => name);
     for (const name of ['renderJump', 'renderBossDefeat', 'renderBrakeClang', 'renderArmourLoop', 'renderOfrenda', 'renderBell']) expect(names, name).toContain(name);
+    expect(others.length).toBeGreaterThanOrEqual(25);
     const crash = loudest(p.samples);
-    // Measured: the crash's loudest 50 ms window and the next loudest sound's, written in the report.
+    // Measured (K-weighted): the crash 0.530 and the jump 0.551, then the hilo 0.417. The jump is the loudest of the rest; the crash is within a twentieth of it and over every other
+    // by a fifth.
     const rest = others.map(([name, f]) => [name, loudest(f())]).sort((a, b) => b[1] - a[1]);
-    expect(rest.length).toBeGreaterThanOrEqual(25);
-    for (const [name, level] of rest) expect(crash, name).toBeGreaterThan(level);
-    // And by a margin that is heard: a tenth over the next loudest.
-    expect(crash).toBeGreaterThan(1.1 * rest[0][1]);
+    expect(rest[0][0]).toBe('renderJump');
+    expect(crash).toBeGreaterThan(0.95 * rest[0][1]);
+    for (const [name, level] of rest.slice(1)) expect(crash, name).toBeGreaterThan(1.2 * level);
   });
   it('is broadband: wood and iron, not a tone', () => {
     // A band is five neighbouring frequencies, a tenth of its centre apart, so that one bin of noise does not stand for it (as the purga's test measures).
@@ -563,7 +618,7 @@ describe('GDD-AUD-02 La Catorce\'s hits\' and defeat\'s renders are pinned', () 
   // The WAV bytes of each render (the sound's seeds and numbers, taken from this run), for the rules no statistic of a render shows: a burst that never restarts while one still sounds,
   // the sparse spikes' chance, a filter's state. A deliberate retune of a sound changes its hash here, and only here.
   const pinned = {
-    renderCrash: ['d0f1a94e63760e029e3190c905da0d5c4001763eea8dd1cc046b15810a3cac27', renderCrash],
+    renderCrash: ['3db4ee84874acf1e42bfd8b1510198323a0747a31a4488cf80174add7ec9882a', renderCrash],
     renderClang: ['f7b12b5da5404da3cc8f486eff4e95a8db7b083d1e5bf2de2c234a1333db597b', renderClang],
     renderSplinter: ['8f69644f1b351ca3b46ebf2fb4c00789f9532ee396f506786093f594fb61d19a', renderSplinter],
     renderWhistleFall: ['ab7f3db9cb32cf88ad25368d96fa42c43665b89f2fbfda12d27c2b9ded7801c5', renderWhistleFall],
