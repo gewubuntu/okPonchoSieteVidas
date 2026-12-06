@@ -141,6 +141,38 @@ describe('GDD-MOV-08 reach', () => {
     expect(best).toBeCloseTo(104.8, 1);
   });
 
+  it('a jump from the floor, one kick and a glide back return to a lone wall 76.1 px up at best; without the glide he lands first', () => {
+    const floored: World = { solidTile: (tx, ty) => tx >= 20 || ty >= FLOOR_ROW };
+    const floorY = FLOOR_ROW * TILE;
+    /**
+     * Standing flush at the wall, pressing toward it throughout: jump held `first` steps, let go `gap`, then held. His height over the
+     * floor on the first step after the kick he is flush at the wall again, and that step counted from the kick's; 0 if he lands first.
+     */
+    const back = (first: number, gap: number, glide: boolean): { up: number; at: number } => {
+      const ab: Abilities = { wallCling: true, glide };
+      let s = spawn(FLUSH_R, floorY);
+      let kick = -1;
+      for (let i = 0; i < 600; i++) {
+        s = step(s, { move: 1, jumpHeld: i < first || i >= first + gap }, floored, ab);
+        if (s.grounded) break;
+        if (kick < 0 && s.takeoff === 'kick') kick = i;
+        else if (kick >= 0 && s.x === FLUSH_R) return { up: floorY - s.y, at: i - kick };
+      }
+      return { up: 0, at: -1 };
+    };
+    const best = (glide: boolean): number => {
+      let top = 0;
+      for (let first = 1; first <= 40; first++) for (let gap = 1; gap <= 12; gap++) top = Math.max(top, back(first, gap, glide).up);
+      return top;
+    };
+    const held17 = back(17, 1, true);
+    expect(held17.up).toBeCloseTo(76.1, 1);
+    expect(held17.at).toBe(42);
+    expect(best(true)).toBeCloseTo(76.1, 1);
+    expect(best(true) / TILE).toBeCloseTo(4.75, 2);
+    expect(best(false)).toBe(0);
+  });
+
   it('two facing walls are a ladder: the gain a kick by width, with the glide and without', () => {
     // 39.25 and 11.25 are printed to two decimals: to one they would sit on the rounding's edge.
     const glide: [number, number, number][] = [[1, 48.3, 17], [2, 48.3, 17], [3, 48.1, 18], [4, 39.25, 26], [5, 29.9, 34], [6, 20.6, 42], [7, 11.25, 50], [8, 1.9, 58]];

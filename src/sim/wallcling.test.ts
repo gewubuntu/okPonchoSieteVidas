@@ -142,7 +142,10 @@ describe('GDD-MOV-08 wall kick', () => {
     let s = step(atWall(60), jump(-1), walled, CLING);
     s = run(s, jump(0), 30);
     const before = s;
-    s = run({ ...s, x: FLUSH, vx: 0, vy: 60 }, jump(-1), 1);
+    // Back at the wall with the side freed, so that only the held button refuses the kick (one kick for each side would refuse it too).
+    const back: PlayerState = { ...s, x: FLUSH, vx: 0, vy: 60 };
+    delete back.kickedSide;
+    s = run(back, jump(-1), 1);
     expect(s.vy).toBeGreaterThan(0); // still held: no second kick
     expect(before.jumpWasHeld).toBe(true);
   });
