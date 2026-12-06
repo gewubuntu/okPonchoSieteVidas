@@ -1239,7 +1239,7 @@ describe('GDD-WLD-15 an empty cart comes back', () => {
     let phase: 'ride' | 'off' | 'hop' | 'stand' | 'leave' = 'ride';
     let since = 0;
     const T: number[] = [];
-    const states = play(lvl, riding(lvl, 16), 700, (i, s) => {
+    const states = play(lvl, riding(lvl, 16), 700, (_i, s) => {
       since++;
       const next = (p: typeof phase) => {
         phase = p;
@@ -1252,7 +1252,6 @@ describe('GDD-WLD-15 an empty cart comes back', () => {
       if (phase === 'off') return right;
       if (phase === 'hop') return { move: Math.abs(304 - s.player.x) > 4 ? Math.sign(304 - s.player.x) : 0, jumpHeld: since === 1 || (!s.player.grounded && s.player.vy < 0) };
       if (phase === 'leave') return right;
-      void i;
       return idle;
     });
     for (let i = 1; i < states.length; i++) if (inCart(lvl, states[i - 1]!) && !inCart(lvl, states[i]!) && states[i]!.carts[0]!.phase === 'stopped') T.push(i);
