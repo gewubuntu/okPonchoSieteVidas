@@ -1,7 +1,8 @@
 // GDD-BOS-04, "The return": a cart that left its rail is back at its start `CATORCE.cartReturnSteps` after it left, and for the last `CATORCE.hoistSteps` of them it is
-// drawn coming down on the hoist's chain and is not yet a floor (`floorOf` in `cart.ts` is already null while it is gone: the simulation changes nothing). The look is the
-// main session's reading, Proposed (user, 2026-12-06: "Chain only while lowering"): a chain from the roof's tie beam over the cart's start, a hook and a sling at its foot,
-// and the cart lowered straight down onto its rail, slowing as it lands. Pure, no Phaser: the scene draws what this says.
+// drawn coming down on the hoist's chain and is not yet a floor (`floorOf` in `cart.ts` is already null while it is gone: the simulation changes nothing). The look is
+// Decided (user, 2026-12-06: "Chain only while lowering (Recommended)"): a chain from the roof's tie beam over the cart's start lowers the cart straight down onto its
+// rail, slowing as it lands, then goes back up out of sight; the drawing's details (the sling, the sizes, the ease) are the main session's readings, Proposed. Pure, no
+// Phaser: the scene draws what this says.
 import { ART_SCALE, CART, CATORCE, CATORCE_FX } from '../config/tuning';
 import { railGround, type CartState, type Rail } from '../sim/cart';
 import type { Level, RunState } from '../sim/run';
