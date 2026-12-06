@@ -1810,3 +1810,232 @@ test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that a quit re
   // Only the new scene's own hiss is in the sound manager, and it is not playing: the old one was stopped and removed.
   expect(await loops(page)).toEqual([{ key: 'sfx-armour', playing: false, loop: true, volume: 1, starts: 0 }]);
 });
+
+// GDD-BOS-04, "The return" (phase H1b): a cart that left its rail is back 180 steps after, and for the last 30 it is drawn coming down on the hoist's chain (the main session's
+// reading, Proposed: `src/ui/hoist.ts`). The cart's box top is 112 - 57 * (1 - age / 30)^2 (112 the top of a cart at rest, 57 from there to the sling's top under the tie beam, y 45),
+// its sling (32 x 10) right above it, the chain from the beam down to the sling's top; the cart back, the empty sling goes up in 12 steps from its top at 102 to the beam.
+/** One cart, its hoist and its sling particles, read together right after a step (L-033). */
+type HoistSeen = { cart: CartRead; hoist: ReturnType<PonchoDebug['hoistDrawn']>[number]; slings: Particle[] };
+
+/**
+ * Her phase 1 afresh, the cart of rail `which` rolling 6 steps (its last look is a rolling one, which the hoist must not draw it in), then set gone with its count at 149,
+ * and stepped by each entry of `counts` in turn, read after each (and drawn at half and the whole way between that step and the one before). All in one evaluate (L-042).
+ */
+async function hoisted(page: Page, which: number, counts: number[]): Promise<{ rolling: string | undefined; seen: HoistSeen[]; alpha: HoistSeen[] }> {
+  return page.evaluate(
+    ({ rail, steps }) => {
+      const d = window.__PONCHO__!;
+      d.setCatorce(0);
+      d.setCart(rail, 'rolling', 16);
+      d.step(6);
+      const rolling = d.carts()[rail]!.look;
+      d.setCart(rail, 'gone', 0, 149);
+      const read = () => ({ cart: d.carts()[rail]!, hoist: d.hoistDrawn()[rail]!, slings: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'sling') });
+      const seen: HoistSeen[] = [];
+      const alpha: HoistSeen[] = [];
+      for (const n of steps) {
+        d.step(n);
+        seen.push(read());
+        // The same step drawn at half and at the whole way between it and the one before (`drawAt`), read right after it.
+        d.drawAt(0.5);
+        alpha.push(read());
+        d.drawAt(1);
+        alpha.push(read());
+      }
+      return { rolling, seen, alpha };
+    },
+    { rail: which, steps: counts },
+  );
+}
+const close = (v: number | undefined, to: number) => expect(v).toBeCloseTo(to, 2);
+
+test("GDD-BOS-04 catorce: a gone cart comes down on the hoist's chain over its start, slowing, and the empty sling goes back up", async ({ page }) => {
+  const errors = await arena(page);
+  // Ages 0 (the first step of the count 150), 15, 29, then the step it is back (waiting), the sling's age 11 and the step after, when it is gone.
+  const { rolling, seen } = await hoisted(page, 0, [1, 15, 14, 1, 11, 1]);
+  expect(['rolling0', 'rolling1']).toContain(rolling);
+  const [a0, a15, a29, back, up11, gone] = [0, 1, 2, 3, 4, 5].map((i) => seen[i]!);
+  if (!a0 || !a15 || !a29 || !back || !up11 || !gone) throw new Error('six reads expected');
+  // Age 0: in its stopped look, its chock not yet under its wheel (user, 2026-12-06: "No chock in the air (Recommended)"), mirrored (rail 0 rolls left), at the tie beam, y 55 to 71 across x 176 to 208; no hook's chain yet (the hook is at the beam); the sling right over it,
+  // y 45 to 55, behind the cart's back layer (2.5).
+  expect(a0.cart).toMatchObject({ phase: 'gone', hoist: true, x: 176, y: 55, w: 32, h: 16, flip: true, look: 'stopped' });
+  expect(a0.hoist.sling).toMatchObject({ x0: 176, x1: 208, y0: 45, y1: 55, depth: 2.45 });
+  expect(a0.hoist.sling!.depth).toBeLessThan(a0.cart.layers!.back);
+  expect(a0.hoist.chain).toBeNull();
+  expect(a0.slings).toEqual([]);
+  // Age 15: lifted 57 x 0.25 = 14.25 over its rest (y 97.75), its sling's top at 87.75, the chain 3 px wide from the beam (45) to it.
+  close(a15.cart.y, 97.75);
+  expect(a15.cart).toMatchObject({ phase: 'gone', hoist: true, x: 176, w: 32, h: 16, flip: true, look: 'stopped' });
+  close(a15.hoist.sling!.y0, 87.75);
+  close(a15.hoist.sling!.y1, 97.75);
+  close(a15.hoist.chain!.x0, 190.5);
+  close(a15.hoist.chain!.x1, 193.5);
+  close(a15.hoist.chain!.y0, 45);
+  close(a15.hoist.chain!.y1, 87.75);
+  expect(a15.hoist.chain!.depth).toBe(2.45);
+  // Age 29, its last step: 57 / 900 above its rest (it slows as it lands).
+  close(a29.cart.y, 112 - 57 / 900);
+  expect(a29.cart.hoist).toBe(true);
+  // The step it is back: waiting at its start, its box as a cart's (no hoist), the sling off the cart; the empty sling born (age 0) with its top at 102 - 57 / 144 = 101.604
+  // and the chain from the beam to it, its crop in whole art px (56.604 x 4 = 226.4 rows, 226 shown: 56.5 px).
+  expect(back.cart.phase).toBe('waiting');
+  expect(back.cart.hoist).toBeUndefined();
+  expect(back.cart.look).toBe('standing'); // its chock under its wheel again, once it is down
+  expect(back.cart.y).toBe(120); // its floor box's top, 8 px under its rim's top (112), as for every waiting cart
+  expect(back.hoist.sling).toBeNull();
+  expect(back.slings).toHaveLength(1);
+  expect(back.slings[0]).toMatchObject({ kind: 'sling', look: 'sling', x0: 176, x1: 208, depth: 2.45 });
+  close(back.slings[0]!.y0, 101.604);
+  close(back.hoist.chain!.y1, 101.604);
+  close(back.hoist.chain!.y0, 45.104);
+  // The sling's age 11, its last: its top at the beam (45) and no chain left; the step after, no sling and no chain.
+  expect(up11.slings).toHaveLength(1);
+  close(up11.slings[0]!.y0, 45);
+  expect(up11.hoist.chain).toBeNull();
+  expect(gone.slings).toEqual([]);
+  expect(gone.hoist).toEqual({ chain: null, sling: null });
+  expect(errors).toEqual([]);
+});
+
+test("GDD-BOS-04 catorce: rail 1's cart comes down on its own hoist, not mirrored", async ({ page }) => {
+  const errors = await arena(page);
+  const { rolling, seen } = await hoisted(page, 1, [16]);
+  expect(['rolling0', 'rolling1']).toContain(rolling);
+  // Age 15 on the right rail (it rolls right, its start at x 272 to 304, middle 288): the cart's x 272, not mirrored, the chain over its middle, x 286.5 to 289.5.
+  expect(seen[0]!.cart).toMatchObject({ phase: 'gone', hoist: true, x: 272, w: 32, h: 16, flip: false, look: 'stopped' });
+  close(seen[0]!.cart.y, 97.75);
+  close(seen[0]!.hoist.chain!.x0, 286.5);
+  close(seen[0]!.hoist.chain!.x1, 289.5);
+  expect(seen[0]!.hoist.sling).toMatchObject({ x0: 272, x1: 304 });
+  expect(errors).toEqual([]);
+});
+
+test('GDD-BOS-04 catorce: the hoisted cart is drawn between two steps', async ({ page }) => {
+  await arena(page);
+  const { alpha } = await hoisted(page, 0, [1, 15]);
+  const [half, whole] = alpha.slice(-2);
+  if (!half || !whole) throw new Error('two reads expected');
+  // Age 15's draw at 0.5 of the way from age 14's pose (112 - 57 x (16 / 30)^2 = 95.787) to its own (97.75), halfway: 96.768, its chain's bottom 10 above it (the sling's height).
+  close(half.cart.y, 96.768);
+  expect(half.cart.hoist).toBe(true);
+  close(half.hoist.chain!.y1, half.cart.y! - 10);
+  close(half.hoist.sling!.y0, half.cart.y! - 10);
+  // At 1 the step's own pose again.
+  close(whole.cart.y, 97.75);
+  close(whole.hoist.chain!.y1, 87.75);
+});
+
+test("GDD-BOS-04 catorce: a hoist runs through the game's own frames, and the sling goes up after it", async ({ page }) => {
+  test.setTimeout(60_000);
+  await arena(page);
+  // The cart gone with its count at 140 (10 steps before the hoist), her phase 1 afresh and Poncho on home, 40 steps from her charge reaching him: the game resumed in the same
+  // call. The hoist lasts 30 steps and the sling 12, more than the 5 a frame can catch up (L-042), so each is seen on some frame.
+  const seen = await page.evaluate(
+    () =>
+      new Promise<{ lowering: HoistSeen | null; back: HoistSeen | null; frames: number }>((resolve) => {
+        const d = window.__PONCHO__!;
+        d.setCatorce(0);
+        d.step(1);
+        d.setCart(0, 'rolling', 16);
+        d.step(6);
+        d.setCart(0, 'gone', 0, 140);
+        let lowering: HoistSeen | null = null;
+        let seenFrames = 0;
+        const read = () => ({ cart: d.carts()[0]!, hoist: d.hoistDrawn()[0]!, slings: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'sling') });
+        const tick = () => {
+          seenFrames++;
+          const now = read();
+          // Lowering: the cart drawn by the hoist and its sling shown, in the same callback (L-033).
+          if (!lowering && now.cart.hoist && now.hoist.sling) lowering = now;
+          // Back: waiting, and the empty sling drawn.
+          if (lowering && now.cart.phase === 'waiting' && now.slings.length > 0) return resolve({ lowering, back: now, frames: seenFrames });
+          if (seenFrames > 900) return resolve({ lowering, back: null, frames: seenFrames });
+          requestAnimationFrame(tick);
+        };
+        d.pause(false);
+        requestAnimationFrame(tick);
+      }),
+  );
+  expect(seen.lowering).not.toBeNull();
+  expect(seen.lowering!.cart).toMatchObject({ phase: 'gone', hoist: true, look: 'stopped', w: 32, h: 16 });
+  expect(seen.back).not.toBeNull();
+  expect(seen.back!.cart.phase).toBe('waiting');
+  expect(seen.back!.hoist.sling).toBeNull();
+  expect(seen.back!.slings).toHaveLength(1);
+});
+
+test("GDD-BOS-04 catorce: each rail's empty sling lifts its own chain", async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = await arena(page);
+  // Two slings at once: rail 1's cart back 10 steps before rail 0's (counts 159 and 149), read 2 steps after rail 0's (its sling's age 1, hook top 102 - 57 x (2 / 12)^2 =
+  // 100.417; rail 1's, age 11, at the beam): the chain over rail 0's start (x 190.5 to 193.5) is rail 0's, and rail 1's has none.
+  const two = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.setCart(0, 'gone', 0, 149);
+    d.setCart(1, 'gone', 0, 159);
+    d.step(32);
+    return { hoist: d.hoistDrawn(), slings: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'sling').map((p) => ({ x0: p.x0, y0: p.y0 })), carts: d.carts().map((c) => c.phase) };
+  });
+  expect(two.carts).toEqual(['waiting', 'waiting']);
+  expect(two.slings).toHaveLength(2);
+  expect(two.hoist[1]!.chain).toBeNull();
+  close(two.hoist[0]!.chain!.x0, 190.5);
+  close(two.hoist[0]!.chain!.y1, 100.417);
+  // A piece of another kind of the same rail's index ahead of the sling in the list (the halves of rail 0's cart that broke the step before rail 1's cart is back, both indexed 0 and
+  // 1): rail 1's chain is still its sling's (x 286.5 to 289.5, hook top 101.604), not a half's.
+  const halves = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(205);
+    d.setCart(0, 'rolling', 16);
+    d.setCart(1, 'gone', 0, 122);
+    let n = 0;
+    while (n < 100 && d.carts()[1]!.phase !== 'waiting') {
+      d.step(1);
+      n++;
+    }
+    return { n, hoist: d.hoistDrawn()[1]!, kinds: d.catorceFxDrawn()!.particles.map((p) => p.kind).filter((k) => k !== 'puff'), cart0: d.carts()[0]!.phase };
+  });
+  // (her charge's puffs apart)
+  expect(halves.kinds).toEqual(['half', 'half', 'sling']);
+  expect(halves.cart0).toBe('gone');
+  close(halves.hoist.chain!.x0, 286.5);
+  close(halves.hoist.chain!.y1, 101.604);
+  expect(errors).toEqual([]);
+});
+
+// GDD-BOS-04 phase H2, GDD-AUD-02: the hoist's chain rattle (the main session's reading, Proposed), through the audio system, read as the cycle's are: what `sfx()` logs and `sfxPlayed()` hands to it
+// (rate 1 and the default Effects volume, 1), one debug step at a time in one task (L-042).
+test('GDD-BOS-04 3-4 the hoist rattles as it begins, through the audio system', async ({ page }) => {
+  await arena(page);
+  const seen = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.pause(true);
+    d.setCart(0, 'rolling', 16);
+    d.step(6);
+    // Gone with its count at 148: the next step is count 149 (no hoist yet), the one after it count 150, the hoist's first.
+    d.setCart(0, 'gone', 0, 148);
+    const read = () => {
+      const from = d.sfx().length;
+      const playedFrom = d.sfxPlayed().length;
+      d.step(1);
+      return { log: d.sfx().slice(from), played: d.sfxPlayed().slice(playedFrom), cart: d.carts()[0]!.phase };
+    };
+    const before = read();
+    const first = read();
+    // The hoist's other 29 steps (count 151 to 179), the step it is back (180, rest 29) and the one after it.
+    const rest = Array.from({ length: 31 }, read);
+    return { before, first, rest };
+  });
+  expect(seen.before.log).not.toContain('rattle');
+  expect(seen.before.played.filter((p) => p.key === 'sfx-rattle')).toEqual([]);
+  expect(seen.first.log).toEqual(['rattle']);
+  expect(seen.first.played).toEqual([{ key: 'sfx-rattle', rate: 1, volume: 1 }]);
+  expect(seen.rest.flatMap((r) => r.log)).not.toContain('rattle');
+  expect(seen.rest.flatMap((r) => r.played).filter((p) => p.key === 'sfx-rattle')).toEqual([]);
+  // The hoist did run its 30 steps: the cart was gone through its last 29 (rest 0 to 28), and back (waiting) on the step after the last (rest 29).
+  expect(seen.rest.slice(0, 29).map((r) => r.cart)).toEqual(Array(29).fill('gone'));
+  expect(seen.rest[29]!.cart).toBe('waiting');
+});

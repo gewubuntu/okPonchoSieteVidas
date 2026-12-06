@@ -10,6 +10,9 @@
 // to GDD-ART-05 for a broken cart's halves).
 // And her defeat's polish (GDD-BOS-04, "Her defeat", user, 2026-12-03: "go ahead with D3d"): the steam that rises from her valve, three round puffs growing, mist white with a
 // steel shade on the lower right, the last fading by a checker (a drawn-only effect, GDD-ART-05), not outlined.
+// And the carts' hoist (GDD-BOS-04, "The return", user, 2026-12-06: "go ahead with the hoist"; designed without reference images, "Design it, show me (Recommended)"): the chain it
+// lowers a cart on, a strip of iron links hung from the tie beam, and the sling at its foot, an open hook with two short chains down to the cart's rim. The shed's iron, iron dark with
+// steel on the upper left of what the light catches (GDD-ART-05), scenery nothing touches, so not outlined, like the trusses' dust.
 import { ellipse, Grid, rect } from './raster.mjs';
 import { paste, scaled, OUTLINE } from './enemies1/kit.mjs';
 import { COLD_FLAME, COLD_FLAME_DEEP, STUD_TOP, STUDS, W3 } from './catorce.mjs';
@@ -56,6 +59,10 @@ const FAMILIES = [
   { name: 'steam0', n: 1, w: 6, h: 6 },
   { name: 'steam1', n: 1, w: 8, h: 8 },
   { name: 'steam2', n: 1, w: 10, h: 10 },
+  // The carts' hoist, appended under those: the chain, 3 x 64 game px, a link face-on and one edge-on every `CATORCE_FX.hoist.link` px down from the top (the scene shows as much of it
+  // as hangs between the tie beam and the hook), and the sling, 32 x 10: the hook at the top middle, two short chains from its foot to the cart's two top corners.
+  { name: 'chain', n: 1, w: 3, h: 64 },
+  { name: 'sling', n: 1, w: 32, h: 10 },
 ];
 /** A family's frame names: `names` where it has its own, else the name, with the frame's index unless there is one. */
 const namesOf = ({ name, n, names }) => names ?? (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name}${i}`));
@@ -438,6 +445,38 @@ function steam(size, fade) {
   return g;
 }
 
+/**
+ * The hoist's chain, 6 x 128 drawing px (3 x 64 game px): from the top a link face-on (an oval ring 6 x 4 drawing px, 3 x 2 game px, its middle clear, a steel pixel at its
+ * upper left) and then one edge-on (a bar 2 x 4 drawing px in the middle column), 8 drawing px (`CATORCE_FX.hoist.link`, 4 game px) to the period, so the strip has no gap and a chain
+ * cut from the top always starts with a link face-on.
+ */
+function chain() {
+  const link = ['.SIII.', 'II..II', 'II..II', '.IIII.', '..II..', '..II..', '..II..', '..II..'];
+  return fromRows(Array.from({ length: 16 }, () => link).flat(), { S: STEEL, I: IRON });
+}
+
+/**
+ * The hoist's sling, 64 x 20 drawing px (32 x 10 game px): an open hook 8 x 10 drawing px (4 x 5 game px) at the top middle, columns 28 to 35, its eye (a ring with its middle clear) on
+ * the top row to meet the chain, its shank down to a bowl that curves up on the right; from its two feet (columns 29 and 30, 33 and 34 of row 9) a chain runs out and down to each side,
+ * 2 drawing px thick, in four dashes of 7 columns that step down 2 rows each, a steel pixel at the upper left of each dash, and drops the last 2 rows (a game px) at the cell's bottom
+ * corners, game columns 1 and 30 (the rim's ends on the vagoneta, measured in `catorce-fx.test.mjs`). Iron dark and steel, the light from the upper left.
+ */
+function sling() {
+  const g = fromRows(['..SSII..', '.SI..II.', '.SI..II.', '..IIII..', '...II...', '...II...', '...II...', '..IIII..', '.SI..II.', '.II..II.', ...Array(10).fill('')].map((row) => (row === '' ? '.'.repeat(64) : '.'.repeat(28) + row + '.'.repeat(28))), { S: STEEL, I: IRON });
+  for (let dash = 0; dash < 4; dash++) {
+    // The left chain's dash, from the hook's left foot (column 29) out: 7 columns, its upper left steel; the right chain is its mirror, its steel at the dash's left end too.
+    const x0 = 29 - 7 * dash - 6;
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < 7; i++) {
+        g.set(x0 + i, 10 + 2 * dash + row, row === 0 && i === 0 ? STEEL : IRON);
+        g.set(63 - (x0 + i), 10 + 2 * dash + row, row === 0 && i === 6 ? STEEL : IRON);
+      }
+    }
+  }
+  for (const x of [2, 3, 60, 61]) for (const y of [18, 19]) g.set(x, y, IRON);
+  return g;
+}
+
 /** One frame by name, in its cell. */
 function drawFrame(name) {
   const legend = { A: AMBER, M: MIST };
@@ -495,6 +534,8 @@ function drawFrame(name) {
     case 'steam0': return steam(12, false);
     case 'steam1': return steam(16, false);
     case 'steam2': return steam(20, true);
+    case 'chain': return chain();
+    case 'sling': return sling();
     default: {
       // The three studs all mist white (no steel shade), each with a glint a row above its middle.
       const g = new Grid(STUDS_AT.w, STUDS_AT.h);

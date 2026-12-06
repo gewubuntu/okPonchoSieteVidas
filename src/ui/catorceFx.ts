@@ -13,14 +13,15 @@ import type { Level, RunState } from '../sim/run';
 import type { ShakeDef } from '../sim/shake';
 import { catorcePose, catorceSlammed } from './catorcePose';
 import { CATORCE_FX_FRAMES, lookOffset, type CatorceFxLook } from './catorceLooks';
+import { hoistPose, slingRest, slingRise } from './hoist';
 import { BUFFER_SIZE, RAIL_ART } from './railLook';
 
-export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit' | 'impact' | 'plank' | 'nail' | 'coal' | 'shard' | 'half' | 'steam';
+export type CatorceFxKind = 'ring' | 'puff' | 'brake' | 'dust' | 'shoe' | 'mote' | 'grit' | 'impact' | 'plank' | 'nail' | 'coal' | 'shard' | 'half' | 'steam' | 'sling';
 
 /** One particle. */
 export interface CatorceFx {
   readonly kind: CatorceFxKind;
-  /** Where it was born: its middle (dust, a shoe, a grain of grit, the burst's pieces, the coal ring and a half: its bottom middle). */
+  /** Where it was born: its middle (dust, a shoe, a grain of grit, the burst's pieces, the coal ring and a half: its bottom middle; a sling: its hook's top at rest). */
   readonly x: number;
   readonly y: number;
   /** Its speed in px/s. */
@@ -30,7 +31,7 @@ export interface CatorceFx {
   readonly age: number;
   /** The way it faces, or flies, or drifts (a half: the way its cart rolled). */
   readonly dir: 1 | -1;
-  /** Its index in its burst (a half: 0 the screen's left one, 1 the right one; an impact: its cart's rail). */
+  /** Its index in its burst (a half: 0 the screen's left one, 1 the right one; an impact: its cart's rail; a sling: its cart's rail). */
   readonly i: number;
 }
 
@@ -47,11 +48,11 @@ const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT, burst: BURST, shards
 /**
  * How many steps each kind lives: a shoe lies until a lost life, a grain of grit ends at the floor, a brake spark too (a life bounds its table's), the
  * impact star one step (the hit's frame), the burst's pieces, the coal ring and the shards by their tables, a half at the floor, a puff of steam at the top of the
- * screen (`stepCatorceFx`) or by its life.
+ * screen (`stepCatorceFx`) or by its life, an empty sling when it is up at the tie beam (`hoist.riseSteps`).
  */
 const LIFE: Record<CatorceFxKind, number> = {
   ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life, shoe: Infinity, mote: TRUSS.life, grit: Infinity,
-  impact: 1, plank: BURST.life, nail: BURST.life, coal: COAL.life, shard: SHARDS.life, half: Infinity, steam: STEAM.life,
+  impact: 1, plank: BURST.life, nail: BURST.life, coal: COAL.life, shard: SHARDS.life, half: Infinity, steam: STEAM.life, sling: CATORCE_FX.hoist.riseSteps,
 };
 /** The frames the coal ring goes through, a new one every `coal.frame` steps. */
 const COALS = ['coal0', 'coal1', 'coal2'] as const;
@@ -266,6 +267,13 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
       for (const i of [0, 1]) fresh.push({ kind: 'half', x: c.box.x0 + (i + 0.5) * (c.box.x1 - c.box.x0) / 2, y: c.box.y1, vx: 0, vy: c.vy, age: 0, dir: c.dir, i });
     }
   }
+  // The carts' hoist (GDD-BOS-04, "The return"): a cart that was hoisting and is back, the step in play before and after (a lost life puts every cart back at once, on a step
+  // that is not in play before, and is no hoist's end), sends its empty sling up to the tie beam: born where its hook hung at rest, over the cart's start.
+  if (before.phase === 'playing' && after.phase === 'playing' && before.carts && after.carts) {
+    level.rails?.forEach((rail, i) => {
+      if (hoistPose(level, i, before.carts![i]!) && after.carts![i]!.phase === 'waiting') fresh.push({ kind: 'sling', ...slingRest(rail), vx: 0, vy: 0, age: 0, dir: rail.dir, i });
+    });
+  }
   // (An impact lives one step, `LIFE.impact`, so every impact in `grown` has aged out: the first test of the held cart covers it.)
   for (const hit of grown.filter((p) => p.kind === 'impact')) {
     for (let i = 0; i < BURST.planks + BURST.nails; i++) {
@@ -292,7 +300,8 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
  * rise from where they were born; a brake spark flies and falls (its frame dims after 10 steps); the dust drifts outwards on the floor. A shoe
  * drops `shoe.drop` px to the floor in `shoe.fallSteps` steps and lies; a mote falls and drifts sideways, its second frame from `truss.frame`; a grain falls.
  * The impact star stays at the middle of the overlap; the coal ring stays on her roof, a frame every `coal.frame` steps; a plank, a nail and a shard fly at
- * their speed across and fall (`fallY`); a half drops straight down. A puff of steam rises from where it was born, its frame by its age (`steam.frames`).
+ * their speed across and fall (`fallY`); a half drops straight down. A puff of steam rises from where it was born, its frame by its age (`steam.frames`). An empty sling
+ * (its look's top middle is its hook's top, `y`) goes up from where it hung at rest to the tie beam (`slingRise`).
  */
 export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y: number; flip: boolean } {
   const rise = (p.vy * p.age) / TICK_HZ;
@@ -305,6 +314,7 @@ export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y
   if (p.kind === 'impact') return { look: 'star', x: p.x, y: p.y, flip: false };
   if (p.kind === 'coal') return { look: COALS[Math.min(2, Math.floor(p.age / COAL.frame))]!, x: p.x, y: p.y, flip: false };
   if (p.kind === 'steam') return { look: STEAMS[STEAM.frames.filter((from) => p.age >= from).length - 1]!, x: p.x, y: p.y + rise, flip: false };
+  if (p.kind === 'sling') return { look: 'sling', x: p.x, y: slingRise(p.age, p.y), flip: false };
   // The pieces fall from where they were thrown (a half straight down): their bottom middle.
   const at = { x: p.x + (p.vx * p.age) / TICK_HZ, y: fellY(p, p.age) };
   if (p.kind === 'plank') return { look: PLANKS[p.i % 2]!, ...at, flip: false };

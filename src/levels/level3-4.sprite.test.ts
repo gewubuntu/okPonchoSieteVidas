@@ -106,7 +106,7 @@ describe('GDD-BOS-04 3-4 her sprite', () => {
       if (tells.purga) expect([tells.purga.box.x0 >= 0, tells.purga.box.x1 <= 480, tells.purga.box.y1], `step ${i} purga`).toEqual([true, true, FLOOR]);
     }
     expect(most, 'the most at once').toBeLessThanOrEqual(27);
-    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit', 'impact', 'plank', 'nail', 'coal', 'shard', 'steam']));
+    expect(kinds).toEqual(new Set(['ring', 'puff', 'brake', 'dust', 'shoe', 'mote', 'grit', 'impact', 'plank', 'nail', 'coal', 'shard', 'steam', 'sling']));  // the carts' hoist (GDD-BOS-04): the empty sling of rail 0's cart on its two returns (steps 509 and 1034)
     // The star is held on the three hits' steps and no other.
     expect(held).toEqual([352, 877, 1307]);
     // Her phase 3 breaks both wheel stops by the end of the fight, and they stay broken.

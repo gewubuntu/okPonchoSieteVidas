@@ -1537,3 +1537,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-05, PR #156, GDD-BOS-04):** The crash, dense noise pushed through `tanh` to a near-square 0.95, decoded from its Ogg and MP3 at 1.74 and 1.76, so the browser hard-clipped it; the sampler the user approved was an MP3 made the same way. The `pr-reviewer` found it after the push. The rule checked only the loop's files: every test measured the renders, and nothing decoded a shipped one-shot.
 - **Recurrence:** 2
 - **Promoted:** scripts/audio/effects.test.mjs (the armour loop ships as Ogg and WAV, the WAV its render exactly, no MP3; every shipped sound file decodes under `SHIPPED_PEAK`, where ffmpeg runs); scripts/audio/make-sfx.mjs (`LOOPS`; refuses a file that decodes over `SHIPPED_PEAK`, `scripts/audio/decoded.mjs`)
+
+## L-124 A scratch comparison ran `git checkout -p` on a tree of uncommitted work and hung at its prompt
+
+- **Date:** 2026-12-06
+- **Area:** process
+- **What went wrong:** To show the user the hoisted cart without its chock (GDD-BOS-04, the carts' hoist), the main session changed the cart's look in `src/scenes/PlayScene.ts` in place, took the shots, and chained `git checkout -p --` into the same command to undo it. That command is interactive: it stopped at its first "Discard this hunk?" prompt over the branch's whole uncommitted feature, with nobody to answer, until the task was stopped. Nothing was lost, by luck.
+- **Root cause:** The revert was improvised inside the experiment's command, by reflex, with a git command that both asks questions this environment cannot answer and discards working-tree changes, on a tree whose only copy of the work was uncommitted.
+- **Rule:** To try a variant of tracked code (a look, a number) for a comparison, copy each file it touches to the scratchpad first, make the change, and restore each file with `cp` from that copy, checking with `git diff --stat` that the tree is back as it was; never use git's interactive or discarding commands (`-p`, `-i`, `checkout --`, `restore`, `reset --hard`) on a tree that holds uncommitted work.
+- **Recurrence:** 1
+- **Promoted:** no

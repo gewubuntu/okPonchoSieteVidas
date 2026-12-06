@@ -622,3 +622,67 @@ test('GDD-BOS-04 catorce: phase 3 again after a lost life, both stops still brok
   expect(now.shoes).toEqual([]);
   await shot(page, info, 'catorce-phase3-after-loss');
 });
+
+/**
+ * The left cart rolled 6 steps (its last look a rolling one) and set gone with its count at 149, then stepped `steps` (GDD-BOS-04, "The return": steps 1 to 30 after that are its hoist,
+ * the 31st is the cart back at its start); reads the cart, its hoist and its sling particles together.
+ */
+async function hoistAfter(page: Page, steps: number) {
+  return page.evaluate((n) => {
+    const d = window.__PONCHO__!;
+    d.setCart(0, 'rolling', 16);
+    d.step(6);
+    d.setCart(0, 'gone', 0, 149);
+    d.step(n);
+    return { cart: d.carts()[0]!, hoist: d.hoistDrawn()[0]!, slings: d.catorceFxDrawn()!.particles.filter((p) => p.kind === 'sling') };
+  }, steps);
+}
+
+test('GDD-BOS-04 catorce: the hoist lowers a cart, high up, the chain a short length', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Age 4 (5 steps after the count 149): the cart's top at 112 - 57 x (26 / 30)^2 = 69.19, its sling over it, the chain from the beam (45) down to the sling's top (59.19).
+  const seen = await hoistAfter(page, 5);
+  expect(seen.cart).toMatchObject({ phase: 'gone', hoist: true, look: 'stopped', x: 176, w: 32, h: 16 });
+  expect(seen.cart.y).toBeCloseTo(69.19, 2);
+  expect(seen.hoist.sling!.y1).toBeCloseTo(69.19, 2);
+  // (the crop is whole art px, a quarter game px: 14.19 px of chain shows as 14.25, its top 44.94)
+  expect(Math.abs(seen.hoist.chain!.y0 - 45)).toBeLessThanOrEqual(0.125);
+  expect(seen.hoist.chain!.y1).toBeCloseTo(59.19, 2);
+  expect(seen.slings).toEqual([]);
+  await shot(page, info, 'catorce-hoist-high');
+});
+
+test('GDD-BOS-04 catorce: the hoist lowers a cart, halfway, a long chain', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Age 15 (16 steps): the cart's top at 97.75, the chain from the beam to 87.75.
+  const seen = await hoistAfter(page, 16);
+  expect(seen.cart).toMatchObject({ phase: 'gone', hoist: true, look: 'stopped' });
+  expect(seen.cart.y).toBeCloseTo(97.75, 2);
+  expect(seen.hoist.chain!.y0).toBeCloseTo(45, 2);
+  expect(seen.hoist.chain!.y1).toBeCloseTo(87.75, 2);
+  await shot(page, info, 'catorce-hoist-half');
+});
+
+test('GDD-BOS-04 catorce: the hoist sets a cart down on its rail, slowed to a crawl', async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Age 28 (29 steps): 2 / 30 of the way left, the cart's top at 112 - 57 x (2 / 30)^2 = 111.75 (a quarter px over its rest).
+  const seen = await hoistAfter(page, 29);
+  expect(seen.cart).toMatchObject({ phase: 'gone', hoist: true, look: 'stopped' });
+  expect(seen.cart.y).toBeCloseTo(111.75, 2);
+  expect(seen.hoist.chain!.y1).toBeCloseTo(101.75, 2);
+  await shot(page, info, 'catorce-hoist-landing');
+});
+
+test("GDD-BOS-04 catorce: the hoist's cart is back, its empty sling and chain going up", async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // The cart back 5 steps (35 steps; the sling's age 4): standing at its start, the sling's top at 102 - 57 x (5 / 12)^2 = 92.10 and the chain from the beam to it.
+  const seen = await hoistAfter(page, 35);
+  expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
+  expect(seen.cart.hoist).toBeUndefined();
+  expect(seen.slings).toHaveLength(1);
+  expect(seen.slings[0]!.y0).toBeCloseTo(92.1, 2);
+  expect(seen.hoist.sling).toBeNull();
+  expect(Math.abs(seen.hoist.chain!.y0 - 45)).toBeLessThanOrEqual(0.125);
+  expect(seen.hoist.chain!.y1).toBeCloseTo(92.1, 2);
+  await shot(page, info, 'catorce-hoist-sling-rising');
+});
