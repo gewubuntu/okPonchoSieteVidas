@@ -3,7 +3,7 @@ import { CATORCE } from '../config/tuning';
 import { runBot } from '../levels/bots';
 import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
-import { catorceActive, catorceBox, catorceCleared, catorcePhaseIndex, catorcePlate, catorceStart, hitCatorce, moveCatorce, stepCatorce, type CatorceInput, type CatorceMode, type CatorceState, type FallingCart } from './catorce';
+import { catorceActive, catorceBox, catorceCleared, catorcePhaseIndex, catorcePlate, catorceStart, hitCatorce, moveCatorce, plateLanded, stepCatorce, type CatorceInput, type CatorceMode, type CatorceState, type FallingCart } from './catorce';
 import type { Box } from './enemy';
 import { spawn, type PlayerState } from './movement';
 
@@ -274,6 +274,21 @@ describe('GDD-BOS-04 La Catorce', () => {
     expect(plateAt(300, -1, 14)!.x).toBeCloseTo(300 + 32 - 9.75 - 10.5, 9);
     // It starts from her drawn plate in her frame on the hit's step, 1 px low: the same height wherever she stands (her box's bottom is the floor).
     for (const x of [32, 100, 240, 448]) expect(plateAt(x, 1, 0)!.y, `x ${x}`).toBe(214);
+  });
+
+  it("GDD-BOS-04 her plate's first touch is one step of her defeat, shared by the shed's shake and the bell", () => {
+    // At her left wall facing right the plate first touches at age 14 (above) and rests from 18: `plateLanded` is true on the step from age 13 to 14 and on no other, over her whole
+    // defeat to the clear screen (age 60); the steps after it (14 to 15, with the bounce, up to 17 to 18, the rest) are not.
+    const land = (x: number, dir: 1 | -1, from: number) => plateLanded(DEF, posed('defeated', x, 3, { dir, age: from }), posed('defeated', x, 3, { dir, age: from + 1 }));
+    expect(Array.from({ length: 60 }, (_, age) => age).filter((age) => land(32, 1, age))).toEqual([13]);
+    for (const age of [14, 15, 16, 17, 18]) expect(land(32, 1, age), `age ${age} to ${age + 1}`).toBe(false);
+    // The same step at the right wall facing left and at the middle (the touch is at the same age wherever she stands: the floor is her box's bottom).
+    for (const [x, dir] of [[448, -1], [240, -1], [240, 1], [100, 1]] as const) expect(Array.from({ length: 60 }, (_, age) => age).filter((age) => land(x, dir, age)), `x ${x} dir ${dir}`).toEqual([13]);
+    // While she is not defeated her plate is null, so there is no touch: her rest, her telegraph, her charge and her hurt time at ages 13 to 14.
+    for (const mode of ['rest', 'telegraph', 'charge', 'hurt'] as const) expect(plateLanded(DEF, posed(mode, 32, 2, { age: 13 }), posed(mode, 32, 2, { age: 14 })), mode).toBe(false);
+    // Defeated on one side only: a life lost on the step (her state put back to her telegraph) has no plate after it, and a plate before the defeat has none.
+    expect(plateLanded(DEF, posed('defeated', 32, 3, { age: 13 }), catorceStart(DEF, 2))).toBe(false);
+    expect(plateLanded(DEF, catorceStart(DEF, 2), posed('defeated', 32, 3, { age: 14 }))).toBe(false);
   });
 
   it('GDD-BOS-04 her plate tumbles from her real defeat at the left wall and rests before the clear screen', () => {
