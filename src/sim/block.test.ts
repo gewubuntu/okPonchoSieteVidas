@@ -177,6 +177,17 @@ describe('GDD-WLD-05 moving block is solid on every side', () => {
       expect(s.player.vx).toBeGreaterThanOrEqual(0);
     }
   });
+
+  it('GDD-MOV-08 a moving block\'s top is a landing: it frees the side he kicked off', () => {
+    const resting: MovingBlock = { x0: 100, y0: 128, x1: 100, y1: 128, w: 32, h: 16 };
+    const level = levelOf([resting], open, {}, { wallCling: true });
+    const states = play(level, runAt(level, { ...airborne(116, 90), kickedSide: 1 }), 40);
+    const landing = states.findIndex((s) => s.player.grounded);
+    expect(landing).toBeGreaterThan(0);
+    expect(states[landing]!.player.y).toBe(128); // on the block's top
+    expect(states.slice(0, landing + 1).some((s) => s.player.kickedSide === 1)).toBe(true);
+    expect(states[landing + 1]!.player.kickedSide).toBeUndefined();
+  });
 });
 
 describe('GDD-WLD-05 jumping from a moving block (jump buffer, coyote time)', () => {

@@ -86,6 +86,7 @@ export function landOnAwnings(before: PlayerState, stepped: PlayerState, input: 
   const a = awnings[i]!;
   // Standing or settling, as on a floor; a glide needs jump held, so he is not gliding here.
   const on: PlayerState = { ...counted, y: a.y, vy: 0, grounded: true, clinging: false };
+  delete on.kickedSide; // GDD-MOV-08: a landing, also one that throws him up again, frees the side he kicked off
   if (i === standing) return { player: on, bounce: null, tore: -1 };
   const tore = a.torn === true ? i : -1;
   const next = Math.min(chain + 1, AWNING.tiers.length);

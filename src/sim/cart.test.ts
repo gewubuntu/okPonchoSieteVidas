@@ -348,6 +348,17 @@ describe('GDD-WLD-15 rolling', () => {
     for (const [i, s] of states.entries()) if (s.player.grounded) expect(s.player.clinging, `step ${i}`).toBe(false);
   });
 
+  it('GDD-MOV-08 a cart\'s floor is a landing: it frees the side he kicked off', () => {
+    // A waiting cart on the floor from x 160: dropped from 40 px over the floor above its middle (x 176), he lands on its floor.
+    const lvl = levelOf([rail(160, level(20))], { abilities: { glide: false, wallCling: true } });
+    const states = play(lvl, runWith(lvl, { ...spawn(176, FLOOR - 40), grounded: false, kickedSide: 1 }), 40);
+    const landing = states.findIndex((s) => s.player.grounded);
+    expect(landing).toBeGreaterThan(0);
+    expect(states[landing]!.player.y).toBe(FLOOR - 8); // on the cart's floor
+    expect(states.slice(0, landing + 1).some((s) => s.player.kickedSide === 1)).toBe(true);
+    expect(states[landing + 1]!.player.kickedSide).toBeUndefined();
+  });
+
   it('GDD-WLD-15 a cart is not allowed to put him into a tile under a descent', () => {
     // Walking forward in the stopped cart on a descent from 10 px behind its middle (x 230; his feet's path y = x - 168), a square tile stands
     // under the rail where the floor falling away under his feet would take his box: he is never moved into it (he is left on its top instead).
