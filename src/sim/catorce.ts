@@ -1,7 +1,8 @@
 // GDD-BOS-04: La Catorce, World 3's boss, a small narrow-gauge mine engine that shuttles along the shed floor between two stops in a fixed
 // pattern, nothing left to chance. She is hurt by one thing only: an empty vagoneta (GDD-WLD-15) that rolls off the broken end of a high rail
 // and falls on her. Claw, stomp and fireball do nothing to her. Pure logic, no Phaser (GDD-TEC-02).
-import { CATORCE, CRUMBLE, STEP, TILE } from '../config/tuning';
+import { BASE_WIDTH, BOSS_DEFEAT, CATORCE, CATORCE_ART, CRUMBLE, STEP, TILE } from '../config/tuning';
+import { lookOffset } from '../ui/catorceLooks';
 import { ponchoBox } from './boss';
 import { freshCrumbles, stepCrumbles, type Crumble, type CrumbleState } from './crumble';
 import { overlaps, type Box } from './enemy';
@@ -151,4 +152,54 @@ export function stepCatorce(def: Catorce, c: CatorceState, input: CatorceInput):
   // The claw is no input: it passes through her. A stomp is a touch like any other.
   const touch = catorceActive(catorce) && overlaps(ponchoBox(input.player), box) ? catorce.x : undefined;
   return { catorce, slam, hit, broken, spent, touch };
+}
+
+/** Where her plate is and which frame it shows: its bottom middle, whether it has touched the floor, whether it lies there for good, and whether it is turned. */
+export interface Plate {
+  readonly x: number;
+  readonly y: number;
+  readonly touched: boolean;
+  readonly resting: boolean;
+  readonly tilted: boolean;
+}
+
+/**
+ * Her plate "14" once she is defeated (GDD-BOS-04), null before: Don Zopilote's crown's rule and numbers (GDD-BOS-02, `bossCrown`; `BOSS_DEFEAT`). It pops off her cab, from where
+ * it is drawn there in the frame she shows on the hit's step (`CATORCE_ART.plate`, her `defeatedWhite` look's drop under it), `BOSS_DEFEAT.crownVx` px/s across towards the
+ * arena's middle (`BASE_WIDTH` / 2, one screen wide: she has no walls of her own; rightwards from the middle itself) and `BOSS_DEFEAT.crownVy` px/s up, falls under
+ * `BOSS_DEFEAT.crownGravity` and, stepped like the rocks one step at a time for `c.age` steps, bounces once on the floor at `BOSS_DEFEAT.crownBounce` of its speed and rests there at
+ * the second touch (a step that puts it exactly on the floor is a touch), its frame tilted on every other `BOSS_DEFEAT.crownSpinSteps` steps while it is in the air.
+ * `touched` is true from the step it first reaches the floor on.
+ */
+export function catorcePlate(def: Catorce, c: CatorceState): Plate | null {
+  if (c.mode !== 'defeated') return null;
+  const body = catorceBox(def, c);
+  const vx = (c.x > BASE_WIDTH / 2 ? -1 : 1) * BOSS_DEFEAT.crownVx;
+  // Facing right it is `plate.x` from her back (her box's left); mirrored when she faces left, as her stack is.
+  let x = c.dir < 0 ? body.x1 - CATORCE_ART.plate.x : body.x0 + CATORCE_ART.plate.x;
+  let y = body.y0 + CATORCE_ART.plate.y + lookOffset('defeatedWhite').dy;
+  let vy = -BOSS_DEFEAT.crownVy;
+  let touched = false;
+  for (let i = 0; i < c.age; i++) {
+    vy += BOSS_DEFEAT.crownGravity * STEP;
+    x += vx * STEP;
+    y += vy * STEP;
+    // Only a falling plate reaches the floor: it starts above it and the bounce lifts it clear on the next step (the bounce rule covers "while falling", L-025).
+    if (y < def.floor) continue;
+    y = def.floor;
+    if (touched) return { x, y, touched, resting: true, tilted: false };
+    vy *= -BOSS_DEFEAT.crownBounce;
+    touched = true;
+  }
+  return { x, y, touched, resting: false, tilted: Math.floor(c.age / BOSS_DEFEAT.crownSpinSteps) % 2 === 1 };
+}
+
+/**
+ * The step her plate first touches the floor (GDD-BOS-04): it has not touched in `c0` and has in `c1`, the step after, both with her defeated (`catorcePlate` is null otherwise). One
+ * definition for the shed's shake (`shake.ts`) and the bell (`src/ui/catorceSounds.ts`); each adds its own test that the run is in play.
+ */
+export function plateLanded(def: Catorce, c0: CatorceState, c1: CatorceState): boolean {
+  const p0 = catorcePlate(def, c0);
+  const p1 = catorcePlate(def, c1);
+  return p0 !== null && p1 !== null && !p0.touched && p1.touched;
 }

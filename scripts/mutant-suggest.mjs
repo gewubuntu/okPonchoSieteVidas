@@ -2,7 +2,9 @@
 //   node scripts/mutate.mjs --suggest [base]   prints a mutants file for scripts/mutate.mjs, for the lines changed since the
 //                                              merge base with `base` (origin/main unless given), uncommitted lines included
 // For every comparison on a changed line it moves the bound (`<` to `<=`, `>` to `>=` and back), and for every `&&` or `||`
-// chain it drops each operand that starts on a changed line. Each mutant comes with no test: the author names the one test
+// chain it drops each operand that starts on a changed line, it drops each statement on a changed line that sets a field of `this`
+// (a piece of state set or reset), and it puts 0 for each argument on a changed line, other than a literal, of a method named `set...`
+// (a drawn object's state: a crop's rows, a position, an origin). Each mutant comes with no test: the author names the one test
 // that must kill it, or says why the mutant changes nothing. It lists where a test may be missing; it cannot tell which
 // GDD clause has no code at all.
 import { createRequire } from 'node:module';
@@ -139,6 +141,27 @@ export function suggest(path, text, lines, parse = viteParse) {
     mutants.push({ name: `${path}:${lineOf(at)}:${at - starts[lineOf(at) - 1] + 1} ${what}`, file: path, from: text.slice(from, to), to: text.slice(from, start) + replacement + text.slice(end, to) });
   };
   for (const [node, parent] of nodes(program)) {
+    // A statement that sets a field of `this` (a scene's state set or reset: `this.stops = fresh;`) is dropped whole, so each reset of a
+    // new piece of state gets its test (L-010, recurrence 64: the stops' reset at the quit to the title had none).
+    const set = node.type === 'ExpressionStatement' && node.expression.type === 'AssignmentExpression' ? node.expression.left : null;
+    // Only a member expression has an object, so `this.x` is the one left side whose object is `this`.
+    if (set?.object?.type === 'ThisExpression' && lines.has(lineOf(node.start))) {
+      const shown = text.slice(node.start, node.end).replace(/\s+/g, ' ');
+      // An empty statement in its place, never nothing: an assignment that is the whole body of a braceless `if`, `else` or loop would
+      // otherwise break the file or pull the next statement into that body (L-103).
+      add(node.start, node.start, node.end, ';', `assignment dropped: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
+    }
+    // Each argument of a setter (`image.setCrop(0, crop.y, w, crop.h)`, `sprite.setPosition(x, y)`) that is not a literal becomes 0, so a test
+    // that reads back what is drawn must tell each one apart (L-010, recurrence 65: a crop of the frame's top rows read back as its bottom ones).
+    // Only a call has a callee, and only a member callee a property; a literal stays (0 for 0 changes nothing), and so does a spread.
+    const setter = node.callee?.property?.name;
+    if (node.type === 'CallExpression' && !node.callee.computed && /^set[A-Z]/.test(setter)) {
+      node.arguments.forEach((arg, k) => {
+        if (arg.type === 'Literal' || arg.type === 'SpreadElement' || !lines.has(lineOf(arg.start))) return;
+        const shown = text.slice(arg.start, arg.end).replace(/\s+/g, ' ');
+        add(arg.start, arg.start, arg.end, '0', `argument ${k + 1} of ${setter} becomes 0: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
+      });
+    }
     // Only a binary expression has one of these operators. It stands between the two sides, after any comment.
     if (node.operator in BOUNDS) {
       const at = code.indexOf(node.operator, node.left.end);

@@ -1,7 +1,8 @@
-// GDD-AUD-02: the other sound effects (jump, land, claw, stomp, hilo pickup, life lost, meow, tick, and Don Zopilote's hiss, grunt and
-// defeat, GDD-BOS-02), synthesised from code as
-// placeholders until real audio exists (Open Question 9). Each is a mono Float64Array in -0.8 to 0.8, under a second long,
-// deterministic (noise is seeded) and fading to silence at the end. `scripts/audio/make-sfx.mjs` encodes them.
+// GDD-AUD-02: the other sound effects (jump, land, claw, stomp, hilo pickup, life lost, meow, tick, Don Zopilote's hiss, grunt and
+// defeat, GDD-BOS-02, and La Catorce's cycle, her hits and her defeat, GDD-BOS-04), synthesised from code as
+// placeholders until real audio exists (Open Question 9). Each is a mono Float64Array in -0.8 to 0.8 (La Catorce's quieter, by the peak
+// each is given), under a second long, deterministic (noise is seeded) and fading to silence at the end, but for the armour's loop, which
+// has no fade. `scripts/audio/make-sfx.mjs` encodes them.
 import { SAMPLE_RATE } from './ofrenda.mjs';
 
 export const JUMP = { duration: 0.15, from: 330, to: 880 };
@@ -22,6 +23,51 @@ export const GRUNT = { duration: 0.25, from: 95, to: 70, noise: 0.15, attack: 0.
 /** His defeat, a long deflating hiss: noise whose low-pass cutoff falls `from` to `to` Hz while it fades. */
 export const BOSS_DEFEAT_SFX = { duration: 0.9, from: 4000, to: 300, attack: 0.01 };
 
+/**
+ * La Catorce's cycle sounds (GDD-BOS-04, the main session's readings, Proposed; the lengths are the GDD's). The whistle: two notes in turn, `first` (D5) to `switchAt`, then `second` (F#5), each
+ * a sine with a second and a third partial (`partials`) and `breath` of band-passed noise, with an `attack`; the scene plays it faster for her later phases. La purga's wet hiss: noise
+ * band-passed at `hz` with a bubbling amplitude (two wobbles, `wobble` Hz). The chuff: noise low-passed at `hz` with a thump at `thump` Hz, a fast `attack` and decay `tau`. The idle hiss:
+ * the chuff in its first `chuff` seconds, then a soft high hiss at `hz` fading with `tau`, `hiss` as loud as the chuff. The brake's squeal: a tone `from` to `to` Hz with vibrato (`vibrato` of
+ * the pitch at `rate` Hz) and noise. The same with the clang: the squeal to `squealEnd`, then from `clangAt` the iron clang, partials of `clang` times `hz` decaying with the taus in
+ * `taus`. The creak: a sawtooth `from` to `to` Hz in stick-slip pulses (`pulses` a second), with grit, a short burst of noise now and then, one in about `grit` samples (`burst` samples long, `gritLevel` as loud as the sawtooth's `saw`). The firebox's bang: a noise burst
+ * and inharmonic partials of `partials` times `hz`, decaying with `tau`. The armour: noise band-passed at `hz`, a loop of `duration` seconds whose last `fade` seconds are crossfaded
+ * into its first; its `seed` is one for which a raw cut of the render would show as a jump the loop's test can see. Each `peak` is the level the sound is scaled to (the others' is 0.8).
+ */
+export const WHISTLE = { duration: 0.5, first: 587.33, second: 739.99, switchAt: 0.18, attack: 0.015, partials: [1, 0.3, 0.1], breath: 0.12, peak: 0.6 };
+export const PURGA = { duration: 0.3, hz: 1500, attack: 0.015, tau: 0.25, wobble: [31, 53], peak: 0.35 };
+export const CHUFF = { duration: 0.12, hz: 600, thump: 100, attack: 0.004, tau: 0.03, peak: 0.4 };
+export const IDLE = { duration: 0.8, chuff: 0.12, hz: 3500, hiss: 0.6, tau: 0.3, peak: 0.35 };
+export const BRAKE = { duration: 0.5, from: 2700, to: 2500, vibrato: 0.02, rate: 7, noise: 0.12, attack: 0.03, peak: 0.6 };
+export const BRAKE_CLANG = { duration: 0.8, squealEnd: 0.32, clangAt: 0.3, hz: 220, clang: [1, 2.76, 5.4, 8.93], taus: [0.25, 0.18, 0.12, 0.07], peak: 0.6 };
+export const CREAK = { duration: 0.7, from: 90, to: 70, pulses: 11, grit: 450, burst: 30, saw: 2, gritLevel: 8, peak: 0.5 };
+export const FIREBOX = { duration: 0.45, hz: 140, partials: [1, 1.59, 2.14, 2.65], tau: 0.1, burst: 0.02, peak: 0.6 };
+export const ARMOUR = { duration: 0.8, render: 0.85, fade: 0.05, hz: 4000, seed: 2333, peak: 0.3 };
+
+/**
+ * La Catorce's hits and her defeat (GDD-BOS-04, the main session's readings, Proposed; the lengths are the GDD's). The crash: wood crashing on iron with her whistle cracking, as loud to the ear
+ * as the loudest of Poncho's own sounds: a thump at `thump` Hz and a burst of splintering noise (`wood`, `splinters` a second, in the first `woodTau` seconds), over an iron strike (partials of `iron` times `hz`, weighted by `ironAmps`, decaying with
+ * `ironTaus`), and a blip of her whistle at `crack` Hz (D5) that breaks up into noise over `crackFor` seconds, all pushed through a saturation of `drive` so that it is dense, and scaled to `peak`: dense noise that its encoding
+ * lifts by up to about 1.9 times (MP3), so 0.5 keeps the shipped files under full scale (0.954 measured) (user, 2026-12-05: "Clean, B (Recommended)"), as loud to the ear as Poncho's jump.
+ * The clang: a flat strike, partials of `clang` times `hz`, a hard attack and a fast decay with `taus`, no noise. The splinter: sparse crackles (`rate` a second at first, falling with `rateTau`),
+ * each a burst of `burst` samples of noise, low-passed at `hz` and decaying with `tau`: dull. The whistle's fall: her whistle's tone gliding an octave down, `from` (A#5, her phase 3 whistle's
+ * high note) to `to` (A#4) in exponential steps over the sound, with a breath of `breath` growing to `breathEnd` and the tone fading over its last `fade` seconds. The sigh: noise band-passed from
+ * `from` to `to` Hz with a slow `attack` and a decay `tau`. The bell: one stroke, partials of `partials` times `hz` (C5) with the amplitudes `amps`, each decaying with its own of `taus`.
+ */
+export const CRASH = { duration: 0.7, thump: 120, thumpTau: 0.07, wood: 9, woodTau: 0.09, splinters: 900, hz: 180, iron: [1, 2.76, 5.4, 8.93], ironAmps: [1, 0.3, 0.25, 0.15], ironTaus: [0.3, 0.2, 0.12, 0.07], crack: 587.33, crackFor: 0.25, drive: 0.5, peak: 0.5 };
+export const CLANG = { duration: 0.25, hz: 330, clang: [1, 2.76, 5.4], amps: [1, 0.6, 0.35], taus: [0.06, 0.04, 0.025], peak: 0.55 };
+export const SPLINTER = { duration: 0.45, rate: 700, rateTau: 0.14, burst: 150, hz: 1200, tau: 0.15, peak: 0.5 };
+export const WHISTLE_FALL = { duration: 0.9, from: 932.33, to: 466.16, attack: 0.02, breath: 0.1, breathEnd: 0.6, fade: 0.3, peak: 0.55 };
+export const SIGH = { duration: 0.95, from: 900, to: 400, attack: 0.25, tau: 0.3, peak: 0.4 };
+export const BELL = { duration: 0.95, hz: 523.25, partials: [0.5, 1, 1.19, 1.5, 2, 2.5], amps: [0.6, 1, 0.5, 0.35, 0.3, 0.15], taus: [0.55, 0.5, 0.35, 0.28, 0.2, 0.12], peak: 0.6 };
+
+/**
+ * The hoist's chain rattle (GDD-BOS-04 phase H2, GDD-AUD-02; the main session's reading, Proposed; its length is the hoist's, 0.5 s): a chain paying out over a pulley, a run of small, bright iron
+ * clinks close together under the lowering. Each clink is a ping at `lo` to `hi` Hz (its own pitch, with a partial of `ring` times that, `ringAmp` as loud) decaying with `tau`, with a click of noise
+ * in its first `click` seconds; their amplitudes run `softest` to 1. They come `rate` a second at first, thinning to `rateEnd` by the end as the chain slows with the cart, each gap its own
+ * (`jitter` of its length either way), never a regular row. Held, with a fast `attack`, and quieter than her crash and her clang by its `peak`.
+ */
+export const RATTLE = { duration: 0.5, rate: 45, rateEnd: 12, jitter: 0.6, lo: 2500, hi: 4500, ring: 2.76, ringAmp: 0.3, tau: 0.018, click: 0.001, softest: 0.6, attack: 0.005, fade: 0.15, peak: 0.4 };
+
 const TAU = 2 * Math.PI;
 
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
@@ -30,12 +76,12 @@ function noiseSource(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
 }
 
-/** Fades the last `seconds` to 0 and scales the peak to 0.8. */
-function finish(out, seconds) {
+/** Fades the last `seconds` to 0 and scales the peak to `level` (0.8 unless given). */
+function finish(out, seconds, level = 0.8) {
   const fade = Math.floor(seconds * SAMPLE_RATE);
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
   const peak = out.reduce((m, s) => Math.max(m, Math.abs(s)), 0);
-  return out.map((s) => (s / peak) * 0.8);
+  return out.map((s) => (s / peak) * level);
 }
 
 const buffer = (seconds) => new Float64Array(Math.floor(seconds * SAMPLE_RATE));
@@ -222,4 +268,353 @@ export function renderBossDefeat() {
     out[i] = Math.min(1, t / BOSS_DEFEAT_SFX.attack) * (1 - t / BOSS_DEFEAT_SFX.duration) * b;
   }
   return finish(out, 0.05);
+}
+
+
+/** A band-pass over noise: a resonant state-variable filter at `hz` (`q` low is wide), called once a sample with the noise, giving the band. */
+function bandPass(hz, q) {
+  const f = 2 * Math.sin((Math.PI * hz) / SAMPLE_RATE);
+  let low = 0;
+  let band = 0;
+  return (x) => {
+    const high = x - low - q * band;
+    band += f * high;
+    low += f * band;
+    return band;
+  };
+}
+
+/** A two-pole low-pass at `hz`, called once a sample. */
+function lowPass(hz) {
+  const k = 1 - Math.exp((-TAU * hz) / SAMPLE_RATE);
+  let a = 0;
+  let b = 0;
+  return (x) => {
+    a += k * (x - a);
+    b += k * (a - b);
+    return b;
+  };
+}
+
+/** A whistle's tone at `phase`, the running phase of its fundamental, with its partials. */
+const tone = (phase) => WHISTLE.partials.reduce((sum, amount, k) => sum + amount * Math.sin((k + 1) * phase), 0);
+
+/** A steam whistle, two notes in turn, D5 then F#5, each with a short attack, a breath of noise and a gentle swell. The scene plays it faster for her later phases. */
+export function renderWhistle() {
+  const out = buffer(WHISTLE.duration);
+  const noise = noiseSource(1414);
+  const breath = [bandPass(WHISTLE.first, 1 / 8), bandPass(WHISTLE.second, 1 / 8)];
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const second = t >= WHISTLE.switchAt;
+    const hz = second ? WHISTLE.second : WHISTLE.first;
+    // The first note stops short of the second's start, the second dies away slowly.
+    const into = second ? t - WHISTLE.switchAt : t;
+    const gate = second ? 1 - 0.3 * (into / (WHISTLE.duration - WHISTLE.switchAt)) : Math.min(1, (WHISTLE.switchAt - t) / 0.01);
+    const envelope = Math.min(1, into / WHISTLE.attack) * gate;
+    phase += (TAU * hz) / SAMPLE_RATE;
+    const n = noise();
+    out[i] = envelope * (tone(phase) + WHISTLE.breath * 6 * breath[second ? 1 : 0](n));
+  }
+  return finish(out, 0.05, WHISTLE.peak);
+}
+
+/** La purga: a short wet hiss, noise band-passed near 1.5 kHz and chopped by two bubbling wobbles, fading. */
+export function renderPurga() {
+  const out = buffer(PURGA.duration);
+  const noise = noiseSource(1515);
+  const band = bandPass(PURGA.hz, 1 / 3);
+  const [slow, quick] = PURGA.wobble;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const bubble = 0.5 + 0.3 * Math.sin(TAU * slow * t) + 0.2 * Math.sin(TAU * quick * t + 1);
+    out[i] = Math.min(1, t / PURGA.attack) * Math.exp(-t / PURGA.tau) * bubble * band(noise());
+  }
+  return finish(out, 0.05, PURGA.peak);
+}
+
+/** The chuff body: low-passed noise with a low thump under it, a fast attack and a fast decay, over `seconds` of `out`'s start. */
+function chuffInto(out, noise, filter, seconds, peak) {
+  const n = Math.min(out.length, Math.floor(seconds * SAMPLE_RATE));
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] += peak * Math.min(1, t / CHUFF.attack) * Math.exp(-t / CHUFF.tau) * (4 * filter(noise()) + 0.6 * Math.sin(TAU * CHUFF.thump * t));
+  }
+}
+
+/** A chuff of steam: a burst of noise low-passed at 600 Hz with a thump, quick to rise and to die. */
+export function renderChuff() {
+  const out = buffer(CHUFF.duration);
+  chuffInto(out, noiseSource(1616), lowPass(CHUFF.hz), CHUFF.duration, 1);
+  return finish(out, 0.02, CHUFF.peak);
+}
+
+/** A slow idle hiss with one chuff of the smoke ring: the chuff in its first 0.12 s, then a soft high hiss fading. */
+export function renderIdle() {
+  const out = buffer(IDLE.duration);
+  const noise = noiseSource(1717);
+  chuffInto(out, noise, lowPass(CHUFF.hz), IDLE.chuff, 1);
+  const hiss = bandPass(IDLE.hz, 1 / 2);
+  const from = Math.floor(IDLE.chuff * SAMPLE_RATE);
+  for (let i = from; i < out.length; i++) {
+    const t = (i - from) / SAMPLE_RATE;
+    out[i] += IDLE.hiss * Math.min(1, t / 0.02) * Math.exp(-t / IDLE.tau) * hiss(noise());
+  }
+  return finish(out, 0.08, IDLE.peak);
+}
+
+/** The brake's squeal at `phase`, the running phase of its tone: the tone with a second partial, in a little band-passed noise (`hiss`). */
+const squeal = (phase, hiss) => Math.sin(phase) + 0.3 * Math.sin(2 * phase) + BRAKE.noise * 6 * hiss;
+
+/** A brake squeal: a tone near 2.6 kHz falling a little, with vibrato and noise, rising fast and dying at the end. */
+export function renderBrake() {
+  const out = buffer(BRAKE.duration);
+  const noise = noiseSource(1818);
+  const hiss = bandPass(2600, 1 / 6);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const hz = (BRAKE.from + (BRAKE.to - BRAKE.from) * (t / BRAKE.duration)) * (1 + BRAKE.vibrato * Math.sin(TAU * BRAKE.rate * t));
+    phase += (TAU * hz) / SAMPLE_RATE;
+    out[i] = Math.min(1, t / BRAKE.attack) * (1 - 0.3 * (t / BRAKE.duration)) * squeal(phase, hiss(noise()));
+  }
+  return finish(out, 0.08, BRAKE.peak);
+}
+
+/** The squeal ending in an iron clang: the brake's squeal, cut at 0.32 s, and from 0.3 s a struck iron, inharmonic partials of 220 Hz decaying, in a click of noise. */
+export function renderBrakeClang() {
+  const out = buffer(BRAKE_CLANG.duration);
+  const noise = noiseSource(1919);
+  const hiss = bandPass(2600, 1 / 6);
+  const clack = lowPass(3000);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const hz = (BRAKE.from + (BRAKE.to - BRAKE.from) * (t / BRAKE.duration)) * (1 + BRAKE.vibrato * Math.sin(TAU * BRAKE.rate * t));
+    phase += (TAU * hz) / SAMPLE_RATE;
+    const cut = Math.max(0, Math.min(1, (BRAKE_CLANG.squealEnd - t) / 0.04));
+    out[i] = 0.5 * Math.min(1, t / BRAKE.attack) * cut * squeal(phase, hiss(noise()));
+    const since = t - BRAKE_CLANG.clangAt;
+    if (since >= 0) {
+      const strike = Math.min(1, since / 0.002);
+      const struck = BRAKE_CLANG.clang.reduce((sum, ratio, k) => sum + Math.exp(-since / BRAKE_CLANG.taus[k]) * Math.sin(TAU * BRAKE_CLANG.hz * ratio * since) / (1 + 0.5 * k), 0);
+      out[i] += strike * (1.5 * struck + 3 * Math.exp(-since / 0.01) * clack(noise()));
+    }
+  }
+  return finish(out, 0.1, BRAKE_CLANG.peak);
+}
+
+/** A timber creak: a low sawtooth gliding 90 to 70 Hz in stick-slip pulses, softened, with sparse bursts of noise (the grit) pattering over it. */
+export function renderCreak() {
+  const out = buffer(CREAK.duration);
+  const noise = noiseSource(2020);
+  const chance = noiseSource(2121);
+  const ratio = CREAK.to / CREAK.from;
+  let cycle = 0;
+  let soft = 0;
+  let left = 0;
+  let size = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    cycle = (cycle + (CREAK.from * ratio ** (t / CREAK.duration)) / SAMPLE_RATE) % 1;
+    soft += 0.2 * (2 * cycle - 1 - soft);
+    const stick = 0.45 + 0.55 * Math.abs(Math.sin(Math.PI * CREAK.pulses * t)) ** 3;
+    out[i] = Math.min(1, t / 0.03) * stick * soft * CREAK.saw;
+    // The grit: now and then a burst of noise, each of its own size, dying over its `burst` samples.
+    const roll = (chance() + 1) / 2;
+    if (left === 0 && roll < 1 / CREAK.grit) {
+      left = CREAK.burst;
+      size = 0.5 + roll * CREAK.grit * 0.5;
+    }
+    if (left > 0) out[i] += CREAK.gritLevel * size * (left / CREAK.burst) * noise() * Math.min(1, t / 0.03);
+    if (left > 0) left--;
+  }
+  return finish(out, 0.08, CREAK.peak);
+}
+
+/** The firebox door's iron bang: a burst of noise and low inharmonic partials near 140 Hz, struck at once and dying fast. */
+export function renderFirebox() {
+  const out = buffer(FIREBOX.duration);
+  const noise = noiseSource(2222);
+  const clack = lowPass(2500);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const struck = FIREBOX.partials.reduce((sum, ratio, k) => sum + Math.sin(TAU * FIREBOX.hz * ratio * t) / (1 + 0.4 * k), 0);
+    out[i] = Math.min(1, t / 0.002) * (Math.exp(-t / FIREBOX.tau) * struck + 3 * Math.exp(-t / FIREBOX.burst) * clack(noise()));
+  }
+  return finish(out, 0.05, FIREBOX.peak);
+}
+
+/**
+ * The armour's steady hiss, a loop of 0.8 s with no fade at its ends: noise band-passed near 4 kHz, rendered 0.85 s and its last 0.05 s crossfaded (equal power) into its first, so
+ * the last sample leads into the first as any two neighbours do.
+ */
+export function renderArmourLoop() {
+  const length = Math.floor(ARMOUR.duration * SAMPLE_RATE);
+  const tail = Math.floor(ARMOUR.fade * SAMPLE_RATE);
+  const source = buffer(ARMOUR.render);
+  const noise = noiseSource(ARMOUR.seed);
+  const band = bandPass(ARMOUR.hz, 1 / 3);
+  for (let i = 0; i < source.length; i++) source[i] = band(noise());
+  const out = buffer(ARMOUR.duration);
+  for (let i = 0; i < length; i++) {
+    if (i >= tail) out[i] = source[i];
+    else out[i] = source[length + i] * Math.cos((Math.PI / 2) * (i / tail)) + source[i] * Math.sin((Math.PI / 2) * (i / tail));
+  }
+  return finish(out, 0, ARMOUR.peak);
+}
+
+/** An iron strike at `t` seconds: partials of `ratios` times `hz`, each decaying with its `taus` and weighted by `amps` (1 each unless given), struck at once. */
+const struck = (t, hz, ratios, taus, amps = ratios.map(() => 1)) => ratios.reduce((sum, ratio, k) => sum + amps[k] * Math.exp(-t / taus[k]) * Math.sin(TAU * hz * ratio * t), 0);
+
+/**
+ * The crash: wood crashing on iron with her whistle cracking. A thump and splintering noise (sparse spikes of noise, each its own size) over the iron's inharmonic strike, and a blip of
+ * D5 that gives way to noise, saturated so it is dense (as loud to the ear as the loudest of Poncho's own sounds).
+ */
+export function renderCrash() {
+  const out = buffer(CRASH.duration);
+  const noise = noiseSource(2424);
+  const chance = noiseSource(2525);
+  const crackBreath = bandPass(CRASH.crack, 1 / 6);
+  const splinter = lowPass(5000);
+  let left = 0;
+  let size = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const strike = Math.min(1, t / 0.0015);
+    // Wood: noise through the first moments, and spikes of it, each a short burst of its own size.
+    const roll = (chance() + 1) / 2;
+    const chanceNow = (CRASH.splinters * Math.exp(-t / CRASH.woodTau)) / SAMPLE_RATE;
+    if (left === 0 && roll < chanceNow) {
+      left = 40;
+      size = 2 + (6 * roll) / chanceNow;
+    }
+    const spikes = left > 0 ? size * (left-- / 40) * noise() : 0;
+    const wood = CRASH.wood * Math.exp(-t / CRASH.woodTau) * (splinter(noise()) + 0.5 * noise()) + spikes;
+    const thump = 1 * Math.exp(-t / CRASH.thumpTau) * Math.sin(TAU * CRASH.thump * t);
+    const iron = 0.8 * struck(t, CRASH.hz, CRASH.iron, CRASH.ironTaus, CRASH.ironAmps);
+    // Her whistle: a blip of D5 that is noise by the end of `crackFor`.
+    const crack = t < CRASH.crackFor ? 0.5 * ((1 - t / CRASH.crackFor) ** 2 * Math.sin(TAU * CRASH.crack * t) + (t / CRASH.crackFor) * (1 - t / CRASH.crackFor) * 6 * crackBreath(noise())) : 0;
+    out[i] = Math.tanh(CRASH.drive * strike * (wood + thump + iron + crack));
+  }
+  return finish(out, 0.1, CRASH.peak);
+}
+
+/** A flat clang: three inharmonic partials near 330 Hz struck hard and dying fast, with no noise. */
+export function renderClang() {
+  const out = buffer(CLANG.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.0005) * struck(t, CLANG.hz, CLANG.clang, CLANG.taus, CLANG.amps);
+  }
+  return finish(out, 0.03, CLANG.peak);
+}
+
+/** A dull splintering: sparse crackles, each a short burst of noise, through a low-pass near 1.2 kHz, thinning out and decaying. */
+export function renderSplinter() {
+  const out = buffer(SPLINTER.duration);
+  const noise = noiseSource(2626);
+  const chance = noiseSource(2727);
+  const soft = lowPass(SPLINTER.hz);
+  let left = 0;
+  let size = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const roll = (chance() + 1) / 2;
+    const chanceNow = (SPLINTER.rate * Math.exp(-t / SPLINTER.rateTau)) / SAMPLE_RATE;
+    if (left === 0 && roll < chanceNow) {
+      left = SPLINTER.burst;
+      size = 0.4 + (0.6 * roll) / chanceNow;
+    }
+    const crackle = left > 0 ? size * (left-- / SPLINTER.burst) * noise() : 0;
+    out[i] = Math.exp(-t / SPLINTER.tau) * soft(crackle);
+  }
+  return finish(out, 0.05, SPLINTER.peak);
+}
+
+/**
+ * Her long falling whistle: the whistle's tone (a sine with its partials) gliding an octave down in exponential steps from A#5 to A#4 over the sound, in a breath of noise that grows as the
+ * tone fades away at the end.
+ */
+export function renderWhistleFall() {
+  const out = buffer(WHISTLE_FALL.duration);
+  const noise = noiseSource(2828);
+  const ratio = WHISTLE_FALL.to / WHISTLE_FALL.from;
+  let phase = 0;
+  let low = 0;
+  let band = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const u = t / WHISTLE_FALL.duration;
+    const hz = WHISTLE_FALL.from * ratio ** u;
+    phase += (TAU * hz) / SAMPLE_RATE;
+    // The breath: noise band-passed at the tone's pitch, louder as the sound goes on.
+    const f = 2 * Math.sin((Math.PI * hz) / SAMPLE_RATE);
+    const high = noise() - low - band / 8;
+    band += f * high;
+    low += f * band;
+    const breath = (WHISTLE_FALL.breath + (WHISTLE_FALL.breathEnd - WHISTLE_FALL.breath) * u) * 6;
+    const fading = Math.max(0, 1 - (WHISTLE_FALL.duration - t) / WHISTLE_FALL.fade);
+    out[i] = Math.min(1, t / WHISTLE_FALL.attack) * ((1 - 0.7 * fading) * tone(phase) + breath * band);
+  }
+  return finish(out, 0.05, WHISTLE_FALL.peak);
+}
+
+/** A long breath of steam: noise band-passed from 900 Hz falling to 400 Hz, a slow attack that peaks near 0.25 s and a long decay. */
+export function renderSigh() {
+  const out = buffer(SIGH.duration);
+  const noise = noiseSource(2929);
+  const ratio = SIGH.to / SIGH.from;
+  let low = 0;
+  let band = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const f = 2 * Math.sin((Math.PI * SIGH.from * ratio ** (t / SIGH.duration)) / SAMPLE_RATE);
+    const high = noise() - low - band / 3;
+    band += f * high;
+    low += f * band;
+    out[i] = (t < SIGH.attack ? t / SIGH.attack : Math.exp(-(t - SIGH.attack) / SIGH.tau)) * band;
+  }
+  return finish(out, 0.1, SIGH.peak);
+}
+
+/** One bell stroke: partials of C5 and its relatives struck at once, the higher ones dying first. */
+export function renderBell() {
+  const out = buffer(BELL.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.001) * struck(t, BELL.hz, BELL.partials, BELL.taus, BELL.amps);
+  }
+  return finish(out, 0.12, BELL.peak);
+}
+
+/**
+ * The chain's rattle: small iron clinks, each its own pitch and loudness (seeded), their gaps longer as the sound goes on, over a fast attack and a fade over the last 0.15 s.
+ */
+export function renderRattle() {
+  const out = buffer(RATTLE.duration);
+  const noise = noiseSource(3030);
+  const draw = noiseSource(3131);
+  const unit = () => (draw() + 1) / 2;
+  let at = 0;
+  while (at < RATTLE.duration) {
+    const start = Math.floor(at * SAMPLE_RATE);
+    const hz = RATTLE.lo + (RATTLE.hi - RATTLE.lo) * unit();
+    const amp = RATTLE.softest + (1 - RATTLE.softest) * unit();
+    const click = Math.floor(RATTLE.click * SAMPLE_RATE);
+    for (let i = start; i < out.length; i++) {
+      const t = (i - start) / SAMPLE_RATE;
+      if (t > 8 * RATTLE.tau) break;
+      const ping = Math.sin(TAU * hz * t) + RATTLE.ringAmp * Math.sin(TAU * hz * RATTLE.ring * t);
+      out[i] += amp * Math.exp(-t / RATTLE.tau) * (ping + (i - start < click ? 2 * noise() * (1 - (i - start) / click) : 0));
+    }
+    const rate = RATTLE.rate + (RATTLE.rateEnd - RATTLE.rate) * (at / RATTLE.duration);
+    at += (1 + RATTLE.jitter * (2 * unit() - 1)) / rate;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] *= Math.min(1, t / RATTLE.attack);
+  }
+  return finish(out, RATTLE.fade, RATTLE.peak);
 }
