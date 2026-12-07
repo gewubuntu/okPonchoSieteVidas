@@ -1,8 +1,8 @@
 // Writes Poncho's sprite sheet to assets/sprites/poncho.png (GDD-ART-01, GDD-ART-02, GDD-ART-03, GDD-ART-04): rows of SHEET_COLUMNS frames (so the
 // image stays under a phone's 4096 px texture limit), each
 // POSE_FRAME (96 x 96 drawing px, 2 x 2 art px each: 192 x 192 art px, 48 x 48 game px) from his pose rig (scripts/art/poncho/).
-// Frame 0 is the standing frame, frames 1 to 4 the run cycle in order, then the movement poses (poncho/moves.mjs, after its idle)
-// and the action poses (poncho/actions.mjs), then the victory frames last (poncho/victory.mjs), in their LOOKS' order: PONCHO_LOOKS, which the game reads from src/ui/ponchoLooks.ts.
+// Frame 0 is the standing frame, frames 1 to 4 the run cycle in order, then the movement poses (poncho/moves.mjs, after its idle),
+// the action poses (poncho/actions.mjs), the wingsuit glide (poncho/glide.mjs), and the victory frames last (poncho/victory.mjs), in their LOOKS' order: PONCHO_LOOKS, which the game reads from src/ui/ponchoLooks.ts.
 // The PNG is committed, so only run this after changing a frame (scripts/art/poncho.test.mjs checks they match).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

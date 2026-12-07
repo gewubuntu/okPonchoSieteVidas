@@ -5,7 +5,6 @@ import { boot, clearOfButtons, nearHex, phase3Hit, pixelsAt, readSheet, resultsR
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 type Input = { move: number; jumpHeld: boolean };
-const step = (page: Page, n: number, input: Input) => page.evaluate(({ k, i }) => window.__PONCHO__!.step(k, i), { k: n, i: input });
 const hold: Input = { move: 0, jumpHeld: true };
 const idle: Input = { move: 0, jumpHeld: false };
 
@@ -19,52 +18,65 @@ const WING_SPOTS = spotsIn(SHEET, 48, 48, PONCHO_LOOKS.indexOf('glide0'), '#3F66
 test('GDD-MOV-07 holding jump while falling glides at 70 px/s in the wingsuit; letting go falls again', async ({ page }) => {
   const errors = await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  await page.evaluate(() => window.__PONCHO__!.pause(true));
-  await page.evaluate(() => window.__PONCHO__!.setPower('taco'));
-  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), DROP);
-  await step(page, 4, hold); // falling at 93.75 px/s: faster than glide (70), fall0 (< 250), within jump buffer
-  expect((await api(page, () => window.__PONCHO__!.state())).vy).toBeGreaterThan(70);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('fall0');
-  expect(await api(page, () => window.__PONCHO__!.heldDrawn()?.look)).toBe('tacoHeld');
-  await step(page, 2, hold); // 6 steps held (0.1 s jump buffer): vy 168.75, still fall0, not yet gliding (GDD-MOV-03)
-  expect(await api(page, () => window.__PONCHO__!.state().gliding)).toBe(false);
-  expect(await api(page, () => window.__PONCHO__!.glideDrawn())).toBe(false);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('fall0');
+  const before = await page.evaluate((p) => {
+    const d = window.__PONCHO__!;
+    d.pause(true);
+    d.setPower('taco');
+    d.teleport(p.x, p.y);
+    d.step(4, { move: 0, jumpHeld: true }); // falling at 93.75 px/s: faster than glide (70), fall0 (< 250), within jump buffer
+    const mid = { vy: d.state().vy, look: d.ponchoSprite().look, held: d.heldDrawn()?.look ?? null };
+    d.step(2, { move: 0, jumpHeld: true }); // 6 steps held (0.1 s jump buffer): vy 168.75, still fall0, not yet gliding (GDD-MOV-03)
+    const buf = { gliding: d.state().gliding, drawn: d.glideDrawn(), look: d.ponchoSprite().look };
+    // Glide step 1: wingsuit unfurl snap (glide0), held taco hidden.
+    d.step(1, { move: 0, jumpHeld: true });
+    const s = d.state();
+    return { mid, buf, s, drawn: d.glideDrawn(), sp: d.ponchoSprite(), held: d.heldDrawn() };
+  }, DROP);
+  expect(before.mid.vy).toBeGreaterThan(70);
+  expect(before.mid.look).toBe('fall0');
+  expect(before.mid.held).toBe('tacoHeld');
+  expect(before.buf).toEqual({ gliding: false, drawn: false, look: 'fall0' });
+  expect(before.s).toMatchObject({ gliding: true, vy: 70, grounded: false });
+  expect(before.drawn).toBe(true);
+  expect(before.sp.look).toBe('glide0');
+  expect(before.held).toBeNull();
 
-  // Glide step 1: wingsuit unfurl snap (glide0), held taco hidden, real blue wing pixel on canvas.
-  await step(page, 1, hold);
   await frames(page);
-  const s = await api(page, () => window.__PONCHO__!.state());
-  expect(s).toMatchObject({ gliding: true, vy: 70, grounded: false });
-  expect(await api(page, () => window.__PONCHO__!.glideDrawn())).toBe(true);
-  const sp = await api(page, () => window.__PONCHO__!.ponchoSprite());
-  expect(sp.look).toBe('glide0');
-  expect(await api(page, () => window.__PONCHO__!.heldDrawn())).toBeNull();
-  const clear = await clearOfButtons(page, WING_SPOTS.map((w) => ({ x: sp.centerX + w.dx, y: sp.bottom - 24 + w.dy })));
+  const clear = await clearOfButtons(page, WING_SPOTS.map((w) => ({ x: before.sp.centerX + w.dx, y: before.sp.bottom - 24 + w.dy })));
   expect(clear.length).toBeGreaterThan(0);
-  const offset = { dx: clear[0]!.x - sp.centerX, dy: clear[0]!.y - (sp.bottom - 24) };
+  const offset = { dx: clear[0]!.x - before.sp.centerX, dy: clear[0]!.y - (before.sp.bottom - 24) };
   const [wingPx] = await pixelsAt(page, [clear[0]!]);
   expect(nearHex(wingPx!, '#3F66B1', 28), JSON.stringify(wingPx)).toBe(true);
 
-  // Full unfurl + wind-ripple cycle: step 4 -> glide0, step 5 -> glide1, step 13 -> glide2, step 21 -> glide1.
-  await step(page, 3, hold);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('glide0');
-  await step(page, 1, hold);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('glide1');
-  await step(page, 8, hold);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('glide2');
-  await step(page, 8, hold);
-  expect(await api(page, () => window.__PONCHO__!.ponchoSprite().look)).toBe('glide1');
+  // Full unfurl + wind-ripple cycle (step 4 -> glide0, step 5 -> glide1, step 13 -> glide2, step 21 -> glide1), then release 1 step.
+  const after = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const h = { move: 0, jumpHeld: true };
+    d.step(3, h);
+    const s4 = d.ponchoSprite().look;
+    d.step(1, h);
+    const s5 = d.ponchoSprite().look;
+    d.step(8, h);
+    const s13 = d.ponchoSprite().look;
+    d.step(8, h);
+    const s21 = d.ponchoSprite().look;
+    d.step(1, { move: 0, jumpHeld: false });
+    return {
+      cycle: [s4, s5, s13, s21],
+      gliding: d.state().gliding,
+      drawn: d.glideDrawn(),
+      sp: d.ponchoSprite(),
+      held: d.heldDrawn()?.look ?? null,
+    };
+  });
+  expect(after.cycle).toEqual(['glide0', 'glide1', 'glide2', 'glide1']);
+  expect(after.gliding).toBe(false);
+  expect(after.drawn).toBe(false);
+  expect(after.sp.look).toBe('fall0');
+  expect(after.held).toBe('tacoHeld');
 
-  // Release jump for 1 step: back to fall0 with held taco restored, and the wing spot shows sky again.
-  await step(page, 1, idle);
   await frames(page);
-  expect(await api(page, () => window.__PONCHO__!.state().gliding)).toBe(false);
-  expect(await api(page, () => window.__PONCHO__!.glideDrawn())).toBe(false);
-  const afterSp = await api(page, () => window.__PONCHO__!.ponchoSprite());
-  expect(afterSp.look).toBe('fall0');
-  expect(await api(page, () => window.__PONCHO__!.heldDrawn()?.look)).toBe('tacoHeld');
-  const [afterPx] = await pixelsAt(page, [{ x: afterSp.centerX + offset.dx, y: afterSp.bottom - 24 + offset.dy }]);
+  const [afterPx] = await pixelsAt(page, [{ x: after.sp.centerX + offset.dx, y: after.sp.bottom - 24 + offset.dy }]);
   expect(nearHex(afterPx!, '#3F66B1', 28), JSON.stringify(afterPx)).toBe(false);
   expect(errors).toEqual([]);
 });

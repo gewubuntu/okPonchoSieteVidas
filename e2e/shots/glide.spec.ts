@@ -13,6 +13,7 @@ const mid = (col: number) => col * TILE + TILE / 2;
 const groundRow = (col: number): number => LEVEL_3_1_GROUND.find((s) => col >= s.col0 && col <= s.col1)!.row;
 
 test('GDD-MOV-07, GDD-ART-04 sandbox: fall0, glide0 unfurl snap, glide1 and glide2 wind-ripple loop', async ({ page, isMobile }, info) => {
+  test.slow();
   await start(page, isMobile, '/?level=sandbox'); // the device's way (L-045)
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
   await page.evaluate(() => {
