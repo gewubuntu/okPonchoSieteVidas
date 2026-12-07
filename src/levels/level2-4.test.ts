@@ -415,6 +415,17 @@ describe('GDD-BOS-03 playing 2-4', () => {
     expect(run.lives.lives).toBe(7);
     expect(run.estrella).toMatchObject({ hits: 3, mode: 'defeated' });
   });
+
+  it('GDD-PRG-01 2-4 with the wall cling unlocked the fight is still won losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_2_4, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps } = bot(played, 1800);
+    expect(run.phase).toBe('clear');
+    expect(steps).toBeLessThan(1800);
+    expect(run.lives.lives).toBe(7);
+    expect(run.estrella).toMatchObject({ hits: 3, mode: 'defeated' });
+  });
 });
 
 // L-059: how far each frame of assets/sprites/boss/la-estrella.png reaches below her box, in game px, as the design measured it

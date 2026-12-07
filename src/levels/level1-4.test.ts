@@ -269,6 +269,17 @@ describe('GDD-BOS-02 playing 1-4', () => {
     expect(run.boss).toMatchObject({ hits: 3, mode: 'defeated' });
   });
 
+  it('GDD-PRG-01 1-4 with the wall cling unlocked the fight is still won losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_1_4, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps } = bot(played, 1500);
+    expect(run.phase).toBe('clear');
+    expect(steps).toBeLessThan(1500);
+    expect(run.lives.lives).toBe(7);
+    expect(run.boss).toMatchObject({ hits: 3, mode: 'defeated' });
+  });
+
   it('GDD-BOS-01 shake: in the bot\'s real fight each dive that sticks him shakes 2 px and the third hit makes him slump with 3 px for 16 steps', () => {
     // The bot claws him stuck in the sand three times (or knocks a rock on him in phase 2): the shakes the fight starts, with the step of each.
     const seen: { step: number; shake: ShakeDef }[] = [];

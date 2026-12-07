@@ -1538,3 +1538,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-05, PR #156, GDD-BOS-04):** The crash, dense noise pushed through `tanh` to a near-square 0.95, decoded from its Ogg and MP3 at 1.74 and 1.76, so the browser hard-clipped it; the sampler the user approved was an MP3 made the same way. The `pr-reviewer` found it after the push. The rule checked only the loop's files: every test measured the renders, and nothing decoded a shipped one-shot.
 - **Recurrence:** 2
 - **Promoted:** scripts/audio/effects.test.mjs (the armour loop ships as Ogg and WAV, the WAV its render exactly, no MP3; every shipped sound file decodes under `SHIPPED_PEAK`, where ffmpeg runs); scripts/audio/make-sfx.mjs (`LOOPS`; refuses a file that decodes over `SHIPPED_PEAK`, `scripts/audio/decoded.mjs`)
+
+## L-124 A question to the user quoted an audit's figures from memory
+
+- **Date:** 2026-12-07
+- **Area:** process, gdd
+- **What went wrong:** the question that put the wall cling's unlock to the user (Open Question 65 (b), GDD-PRG-01) said "35 of 467" tests change and "No play-through became impossible". The four audit reports it summed up carried 37 changed tests, one of them an artefact of the forced glide, and one scripted bot (3-1's route bot) that loses a life with the cling on. The user answered on those words; the figures were corrected to them in the session afterwards, and the GDD says the list reaches them with the pull request.
+- **Root cause:** the question was written from the agents' closing summaries as they came in, before the four reports were read side by side; nothing in the harness has a figure in a question checked the way a figure in the GDD is (the local GDD audit) or in a PR description (L-084).
+- **Rule:** a figure or an "everything still holds" claim in a question put to the user is copied from the report or run it comes from, opened right before the question is asked; where several reports are summed, the sum is made from the reports' own lines, and a claim one report contradicts is given with its exception. A figure that is still a scratch probe's is called that in the question.
+- **Recurrence:** 1
+- **Promoted:** no

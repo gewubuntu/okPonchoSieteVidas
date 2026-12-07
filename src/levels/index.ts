@@ -219,11 +219,18 @@ export const worldSavedAtAfter = (saved: Readonly<Record<string, number>>, entry
 /** GDD-PRG-01: the level whose clear unlocks the glide, World 2's boss arena. */
 export const GLIDE_UNLOCK_ID = '2-4';
 
+/** GDD-PRG-01: the level whose clear unlocks the wall cling, World 3's boss arena. */
+export const CLING_UNLOCK_ID = '3-4';
+
 /**
- * GDD-PRG-01 (Decided, user, 2026-11-10: "Glide everywhere"): the abilities the saved progress unlocks in every level: the glide once 2-4
- * is cleared, nothing before. The wall cling is not unlocked here.
+ * GDD-PRG-01: the abilities the saved progress unlocks in every level: the glide once 2-4 is cleared (Decided, user, 2026-11-10: "Glide
+ * everywhere"), the wall cling once 3-4 is cleared (Decided, user, 2026-12-07: "Everywhere, accept skips (Recommended)"), each by its own
+ * level, nothing before.
  */
-export const unlockedAbilities = (levels: StartSave['levels']): Abilities => (levels[GLIDE_UNLOCK_ID]?.cleared === true ? { glide: true } : {});
+export const unlockedAbilities = (levels: StartSave['levels']): Abilities => ({
+  ...(levels[GLIDE_UNLOCK_ID]?.cleared === true ? { glide: true } : {}),
+  ...(levels[CLING_UNLOCK_ID]?.cleared === true ? { wallCling: true } : {}),
+});
 
 /** GDD-PRG-01: the level with the unlocked abilities added to its own; with none unlocked, the very same level. */
 export const withUnlocks = (level: Level, unlocked: Abilities): Level =>

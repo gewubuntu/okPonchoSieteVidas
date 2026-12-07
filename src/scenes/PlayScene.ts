@@ -1303,7 +1303,8 @@ export class PlayScene extends Phaser.Scene {
       // GDD-PRG-02: the saved run, this visit's winning where the browser refuses storage. The game's title opens on "Continue" if there is one.
       this.savedRun = runThisVisit === undefined ? save.run : runThisVisit;
     }
-    // GDD-PRG-01: the glide, once 2-4 is cleared, in every level (this visit's clears count where the browser refuses storage).
+    // GDD-PRG-01: the glide once 2-4 is cleared, and the wall cling once 3-4 is, in every level (this visit's clears count where the browser
+    // refuses storage).
     this.unlocked = unlockedAbilities(this.progress);
     this.level = withUnlocks(this.entry.level, this.unlocked);
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);

@@ -886,6 +886,18 @@ describe('GDD-WLD-12 playing 2-1', () => {
     expect(touchesExit(run.player, level.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 2-1 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(level, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps, lost } = bot(played, 3000);
+    expect(run.phase).toBe('clear');
+    expect(lost).toBe(0);
+    expect(run.lives.lives).toBe(7);
+    expect(steps).toBeLessThan(3000);
+    expect(touchesExit(run.player, level.exit!)).toBe(true);
+  });
+
   it('GDD-WLD-12 2-1 the bot also clears it after waiting 60 120 180 or 240 steps at the start', () => {
     for (const wait of [60, 120, 180, 240]) {
       const { run, lost } = bot(level, 3300, wait);

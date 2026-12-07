@@ -653,6 +653,18 @@ describe('GDD-WLD-09 playing 1-3', () => {
     expect(touchesExit(run.player, LEVEL_1_3.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 1-3 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_1_3, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps, lost } = bot(played, 2400);
+    expect(run.phase).toBe('clear');
+    expect(lost).toBe(0);
+    expect(steps).toBeLessThan(2400);
+    expect(run.lives.lives).toBe(7);
+    expect(touchesExit(run.player, LEVEL_1_3.exit!)).toBe(true);
+  });
+
   it('GDD-WLD-09 1-3 the playthrough collects 45 of the 50 hilos', () => {
     const { run } = bot(LEVEL_1_3, 2400);
     expect(run.hilosTaken.filter(Boolean)).toHaveLength(45);

@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, pixelsAt, stepUntil } from './helpers';
+import { boot, pixelsAt, resultsRowCentre, start, stepUntil, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
@@ -101,4 +101,88 @@ test('GDD-MOV-08 touch: hold the left button against the wall, then a Jump tap k
   await fingers(cdp, 'touchStart', [{ ...at('left'), id: 1 }, { ...at('jump'), id: 2 }]);
   await kicked;
   await fingers(cdp, 'touchEnd', []);
+});
+
+// GDD-PRG-01: a save with 3-4 cleared, as `CLEARED_24` in `e2e/glide.spec.ts` (3-4 has no hilos, so its text is empty).
+const SAVE_KEY = 'poncho-siete-vidas';
+const CLEARED_34 = JSON.stringify({ version: 1, settings: { master: 10, effects: 10, language: 'en' }, progress: { tutorialPlayed: true }, levels: { '3-4': { hilos: '', medal: 'gold', bestSteps: 5000, cleared: true } } });
+
+/**
+ * Paused, Poncho put at `at` beside the level's left edge, 10 steps falling and 1 pressing toward the edge: his state then, and the claw
+ * marks drawn after a frame. One round trip for the steps (L-073).
+ */
+const towardLeftEdge = async (page: Page, at: { x: number; y: number }) => {
+  const state = await page.evaluate(
+    ({ p, fall, press }) => {
+      const d = window.__PONCHO__!;
+      d.pause(true);
+      d.teleport(p.x, p.y);
+      d.step(10, fall);
+      d.step(1, press);
+      return d.state();
+    },
+    { p: at, fall: idle, press: toward },
+  );
+  await frames(page);
+  return { state, drawn: await api(page, () => window.__PONCHO__!.clingDrawn()) };
+};
+
+test('GDD-PRG-01 with 3-4 cleared in the save the wall cling works in 1-1; without it it does not', async ({ page, isMobile }) => {
+  // A fresh save: pressing toward 1-1's left edge while falling does not cling, and no marks are drawn.
+  await start(page, isMobile, '/?level=1-1');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.state().grounded);
+  const fresh = await towardLeftEdge(page, WALL);
+  expect(fresh.state.clinging).not.toBe(true);
+  expect(fresh.drawn).toBe(0);
+  // 3-4 cleared in the save, and the page opened again: the same steps slide down the edge with the marks on its side, and jump kicks away.
+  await page.evaluate(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, CLEARED_34]);
+  await start(page, isMobile, '/?level=1-1');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.state().grounded);
+  const cleared = await towardLeftEdge(page, WALL);
+  expect(cleared.state).toMatchObject({ clinging: true, vy: 60, x: 6 });
+  expect(cleared.drawn).toBe(-1);
+  await step(page, 1, { move: -1, jumpHeld: true });
+  expect((await api(page, () => window.__PONCHO__!.state())).vx).toBe(130);
+});
+
+// 3-4's left wall: the crumbling perch fills x 0 to 64, y 96 to 112 (`LEVEL_3_4_PERCHES`), so `WALL` would put his 32 px body inside it;
+// from y = 160 he falls clear under it, 64 px over the floor at y = 224.
+const SHED_WALL = { x: 6, y: 160 };
+
+test('GDD-PRG-01 where storage is refused, clearing 3-4 unlocks the wall cling for the rest of the visit (L-049)', async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = () => { throw new Error('storage refused'); };
+    Storage.prototype.setItem = () => { throw new Error('storage refused'); };
+  });
+  await boot(page, '/?level=3-4');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.state().grounded);
+  // Before the clear: no cling at the shed's left wall.
+  const before = await towardLeftEdge(page, SHED_WALL);
+  expect(before.state.clinging).not.toBe(true);
+  expect(before.drawn).toBe(0);
+  // Back on home, where he stands through her defeat in `e2e/catorce.spec.ts`: from her phase 3, a cart set rolling on step 143 breaks on her
+  // roof 55 steps later (GDD-BOS-04), the level clears 1.0 s after, and Retry is picked on its results menu: a new scene of 3-4.
+  const hits = await api(page, () => {
+    const d = window.__PONCHO__!;
+    d.teleport(240, 160);
+    d.setCatorce(2);
+    d.step(143);
+    d.setCart(0, 'rolling', 16);
+    for (let n = 0; n < 100 && d.catorce()!.hits < 3; n++) d.step(1);
+    return d.catorce()!.hits;
+  });
+  expect(hits).toBe(3);
+  await stepUntil(page, { phase: 'clear' }, 70);
+  await api(page, () => window.__PONCHO__!.step(61));
+  await waitForResults(page);
+  await api(page, () => window.__PONCHO__!.pause(false));
+  const row = await resultsRowCentre(page, 'retry');
+  if (isMobile) await page.touchscreen.tap(row.x, row.y);
+  else await page.mouse.click(row.x, row.y);
+  await page.waitForFunction(() => window.__PONCHO__!.level() === '3-4' && window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.state().grounded);
+  // Nothing could be saved, yet this visit's clear unlocks the wall cling: the same steps, right after the scene starts (she waits at the right
+  // stop before her first telegraph), slide down the wall.
+  const after = await towardLeftEdge(page, SHED_WALL);
+  expect(after.state).toMatchObject({ clinging: true, vy: 60, x: 6 });
+  expect(after.drawn).toBe(-1);
 });
