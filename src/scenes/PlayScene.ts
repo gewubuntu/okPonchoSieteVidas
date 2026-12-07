@@ -124,7 +124,7 @@ import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
-import { chainCrop, hoistLerp, hoistPose } from '../ui/hoist';
+import { chainCrop, hoistLerp, hoistPose, slingCrop } from '../ui/hoist';
 import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
@@ -769,6 +769,16 @@ let worldAtThisVisit: Readonly<Record<string, string>> = {};
 const drawnBox = (image: Phaser.GameObjects.Image) => {
   const [topLeft, bottomRight] = [image.getTopLeft(), image.getBottomRight()];
   return { x0: topLeft.x, x1: bottomRight.x, y0: topLeft.y, y1: bottomRight.y };
+};
+
+/**
+ * How many game px of rows an image's crop shows (its crop's height, in the frame's own art px, over `ART_SCALE`), or null for an image that is not cropped. Read
+ * back from the image (L-010): Phaser keeps the crop it holds unlisted in its types.
+ */
+const croppedRows = (image: Phaser.GameObjects.Image): number | null => {
+  if (!image.isCropped) return null;
+  const crop: unknown = Reflect.get(image, '_crop');
+  return (typeof crop === 'object' && crop !== null && 'height' in crop && typeof crop.height === 'number' ? crop.height : 0) / ART_SCALE;
 };
 
 /** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's guest run was last saved in this visit, for storage refusal fallback. */
@@ -1885,9 +1895,8 @@ export class PlayScene extends Phaser.Scene {
         hoistDrawn: () =>
           this.hoistChainImages.map((chain, i) => {
             const sling = this.hoistSlingImages[i]!;
-            // The chain's visible part: its image's corners across, its bottom corner down (the frame's bottom, the hook's top), and its crop's rows (art px, as the frame's own) above that.
-            const crop: unknown = Reflect.get(chain, '_crop'); // the crop the image holds (Phaser keeps it unlisted in its types)
-            const rows = (typeof crop === 'object' && crop !== null && 'height' in crop && typeof crop.height === 'number' ? crop.height : 0) / ART_SCALE;
+            // The chain's visible part: its image's corners across, its bottom corner down (the frame's bottom, the hook's top), and its crop's rows above that.
+            const rows = croppedRows(chain) ?? 0;
             return {
               chain: chain.visible ? { x0: drawnBox(chain).x0, x1: drawnBox(chain).x1, y0: drawnBox(chain).y1 - rows, y1: drawnBox(chain).y1, depth: chain.depth } : null,
               sling: sling.visible ? { ...drawnBox(sling), depth: sling.depth } : null,
@@ -2165,11 +2174,16 @@ export class PlayScene extends Phaser.Scene {
       const stands = fx.kind === 'dust' || fx.kind === 'shoe' || fx.kind === 'grit' || fx.kind === 'plank' || fx.kind === 'nail' || fx.kind === 'coal' || fx.kind === 'shard' || fx.kind === 'half' || fx.kind === 'steam';
       // An empty sling hangs from its top, behind the carts' back layer (2.5) like the hoist's.
       const depth = smoke ? 2.9 : fx.kind === 'shoe' ? 2.95 : fx.kind === 'impact' ? 3.25 : fx.kind === 'sling' ? 2.45 : 3.1;
-      this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : fx.kind === 'sling' ? 0 : 0.5).setDepth(depth).setFlipX(look.flip).setPosition(look.x, look.y);
+      const image = this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : fx.kind === 'sling' ? 0 : 0.5).setDepth(depth).setFlipX(look.flip).setPosition(look.x, look.y);
+      // An empty sling is cut off at the tie beam as it goes up through it (`slingCrop`), and hidden once no row of it is under the beam; every other piece is whole.
+      const crop = fx.kind === 'sling' ? slingCrop(look.y) : undefined;
+      if (crop) image.setCrop(0, crop.y, CATORCE_FX_FRAMES.sling.w * ART_SCALE, crop.h);
+      else image.setCrop();
+      image.setVisible(crop !== null);
     });
     // The wheel stops, whole or broken (the pairs of sleepers and the floor are made once and never change).
     stopLooks(this.catorceStops, def).forEach((l, i) => this.stopImages[i]!.setFrame(l.look));
-    this.catorceFxImages.forEach((image, i) => image.setVisible(i < this.catorceFx.length));
+    this.catorceFxImages.forEach((image, i) => i >= this.catorceFx.length && image.setVisible(false));
     const tells = c ? catorceTells(def, c) : null;
     const purga = this.catorcePurgaImage.setVisible(tells?.purga != null);
     if (tells?.purga) purga.setFrame(`purga${tells.purga.frame}`).setFlipX(tells.purga.flip).setPosition(tells.purga.box.x0, tells.purga.box.y1);
@@ -2187,7 +2201,9 @@ export class PlayScene extends Phaser.Scene {
       particles: this.catorceFxImages.flatMap((image, i) => {
         if (!image.visible) return [];
         const box = drawnBox(image);
-        return [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, x0: box.x0, x1: box.x1, y0: box.y0, y1: box.y1, depth: image.depth, flip: image.flipX }];
+        // A cropped image (an empty sling at the tie beam) shows only its crop's rows, the frame's bottom ones: its top is that many rows over its bottom.
+        const rows = croppedRows(image);
+        return [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, x0: box.x0, x1: box.x1, y0: rows === null ? box.y0 : box.y1 - rows, y1: box.y1, depth: image.depth, flip: image.flipX }];
       }),
       purga: purga.visible ? { ...drawnBox(purga), look: purga.frame.name, flip: purga.flipX } : null,
       sparks: this.catorceSparkImages.filter((image) => image.visible).map((image) => ({ x: image.x, y: image.y, look: image.frame.name, flip: image.flipX })),
@@ -2338,7 +2354,7 @@ export class PlayScene extends Phaser.Scene {
 
   /**
    * GDD-BOS-04, "The return": rail `i`'s hoist images. With a cart coming down (`hoist`) the sling shows at the hook's top and the chain from the tie beam down to it; with none,
-   * the sling is hidden and the chain shows only while this rail's empty sling is rising (its particle's hook top), else not at all. The chain is the bottom part of its frame
+   * the sling is hidden and the chain shows only while this rail's empty sling is rising with its hook under the beam (its particle's hook top), else not at all. The chain is the bottom part of its frame
    * (`chainCrop`), so its links move with the hook; its crop is in the frame's own px and does not move the image (Phaser 4 draws the cropped quad from the frame's origin).
    */
   private drawHoist(i: number, hoist: ReturnType<typeof hoistPose>): void {

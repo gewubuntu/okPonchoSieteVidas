@@ -675,14 +675,28 @@ test('GDD-BOS-04 catorce: the hoist sets a cart down on its rail, slowed to a cr
 
 test("GDD-BOS-04 catorce: the hoist's cart is back, its empty sling and chain going up", async ({ page, isMobile }, info) => {
   await fight(page, isMobile, 0);
-  // The cart back 5 steps (35 steps; the sling's age 4): standing at its start, the sling's top at 102 - 57 x (5 / 12)^2 = 92.10 and the chain from the beam to it.
+  // The cart back 5 steps (35 steps; the sling's age 4): standing at its start, the sling's top at 102 - 67 x s(5 / 12) = 76.80 (s(t) = t^2 (3 - 2t), 67 from its rest to
+  // its hook 10 over the beam, `slingRise`) and the chain from the beam to it.
   const seen = await hoistAfter(page, 35);
   expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
   expect(seen.cart.hoist).toBeUndefined();
   expect(seen.slings).toHaveLength(1);
-  expect(seen.slings[0]!.y0).toBeCloseTo(92.1, 2);
+  expect(seen.slings[0]!.y0).toBeCloseTo(76.8, 2);
   expect(seen.hoist.sling).toBeNull();
   expect(Math.abs(seen.hoist.chain!.y0 - 45)).toBeLessThanOrEqual(0.125);
-  expect(seen.hoist.chain!.y1).toBeCloseTo(92.1, 2);
+  expect(seen.hoist.chain!.y1).toBeCloseTo(76.8, 2);
   await shot(page, info, 'catorce-hoist-sling-rising');
+});
+
+test("GDD-BOS-04 catorce: the hoist's empty sling goes up through the tie beam, cut off at it", async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // The cart back 10 steps (40 steps; the sling's age 9): its hook's top at 102 - 67 x s(10 / 12) = 39.96, over the beam (45), so no chain; its bottom half under the
+  // beam shows (y 44.96 to 49.96, the crop in whole art px), its top half cut off (user, 2026-12-07: "Fix it (Recommended)").
+  const seen = await hoistAfter(page, 40);
+  expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
+  expect(seen.slings).toHaveLength(1);
+  expect(seen.slings[0]!.y0).toBeCloseTo(44.963, 2);
+  expect(seen.slings[0]!.y1).toBeCloseTo(49.963, 2);
+  expect(seen.hoist).toEqual({ chain: null, sling: null });
+  await shot(page, info, 'catorce-hoist-sling-beam');
 });

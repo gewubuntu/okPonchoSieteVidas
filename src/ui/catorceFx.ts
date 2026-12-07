@@ -48,7 +48,7 @@ const { stops: STOPS, shoe: SHOE, truss: TRUSS, grit: GRIT, burst: BURST, shards
 /**
  * How many steps each kind lives: a shoe lies until a lost life, a grain of grit ends at the floor, a brake spark too (a life bounds its table's), the
  * impact star one step (the hit's frame), the burst's pieces, the coal ring and the shards by their tables, a half at the floor, a puff of steam at the top of the
- * screen (`stepCatorceFx`) or by its life, an empty sling when it is up at the tie beam (`hoist.riseSteps`).
+ * screen (`stepCatorceFx`) or by its life, an empty sling when it is up through the tie beam (`hoist.riseSteps`).
  */
 const LIFE: Record<CatorceFxKind, number> = {
   ring: CATORCE_FX.ringLife, puff: CATORCE_FX.puffLife, brake: CATORCE_FX.brake.life, dust: CATORCE_FX.dust.life, shoe: Infinity, mote: TRUSS.life, grit: Infinity,
@@ -268,7 +268,7 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
     }
   }
   // The carts' hoist (GDD-BOS-04, "The return"): a cart that was hoisting and is back, the step in play before and after (a lost life puts every cart back at once, on a step
-  // that is not in play before, and is no hoist's end), sends its empty sling up to the tie beam: born where its hook hung at rest, over the cart's start.
+  // that is not in play before, and is no hoist's end), sends its empty sling up through the tie beam: born where its hook hung at rest, over the cart's start.
   if (before.phase === 'playing' && after.phase === 'playing' && before.carts && after.carts) {
     level.rails?.forEach((rail, i) => {
       if (hoistPose(level, i, before.carts![i]!) && after.carts![i]!.phase === 'waiting') fresh.push({ kind: 'sling', ...slingRest(rail), vx: 0, vy: 0, age: 0, dir: rail.dir, i });
@@ -301,7 +301,7 @@ export function stepCatorceFx(fx: readonly CatorceFx[], before: CartRun, after: 
  * drops `shoe.drop` px to the floor in `shoe.fallSteps` steps and lies; a mote falls and drifts sideways, its second frame from `truss.frame`; a grain falls.
  * The impact star stays at the middle of the overlap; the coal ring stays on her roof, a frame every `coal.frame` steps; a plank, a nail and a shard fly at
  * their speed across and fall (`fallY`); a half drops straight down. A puff of steam rises from where it was born, its frame by its age (`steam.frames`). An empty sling
- * (its look's top middle is its hook's top, `y`) goes up from where it hung at rest to the tie beam (`slingRise`).
+ * (its look's top middle is its hook's top, `y`) goes up from where it hung at rest until its bottom is at the tie beam (`slingRise`; the scene cuts it off at the beam).
  */
 export function catorceFxLook(p: CatorceFx): { look: CatorceFxLook; x: number; y: number; flip: boolean } {
   const rise = (p.vy * p.age) / TICK_HZ;

@@ -795,7 +795,7 @@ export const CATORCE_ART = {
  * The carts' hoist (GDD-BOS-04, "The return", drawn only, the main session's readings, Proposed; `src/ui/hoist.ts`): a chain hangs from the tie beam's underside (`truss.y`)
  * right over a cart's start and lowers it, for the last `CATORCE.hoistSteps` steps of its return, on the hook of a `slingH` px tall sling (hook and two short chains) whose
  * bottom meets the cart's top; the lift above rest falls with the square of the time left, so it slows as it lands. Once the cart is back the empty sling goes up out of sight
- * in `riseSteps` steps. `link` is the chain's period in px (a link face-on, then one edge-on, each half of it; an art test compares the drawing).
+ * in `riseSteps` steps, easing in and out, cut off at the tie beam as it goes through it. `link` is the chain's period in px (a link face-on, then one edge-on, each half of it; an art test compares the drawing).
  */
 export const CATORCE_FX = {
   ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,

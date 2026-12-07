@@ -1548,3 +1548,13 @@ Retired IDs: L-046
 - **Rule:** To try a variant of tracked code (a look, a number) for a comparison, copy each file it touches to the scratchpad first, make the change, and restore each file with `cp` from that copy, checking with `git diff --stat` that the tree is back as it was; never use git's interactive or discarding commands (`-p`, `-i`, `checkout --`, `restore`, `reset --hard`) on a tree that holds uncommitted work.
 - **Recurrence:** 1
 - **Promoted:** no
+
+## L-125 A drawing that left the view through the roof beam vanished whole on one step
+
+- **Date:** 2026-12-07
+- **Area:** art, process
+- **What went wrong:** The hoist's empty sling (GDD-BOS-04, PR #159) was built to rise until its hook's top reached the tie beam, quickening, and to end there; on its last step it hung whole under the beam, 10 px tall, and on the next it was gone. The screenshots showed it mid-rise only, so the user approved them; the `pr-reviewer` found the pop on the pushed head. The fix eases it in and out until its bottom is at the beam and cuts it off there (`slingCrop`), so it slides out over two steps.
+- **Root cause:** The motion's end was defined by one point of the drawing (the hook) meeting the boundary, not by the whole drawing having crossed it, and nothing asked what the step before an exit looks like: the screenshot plan covered the motion's middle, not the frame where it leaves.
+- **Rule:** When a drawing leaves the view by passing behind or through something (a beam, a ledge, the screen's edge), its motion ends when its whole drawing has crossed, it is cut off at the boundary on the way (a crop, a mask or a depth behind it), and it moves slowly enough there that at least one step shows it part-way; plan a test of that step's drawn box and a screenshot of it.
+- **Recurrence:** 1
+- **Promoted:** no

@@ -7,7 +7,7 @@ import type { CartState } from '../sim/cart';
 import { catorceStart } from '../sim/catorce';
 import { startRun, stepRun, type RunState } from '../sim/run';
 import { catorceFxLook, stepCatorceFx, type CatorceFx } from './catorceFx';
-import { chainCrop, chainLength, hoistAge, hoistBegun, hoistLerp, hoistPose, slingRise } from './hoist';
+import { chainCrop, chainLength, hoistAge, hoistBegun, hoistLerp, hoistPose, slingCrop, slingRise } from './hoist';
 
 // GDD-BOS-04, "The return": a cart is back at its start 3.0 s (180 steps) after the step it left its rail, and for the last 0.5 s (30 steps) it is drawn coming
 // down on the hoist's chain and is not yet a floor. The numbers are worked out here from the plan's formula (the main session's reading, Proposed): the cart
@@ -173,7 +173,7 @@ describe("GDD-BOS-04 the carts' hoist over her fight", () => {
     expect(slings).toEqual([{ step: 509, rail: 0 }, { step: 1034, rail: 0 }]);
   });
 
-  it('GDD-BOS-04 3-4 the empty sling rises to the truss and is gone', () => {
+  it('GDD-BOS-04 3-4 the empty sling rises through the tie beam and is gone', () => {
     // A run from the start with rail 0's cart set rolling at m 16 (as `catorceSounds.test.ts` does): it leaves its broken end, falls, breaks on the floor, counts and
     // comes back. Poncho is away on home and invulnerable.
     let run: RunState = { ...base(), carts: base().carts.map((c, i) => (i === 0 ? { phase: 'rolling' as const, m: 16 } : c)), invulnerable: 1e9 };
@@ -207,12 +207,24 @@ describe("GDD-BOS-04 the carts' hoist over her fight", () => {
       const look = catorceFxLook({ ...born[0]!.fx, age });
       expect(look.look).toBe('sling');
       expect(look.x).toBe(192);
-      expect(look.y).toBeCloseTo(102 - 57 * ((age + 1) / 12) ** 2, 9);
+      // Until its bottom is at the beam (its hook's top at 45 - 10 = 35, 67 over its rest), eased in and out: s(t) = t^2 (3 - 2t).
+      const t = (age + 1) / 12;
+      expect(look.y).toBeCloseTo(102 - 67 * t * t * (3 - 2 * t), 9);
       expect(look.y).toBe(slingRise(age, 102));
       expect(look.flip).toBe(false);
     }
-    expect(catorceFxLook({ ...born[0]!.fx, age: 0 }).y).toBeCloseTo(101.6, 1);
-    expect(catorceFxLook({ ...born[0]!.fx, age: 11 }).y).toBe(45);
+    expect(catorceFxLook({ ...born[0]!.fx, age: 0 }).y).toBeCloseTo(100.68, 2);
+    expect(catorceFxLook({ ...born[0]!.fx, age: 11 }).y).toBe(35);
+    // It slows into the beam: its last steps up are shorter than the one before (ages 8 to 9, 9 to 10, 10 to 11: 5.51, 3.64, 1.32 px), so it is cut off over steps.
+    const ups = [8, 9, 10].map((a) => slingRise(a, 102) - slingRise(a + 1, 102));
+    expect(ups[0]).toBeCloseTo(5.506, 3);
+    expect(ups[1]).toBeCloseTo(3.645, 3);
+    expect(ups[2]).toBeCloseTo(1.318, 3);
+    // No sling row is under the beam on its last step; on the two before it, some but not all are.
+    expect(slingCrop(slingRise(11, 102))).toBeNull();
+    expect(slingCrop(slingRise(10, 102))).toEqual({ y: 35, h: 5 });
+    expect(slingCrop(slingRise(9, 102))).toEqual({ y: 20, h: 20 });
+    expect(slingCrop(slingRise(8, 102))).toEqual({ y: 0, h: 40 });
     expect(chainLength(slingRise(11, 102))).toBe(0);
     // The hoist before it: 30 steps, the steps just before the cart is back, and it starts from the tie beam.
     expect(poses.map((p) => p.step)).toEqual(Array.from({ length: 30 }, (_, a) => backAt - 30 + a));
@@ -261,5 +273,24 @@ describe("GDD-BOS-04 the hoist's chain crop", () => {
     expect(chainCrop(55.9)).toEqual({ y: 212, h: 44 });
     // The whole frame: the chain 64 px long.
     expect(chainCrop(109)).toEqual({ y: 0, h: 256 });
+  });
+});
+
+describe("GDD-BOS-04 the empty sling's crop at the tie beam", () => {
+  // The sling frame is 32 x 10 game px, 128 x 40 art px; the part shown is its rows under the beam's underside (y 45), rounded to whole art px: an empty sling going up
+  // through the beam slides out of sight instead of vanishing whole (user, 2026-12-07: "Fix it (Recommended)").
+  it('GDD-BOS-04 sling crop: the rows under the beam, the whole frame while it is all under it', () => {
+    // All under the beam: its hook at or under it (the hoist's first step has it at the beam), the whole frame.
+    expect(slingCrop(45)).toEqual({ y: 0, h: 40 });
+    expect(slingCrop(100)).toEqual({ y: 0, h: 40 });
+    // 0.1 px over the beam: 9.9 px under it, 39.6 rows, rounded to 40: the whole frame.
+    expect(slingCrop(44.9)).toEqual({ y: 0, h: 40 });
+    // Half of it over the beam: its bottom 20 rows.
+    expect(slingCrop(40)).toEqual({ y: 20, h: 20 });
+    // 0.2 px under the beam: 0.8 rows, one; 0.1 px: 0.4 rows, none; its bottom at the beam or over it: none.
+    expect(slingCrop(35.2)).toEqual({ y: 39, h: 1 });
+    expect(slingCrop(35.1)).toBeNull();
+    expect(slingCrop(35)).toBeNull();
+    expect(slingCrop(30)).toBeNull();
   });
 });

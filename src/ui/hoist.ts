@@ -60,15 +60,27 @@ export function hoistLerp(before: HoistPose | null, after: HoistPose | null, alp
 }
 
 /**
- * The empty sling's hook top `age` steps after the cart came back (0 to `riseSteps - 1`), from `from`, where the hook hung when the cart was back: it goes up to the tie
- * beam's underside, quickening as it goes, and is there on its last step (`(age + 1) / riseSteps` of the way, squared), so the chain has no length then.
+ * The empty sling's hook top `age` steps after the cart came back (0 to `riseSteps - 1`), from `from`, where the hook hung when the cart was back: it goes up until its
+ * bottom is at the tie beam's underside (its hook `slingH` over the beam), starting and stopping gently (`(age + 1) / riseSteps` of the time, eased in and out as
+ * `t^2 (3 - 2t)`), and is there on its last step. Slowing at the top, it is cut off at the beam over a few steps (`slingCrop`) and slides out of sight rather than
+ * vanishing whole (user, 2026-12-07: "Fix it (Recommended)"). The chain has no length once the hook is over the beam.
  */
 export function slingRise(age: number, from: number): number {
   const t = (age + 1) / riseSteps;
-  return from - (from - CATORCE_FX.truss.y) * t * t;
+  return from - (from - (CATORCE_FX.truss.y - slingH)) * t * t * (3 - 2 * t);
 }
 
-/** How long the chain is, from the tie beam's underside down to a hook's top: none while the hook is at the beam. */
+/**
+ * The part of the sling frame to show for a sling whose hook's top is at `hookTop`, in the frame's own px (art px): its rows under the tie beam's underside (rounded to
+ * a whole art px), the part above the beam cut off; the whole frame while it is all under the beam, and null when no row of it is.
+ */
+export function slingCrop(hookTop: number): { y: number; h: number } | null {
+  const full = CATORCE_FX_FRAMES.sling.h * ART_SCALE;
+  const h = Math.min(full, Math.round((hookTop + CATORCE_FX_FRAMES.sling.h - CATORCE_FX.truss.y) * ART_SCALE));
+  return h <= 0 ? null : { y: full - h, h };
+}
+
+/** How long the chain is, from the tie beam's underside down to a hook's top: none while the hook is at the beam or over it. */
 export const chainLength = (hookTop: number): number => Math.max(0, hookTop - CATORCE_FX.truss.y);
 
 /**
