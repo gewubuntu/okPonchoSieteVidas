@@ -6,13 +6,14 @@ import { catorcePhaseIndex, plateLanded } from '../sim/catorce';
 import type { Level, RunState } from '../sim/run';
 import type { Sfx } from '../sim/sfx';
 import { cartBreaks, missed, phase3Started, puffBorn, ringBorn, slammed, steamBorn } from './catorceFx';
+import { hoistBegun } from './hoist';
 
 /** What the sounds read of a run and of a level: the carts and the rails only where a cart's break is read (`cartBreaks`, `missed`). */
 type SoundRun = Pick<RunState, 'catorce' | 'phase' | 'clock'> & Partial<Pick<RunState, 'carts'>>;
 type SoundLevel = Pick<Level, 'catorce'> & Partial<Pick<Level, 'rails'>>;
 
 /**
- * The sounds of the step from `before` to `after`, in the order firebox, whistle, purga, chuff, idle, brake or brakeClang, creak; none in a level without her.
+ * The sounds of the step from `before` to `after`, in the order firebox, whistle, purga, chuff, idle, brake or brakeClang, creak, then her hits' and defeat's (crash to bell), then rattle; none in a level without her.
  * The whistle (and la purga's hiss with it, never raised) is on the first step of each of her telegraphs shown in play (the main session's reading, Proposed): the step
  * that ends in her telegraph at age 0 (a cycle's, phase 3's after a slam, phase 3's start, the one a lost life resets her to when play resumes), and the first step of the
  * level, since the telegraph she starts in is the run's state before any step and no step ends in it. Its pitch is her phase's after the step (`CATORCE_SFX`). The other
@@ -21,7 +22,8 @@ type SoundLevel = Pick<Level, 'catorce'> & Partial<Pick<Level, 'rails'>>;
  * Then her hits' and her defeat's, in the order crash, clang, splinter, whistleFall, sigh, bell: the crash on the step a cart scores (its impact star is born and the hit-stop
  * starts: `heldCart`), a clang on a step a cart breaks on her and does not count (its halves are born), a splinter on a step a cart falls and breaks and not on her (`missed`), each
  * once a step however many carts; her defeat's falling whistle and sigh on the first step after the hit-stop, as her steam's first puff is born (her age 1), and the bell on the step
- * her plate first touches the floor (the step the shed's shake starts: `plateLanded`).
+ * her plate first touches the floor (the step the shed's shake starts: `plateLanded`). Last the hoist's chain rattle (phase H2, `hoistBegun`), once a step however many carts: on the
+ * first step of a hoist, the step in play before and after (a lost life puts every cart back at once and plays none), not as the empty sling goes back up nor as the cart lands.
  */
 export function catorceSounds(before: SoundRun, after: SoundRun, level: SoundLevel): Sfx[] {
   const b = before.catorce;
@@ -44,6 +46,7 @@ export function catorceSounds(before: SoundRun, after: SoundRun, level: SoundLev
   // Her defeat's steam begins on its first puff (`steamBorn`, her age 1; the later puffs make no sound), after the hit-stop.
   if (before.phase === 'playing' && steamBorn(a, after) && a.age === 1) sounds.push({ name: 'whistleFall' }, { name: 'sigh' });
   if (before.phase === 'playing' && plateLanded(level.catorce, b, a)) sounds.push({ name: 'bell' });
+  if (before.phase === 'playing' && hoistBegun(before, after, level)) sounds.push({ name: 'rattle' });
   return sounds;
 }
 

@@ -58,6 +58,45 @@ describe('mutant-suggest (L-010)', () => {
     expect(suggest('src/a.ts', sixty, all(sixty)).find((m) => m.name.includes('assignment dropped')).name).toBe(`src/a.ts:1:17 assignment dropped: this.${'a'.repeat(50)} = 1;`);
   });
 
+  it('puts 0 for each argument of a setter on a changed line, other than a literal or a spread (L-010, recurrence 65)', () => {
+    const text = [
+      'class A {',
+      '  f(image, crop, args) {',
+      '    image.setCrop(0, crop.y, 128, crop.h);',
+      '    image.setPosition(x, y);',
+      '    image.setOrigin(0.5, -1);',
+      "    image.setFrame('sling');",
+      '    image.setDepth(...args);',
+      '    image.set(a);',
+      '    image.settle(a);',
+      '    image[setX](a);',
+      '    setCrop(a);',
+      '    image.getCrop(a);',
+      '    new lib.setThing(a);',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    const changed = new Set([3, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    const mutants = suggest('src/a.ts', text, changed).filter((m) => m.name.includes(' becomes 0:'));
+    // Line 4 is not changed; 6's and 7's arguments are a literal and a spread; 8 to 12 call no method named set and a capital (10's is
+    // computed, 11's no method), and 13 is no call but a construction.
+    expect(mutants.map((m) => m.name)).toEqual([
+      'src/a.ts:3:22 argument 2 of setCrop becomes 0: crop.y',
+      'src/a.ts:3:35 argument 4 of setCrop becomes 0: crop.h',
+      'src/a.ts:5:26 argument 2 of setOrigin becomes 0: -1',
+    ]);
+    expect(applied(text, mutants[0])).toBe(text.replace('setCrop(0, crop.y, 128, crop.h)', 'setCrop(0, 0, 128, crop.h)'));
+    expect(applied(text, mutants[1])).toBe(text.replace('setCrop(0, crop.y, 128, crop.h)', 'setCrop(0, crop.y, 128, 0)'));
+    for (const m of mutants) expect(breaksSyntax('src/a.ts', text, applied(text, m)), m.name).toBe(false);
+    // An argument of several lines is taken by the line it starts on, and named on one line, cut to sixty characters.
+    const long = `class A { f(i) { i.setX(\n  ${'a'.repeat(70)} +\n  b\n); } }\n`;
+    expect(suggest('src/a.ts', long, new Set([2])).filter((m) => m.name.includes(' becomes 0:')).map((m) => m.name)).toEqual([`src/a.ts:2:3 argument 1 of setX becomes 0: ${'a'.repeat(59)}…`]);
+    expect(suggest('src/a.ts', long, new Set([1, 3])).filter((m) => m.name.includes(' becomes 0:'))).toEqual([]);
+    const sixty = `class A { f(i) { i.setX(${'a'.repeat(60)}); } }\n`;
+    expect(suggest('src/a.ts', sixty, all(sixty))[0].name).toBe(`src/a.ts:1:25 argument 1 of setX becomes 0: ${'a'.repeat(60)}`);
+  });
+
   it('moves each bound one step, and back', () => {
     expect(BOUNDS).toEqual({ '<': '<=', '<=': '<', '>': '>=', '>=': '>' });
     const text = 'const a = x < 1;\nconst b = x <= 2;\nconst c = x > 3;\nconst d = x >= 4;\nconst e = x === 5;\n';

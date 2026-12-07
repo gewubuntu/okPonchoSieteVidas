@@ -8,7 +8,7 @@ import { decodedPeak, hasFfmpeg, SHIPPED_PEAK } from './decoded.mjs';
 import * as effects from './effects.mjs';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
-  renderLand, renderLifeLost, renderMeow, renderPurga, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
+  renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -65,6 +65,8 @@ const sounds = [
   ['whistle fall', renderWhistleFall, 0.9],
   ['sigh', renderSigh, 0.95],
   ['bell', renderBell, 0.95],
+  // GDD-BOS-04 phase H2: the hoist's chain rattle (the main session's reading, Proposed; its length is the hoist's, 0.5 s).
+  ['rattle', renderRattle, 0.5],
 ];
 
 for (const [name, render, seconds] of sounds) {
@@ -309,6 +311,7 @@ describe('GDD-AUD-02 La Catorce\'s sounds peak at their levels', () => {
     ['whistle fall', renderWhistleFall, 0.55],
     ['sigh', renderSigh, 0.4],
     ['bell', renderBell, 0.6],
+    ['rattle', renderRattle, 0.4],
     ['whistle', renderWhistle, 0.6],
     ['brake', renderBrake, 0.6],
     ['brake clang', renderBrakeClang, 0.6],
@@ -473,6 +476,8 @@ describe('GDD-AUD-02 shipped sound files', () => {
   it.skipIf(!hasFfmpeg())('every one decodes under full scale', () => {
     expect(files).toContain('crash.ogg');
     expect(files).toContain('crash.mp3');
+    expect(files).toContain('rattle.ogg');
+    expect(files).toContain('rattle.mp3');
     for (const f of files) expect(decodedPeak(join(dir, f)), f).toBeLessThanOrEqual(SHIPPED_PEAK);
   });
 });
@@ -611,6 +616,50 @@ describe('GDD-AUD-02 bell sound, one stroke', () => {
     const early = p.level(1046.5, 0.05, 0.1) / p.level(523.25, 0.05, 0.1);
     const late = p.level(1046.5, 0.5, 0.1) / p.level(523.25, 0.5, 0.1);
     expect(late).toBeLessThan(0.5 * early);
+  });
+});
+
+describe('GDD-AUD-02 rattle sound, a chain of small iron clinks', () => {
+  const p = probe(renderRattle());
+  it('is bright iron: 3 kHz over 300 Hz', () => {
+    // A band is five neighbouring frequencies, a tenth of its centre apart, so that one bin of noise does not stand for it (as the crash's test measures).
+    const band = (hz) => Math.hypot(...[0.9, 0.95, 1, 1.05, 1.1].map((k) => p.level(hz * k, 0, 0.3)));
+    expect(band(3000)).toBeGreaterThan(band(300));
+  });
+  // Its clinks in 5 ms windows over the first 0.3 s.
+  const windows = Array.from({ length: 60 }, (_, k) => p.rms(k * 0.005, 0.005));
+  it('is a run of clinks, not a hiss: separate onsets with gaps between them', () => {
+    const onsets = windows.filter((w, k) => windows.slice(Math.max(0, k - 2), k + 3).every((o) => o <= w)).length;
+    expect(onsets).toBeGreaterThanOrEqual(8);
+    expect(Math.max(...windows)).toBeGreaterThan(3 * Math.min(...windows));
+    // Each clink dies in a few windows, so many windows are quiet between them: measured 13 under a quarter of the loudest (none when every clink rings ten times longer).
+    expect(windows.filter((w) => w < 0.25 * Math.max(...windows)).length).toBeGreaterThanOrEqual(6);
+  });
+  it('is never a regular row: no two neighbouring gaps between clinks the same', () => {
+    // Onsets in 1 ms windows: a window over twice the mean of the three before it (and not within 4 ms of the last onset).
+    const n = Math.floor(SAMPLE_RATE / 1000);
+    const w = Array.from({ length: Math.floor(p.samples.length / n) }, (_, k) => p.rms((k * n) / SAMPLE_RATE, n / SAMPLE_RATE));
+    const at = [];
+    for (let k = 3; k < w.length; k++) {
+      if (w[k] > 2 * ((w[k - 1] + w[k - 2] + w[k - 3]) / 3) && w[k] > 0.02 && (at.length === 0 || k - at.at(-1) > 4)) at.push(k);
+    }
+    // Measured: 13 onsets, gaps of 23 28 19 36 39 43 24 43 35 59 46 70 ms, neighbours at least 3 ms apart (a row at a fixed rate has them within 1 ms).
+    const gaps = at.slice(1).map((k, i) => k - at[i]);
+    expect(gaps.length).toBeGreaterThanOrEqual(10);
+    for (let i = 1; i < gaps.length; i++) expect(Math.abs(gaps[i] - gaps[i - 1]), `gaps ${i - 1} and ${i}`).toBeGreaterThanOrEqual(2);
+  });
+  it('thins as the cart lands: 0.3 to 0.45 s under 0.05 to 0.2 s', () => {
+    expect(p.rms(0.3, 0.15)).toBeLessThan(p.rms(0.05, 0.15));
+    // Its clinks come less often, not only softer under the fade: the onsets (loudest within 2 windows either side) in 0.3 to 0.45 s are at most half those in 0.05 to 0.2 s.
+    // Measured 2 against 5 (a constant rate gives 5 against 6).
+    const all = Array.from({ length: 100 }, (_, k) => p.rms(k * 0.005, 0.005));
+    const onsets = (from, to) => all.slice(from, to).filter((w, k) => all.slice(Math.max(0, from + k - 2), from + k + 3).every((o) => o <= w)).length;
+    expect(onsets(60, 90)).toBeLessThanOrEqual(0.5 * onsets(10, 40));
+  });
+  it('is quieter than the crash and the clang, so it never covers a hit', () => {
+    // Measured (K-weighted): the rattle 0.109 at its peak of 0.4 (0.122 at 0.45, which was over), the clang 0.190, the crash 0.530.
+    expect(loudest(p.samples)).toBeLessThan(0.6 * loudest(renderClang()));
+    expect(loudest(p.samples)).toBeLessThan(0.6 * loudest(renderCrash()));
   });
 });
 

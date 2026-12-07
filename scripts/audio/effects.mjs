@@ -60,6 +60,14 @@ export const WHISTLE_FALL = { duration: 0.9, from: 932.33, to: 466.16, attack: 0
 export const SIGH = { duration: 0.95, from: 900, to: 400, attack: 0.25, tau: 0.3, peak: 0.4 };
 export const BELL = { duration: 0.95, hz: 523.25, partials: [0.5, 1, 1.19, 1.5, 2, 2.5], amps: [0.6, 1, 0.5, 0.35, 0.3, 0.15], taus: [0.55, 0.5, 0.35, 0.28, 0.2, 0.12], peak: 0.6 };
 
+/**
+ * The hoist's chain rattle (GDD-BOS-04 phase H2, GDD-AUD-02; the main session's reading, Proposed; its length is the hoist's, 0.5 s): a chain paying out over a pulley, a run of small, bright iron
+ * clinks close together under the lowering. Each clink is a ping at `lo` to `hi` Hz (its own pitch, with a partial of `ring` times that, `ringAmp` as loud) decaying with `tau`, with a click of noise
+ * in its first `click` seconds; their amplitudes run `softest` to 1. They come `rate` a second at first, thinning to `rateEnd` by the end as the chain slows with the cart, each gap its own
+ * (`jitter` of its length either way), never a regular row. Held, with a fast `attack`, and quieter than her crash and her clang by its `peak`.
+ */
+export const RATTLE = { duration: 0.5, rate: 45, rateEnd: 12, jitter: 0.6, lo: 2500, hi: 4500, ring: 2.76, ringAmp: 0.3, tau: 0.018, click: 0.001, softest: 0.6, attack: 0.005, fade: 0.15, peak: 0.4 };
+
 const TAU = 2 * Math.PI;
 
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
@@ -579,4 +587,34 @@ export function renderBell() {
     out[i] = Math.min(1, t / 0.001) * struck(t, BELL.hz, BELL.partials, BELL.taus, BELL.amps);
   }
   return finish(out, 0.12, BELL.peak);
+}
+
+/**
+ * The chain's rattle: small iron clinks, each its own pitch and loudness (seeded), their gaps longer as the sound goes on, over a fast attack and a fade over the last 0.15 s.
+ */
+export function renderRattle() {
+  const out = buffer(RATTLE.duration);
+  const noise = noiseSource(3030);
+  const draw = noiseSource(3131);
+  const unit = () => (draw() + 1) / 2;
+  let at = 0;
+  while (at < RATTLE.duration) {
+    const start = Math.floor(at * SAMPLE_RATE);
+    const hz = RATTLE.lo + (RATTLE.hi - RATTLE.lo) * unit();
+    const amp = RATTLE.softest + (1 - RATTLE.softest) * unit();
+    const click = Math.floor(RATTLE.click * SAMPLE_RATE);
+    for (let i = start; i < out.length; i++) {
+      const t = (i - start) / SAMPLE_RATE;
+      if (t > 8 * RATTLE.tau) break;
+      const ping = Math.sin(TAU * hz * t) + RATTLE.ringAmp * Math.sin(TAU * hz * RATTLE.ring * t);
+      out[i] += amp * Math.exp(-t / RATTLE.tau) * (ping + (i - start < click ? 2 * noise() * (1 - (i - start) / click) : 0));
+    }
+    const rate = RATTLE.rate + (RATTLE.rateEnd - RATTLE.rate) * (at / RATTLE.duration);
+    at += (1 + RATTLE.jitter * (2 * unit() - 1)) / rate;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] *= Math.min(1, t / RATTLE.attack);
+  }
+  return finish(out, RATTLE.fade, RATTLE.peak);
 }

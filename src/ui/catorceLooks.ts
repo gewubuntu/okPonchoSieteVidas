@@ -51,13 +51,15 @@ export function lookOffset(look: CatorceLook): { dx: number; dy: number } {
  * overlay that whitens her three studs; then the shed's floor and her phase 3's turn: the wheel stop whole and broken, the pair of pale sleepers
  * of a drop spot, a brake shoe, a mote of the trusses' dust (two frames) and a grain of grit; then her hits' polish: the impact star, the burst's two
  * planks, a nail, the coal ring's three frames, a glass shard and a broken cart's two halves (the screen's left one and the right one of the cart drawn
- * rolling right); then her defeat's three frames of white steam, growing.
+ * rolling right); then her defeat's three frames of white steam, growing; then the carts' hoist: its chain, a strip of links hung from the tie beam, and the
+ * sling at its foot, the hook with its two short chains that carry the cart.
  */
 export const CATORCE_FX_LOOKS = [
   'ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs',
   'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit',
   'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR',
   'steam0', 'steam1', 'steam2',
+  'chain', 'sling',
 ] as const;
 export type CatorceFxLook = (typeof CATORCE_FX_LOOKS)[number];
 
@@ -103,6 +105,8 @@ export const CATORCE_FX_FRAMES: Record<CatorceFxLook, { readonly x: number; read
   steam0: { x: 0, y: 125, w: 6, h: 6 },
   steam1: { x: 0, y: 131, w: 8, h: 8 },
   steam2: { x: 0, y: 139, w: 10, h: 10 },
+  chain: { x: 0, y: 149, w: 3, h: 64 },
+  sling: { x: 0, y: 213, w: 32, h: 10 },
 };
 
 /** The frames of her plate's sheet (`assets/sprites/boss/catorce-plate.png`, `scripts/art/catorce.mjs`): level and turned a quarter, each a `CATORCE_ART.plate` cell, standing on its bottom middle (a test compares them). */

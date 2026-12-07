@@ -113,6 +113,8 @@ import sighOgg from '../../assets/audio/sfx/sigh.ogg';
 import sighMp3 from '../../assets/audio/sfx/sigh.mp3';
 import bellOgg from '../../assets/audio/sfx/bell.ogg';
 import bellMp3 from '../../assets/audio/sfx/bell.mp3';
+import rattleOgg from '../../assets/audio/sfx/rattle.ogg';
+import rattleMp3 from '../../assets/audio/sfx/rattle.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
@@ -122,6 +124,7 @@ import { estrellaStart } from '../sim/estrella';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
+import { chainCrop, hoistLerp, hoistPose, slingCrop } from '../ui/hoist';
 import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
@@ -180,7 +183,7 @@ const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation:
 const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
-const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell'].map((n) => `sfx-${n}`);
+const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell', 'rattle'].map((n) => `sfx-${n}`);
 
 /** A sound the scene loops, as the game's sound manager (no audio, HTML5 or WebAudio) makes it. */
 type LoopSound = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
@@ -489,9 +492,16 @@ export interface PonchoDebug {
    * `look`, the look it was last drawn with, read back from its back and front images ('standing' with its chock, 'rolling0' or
    * 'rolling1'; left out when it is not drawn, gone), and `layers`, the depths of its back and front images (Poncho is drawn at 3).
    * GDD-BOS-04: a gone cart is `{ phase: 'gone' }` alone, but the scoring cart a hit holds (through the hit-stop, until the next step): `held` true and its
-   * drawn box (`x`, `y`, `w`, `h`, from its back image's corners), `flip` (whether it is mirrored), `look` and `layers`.
+   * drawn box (`x`, `y`, `w`, `h`, from its back image's corners), `flip` (whether it is mirrored), `look` and `layers`; and the cart the hoist is lowering (the last 30
+   * steps of its 180): `hoist` true and the same, its look 'stopped' (no chock in the air).
    */
-  carts(): { x?: number; y?: number; w?: number; h?: number; angle?: number; phase: string; held?: boolean; flip?: boolean; look?: CartLook; layers?: { back: number; front: number } }[];
+  carts(): { x?: number; y?: number; w?: number; h?: number; angle?: number; phase: string; held?: boolean; hoist?: boolean; flip?: boolean; look?: CartLook; layers?: { back: number; front: number } }[];
+  /**
+   * GDD-BOS-04, "The return": each rail's hoist as drawn, read back from its images (L-010), null for one that is hidden. `sling`: the sling's box (a cart coming down
+   * hangs from it); `chain`: the chain's visible part, its box from the image's corners across and its bottom corner (`y1`, the hook's top) and the rows its crop holds (`y0` that much
+   * higher: the part above the tie beam is cut off), for a cart coming down or for an empty sling rising; `depth` the image's. Empty rails: none in a level without her.
+   */
+  hoistDrawn(): { chain: { x0: number; x1: number; y0: number; y1: number; depth: number } | null; sling: { x0: number; x1: number; y0: number; y1: number; depth: number } | null }[];
   /**
    * GDD-WLD-15, GDD-ART-06: the railway as drawn, counted from its images (`railLook`): `tiles`, the rail tiles (a broken end counts as
    * one); `trestleBents`, the bents' tops (a bent's legs are not counted again); `buffers`; `posts`, the warning posts; `brokenEnds`, the
@@ -692,8 +702,11 @@ export interface PonchoDebug {
   homeDrawn(): { col: number; row: number; phase: string; steps: number; look: 'ledge' | 'placeholder'; x: number; frame: number; visible: boolean }[];
   /** Test hook: La Catorce at the start of phase `hits + 1` (`catorceStart`), as after a lost life, her wheel stops as the next step would have them (no shake). Nothing in a level without her. */
   setCatorce(hits: number): void;
-  /** Test hook: the cart of rail `i` in `phase` ('waiting' or 'rolling') at `m` px along its rail, as boarded or just back; Poncho is not put in it. */
-  setCart(i: number, phase: 'waiting' | 'rolling', m: number): void;
+  /**
+   * Test hook: the cart of rail `i` in `phase` ('waiting' or 'rolling') at `m` px along its rail, as boarded or just back; Poncho is not put in it. Also 'gone', with
+   * `empty` its count of steps (GDD-BOS-04: 150 to 179 is the hoist): `{ phase, m, empty }` on the cart, left out when not given.
+   */
+  setCart(i: number, phase: 'waiting' | 'rolling' | 'gone', m: number, empty?: number): void;
   /** GDD-MOV-07: whether the spread poncho is drawn over Poncho (gliding). Read from what was drawn. */
   glideDrawn(): boolean;
   /** GDD-MOV-08: the side the claw marks are drawn on while sliding down a wall (-1 left, 1 right), or 0. Read from what was drawn. */
@@ -756,6 +769,19 @@ let worldAtThisVisit: Readonly<Record<string, string>> = {};
 const drawnBox = (image: Phaser.GameObjects.Image) => {
   const [topLeft, bottomRight] = [image.getTopLeft(), image.getBottomRight()];
   return { x0: topLeft.x, x1: bottomRight.x, y0: topLeft.y, y1: bottomRight.y };
+};
+
+/**
+ * The box an image shows, its crop applied: the frame's box (`drawnBox`) for an image that is not cropped; for a cropped one, the crop's columns and rows (its `x`,
+ * `y`, `width` and `height`, in the frame's own art px, over `ART_SCALE`) from the frame's top left, so a crop of the wrong rows or columns reads as such. Read back from
+ * the image (L-010): Phaser keeps the crop it holds unlisted in its types. Neither of the cropped images (the hoist's chain, an empty sling) is flipped upright.
+ */
+const croppedBox = (image: Phaser.GameObjects.Image) => {
+  const box = drawnBox(image);
+  if (!image.isCropped) return box;
+  const crop: unknown = Reflect.get(image, '_crop');
+  const read = (key: 'x' | 'y' | 'width' | 'height') => (typeof crop === 'object' && crop !== null ? Number(Reflect.get(crop, key)) : 0) / ART_SCALE; // a cropped image holds all four
+  return { x0: box.x0 + read('x'), x1: box.x0 + read('x') + read('width'), y0: box.y0 + read('y'), y1: box.y0 + read('y') + read('height') };
 };
 
 /** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's guest run was last saved in this visit, for storage refusal fallback. */
@@ -855,6 +881,11 @@ export class PlayScene extends Phaser.Scene {
   private cartAngles: number[] = [];
   /** GDD-BOS-04: whether each cart was last drawn as the held one (`catorceHeld`), for the debug `carts()`. */
   private cartHeldDrawn: boolean[] = [];
+  /** GDD-BOS-04: whether each cart was last drawn as the one the hoist is lowering (`hoistPose`), for the debug `carts()`. */
+  private cartHoistDrawn: boolean[] = [];
+  /** GDD-BOS-04: each rail's hoist chain and sling images (made hidden with her; `renderCarts` sets them on every call). */
+  private hoistChainImages: Phaser.GameObjects.Image[] = [];
+  private hoistSlingImages: Phaser.GameObjects.Image[] = [];
   /** GDD-ENM-04: the pose each cart was last drawn at (`cartPose`, between steps as drawn), which a Cacomixtle riding it is drawn on. */
   private cartPoses: (CartPose | undefined)[] = [];
   private crumbleGfx!: Phaser.GameObjects.Graphics;
@@ -1244,6 +1275,7 @@ export class PlayScene extends Phaser.Scene {
     this.load.audio('sfx-whistleFall', [whistleFallOgg, whistleFallMp3]);
     this.load.audio('sfx-sigh', [sighOgg, sighMp3]);
     this.load.audio('sfx-bell', [bellOgg, bellMp3]);
+    this.load.audio('sfx-rattle', [rattleOgg, rattleMp3]);
     // GDD-WLD-10, GDD-WLD-11: World 2's awning, cordel and rollo sheets, only for a level that has them.
     if (hasMarketThings(this.level)) loadMarketThings(this);
     // GDD-WLD-05, GDD-ART-06: World 3's rock ledge, its two frames a tile each, only in a Sierra level with crumbling tiles (GDD-TEC-03).
@@ -1400,6 +1432,9 @@ export class PlayScene extends Phaser.Scene {
       );
       this.sleeperImages = dropSleeperLooks(this.level.catorce).map((l) => fxImage(l.look, 1.05).setOrigin(0.5, 1).setPosition(l.x, l.y).setVisible(true));
       this.stopImages = stopLooks(this.catorceStops, this.level.catorce).map((l) => fxImage(l.look, 1.1).setOrigin(0.5, 1).setPosition(l.x, l.y).setVisible(true));
+      // The carts' hoist (GDD-BOS-04, "The return"): per rail, its chain from the tie beam (its bottom on the hook) and the sling at its foot, behind the carts' back layer.
+      this.hoistChainImages = (this.level.rails ?? []).map(() => fxImage('chain', 2.45));
+      this.hoistSlingImages = (this.level.rails ?? []).map(() => fxImage('sling', 2.45));
       this.homeGfx = this.add.graphics().setDepth(1);
       this.homeImages = this.drawsLedges() ? this.level.catorce.home.map((h) => this.add.image(h.col * TILE, h.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
       this.drawCatorce();
@@ -1850,10 +1885,24 @@ export class PlayScene extends Phaser.Scene {
               const box = drawnBox(this.cartBackImages[i]!);
               return { phase: c.phase, held: true, x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0, flip: this.cartBackImages[i]!.flipX, ...this.cartLooks(i) };
             }
+            if (this.cartHoistDrawn[i]) {
+              // The cart the hoist is lowering is gone in the run and drawn at the hoist's pose: read back from its drawn back image (GDD-BOS-04, L-010).
+              const box = drawnBox(this.cartBackImages[i]!);
+              return { phase: c.phase, hoist: true, x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0, flip: this.cartBackImages[i]!.flipX, ...this.cartLooks(i) };
+            }
             if (c.phase === 'gone') return { phase: c.phase };
             const fell = fallingBox(r, c);
             const drawn = this.cartLooks(i);
             return fell ? { ...fell, phase: c.phase, ...drawn } : { ...cartFloor(r, c), phase: c.phase, angle: this.cartAngles[i] ?? 0, ...drawn };
+          }),
+        hoistDrawn: () =>
+          this.hoistChainImages.map((chain, i) => {
+            const sling = this.hoistSlingImages[i]!;
+            // The chain's visible part: its crop's rows (from the beam down to the hook's top when the crop is the frame's bottom rows).
+            return {
+              chain: chain.visible ? { ...croppedBox(chain), depth: chain.depth } : null,
+              sling: sling.visible ? { ...drawnBox(sling), depth: sling.depth } : null,
+            };
           }),
         rails: () => {
           const frames = (names: readonly string[]) => this.railImages.filter((im) => im.texture.key === textureKey('sierra', 'rail') && names.includes(RAIL_FRAMES[Number(im.frame.name)]!)).length;
@@ -1933,9 +1982,9 @@ export class PlayScene extends Phaser.Scene {
           this.catorceStops = stepCatorceStops(this.catorceStops, this.run, this.level.catorce).stops;
           this.catorceFx = [];
         },
-        setCart: (i, phase, m) => {
+        setCart: (i, phase, m, empty) => {
           if (this.run.carts[i] === undefined) return;
-          this.devRun({ ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m } : c)) });
+          this.devRun({ ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m, ...(empty !== undefined ? { empty } : {}) } : c)) });
         },
         glideDrawn: () => this.glideGfx.visible,
         clingDrawn: () => (this.clingGfx.visible ? this.clingPainted : 0),
@@ -2125,12 +2174,18 @@ export class PlayScene extends Phaser.Scene {
       // shard, a half of a cart) stand on their bottom. The impact star is in front of the held cart's front layer (3.2) and of her (3): 3.25.
       const smoke = fx.kind === 'ring' || fx.kind === 'puff' || fx.kind === 'steam';
       const stands = fx.kind === 'dust' || fx.kind === 'shoe' || fx.kind === 'grit' || fx.kind === 'plank' || fx.kind === 'nail' || fx.kind === 'coal' || fx.kind === 'shard' || fx.kind === 'half' || fx.kind === 'steam';
-      const depth = smoke ? 2.9 : fx.kind === 'shoe' ? 2.95 : fx.kind === 'impact' ? 3.25 : 3.1;
-      this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : 0.5).setDepth(depth).setFlipX(look.flip).setPosition(look.x, look.y);
+      // An empty sling hangs from its top, behind the carts' back layer (2.5) like the hoist's.
+      const depth = smoke ? 2.9 : fx.kind === 'shoe' ? 2.95 : fx.kind === 'impact' ? 3.25 : fx.kind === 'sling' ? 2.45 : 3.1;
+      const image = this.catorceFxImages[i]!.setFrame(look.look).setOrigin(0.5, stands ? 1 : fx.kind === 'sling' ? 0 : 0.5).setDepth(depth).setFlipX(look.flip).setPosition(look.x, look.y);
+      // An empty sling is cut off at the tie beam as it goes up through it (`slingCrop`), and hidden once no row of it is under the beam; every other piece is whole.
+      const crop = fx.kind === 'sling' ? slingCrop(look.y) : undefined;
+      if (crop) image.setCrop(0, crop.y, CATORCE_FX_FRAMES.sling.w * ART_SCALE, crop.h);
+      else image.setCrop();
+      image.setVisible(crop !== null);
     });
     // The wheel stops, whole or broken (the pairs of sleepers and the floor are made once and never change).
     stopLooks(this.catorceStops, def).forEach((l, i) => this.stopImages[i]!.setFrame(l.look));
-    this.catorceFxImages.forEach((image, i) => image.setVisible(i < this.catorceFx.length));
+    this.catorceFxImages.forEach((image, i) => i >= this.catorceFx.length && image.setVisible(false));
     const tells = c ? catorceTells(def, c) : null;
     const purga = this.catorcePurgaImage.setVisible(tells?.purga != null);
     if (tells?.purga) purga.setFrame(`purga${tells.purga.frame}`).setFlipX(tells.purga.flip).setPosition(tells.purga.box.x0, tells.purga.box.y1);
@@ -2147,7 +2202,8 @@ export class PlayScene extends Phaser.Scene {
       // Every visible image of the pool, so one left showing past the particles' end is read too (named 'stale': no particle has it).
       particles: this.catorceFxImages.flatMap((image, i) => {
         if (!image.visible) return [];
-        const box = drawnBox(image);
+        // A cropped image (an empty sling at the tie beam) shows only its crop's rows.
+        const box = croppedBox(image);
         return [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, x0: box.x0, x1: box.x1, y0: box.y0, y1: box.y1, depth: image.depth, flip: image.flipX }];
       }),
       purga: purga.visible ? { ...drawnBox(purga), look: purga.frame.name, flip: purga.flipX } : null,
@@ -2245,6 +2301,7 @@ export class PlayScene extends Phaser.Scene {
     this.cartAngles = [];
     this.cartPoses = [];
     this.cartHeldDrawn = [];
+    this.cartHoistDrawn = [];
     (this.level.rails ?? []).forEach((r, i) => {
       const now = this.run.carts[i]!;
       const was = this.prevCarts[i] ?? now;
@@ -2253,6 +2310,19 @@ export class PlayScene extends Phaser.Scene {
       const look = cartLook(now, this.run.clock, this.cartLast[i]!);
       // Gone, it is not drawn, but for the one the hit holds (GDD-BOS-04): the scoring cart, at its touch box, level, in its last rolling look as a falling one.
       const held = this.catorceHeld?.rail === i ? this.catorceHeld.box : null;
+      // And the one the hoist is lowering, level, over its start (the pose between the two steps, as Poncho is drawn), in its stopped look: no chock in the air (user,
+      // 2026-12-06: "No chock in the air (Recommended)"). `hoistPose` is null outside her arena (a mine's carts have no hoist) and for the held cart (it has just
+      // scored, so its count is 0, short of the hoist's), so neither is guarded here.
+      const hoist = hoistLerp(hoistPose(this.level, i, was), hoistPose(this.level, i, now), alpha);
+      if (this.level.catorce) this.drawHoist(i, hoist);
+      if (hoist) {
+        this.cartHoistDrawn[i] = true;
+        const frame = CART_LOOKS.indexOf('stopped');
+        back.setFrame(frame).setVisible(true).setFlipX(r.dir < 0);
+        front.setFrame(CART_LOOKS.length + frame).setVisible(true).setFlipX(r.dir < 0);
+        for (const image of [back, front]) image.setOrigin(0.5).setRotation(0).setPosition(hoist.x, hoist.cartTop + CART.height / 2);
+        return;
+      }
       if (look === null && held === null) {
         for (const image of [back, front]) image.setVisible(false);
         return;
@@ -2283,6 +2353,24 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * GDD-BOS-04, "The return": rail `i`'s hoist images. With a cart coming down (`hoist`) the sling shows at the hook's top and the chain from the tie beam down to it; with none,
+   * the sling is hidden and the chain shows only while this rail's empty sling is rising with its hook under the beam (its particle's hook top), else not at all. The chain is the bottom part of its frame
+   * (`chainCrop`), so its links move with the hook; its crop is in the frame's own px and does not move the image (Phaser 4 draws the cropped quad from the frame's origin).
+   */
+  private drawHoist(i: number, hoist: ReturnType<typeof hoistPose>): void {
+    const sling = this.hoistSlingImages[i]!;
+    const chain = this.hoistChainImages[i]!;
+    const rising = hoist ? null : this.catorceFx.find((p) => p.kind === 'sling' && p.i === i);
+    const hook = hoist ? { x: hoist.x, y: hoist.hookTop } : rising ? catorceFxLook(rising) : null;
+    sling.setFrame('sling').setOrigin(0.5, 0).setDepth(2.45).setVisible(hoist !== null);
+    if (hoist) sling.setPosition(hoist.x, hoist.hookTop);
+    const crop = hook ? chainCrop(hook.y) : null;
+    chain.setFrame('chain').setOrigin(0.5, 1).setDepth(2.45).setVisible(crop !== null);
+    if (hook && crop) chain.setPosition(hook.x, hook.y).setCrop(0, crop.y, CATORCE_FX_FRAMES.chain.w * ART_SCALE, crop.h);
+    else chain.setCrop();
+  }
+
   /** GDD-ART-06: cart `i`'s look as last drawn, read back from its images (L-010), and their depths; nothing when it is not drawn. */
   private cartLooks(i: number): { look?: CartLook; layers?: { back: number; front: number } } {
     const back = this.cartBackImages[i];
@@ -2290,6 +2378,7 @@ export class PlayScene extends Phaser.Scene {
     if (!back?.visible || !front) return {};
     const look = CART_LOOKS[Number(back.frame.name)]!;
     if (CART_LOOKS[Number(front.frame.name) - CART_LOOKS.length] !== look) throw new Error(`cart ${i}: its layers show two looks`);
+    if (front.flipX !== back.flipX) throw new Error(`cart ${i}: its layers face two ways`);
     return { look, layers: { back: back.depth, front: front.depth } };
   }
 
