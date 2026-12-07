@@ -11,7 +11,8 @@
 // was committed unread, as a review of an older head does not cover new commits (L-043). So such a commit is also denied when the GDD's
 // text is no longer the text the last audit was launched on: the audit is launched again, or the same auditor is continued with a
 // `SendMessage` whose message begins "local GDD audit" (a continued auditor reads the diff again; the hook cannot see who receives the
-// message, and in Antigravity only a new launch is noted). The hook cannot tell whether the audit's findings
+// message, and in Antigravity only a new launch is noted). Such a message only moves the mark of a version whose audit was launched:
+// with no note, or one for another version, it notes nothing, so the launch L-097 asks for cannot be skipped by it. The hook cannot tell whether the audit's findings
 // were fixed; it keeps the step from being forgotten (it is no guard against a command written to get round it). Only `git commit` is read: a merge, a rebase or a cherry-pick brings commits made
 // elsewhere. Not covered: a commit made in another checkout with `git -C <dir> commit` is read against this checkout's GDD, not that
 // one's; and what `makesCommit` names as not read (a word made by expansion, an alias, a script that commits). It never fails: any problem prints nothing and exits 0.
@@ -158,6 +159,16 @@ export function notedVersion(note) {
   }
 }
 
+/**
+ * Whether a tool call notes the audit of the GDD as it stands: a launch does, and a message that continues an auditor does only when
+ * the note already names this version, so that it moves the mark and never stands in for the launch (L-097). `audited` is the version
+ * the note names.
+ */
+export function notesAudit(input, version, audited) {
+  if (version === null) return false;
+  return isAuditLaunch(input) || (isAuditResume(input) && audited === version);
+}
+
 /** The mark of the GDD's text a note holds, or null: no note, one that does not read, or one written before the mark was kept. */
 export function notedMark(note) {
   try {
@@ -189,14 +200,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const root = top.status === 0 && top.stdout.trim() !== '' ? top.stdout.trim() : here;
       const gdd = read(join(root, 'docs/GDD.md'));
       const version = versionOf(gdd);
+      const note = read(join(root, NOTE));
       let reason = null;
       if (isAuditLaunch(input) || isAuditResume(input)) {
-        if (version !== null) writeFileSync(join(root, NOTE), `${JSON.stringify({ version, gdd: gddMark(gdd) })}\n`);
+        if (notesAudit(input, version, notedVersion(note))) writeFileSync(join(root, NOTE), `${JSON.stringify({ version, gdd: gddMark(gdd) })}\n`);
       } else {
         const cmd = shellCommand(input);
         if (cmd !== null) {
           const diff = spawnSync('git', ['diff', 'HEAD', '--', 'docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-          const note = read(join(root, NOTE));
           reason = auditProblem(cmd, diff, version, notedVersion(note), gddMark(gdd), notedMark(note));
         }
       }
