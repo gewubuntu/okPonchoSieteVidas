@@ -142,7 +142,10 @@ describe('GDD-MOV-08 wall kick', () => {
     let s = step(atWall(60), jump(-1), walled, CLING);
     s = run(s, jump(0), 30);
     const before = s;
-    s = run({ ...s, x: FLUSH, vx: 0, vy: 60 }, jump(-1), 1);
+    // Back at the wall with the side freed, so that only the held button refuses the kick (one kick for each side would refuse it too).
+    const back: PlayerState = { ...s, x: FLUSH, vx: 0, vy: 60 };
+    delete back.kickedSide;
+    s = run(back, jump(-1), 1);
     expect(s.vy).toBeGreaterThan(0); // still held: no second kick
     expect(before.jumpWasHeld).toBe(true);
   });
@@ -280,5 +283,101 @@ describe('GDD-MOV-08 in a run', () => {
   it('the sandbox has it on', async () => {
     const { SANDBOX_ABILITIES } = await import('../levels/sandbox');
     expect(SANDBOX_ABILITIES).toEqual({ glide: true, wallCling: true });
+  });
+});
+
+/** Steps `s` with `input` until `done`, at most `max` steps (L-064). */
+const until = (s: PlayerState, input: PlayerInput, w: World, max: number, done: (p: PlayerState) => boolean): PlayerState => {
+  for (let i = 0; i < max && !done(s); i++) s = step(s, input, w, CLING);
+  return s;
+};
+
+describe('GDD-MOV-08 one kick for each side', () => {
+  it('back at the wall he kicked off, a second press does not kick', () => {
+    let s = step(atWall(60), jump(-1), walled, CLING);
+    expect(s).toMatchObject({ takeoff: 'kick', kickedSide: -1 });
+    s = until(s, toward, walled, 80, (p) => p.x === FLUSH);
+    expect(s.x).toBe(FLUSH);
+    expect(s.grounded).toBe(false);
+    s = step(s, jump(-1), walled, CLING);
+    expect(s.takeoff).toBeUndefined();
+    expect(s).toMatchObject({ vx: 0, clinging: true, vy: 60 }); // he slides
+  });
+
+  it('another wall on the same side does not kick either', () => {
+    // A pillar in column 5 (x 80 to 96): its right face is a wall on his left.
+    const pillar: World = { solidTile: (tx, ty) => tx < 0 || tx === 5 || ty >= 0 };
+    const kicked = step(atWall(60), jump(-1), walled, CLING);
+    const beside: PlayerState = { ...kicked, x: 6 * TILE + FLUSH, vx: 0, vy: 60, kickLock: 0 };
+    const press = (from: PlayerState) => step(step(from, idle, pillar, CLING), jump(-1), pillar, CLING);
+    expect(press(beside).takeoff).toBeUndefined();
+    const free: PlayerState = { ...beside };
+    delete free.kickedSide;
+    expect(press(free)).toMatchObject({ takeoff: 'kick', vx: 130 });
+  });
+
+  it('the facing wall kicks, and that frees the first side', () => {
+    // A chimney 3 tiles (48 px) wide.
+    const chimney: World = { solidTile: (tx, ty) => tx < 0 || tx >= 3 || ty >= 40 };
+    let s = step(atWall(60), jump(1), chimney, CLING);
+    expect(s).toMatchObject({ takeoff: 'kick', kickedSide: -1 });
+    s = until(s, { move: 1, jumpHeld: false }, chimney, 60, (p) => p.x === 48 - FLUSH);
+    expect(s.x).toBe(48 - FLUSH);
+    s = step(s, jump(1), chimney, CLING);
+    expect(s).toMatchObject({ takeoff: 'kick', vx: -130, kickedSide: 1 });
+    s = until(s, { move: -1, jumpHeld: false }, chimney, 60, (p) => p.x === FLUSH);
+    expect(s.x).toBe(FLUSH);
+    s = step(s, jump(-1), chimney, CLING);
+    expect(s).toMatchObject({ takeoff: 'kick', vx: 130, kickedSide: -1 });
+  });
+
+  it('landing on the ground frees the side', () => {
+    let s = step({ ...atWall(60), y: -40 }, jump(-1), walled, CLING);
+    expect(s.kickedSide).toBe(-1);
+    s = until(s, toward, walled, 200, (p) => p.grounded);
+    expect(s.grounded).toBe(true);
+    expect(s.kickedSide).toBeUndefined();
+    s = until(s, toward, walled, 60, (p) => p.x === FLUSH);
+    expect(s).toMatchObject({ x: FLUSH, grounded: true });
+    s = step(s, jump(-1), walled, CLING);
+    expect(s.takeoff).toBe('jump');
+    s = step(s, toward, walled, CLING);
+    s = step(s, jump(-1), walled, CLING);
+    expect(s.takeoff).toBe('kick');
+  });
+
+  it('a spring is a landing: the launch frees the side', () => {
+    // The sandbox spring (column 12, x 192 to 208, top y = 224): he falls onto its middle, a few px over it.
+    const level: Level = { ...base, world: parseTiles(SANDBOX_ROWS), springs: SANDBOX_SPRINGS, abilities: { wallCling: true } };
+    let r = startRun(level);
+    r = { ...r, player: { ...r.player, x: 12 * TILE + TILE / 2, y: 14 * TILE - 4, grounded: false, vy: 60, coyote: 0, kickedSide: 1 } };
+    for (let i = 0; i < 30 && !r.player.bounced; i++) r = stepRun(r, idle, level);
+    expect(r.player.bounced).toBe(true);
+    expect(r.player.kickedSide).toBeUndefined();
+  });
+
+  it('a moving platform is a landing', () => {
+    const on: Level = { ...base, abilities: { wallCling: true }, platforms: [{ x0: 0, y0: 60, x1: 0, y1: 60, w: 48 }] };
+    let r = startRun(on);
+    r = { ...r, player: { ...r.player, x: FLUSH, y: 30, grounded: false, vy: 60, coyote: 0, kickedSide: -1 } };
+    for (let i = 0; i < 40 && !r.player.grounded; i++) r = stepRun(r, toward, on);
+    expect(r.player.grounded).toBe(true);
+    r = stepRun(r, jump(-1), on);
+    expect(r.player.takeoff).toBe('jump');
+    r = stepRun(r, toward, on);
+    r = stepRun(r, jump(-1), on);
+    expect(r.player).toMatchObject({ takeoff: 'kick', vx: 130 });
+  });
+
+  it('a stomp\'s bounce off an enemy is not a landing', () => {
+    const on: Level = { ...base, abilities: { wallCling: true }, enemies: [{ x: 14, y: 96 }] };
+    let r = startRun(on);
+    r = { ...r, player: { ...r.player, x: FLUSH, y: 82, grounded: false, vy: 60, coyote: 0, kickedSide: -1 } };
+    for (let i = 0; i < 30 && r.enemies[0]!.alive; i++) r = stepRun(r, toward, on);
+    expect(r.enemies[0]!.alive).toBe(false);
+    expect(r.player.x).toBe(FLUSH); // still touching the level's left edge
+    r = stepRun(r, jump(-1), on);
+    expect(r.player.takeoff).toBeUndefined();
+    expect(r.player.kickedSide).toBe(-1);
   });
 });
