@@ -38,13 +38,14 @@ export interface PonchoPose {
   readonly food: Food;
   readonly takeoff: number;
   readonly land: number;
+  readonly glide: number;
   /** Steps in a row he has stood idle, this one included. */
   readonly idle: number;
 }
 
 /** The pose before any step: standing, facing right. */
 export function startPose(x: number): PonchoPose {
-  return { look: 'idle', frame: ponchoFrame('idle'), flip: false, held: null, swipe: null, fx: null, anim: startAnim(x), hurt: 0, follow: 0, spit: 0, eat: 0, food: 'taco', takeoff: 0, land: 0, idle: 0 };
+  return { look: 'idle', frame: ponchoFrame('idle'), flip: false, held: null, swipe: null, fx: null, anim: startAnim(x), hurt: 0, follow: 0, spit: 0, eat: 0, food: 'taco', takeoff: 0, land: 0, glide: 0, idle: 0 };
 }
 
 const RANK: Record<Power, number> = { base: 0, taco: 1, fuego: 2 };
@@ -75,9 +76,18 @@ export function victoryLook(n: number): PonchoLook {
 }
 
 /**
+ * GDD-MOV-07, GDD-ART-04: the glide look on step `n` (from 1) of a glide: glide0 unfurl snap for `glideOpenSteps` steps,
+ * then glide1 and glide2 in turn for `glideLoopSteps` steps each.
+ */
+export function glideLook(n: number): PonchoLook {
+  if (n <= PONCHO_ART.glideOpenSteps) return 'glide0';
+  return Math.floor((n - PONCHO_ART.glideOpenSteps - 1) / PONCHO_ART.glideLoopSteps) % 2 === 0 ? 'glide1' : 'glide2';
+}
+
+/**
  * The pose after a step from `before` to `after`. Priority, the first that applies wins: the victory on the level clear screen; the
  * respawn flip; hurt (a hit that cost his power, not a life); the claw (its wind-up, its swing and the follow-through after it); the spit
- * (a fireball spat this step); eating (a taco or chile that raised his power); in the air (the take-off, then by his vertical speed);
+ * (a fireball spat this step); eating (a taco or chile that raised his power); in the air (gliding, then the take-off, then by his vertical speed);
  * landing from a fall; the skid; the run frames; standing (with a blink, and a glance at the taco in Taco or Fuego). Every timed pose keeps counting while one before it shows.
  */
 export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): PonchoPose {
@@ -105,7 +115,8 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
   const food: Food = ate ? (after.power === 'fuego' || chiles(after) < chiles(before) ? 'chile' : 'taco') : prev.food;
   const takeoff = age(p.takeoff !== undefined, prev.takeoff, PONCHO_ART.takeoffSteps);
   const land = age(both && !before.player.grounded && p.grounded && before.player.vy >= PONCHO_ART.landMinVy, prev.land, PONCHO_ART.landSteps);
-  const counters = { hurt, follow, spit, eat, food, takeoff, land };
+  const glide = p.gliding ? prev.glide + 1 : 0;
+  const counters = { hurt, follow, spit, eat, food, takeoff, land, glide };
   const facingLeft = p.facing < 0;
   /** The held item for a frame by what it holds: a paw holding the taco (and the chile in Fuego), or the food he eats. */
   const held = (look: PonchoLook, foodLook: HeldLook | null = null): HeldLook | null => {
@@ -132,6 +143,7 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
     return show('eat1', { fx, held: held('eat1', food === 'chile' ? 'chileFood' : 'tacoBittenHeld') });
   }
   if (!p.grounded) {
+    if (glide > 0) return show(glideLook(glide));
     if (takeoff > 0) return show('jump0');
     return show(p.vy < PONCHO_ART.riseVy ? 'jump1' : p.vy < PONCHO_ART.apexVy ? 'apex' : p.vy < PONCHO_ART.fastFallVy ? 'fall0' : 'fall1');
   }

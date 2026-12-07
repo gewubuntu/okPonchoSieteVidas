@@ -3,10 +3,11 @@ import { IDLE_CLAW, type ClawState } from '../sim/claw';
 import type { Fireball } from '../sim/fireball';
 import { spawn, type PlayerState } from '../sim/movement';
 import { HIT } from '../config/tuning';
-import { flipLook, pickupLook, ponchoParts, startPose, stepPose, victoryLook, type PonchoPose, type PoseRun } from './ponchoPose';
+import { flipLook, glideLook, pickupLook, ponchoParts, startPose, stepPose, victoryLook, type PonchoPose, type PoseRun } from './ponchoPose';
 
-// GDD-ART-04: the expected values are the plan's numbers: hurt 6 + 18 steps, the follow-through 10 (swipe2 3, swipe3 3), the spit 2 + 8
-// (flame0 4, flame1 4), eating 10 + 14 (crumbs0 6, crumbs1 6), the take-off 4, rising under -120 px/s, the apex under 60, the fall under 250,
+// GDD-ART-04, GDD-MOV-07: the expected values are the plan's numbers: hurt 6 + 18 steps, the follow-through 10 (swipe2 3, swipe3 3), the spit 2 + 8
+// (flame0 4, flame1 4), eating 10 + 14 (crumbs0 6, crumbs1 6), gliding glide0 for 4 steps then glide1 and glide2 in turn for 8 steps each,
+// the take-off 4, rising under -120 px/s, the apex under 60, the fall under 250,
 // landing 6 steps from 150 px/s, the skid from 40 px/s, a blink the last 6 of every 180 idle steps, a glance 40 of every 360, the victory
 // on the clear screen: victory0 for 12 steps, victory1 for 5, victory2 for 5, then victory3 and victory2 in turn for 24 steps each.
 
@@ -373,3 +374,86 @@ describe('GDD-ART-04 the victory', () => {
     expect([p.look, p.flip, p.held, p.swipe, p.fx]).toEqual(['victory0', false, null, null, null]);
   });
 });
+
+/** A run in the air gliding at 70 px/s. */
+const gliding = (o: Partial<PoseRun> = {}, po: Partial<PlayerState> = {}) => run({ ...o, player: player({ grounded: false, vy: 70, gliding: true, ...po }) });
+
+describe('GDD-ART-04, GDD-MOV-07 glide', () => {
+  it('GDD-MOV-07 glideLook plays glide0 for 4 steps then alternates glide1 and glide2 every 8 steps', () => {
+    const steps = Array.from({ length: 4 + 24 }, (_, i) => i + 1);
+    expect(steps.map(glideLook)).toEqual([
+      ...rep(4, 'glide0'),
+      ...rep(8, 'glide1'),
+      ...rep(8, 'glide2'),
+      ...rep(8, 'glide1'),
+    ]);
+    expect(glideLook(29)).toBe('glide2');
+  });
+
+  it('GDD-MOV-07 gliding plays glide0 for 4 steps then loops glide1 and glide2 every 8 steps', () => {
+    const ps = poses(times(22, gliding()), air(70));
+    expect(looks(ps)).toEqual([...rep(4, 'glide0'), ...rep(8, 'glide1'), ...rep(8, 'glide2'), 'glide1', 'glide1']);
+    expect(ps.map((p) => p.glide)).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
+    // Glide beats takeoff (jump0) and other airborne poses when gliding is true.
+    const withTakeoff = stepPose(startPose(100), air(-410), gliding({}, { takeoff: 'jump' }));
+    expect(withTakeoff.look).toBe('glide0');
+  });
+
+  it('GDD-MOV-07 ending a glide resets the counter so the next glide replays glide0', () => {
+    const ps = poses([...times(6, gliding()), air(70), gliding()], air(70));
+    expect(looks(ps)).toEqual([...rep(4, 'glide0'), 'glide1', 'glide1', 'fall0', 'glide0']);
+    expect(ps.map((p) => p.glide)).toEqual([1, 2, 3, 4, 5, 6, 0, 1]);
+  });
+
+  it('GDD-MOV-07 hurt, claw, spit and eat beat glide, and glide resumes its loop without replaying glide0', () => {
+    // Claw windup + swing + follow-through during a sustained glide: glide counter keeps advancing, resuming into the loop (not glide0).
+    const afterClaw = poses([
+      ...times(6, gliding()),
+      gliding({ claw: claw('windup', 1) }),
+      gliding({ claw: claw('windup', 2) }),
+      gliding({ claw: claw('swing', 1) }),
+      gliding({ claw: claw('swing', 2) }),
+      gliding({ claw: claw('swing', 3) }),
+      ...times(10, gliding()), // 10 steps of clawFollow
+      gliding(), // step 22 of glide -> glide1
+    ], air(70));
+    expect(afterClaw[6]!.look).toBe('clawWind');
+    expect(afterClaw[8]!.look).toBe('clawSwipe');
+    expect(afterClaw[11]!.look).toBe('clawFollow');
+    expect(afterClaw.at(-1)!.look).toBe('glide1');
+    expect(afterClaw.at(-1)!.glide).toBe(22);
+
+    // Hurt, spit and eat also beat glide while gliding is true.
+    const fromMid = afterClaw[5]!; // glide = 6
+    const hurtPose = stepPose(fromMid, gliding(), gliding({ invulnerable: HIT.invulnerableSteps }));
+    expect([hurtPose.look, hurtPose.glide]).toEqual(['hurt0', 7]);
+    const spitPose = stepPose(fromMid, gliding({ power: 'fuego' }), gliding({ power: 'fuego', fireballs: [fireball(0)] }));
+    expect([spitPose.look, spitPose.glide]).toEqual(['spit0', 7]);
+    const eatPose = stepPose(fromMid, gliding(), gliding({ power: 'taco' }));
+    expect([eatPose.look, eatPose.glide]).toEqual(['eat0', 7]);
+  });
+
+  it('GDD-MOV-07 gliding hides the held taco and chile and mirrors when facing left', () => {
+    for (const power of ['base', 'taco', 'fuego'] as const) {
+      for (const facing of [1, -1] as const) {
+        const ps = poses(times(14, gliding({ power }, { facing })), { ...air(70, { facing }), power });
+        // Check glide0 (step 1), glide1 (step 5), glide2 (step 13).
+        for (const [idx, want] of [[0, 'glide0'], [4, 'glide1'], [12, 'glide2']] as const) {
+          const p = ps[idx]!;
+          expect([p.look, p.flip, p.held], `${power} facing ${facing} ${want}`).toEqual([want, facing < 0, null]);
+          expect(ponchoParts(p, player({ grounded: false, vy: 70, gliding: true, facing }), IDLE_CLAW).held).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('GDD-MOV-07 respawning or clearing while gliding beats glide and resets the counter', () => {
+    const mid = poses(times(10, gliding()), air(70)).at(-1)!;
+    expect(mid.glide).toBe(10);
+    const resp = stepPose(mid, gliding(), run({ phase: 'respawning', wait: 11, player: player({ grounded: false, vy: 70, gliding: true }) }));
+    expect([resp.look, resp.glide]).toEqual(['flip4', 0]);
+    const cleared = stepPose(mid, gliding(), clear(0, { player: player({ grounded: false, vy: 70, gliding: true }) }));
+    expect([cleared.look, cleared.glide]).toEqual(['victory0', 0]);
+  });
+});
+
