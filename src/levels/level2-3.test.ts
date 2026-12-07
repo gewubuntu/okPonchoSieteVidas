@@ -854,6 +854,19 @@ describe('GDD-WLD-14 playing 2-3', () => {
     expect(touchesExit(run.player, level.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 2-3 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(level, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps, lost, states } = bot(played, 3000);
+    expect(run.phase).toBe('clear');
+    expect(lost).toEqual([]);
+    expect(steps).toBeLessThan(3000);
+    expect(run.lives.lives).toBe(7);
+    expect(touchesExit(run.player, level.exit!)).toBe(true);
+    expect(states.some((s) => s.player.clinging === true)).toBe(true);
+  });
+
   it('GDD-WLD-14 2-3 the bot settles on Wc, a whole awning, and never stands on a torn one; it defeats the Trompo on L', () => {
     const played = playThrough();
     const states = played.states;

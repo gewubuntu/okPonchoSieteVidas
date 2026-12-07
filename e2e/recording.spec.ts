@@ -216,6 +216,25 @@ test('GDD-TEC-09 the abilities unlocked by progress are in the header, and the r
   expect(r.hashes.at(-1)).toBe(now.hash);
 });
 
+test('GDD-PRG-01 with 2-4 and 3-4 cleared the header has the glide and the wall cling, and the record replays with them', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  // 2-4 cleared unlocks the glide and 3-4 the wall cling, each in every level (GDD-PRG-01).
+  const cleared = { hilos: '', medal: null, bestSteps: null, cleared: true };
+  const levels = { '2-4': cleared, '3-4': cleared };
+  await page.addInitScript(
+    ([key, text]) => localStorage.setItem(key!, text!),
+    ['poncho-siete-vidas', JSON.stringify({ version: 1, settings: { master: 10, effects: 10, language: 'en' }, progress: { tutorialPlayed: true }, levels, run: null })],
+  );
+  await boot(page, '/?level=1-2');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  await api(page, () => window.__PONCHO__!.pause(true));
+  const now = await seen(page);
+  const r = replayed(now.record);
+  expect(r.record.header).toMatchObject({ start: 'start', level: '1-2' });
+  expect(r.record.header.abilities).toEqual({ glide: true, wallCling: true });
+  expect(r.hashes.at(-1)).toBe(now.hash);
+});
+
 test('GDD-TEC-09 a clear of 2-4 and Quit to title in the same scene: the header keeps the abilities the level was built with', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   // A fresh save: 2-4 is built with no glide. Its clear unlocks the glide in the progress (GDD-PRG-01), but Quit to title on its results

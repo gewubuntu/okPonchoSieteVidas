@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { startRun, stepRun, type Level } from '../sim/run';
-import { frontierWorld, GLIDE_UNLOCK_ID, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry } from './index';
+import { CLING_UNLOCK_ID, frontierWorld, GLIDE_UNLOCK_ID, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry } from './index';
 import { LEVEL_1_1 } from './level1-1';
+import { LEVEL_3_1 } from './level3-1';
 import { SANDBOX_LEVEL } from './sandbox';
 import { gaps, validateLevel } from './validate';
 
@@ -528,10 +529,12 @@ describe('GDD-PRG-01 the glide unlock', () => {
     expect(unlockedAbilities({})).toEqual({});
     const allBut24 = Object.fromEntries(LEVELS.filter((e) => e.id !== '2-4').map((e) => [e.id, c]));
     expect(allBut24).toMatchObject({ '1-4': c, '2-3': c });
-    expect(unlockedAbilities(allBut24)).toEqual({});
+    // 3-4 is among them, and unlocks the wall cling only.
+    expect(unlockedAbilities(allBut24)).toEqual({ wallCling: true });
+    expect(unlockedAbilities(allBut24).glide).toBeUndefined();
     expect(unlockedAbilities({ '2-4': { cleared: false } })).toEqual({});
     expect(unlockedAbilities({ '2-4': c })).toEqual({ glide: true });
-    expect(unlockedAbilities({ ...allBut24, '2-4': c })).toEqual({ glide: true });
+    expect(unlockedAbilities({ ...allBut24, '2-4': c })).toEqual({ glide: true, wallCling: true });
     expect(GLIDE_UNLOCK_ID).toBe('2-4');
   });
 
@@ -551,5 +554,54 @@ describe('GDD-PRG-01 the glide unlock', () => {
   it('GDD-PRG-01 with the glide unlocked a held jump glides in 1-1, and without it does not', () => {
     expect(glides(LEVEL_1_1)).toBe(false);
     expect(glides(withUnlocks(LEVEL_1_1, { glide: true }))).toBe(true);
+  });
+});
+
+/**
+ * GDD-PRG-01: whether he kicks off 1-1's left edge, a wall of endless height: held left from the spawn until flush with it (x 6), then a
+ * jump held 8 steps (still rising), let go a step, and pressed again in the air at the wall, all held left.
+ */
+const kicks = (level: Level): boolean => {
+  let r = startRun(level);
+  let kicked = false;
+  for (let i = 0; i < 120 && r.player.x !== 6; i++) r = stepRun(r, { move: -1, jumpHeld: false }, level);
+  expect(r.player.x).toBe(6);
+  for (const [n, jumpHeld] of [[8, true], [1, false], [1, true]] as const) {
+    for (let i = 0; i < n; i++) {
+      r = stepRun(r, { move: -1, jumpHeld }, level);
+      kicked ||= r.player.takeoff === 'kick';
+    }
+  }
+  return kicked;
+};
+
+describe('GDD-PRG-01 the wall cling unlock', () => {
+  it('GDD-PRG-01 the wall cling is unlocked once 3-4 is cleared, and by nothing else', () => {
+    expect(unlockedAbilities({})).toEqual({});
+    const allBut34 = Object.fromEntries(LEVELS.filter((e) => e.id !== '3-4').map((e) => [e.id, c]));
+    expect(allBut34).toMatchObject({ '2-4': c, '3-3': c });
+    expect(unlockedAbilities(allBut34)).toEqual({ glide: true });
+    expect(unlockedAbilities(allBut34).wallCling).toBeUndefined();
+    expect(unlockedAbilities({ '3-4': { cleared: false } })).toEqual({});
+    expect(unlockedAbilities({ '3-4': c })).toEqual({ wallCling: true });
+    expect(unlockedAbilities({ '2-4': c, '3-4': c })).toEqual({ glide: true, wallCling: true });
+    expect(CLING_UNLOCK_ID).toBe('3-4');
+  });
+
+  it('GDD-PRG-01 an unlocked wall cling is added to every level and takes nothing a level has away', () => {
+    for (const e of LEVELS) {
+      const clung = withUnlocks(e.level, { wallCling: true });
+      expect(clung.abilities?.wallCling, e.id).toBe(true);
+      expect(clung.abilities?.glide, e.id).toBe(e.level.abilities?.glide);
+      const fields = new Map(Object.entries(clung));
+      for (const [key, value] of Object.entries(e.level)) if (key !== 'abilities') expect(fields.get(key), `${e.id} ${key}`).toBe(value);
+      expect(new Set([...fields.keys()].filter((k) => k !== 'abilities')), e.id).toEqual(new Set(Object.keys(e.level).filter((k) => k !== 'abilities')));
+    }
+    expect(withUnlocks(LEVEL_3_1, { wallCling: true }).abilities).toEqual({ glide: true, wallCling: true });
+  });
+
+  it("GDD-PRG-01 with the wall cling unlocked a jump pressed at 1-1's left edge kicks, and without it does not", () => {
+    expect(kicks(LEVEL_1_1)).toBe(false);
+    expect(kicks(withUnlocks(LEVEL_1_1, { wallCling: true }))).toBe(true);
   });
 });

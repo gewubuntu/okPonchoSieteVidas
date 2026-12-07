@@ -730,7 +730,8 @@ Retired IDs: L-046
 - **What went wrong:** The results-screen branch was planned and built on one `main`; while its screenshots waited for approval, two PRs merged (the Language row, then the Mexican Spanish wording). The branch's new texts did not follow the new text table, and only the user's "check main again" caught it, twice.
 - **Root cause:** The work loop checks `main` at the start of a task (L-030) but not before the push, and a branch can wait a long time for the user's screenshot approval.
 - **Rule:** Right before pushing a PR, `git fetch origin main`; if it moved, merge it (user, 2026-11-01: a draft PR opens after every push, so the branch is always pushed and is never rebased; `harness-feature`, Push and pull request) [before that: if it moved, rebase], read the new commits' GDD changelog lines for conventions the branch's new code must follow, rerun the gate and the touched playtests, and retake screenshots that the merged change affects.
-- **Recurrence:** 1
+- **Recurrence 2 (2026-12-07, PR #160, GDD-PRG-01):** main took PR #159 during the 21 minutes of the gate behind the screenshots' commit; `git fetch origin main` and the push were then sent as two commands of one batch, so the push went out before the fetch's answer was read, and the pushed head lacked main (merged right after, with its GDD version and lesson renumbered). The rule says "right before pushing", not "read the fetch's answer first", and the hook that asks before such a push did not stop it in this session; why is not known (its question may have been answered by the session's permission mode). From now on the fetch is a command of its own, read before the push is sent.
+- **Recurrence:** 2
 - **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and asks when the branch lacks some of it)
 
 ## L-053 A changed process rule left other harness files stating the old one
@@ -1570,3 +1571,13 @@ Retired IDs: L-046
 - **Rule:** A change that makes a state show on something tests already assert (a frame, a colour, a position) greps `e2e/` and `src/` for the inputs that enter that state (for the glide, jump held past the top in a level with the glide on) in specs that assert that thing, and runs each one before the push.
 - **Recurrence:** 1
 - **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the stand-ins line)
+
+## L-127 A question to the user quoted an audit's figures from memory
+
+- **Date:** 2026-12-07
+- **Area:** process, gdd
+- **What went wrong:** the question that put the wall cling's unlock to the user (Open Question 65 (b), GDD-PRG-01) said "35 of 467" tests change and "No play-through became impossible". The four audit reports it summed up carried 37 changed tests, three of them artefacts of the forced glide, and one scripted bot (3-1's route bot) that loses a life with the cling on. The user answered on those words; the figures were corrected to them in the session afterwards, and the GDD says the list reaches them with the pull request.
+- **Root cause:** the question was written from the agents' closing summaries as they came in, before the four reports were read side by side; nothing in the harness has a figure in a question checked the way a figure in the GDD is (the local GDD audit) or in a PR description (L-084).
+- **Rule:** a figure or an "everything still holds" claim in a question put to the user is copied from the report or run it comes from, opened right before the question is asked; where several reports are summed, the sum is made from the reports' own lines, and a claim one report contradicts is given with its exception. A figure that is still a scratch probe's is called that in the question.
+- **Recurrence:** 1
+- **Promoted:** no
