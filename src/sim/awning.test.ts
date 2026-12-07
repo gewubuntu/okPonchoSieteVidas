@@ -447,6 +447,16 @@ describe('GDD-WLD-10 awning: the other rules on the jump button (L-024)', () => 
     expect(kicked.player.awningChain ?? 0).toBe(0);
   });
 
+  it('GDD-MOV-08 an awning\'s rebound is a landing: it frees the side he kicked off', () => {
+    // As above, after a kick off a wall on his right: the plain rebound frees that side, so the late press kicks off it again.
+    const lv = levelOf([W], { abilities: { wallCling: true } });
+    const r: RunState = { ...startRun(lv), player: { ...spawn(W.x + W.w - 6, W.y - 64), grounded: false, kickedSide: 1 } };
+    const plain = play(lv, r, 40);
+    const hop = rebounds(plain)[0]!;
+    const kicked = play(lv, r, 40, (i) => ({ move: 0, jumpHeld: i === hop + 1 }))[hop + 1]!;
+    expect(kicked.player).toMatchObject({ takeoff: 'kick', vx: -WALL.kickX });
+  });
+
   it('wall cling on: landing or standing on an awning ends a wall slide, as on a floor', () => {
     const lv = levelOf([W], { abilities: { wallCling: true } });
     // Jump held since before (a press here would kick off the wall), sliding down the wall onto the awning.
