@@ -41,7 +41,7 @@ const ROUTINE = [
   [{ ...idle, fuego: true }, 1], [idle, 12], // a fireball spat
   ['hurt', 1], [idle, 24], // a hit in Fuego
   [{ move: 1, jumpHeld: false }, 30], [{ move: -1, jumpHeld: false }, 10], [idle, 20], // runs right, skids, stops
-  [{ move: 1, jumpHeld: true }, 20], [{ move: 1, jumpHeld: false }, 60], // jumps right
+  [{ move: 1, jumpHeld: true }, 55], [{ move: 1, jumpHeld: false }, 25], // jumps right (and glides in World 3)
   [{ move: -1, jumpHeld: false }, 30], [{ move: 1, jumpHeld: false }, 8], [idle, 10], // runs left, skids
   [{ move: -1, jumpHeld: true }, 20], [{ move: -1, jumpHeld: false }, 60], // jumps left
 ];

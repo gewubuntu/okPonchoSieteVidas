@@ -9,6 +9,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 ## Stand-ins (L-062)
 
 - A change that replaces a stand-in (a stub level, a placeholder drawing, a placeholder sound) greps `e2e/` and `src/` for what pins the stand-in's details (its colours, sizes, positions, frame pixels) and lists in the plan each spec that will break and how it is rewritten to check the same rule on the real thing; never "must stay green unchanged" for a spec that pins the stand-in.
+- When the stand-in was drawn beside the thing tests assert (a bar beside the sprite) and the real thing changes it (the sprite's own frames), the plan also greps `e2e/` and `src/` for specs that assert that thing and enter the state by their inputs (for the glide, jump held past the top in a level with the glide on), and runs each before the push (L-126).
 
 ## Approved art (L-072)
 

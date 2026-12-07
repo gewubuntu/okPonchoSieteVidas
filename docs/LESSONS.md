@@ -1560,3 +1560,13 @@ Retired IDs: L-046
 - **Rule:** When a drawing leaves the view by passing behind or through something (a beam, a ledge, the screen's edge), its motion ends when its whole drawing has crossed, it is cut off at the boundary on the way (a crop, a mask or a depth behind it), and it moves slowly enough there that at least one step shows it part-way; plan a test of that step's drawn box and a screenshot of it.
 - **Recurrence:** 1
 - **Promoted:** no
+
+## L-126 A stand-in drawn beside the sprite hid a state that playtests entered without meaning to
+
+- **Date:** 2026-12-07
+- **Area:** playtest, art
+- **What went wrong:** The glide's placeholder was a bar drawn beside Poncho, so his own frame stayed the fall frame while he glided. PR #152 (GDD-MOV-07, GDD-ART-04) drew the glide as his own frames, and two playtests that held jump through a whole jump in a level with the glide on now saw `glide0` where they asserted `apex` or `fall0`: `e2e/ponchoanim.spec.ts` (found by a local run before the push) and `e2e/sprite.spec.ts` (found by CI on the pushed head). Neither spec was about the glide; they had glided unseen for weeks.
+- **Root cause:** The plan grepped the specs for the stand-in's own details (L-062), but not for the specs that reach the state the stand-in drew: a playtest that enters a state by accident is invisible while that state leaves the asserted thing alone.
+- **Rule:** A change that makes a state show on something tests already assert (a frame, a colour, a position) greps `e2e/` and `src/` for the inputs that enter that state (for the glide, jump held past the top in a level with the glide on) in specs that assert that thing, and runs each one before the push.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the stand-ins line)
