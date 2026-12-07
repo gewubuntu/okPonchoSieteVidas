@@ -78,7 +78,7 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
 
   it('GDD-BOS-04 the fx sheet', () => {
     // The looks, in the order the game names them.
-    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit', 'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR', 'steam0', 'steam1', 'steam2']);
+    expect(FX_LOOKS).toEqual(['ring0', 'ring1', 'ring2', 'puff0', 'puff1', 'puff2', 'spark0', 'spark1', 'brake0', 'brake1', 'dust0', 'dust1', 'dust2', 'purga0', 'purga1', 'purga2', 'studs', 'stop', 'stopBroken', 'sleeper', 'shoe', 'mote0', 'mote1', 'grit', 'star', 'plank0', 'plank1', 'nail', 'coal0', 'coal1', 'coal2', 'shard', 'halfL', 'halfR', 'steam0', 'steam1', 'steam2', 'chain', 'sling']);
     expect(CATORCE_FX_LOOKS).toEqual(FX_LOOKS);
     expect(Object.keys(FX_FRAMES)).toEqual(FX_LOOKS);
     // The scene cuts the sheet by `CATORCE_FX_FRAMES`, which it cannot take from the script: the same cells.
@@ -176,10 +176,13 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     // first 79 game px of rows (316 art px, the sheet before the hits' polish) hash as it did (measured, 2026-12-02).
     // (The sheet grew again for the defeat's steam, under the hits' rows: 576 x 596 art px, and the first 125 game px of rows, 500 art px, the sheet as it stood before the steam,
     // hash as it did, measured 2026-12-03.)
-    expect([sheet.width, sheet.height]).toEqual([576, 596]);
+    // (And again for the carts' hoist, under the steam: 576 x 892 art px, and the first 149 game px of rows, 596 art px, the sheet as it stood before the chain and the sling,
+    // hash as it did, measured 2026-12-06.)
+    expect([sheet.width, sheet.height]).toEqual([576, 892]);
     const rgba = Buffer.from(sheet.toRgba());
     expect(createHash('sha256').update(rgba.subarray(0, 576 * 316 * 4)).digest('hex')).toBe('268cfa53392ce54ccc965be834f21e0e3dd7f12167f18f061138b4ef552d4dc4');
     expect(createHash('sha256').update(rgba.subarray(0, 576 * 500 * 4)).digest('hex')).toBe('c28693ad148ce1b9996c9c2afacff88cc5cb6d4691b652bef3ba365a6d61c976');
+    expect(createHash('sha256').update(rgba.subarray(0, 576 * 596 * 4)).digest('hex')).toBe('ec9d50fb8aa5c4e60555e56c94a3c45c4f5f4cd84684e75da29f9e561cfdceb0');
     const size = (look) => [FX_FRAMES[look].w, FX_FRAMES[look].h];
     expect([size('stop'), size('stopBroken'), size('sleeper'), size('shoe'), size('mote0'), size('mote1'), size('grit')]).toEqual([[16, 8], [16, 8], [12, 3], [8, 4], [2, 2], [2, 2], [1, 2]]);
     expect([FX_FRAMES.stop.y, FX_FRAMES.sleeper.y, FX_FRAMES.shoe.y, FX_FRAMES.mote0.y, FX_FRAMES.grit.y]).toEqual([60, 68, 71, 75, 77]);
@@ -484,6 +487,81 @@ describe('GDD-BOS-04 La Catorce fx art', { timeout: 240_000 }, () => {
     // The steam's tuning is the plan's: a puff on every second step from the first after the hit, up at 222 to 258 px/s, 90 steps at most, a frame from 0, 10 and 25.
     expect(CATORCE_FX.steam.vy).toHaveLength(CATORCE_FX.steam.dx.length);
     for (const table of [CATORCE_FX.steam.vy, CATORCE_FX.steam.dx]) expect(table.slice(1).every((v, i) => v !== table[i]), 'no two neighbours alike').toBe(true);
+  });
+
+  it("GDD-BOS-04 the hoist's chain and sling frames: iron links from the tie beam, a hook and two chains to the cart's rim, none outlined", () => {
+    // GDD-BOS-04, "The return": the chain and the sling the carts are lowered on (the main session's design, Proposed; user, 2026-12-06: "Design it, show me"). Cells 3 x 64 and 32 x 10
+    // game px appended under the steam's, so every cell before them is the pixels it was (the hash in the frames test above). Iron dark and steel only, the light from the upper
+    // left (GDD-ART-05), scenery nothing touches, so not outlined.
+    expect([FX_FRAMES.chain, FX_FRAMES.sling]).toEqual([{ x: 0, y: 149, w: 3, h: 64 }, { x: 0, y: 213, w: 32, h: 10 }]);
+    expect([CATORCE_FX_FRAMES.chain, CATORCE_FX_FRAMES.sling]).toEqual([FX_FRAMES.chain, FX_FRAMES.sling]);
+    expect(CATORCE_FX.hoist.link).toBe(4);
+    const hex = SIERRA_PALETTE;
+    const dp = (look, x, y) => sheet.get(FX_FRAMES[look].x * K + x * 2, FX_FRAMES[look].y * K + y * 2);
+    const colours = (look) => new Set(inCell(look).map(([px, py]) => sheet.get(px, py)));
+    // The chain, 6 x 128 drawing px: a strip with no gap (every art row of its cell holds a pixel), only in its 3 columns (the cell's own width), repeating every `link` game px.
+    const { x: cx, y: cy, w: cw, h: ch } = FX_FRAMES.chain;
+    for (let r = 0; r < ch * K; r++) expect(painted(cx * K, cy * K + r, (cx + cw) * K, cy * K + r + 1).length, `chain row ${r}`).toBeGreaterThan(0);
+    expect(painted((cx + cw) * K, cy * K, (cx + cw + 1) * K, (cy + ch) * K)).toEqual([]);
+    const period = CATORCE_FX.hoist.link * K;
+    const at = (x, y) => sheet.get(cx * K + x, cy * K + y);
+    for (let r = 0; r + period < ch * K; r++) for (let x = 0; x < cw * K; x++) expect(at(x, r), `chain ${x},${r}`).toBe(at(x, r + period));
+    // It starts with a link face-on (its top drawing row is the ring's top, 4 columns, not the edge-on bar's 2) and a link face-on has its upper left steel: one steel drawing px
+    // in each period of 8 drawing rows, at column 1 of its first row, and no other.
+    expect([...Array(6).keys()].filter((x) => dp('chain', x, 0) !== null)).toEqual([1, 2, 3, 4]);
+    const steel = [];
+    for (let y = 0; y < ch * 2; y++) for (let x = 0; x < cw * 2; x++) if (dp('chain', x, y) === hex.steel) steel.push([x, y]);
+    expect(steel).toEqual(Array.from({ length: 16 }, (_, k) => [1, 8 * k]));
+    expect(colours('chain')).toEqual(new Set([hex.ironDark, hex.steel]));
+    expect(colours('chain').has(OUTLINE)).toBe(false);
+    // The ring's middle is clear (face-on) and the edge-on link is the middle column's bar alone.
+    expect([dp('chain', 2, 1), dp('chain', 3, 2), dp('chain', 0, 5), dp('chain', 5, 6)]).toEqual([null, null, null, null]);
+    expect([dp('chain', 2, 5), dp('chain', 3, 6)]).toEqual([hex.ironDark, hex.ironDark]);
+    // The sling: the hook's top row (game row 0) is in columns 14 to 17 only, where the chain meets its eye.
+    const { x: sx, y: sy, w: sw, h: sh } = FX_FRAMES.sling;
+    const cols = (row) => [...new Set(painted(sx * K, (sy + row) * K, (sx + sw) * K, (sy + row + 1) * K).map(([px]) => Math.floor((px - sx * K) / K)))].sort((a, b) => a - b);
+    expect(cols(0)).toEqual([14, 15, 16, 17]);
+    // The cart's rim, measured on its drawing (`drawCartFrames`, the standing look's back layer, 4 art px a game px): in its top game row, the rim is painted from game column 1
+    // to column 30 (art px 4 to 123 of 128: the tub is 30 px wide at the rim, `TUB_LEFT`'s 1), and the frame's first painted row is row 0, the box's top.
+    const back = drawCartFrames().find((f) => f.look === 'standing').back;
+    const rim = [];
+    for (let x = 0; x < back.width; x++) if (back.get(x, 0) !== null) rim.push(Math.floor(x / K));
+    expect([Math.min(...rim), Math.max(...rim)]).toEqual([1, 30]);
+    // The sling's bottom row (game row 9) meets those two corners: pixels at its first and last 2 columns only, in both of them (game columns 1 and 30 are the rim's ends).
+    expect(cols(sh - 1)).toEqual([1, 30]);
+    // Two chains run from the hook's foot (row 5) down to the corners: every game row from 5 to 9 holds pixels left of the hook and right of it.
+    for (let row = 5; row < sh; row++) {
+      const here = cols(row);
+      expect(here.some((c) => c < 14), `sling row ${row} left`).toBe(true);
+      expect(here.some((c) => c > 17), `sling row ${row} right`).toBe(true);
+    }
+    // The sling's whole picture, a drawing px each (S steel, I iron dark): the hook and its eye over columns 28 to 35, from its two feet four dashes of 7 px that step down 2 rows each out
+    // to the corners, the steel at each dash's upper left, and the last 2 rows at game columns 1 and 30 (drawing columns 2 and 3, 60 and 61).
+    const picture = Array.from({ length: 20 }, (_, y) => Array.from({ length: 64 }, (_, x) => ({ [hex.steel]: 'S', [hex.ironDark]: 'I' })[dp('sling', x, y)] ?? '.').join(''));
+    expect(picture).toEqual([
+      '..............................SSII..............................',
+      '.............................SI..II.............................',
+      '.............................SI..II.............................',
+      '..............................IIII..............................',
+      '...............................II...............................',
+      '...............................II...............................',
+      '...............................II...............................',
+      '..............................IIII..............................',
+      '.............................SI..II.............................',
+      '.............................II..II.............................',
+      '.......................SIIIIII....SIIIIII.......................',
+      '.......................IIIIIII....IIIIIII.......................',
+      '................SIIIIII..................SIIIIII................',
+      '................IIIIIII..................IIIIIII................',
+      '.........SIIIIII................................SIIIIII.........',
+      '.........IIIIIII................................IIIIIII.........',
+      '..SIIIIII..............................................SIIIIII..',
+      '..IIIIIII..............................................IIIIIII..',
+      '..II........................................................II..',
+      '..II........................................................II..',
+    ]);
+    expect(colours('sling')).toEqual(new Set([hex.ironDark, hex.steel]));
+    expect(colours('sling').has(OUTLINE)).toBe(false);
   });
 
   it('GDD-BOS-04 the studs overlay covers her studs', () => {

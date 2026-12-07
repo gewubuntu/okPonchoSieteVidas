@@ -718,6 +718,8 @@ export const CATORCE = {
   defeatSteps: Math.round(1.0 * TICK_HZ),
   hits: 3,
   cartReturnSteps: Math.round(3.0 * TICK_HZ),
+  /** The last `hoistSteps` (0.5 s) of a gone cart's `cartReturnSteps` it is drawn coming down on the hoist's chain, not yet a floor (GDD-BOS-04, "The return"). */
+  hoistSteps: Math.round(0.5 * TICK_HZ),
   flashSteps: 4,
 } as const;
 
@@ -790,6 +792,10 @@ export const CATORCE_ART = {
  * puff k `steam.dx[k % 8]` px beside that (mirrored when she faces left) and her look's drop under the top of her studs' white overlay (`studs.y`, a px above the studs themselves), rising at
  * `steam.vy[k % 8]` px/s with no gravity, its frame `steam0`, `steam1` and `steam2` from the ages in `steam.frames`; gone once its whole cell is above the screen's top (its bottom y
  * under 0) or after `steam.life` steps. Tables, not chance, so the column never forms a row (L-120).
+ * The carts' hoist (GDD-BOS-04, "The return", drawn only, the main session's readings, Proposed; `src/ui/hoist.ts`): a chain hangs from the tie beam's underside (`truss.y`)
+ * right over a cart's start and lowers it, for the last `CATORCE.hoistSteps` steps of its return, on the hook of a `slingH` px tall sling (hook and two short chains) whose
+ * bottom meets the cart's top; the lift above rest falls with the square of the time left, so it slows as it lands. Once the cart is back the empty sling goes up out of sight
+ * in `riseSteps` steps, easing in and out, cut off at the tie beam as it goes through it. `link` is the chain's period in px (a link face-on, then one edge-on, each half of it; an art test compares the drawing).
  */
 export const CATORCE_FX = {
   ringSteps: 30, ringLife: 60, ringRise: 0.25, ringFrame: 20,
@@ -815,6 +821,7 @@ export const CATORCE_FX = {
   lamps: [24.5, 33, 41.5],
   lampY: 15,
   steam: { every: 2, vy: [240, 228, 252, 234, 246, 222, 258, 237], dx: [0, -1, 1, -0.5, 1.5, -1.5, 0.5, -1], frames: [0, 10, 25], life: 90 },
+  hoist: { slingH: 10, riseSteps: 12, link: 4 },
 } as const;
 
 /**

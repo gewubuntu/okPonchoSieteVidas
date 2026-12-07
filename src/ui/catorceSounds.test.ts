@@ -4,7 +4,7 @@ import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { SHAKE } from '../config/tuning';
-import { fallingBox, rollCarts } from '../sim/cart';
+import { fallingBox, rollCarts, type CartState } from '../sim/cart';
 import { catorceStart, moveCatorce, type CatorceMode, type CatorceState } from '../sim/catorce';
 import { spawn } from '../sim/movement';
 import { startRun, stepRun, type RunState } from '../sim/run';
@@ -12,6 +12,7 @@ import type { Sfx } from '../sim/sfx';
 import { shakeStarts } from '../sim/shake';
 import { heldCart, missed, puffBorn, stepCatorceFx, stepCatorceStops, stopsFresh, type CatorceFx, type CatorceStops } from './catorceFx';
 import { catorceLoop, catorceSounds } from './catorceSounds';
+
 
 // GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (phase D4a, the main session's readings, Proposed). One sound for each thing drawn: her telegraph's whistle
 // (D5 then F#5, a whole tone higher in each phase: 0, 2 and 4 semitones) with la purga's hiss, a chuff for each puff, an idle hiss for each smoke ring, the brake's
@@ -44,6 +45,72 @@ function drawn(all: readonly RunState[]): CatorceFx[][] {
   }
   return out;
 }
+
+// GDD-BOS-04 phase H2 (GDD-AUD-02, the main session's readings, Proposed): the hoist's chain rattle plays once, on the hoist's first step: a step that ends with a cart of her arena at
+// hoist age 0 (its count from 149 to 150) and began in play. The cart set rolling at m 16 from the level's start leaves its rail on step 32, breaks on step 60 (its count 28) and is
+// hoisted on steps 182 to 211 (`hoist.test.ts`).
+/** The run of the hoist's tests: from the level's start, the carts of `rails` set rolling at m 16, Poncho away on home and invulnerable. */
+const rollingFrom = (rails: readonly number[]): RunState => ({ ...base(), carts: base().carts.map((c, k) => (rails.includes(k) ? { phase: 'rolling' as const, m: 16 } : c)), invulnerable: 1e9 });
+/** The sounds heard on each step 1 to `steps` of a run from `from`, Poncho standing still. */
+const heardFrom = (from: RunState, steps: number): { step: number; names: string[] }[] => {
+  let run = from;
+  const out: { step: number; names: string[] }[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const before = run;
+    run = stepRun(before, { move: 0, jumpHeld: false }, LEVEL_3_4);
+    out.push({ step: i, names: names(catorceSounds(before, run, LEVEL_3_4)) });
+  }
+  return out;
+};
+const rattles = (heard: { step: number; names: string[] }[]) => heard.filter((h) => h.names.includes('rattle')).map((h) => h.step);
+/** Gone carts with these counts (from rail 0). */
+const goneCarts = (...empty: number[]): CartState[] => empty.map((e) => ({ phase: 'gone' as const, m: 16, empty: e }));
+describe('GDD-BOS-04 3-4 the hoist rattles', () => {
+  it('GDD-BOS-04 3-4 the hoist rattles once as it begins', () => {
+    // Rail 0's cart: the rattle on step 182 alone over steps 1 to 260, the first of its 30 hoist steps, and on no step before, during or after it.
+    expect(rattles(heardFrom(rollingFrom([0]), 260))).toEqual([182]);
+    // Both carts set rolling together begin their hoists together: one rattle, a sound once a step.
+    const both = heardFrom(rollingFrom([0, 1]), 260);
+    expect(rattles(both)).toEqual([182]);
+    expect(both.find((h) => h.step === 182)!.names.filter((n) => n === 'rattle')).toHaveLength(1);
+  });
+
+  it('GDD-BOS-04 3-4 the hoist does not rattle again as the cart comes down, nor as the sling goes up', () => {
+    const all = heardFrom(rollingFrom([0]), 260);
+    // The hoist's steps 183 to 211, the step it is back (212) and the sling's rise (213 to 224) are all silent of it.
+    for (const h of all.filter((x) => x.step > 182)) expect(h.names, `step ${h.step}`).not.toContain('rattle');
+  });
+
+  it('GDD-BOS-04 3-4 a lost life during a hoist plays no rattle, on the step or in the respawn', () => {
+    // Rail 0's cart is gone with its count at 140, hoisting from 10 steps on; Poncho falls out of the level's bottom with no shield and loses the life.
+    const start = { ...rollingFrom([]), carts: base().carts.map((c, i) => (i === 0 ? { phase: 'gone' as const, m: 16, empty: 140 } : c)), invulnerable: 0 };
+    const doomed: RunState = { ...start, player: { ...start.player, x: 240, y: 400, grounded: false } };
+    const heard = heardFrom(doomed, 200);
+    expect(rattles(heard)).toEqual([]);
+    // It was lost: the run went to a respawn and back (the wait, then every cart at its start).
+    let run = doomed;
+    const phases: string[] = [];
+    for (let i = 0; i < 200; i++) {
+      run = stepRun(run, { move: 0, jumpHeld: false }, LEVEL_3_4);
+      if (phases.at(-1) !== run.phase) phases.push(run.phase);
+    }
+    expect(phases).toEqual(['respawning', 'playing']);
+    expect(run.carts[0]!.phase).toBe('waiting');
+  });
+
+  it('GDD-BOS-04 3-4 a step that does not begin in play plays no rattle', () => {
+    // Her in the middle of her rest, which sounds nothing of its own (a telegraph's first step would whistle).
+    const quiet = she({ mode: 'rest', age: 5, x: 80, dir: 1 });
+    const hoist = (from: RunState['phase'], to: RunState['phase']) => catorceSounds({ ...play(quiet, from), carts: goneCarts(149, 0) }, { ...play(quiet, to), carts: goneCarts(150, 0) }, LEVEL_3_4);
+    // The same step in play, before and after: the rattle.
+    expect(hoist('playing', 'playing')).toEqual([{ name: 'rattle' }]);
+    // A respawn's last step ends in play, with its before respawning: the count by hand from 149 to 150 is no first step of a hoist there.
+    expect(hoist('respawning', 'playing')).toEqual([]);
+    // A step that ends out of play (the one that loses the life or clears the level) none.
+    expect(hoist('playing', 'respawning')).toEqual([]);
+    expect(hoist('playing', 'clear')).toEqual([]);
+  });
+});
 
 describe('GDD-BOS-04 3-4 her cycle sounds', () => {
   it('GDD-BOS-04 3-4 her telegraph whistles a step higher in each phase, with la purga\'s hiss', () => {
@@ -111,7 +178,7 @@ describe('GDD-BOS-04 3-4 her cycle sounds', () => {
     // Measured over the fight (the bot's 1367 steps, hits on steps 352, 877 and 1307): how many of each, and the first step of each.
     const total = (name: string) => steps.reduce((n, i) => n + count(i, name), 0);
     const firstOf = (name: string) => steps.find((i) => count(i, name) > 0);
-    const seen = Object.fromEntries(['whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell'].map((n) => [n, { total: total(n), first: firstOf(n) }]));
+    const seen = Object.fromEntries(['whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell', 'rattle'].map((n) => [n, { total: total(n), first: firstOf(n) }]));
     expect(seen).toEqual(MEASURED);
     // Phase 3 bangs open once.
     expect(seen.firebox!.total).toBe(1);
@@ -445,6 +512,7 @@ describe('GDD-BOS-04 La Catorce hits and defeat sounds', () => {
     expect(where('whistleFall')).toEqual([1308]);
     expect(where('sigh')).toEqual([1308]);
     expect(where('bell')).toEqual([1321]);
+    expect(where('rattle')).toEqual([479, 1004]);
     expect({ clang: where('clang'), splinter: where('splinter') }).toEqual(MEASURED_HITS);
     expect([total('crash'), total('whistleFall'), total('sigh'), total('bell')]).toEqual([3, 1, 1, 1]);
   });
@@ -500,4 +568,6 @@ const MEASURED = {
   whistleFall: { total: 1, first: 1308 },
   sigh: { total: 1, first: 1308 },
   bell: { total: 1, first: 1321 },
+  // The hoist's chain rattle (phase H2): on the first step of each of rail 0's two hoists (479 to 508 and 1004 to 1033).
+  rattle: { total: 2, first: 479 },
 };

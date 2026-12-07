@@ -13,7 +13,9 @@ export type SfxName =
   // GDD-BOS-04: La Catorce's cycle (`src/ui/catorceSounds.ts`, not worked out here).
   | 'whistle' | 'purga' | 'chuff' | 'idle' | 'brake' | 'brakeClang' | 'creak' | 'firebox'
   // GDD-BOS-04: her hits and her defeat (`src/ui/catorceSounds.ts`).
-  | 'crash' | 'clang' | 'splinter' | 'whistleFall' | 'sigh' | 'bell';
+  | 'crash' | 'clang' | 'splinter' | 'whistleFall' | 'sigh' | 'bell'
+  // GDD-BOS-04: the hoist's chain (`src/ui/catorceSounds.ts`).
+  | 'rattle';
 
 export interface Sfx {
   readonly name: SfxName;
