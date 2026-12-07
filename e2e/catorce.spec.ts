@@ -4,6 +4,8 @@ import type { PonchoDebug } from '../src/scenes/PlayScene';
 import { catorceBox, catorcePlate, catorceStart } from '../src/sim/catorce';
 import { CATORCE_FX } from '../src/config/tuning';
 import { catorceFxLook, type CatorceFx } from '../src/ui/catorceFx';
+import { cartPose } from '../src/ui/cartPose';
+import { hoistPose } from '../src/ui/hoist';
 import { mineGroundFrame } from '../src/ui/groundTiles';
 import { boot, clearOfButtons, nearHex, openGame, pixelsAt, stepUntil, tapAt, waitForResults } from './helpers';
 
@@ -251,6 +253,81 @@ test('GDD-BOS-04 3-4 a cart that lands on her takes a pip and flashes her white'
   // And no frame after the hold's end shows the cart held again.
   for (const f of frames.slice(frames.indexOf(after))) expect(f.cart.held, `age ${f.age}`).toBeUndefined();
 });
+
+// GDD-BOS-01: the hit-stop keeps the frame of the hit's step on screen, the other cart with it (GDD-WLD-15): rolling, falling off its broken end or coming down
+// on the hoist, it is drawn where the run has it on the hit's step on every frame of the hold, not between its last two steps. Her defeat takes both carts
+// away, so this is her first hit (4 held ticks): the left cart as in the test above, and the right one set 50 steps after it, 5 steps before the hit.
+// Rolling from m 40 it is at m 52.5 on the hit's step; from m 95 it has left its broken end (at m 96) and is falling; gone with 155 steps counted it is
+// 160, 10 steps into the hoist's 30. A 4-tick hold can pass inside one frame of the real loop (L-042), so the loop's ticks are run by `tick()` and each
+// held tick is drawn as frames a quarter and three quarters of the way between steps would draw it (`drawAt`), the drawing read right after.
+const OTHER_CART = [
+  { name: 'rolling', phase: 'rolling', set: ['rolling', 40, undefined] },
+  { name: 'falling off its broken end', phase: 'falling', set: ['rolling', 95, undefined] },
+  { name: 'coming down on the hoist', phase: 'gone', set: ['gone', 0, 155] },
+] as const;
+for (const other of OTHER_CART) {
+  test(`GDD-BOS-01 3-4 the hit-stop draws the other cart ${other.name} still, where it is on the hit's step`, async ({ page }) => {
+    await arena(page);
+    type Frame = { left: number; alpha: number; cart: CartRead };
+    const read = await page.evaluate(
+      ({ slam, set }) => {
+        const d = window.__PONCHO__!;
+        d.setCatorce(0);
+        d.step(slam);
+        d.setCart(0, 'rolling', 16);
+        d.step(50);
+        d.setCart(1, set[0], set[1], set[2] ?? undefined);
+        // The loop's ticks to the hit's (at most 20), then each tick of its hold.
+        let n = 0;
+        while (n < 20 && d.catorce()!.hits < 1) {
+          d.tick(1);
+          n++;
+        }
+        const frames: Frame[] = [];
+        while (frames.length < 40 && d.hitStop().left > 0) {
+          for (const alpha of [0.25, 0.75]) {
+            d.drawAt(alpha);
+            frames.push({ left: d.hitStop().left, alpha, cart: d.carts()[1]! });
+          }
+          d.tick(1);
+        }
+        // And the first step after the hold, drawn halfway to it: between its last two steps again, as at any other time.
+        d.tick(1);
+        d.drawAt(0.5);
+        return { n, frames, after: d.carts()[1]! };
+      },
+      { slam: SECOND_LEFT_SLAM, set: other.set },
+    );
+    expect(read.n).toBe(5);
+    // Every held tick, 4 to 1 steps of the hold left, at both fractions.
+    expect(read.frames.map((f) => f.left)).toEqual([4, 4, 3, 3, 2, 2, 1, 1]);
+    const rail = LEVEL_3_4.rails![1]!;
+    for (const f of read.frames) {
+      const at = `left ${f.left}, alpha ${f.alpha}`;
+      expect(f.cart.phase, at).toBe(other.phase);
+      if (other.phase === 'rolling') {
+        // Its back image at its pose on the hit's step (`cartPose`, as `renderCarts` places it), the run's m.
+        expect(f.cart.m).toBeCloseTo(52.5, 6);
+        const pose = cartPose(rail, { phase: 'rolling', m: f.cart.m! });
+        expect(f.cart.at!.x, at).toBeCloseTo(pose.x, 6);
+        expect(f.cart.at!.y, at).toBeCloseTo(pose.y, 6);
+      } else if (other.phase === 'falling') {
+        // Its back image at the middle of its falling box on the hit's step.
+        expect(f.cart.at!.x, at).toBeCloseTo(f.cart.x! + f.cart.w! / 2, 6);
+        expect(f.cart.at!.y, at).toBeCloseTo(f.cart.y! + f.cart.h! / 2, 6);
+      } else {
+        // Its drawn box's top at the hoist's pose on the hit's step (`hoistPose`), from its count in the run.
+        expect(f.cart).toMatchObject({ hoist: true, empty: 160 });
+        expect(f.cart.y!, at).toBeCloseTo(hoistPose(LEVEL_3_4, 1, { phase: 'gone', m: 0, empty: 160 })!.cartTop, 6);
+      }
+    }
+    if (other.phase === 'rolling') {
+      // A step on, at m 55 (2.5 px a step), it is drawn at m 53.75, halfway from 52.5.
+      expect(read.after).toMatchObject({ phase: 'rolling', m: 55 });
+      expect(read.after.at!.x).toBeCloseTo(cartPose(rail, { phase: 'rolling', m: 53.75 }).x, 6);
+    }
+  });
+}
 
 test("GDD-BOS-04 3-4 a scoring cart's burst is drawn where its pieces are", async ({ page }) => {
   await arena(page);

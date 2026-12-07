@@ -452,6 +452,11 @@ export interface PonchoDebug {
    */
   step(n: number, input?: PlayerInput): void;
   /**
+   * GDD-BOS-01: while paused, runs `n` ticks of the game's own loop with no input: a tick in a hit-stop is held (no step runs), as a frame of the loop holds it, and a hit
+   * on a boss starts the hold. It draws nothing: `drawAt` draws what a frame between the ticks would, so a frame inside a hold is reached without timing luck (L-042).
+   */
+  tick(n: number): void;
+  /**
    * GDD-UI-04: while paused, draws the moving things and the camera `alpha` of the way from the step before to the last one, as a frame
    * between two steps does. The next frame draws the paused game at the last step again, so read what it drew in the same call.
    */
@@ -493,9 +498,10 @@ export interface PonchoDebug {
    * 'rolling1'; left out when it is not drawn, gone), and `layers`, the depths of its back and front images (Poncho is drawn at 3).
    * GDD-BOS-04: a gone cart is `{ phase: 'gone' }` alone, but the scoring cart a hit holds (through the hit-stop, until the next step): `held` true and its
    * drawn box (`x`, `y`, `w`, `h`, from its back image's corners), `flip` (whether it is mirrored), `look` and `layers`; and the cart the hoist is lowering (the last 30
-   * steps of its 180): `hoist` true and the same, its look 'stopped' (no chock in the air).
+   * steps of its 180): `hoist` true and the same, its look 'stopped' (no chock in the air), and `empty`, its count of steps from the run. GDD-BOS-01: on its rail or falling, also
+   * `m`, its place along its rail in the run, and `at`, where its back image was last drawn (read back from the image, L-010): the hit-stop draws it at the hit's step.
    */
-  carts(): { x?: number; y?: number; w?: number; h?: number; angle?: number; phase: string; held?: boolean; hoist?: boolean; flip?: boolean; look?: CartLook; layers?: { back: number; front: number } }[];
+  carts(): { x?: number; y?: number; w?: number; h?: number; angle?: number; phase: string; held?: boolean; hoist?: boolean; flip?: boolean; look?: CartLook; layers?: { back: number; front: number }; empty?: number; m?: number; at?: { x: number; y: number } }[];
   /**
    * GDD-BOS-04, "The return": each rail's hoist as drawn, read back from its images (L-010), null for one that is hidden. `sling`: the sling's box (a cart coming down
    * hangs from it); `chain`: the chain's visible part, its box from the image's corners across and its bottom corner (`y1`, the hook's top) and the rows its crop holds (`y0` that much
@@ -1846,6 +1852,10 @@ export class PlayScene extends Phaser.Scene {
           this.renderBody(alpha);
           this.followBody(alpha);
         },
+        tick: (n) => {
+          if (!this.paused) throw new Error('tick() needs the game paused');
+          for (let i = 0; i < n; i++) this.loopTick({ move: 0, jumpHeld: false });
+        },
         step: (n, input = { move: 0, jumpHeld: false }) => {
           if (!this.paused) throw new Error('step() needs the game paused');
           for (let i = 0; i < n; i++) this.simStep(input);
@@ -1888,11 +1898,12 @@ export class PlayScene extends Phaser.Scene {
             if (this.cartHoistDrawn[i]) {
               // The cart the hoist is lowering is gone in the run and drawn at the hoist's pose: read back from its drawn back image (GDD-BOS-04, L-010).
               const box = drawnBox(this.cartBackImages[i]!);
-              return { phase: c.phase, hoist: true, x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0, flip: this.cartBackImages[i]!.flipX, ...this.cartLooks(i) };
+              return { phase: c.phase, hoist: true, x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0, flip: this.cartBackImages[i]!.flipX, empty: c.empty ?? 0, ...this.cartLooks(i) };
             }
             if (c.phase === 'gone') return { phase: c.phase };
             const fell = fallingBox(r, c);
-            const drawn = this.cartLooks(i);
+            const back = this.cartBackImages[i]!;
+            const drawn = { ...this.cartLooks(i), m: c.m, ...(back.visible ? { at: { x: back.x, y: back.y } } : {}) };
             return fell ? { ...fell, phase: c.phase, ...drawn } : { ...cartFloor(r, c), phase: c.phase, angle: this.cartAngles[i] ?? 0, ...drawn };
           }),
         hoistDrawn: () =>
@@ -3081,6 +3092,30 @@ export class PlayScene extends Phaser.Scene {
     this.cartLead = lead;
   }
 
+  /**
+   * One tick of the game's own loop: held while a hit-stop runs, else a step, a hit on a boss starting the hold (GDD-BOS-01). Whether a step ran. A held tick runs no step
+   * and is no step for the latched presses: they wait for the first step after it.
+   */
+  private loopTick(input: PlayerInput): boolean {
+    if (this.hold > 0) {
+      this.hold--;
+      this.heldTicks++;
+      return false;
+    }
+    const before = this.run;
+    this.simStep(input);
+    this.hold = hitStopSteps(before, this.run);
+    // The hit's frame stays on screen: Poncho is not drawn sliding from the step before it to the hit's during the hold, nor the camera (up and down, nor its lead sideways),
+    // nor a cart rolling, falling or coming down on the hoist (GDD-BOS-01, GDD-WLD-15).
+    if (this.hold > 0) {
+      this.prevPlayer = this.run.player;
+      this.prevCarts = this.run.carts;
+      this.prevCameraY = this.cameraY.y;
+      this.prevCartLead = this.cartLead;
+    }
+    return true;
+  }
+
   /** One fixed simulation step with the given input. */
   private simStep(input: PlayerInput): void {
     const before = this.run;
@@ -3354,22 +3389,7 @@ export class PlayScene extends Phaser.Scene {
     let stepped = false;
     if (!this.paused && !this.pauseState.paused && !this.title.shown) {
       this.alpha = this.stepper.advance(deltaMs / 1000, () => {
-        // GDD-BOS-01: the hit-stop. A held tick runs no step and is no step for the latched presses: they wait for the first step after it.
-        if (this.hold > 0) {
-          this.hold--;
-          this.heldTicks++;
-          return;
-        }
-        stepped = true;
-        const before = this.run;
-        this.simStep(input);
-        this.hold = hitStopSteps(before, this.run);
-        // The hit's frame stays on screen: Poncho is not drawn sliding from the step before it to the hit's during the hold, nor the camera (up and down, nor its lead sideways).
-        if (this.hold > 0) {
-          this.prevPlayer = this.run.player;
-          this.prevCameraY = this.cameraY.y;
-          this.prevCartLead = this.cartLead;
-        }
+        if (this.loopTick(input)) stepped = true;
       });
     } else if (this.paused) {
       this.alpha = 1;
