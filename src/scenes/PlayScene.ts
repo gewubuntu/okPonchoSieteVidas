@@ -772,13 +772,16 @@ const drawnBox = (image: Phaser.GameObjects.Image) => {
 };
 
 /**
- * How many game px of rows an image's crop shows (its crop's height, in the frame's own art px, over `ART_SCALE`), or null for an image that is not cropped. Read
- * back from the image (L-010): Phaser keeps the crop it holds unlisted in its types.
+ * The box an image shows, its crop applied: the frame's box (`drawnBox`) for an image that is not cropped; for a cropped one, the crop's columns and rows (its `x`,
+ * `y`, `width` and `height`, in the frame's own art px, over `ART_SCALE`) from the frame's top left, so a crop of the wrong rows or columns reads as such. Read back from
+ * the image (L-010): Phaser keeps the crop it holds unlisted in its types. Neither of the cropped images (the hoist's chain, an empty sling) is flipped upright.
  */
-const croppedRows = (image: Phaser.GameObjects.Image): number | null => {
-  if (!image.isCropped) return null;
+const croppedBox = (image: Phaser.GameObjects.Image) => {
+  const box = drawnBox(image);
+  if (!image.isCropped) return box;
   const crop: unknown = Reflect.get(image, '_crop');
-  return (typeof crop === 'object' && crop !== null && 'height' in crop && typeof crop.height === 'number' ? crop.height : 0) / ART_SCALE;
+  const read = (key: 'x' | 'y' | 'width' | 'height') => (typeof crop === 'object' && crop !== null ? Number(Reflect.get(crop, key)) : 0) / ART_SCALE; // a cropped image holds all four
+  return { x0: box.x0 + read('x'), x1: box.x0 + read('x') + read('width'), y0: box.y0 + read('y'), y1: box.y0 + read('y') + read('height') };
 };
 
 /** GDD-PRG-02, GDD-TEC-10: device time in ms when each world's guest run was last saved in this visit, for storage refusal fallback. */
@@ -1895,10 +1898,9 @@ export class PlayScene extends Phaser.Scene {
         hoistDrawn: () =>
           this.hoistChainImages.map((chain, i) => {
             const sling = this.hoistSlingImages[i]!;
-            // The chain's visible part: its image's corners across, its bottom corner down (the frame's bottom, the hook's top), and its crop's rows above that.
-            const rows = croppedRows(chain) ?? 0;
+            // The chain's visible part: its crop's rows (from the beam down to the hook's top when the crop is the frame's bottom rows).
             return {
-              chain: chain.visible ? { x0: drawnBox(chain).x0, x1: drawnBox(chain).x1, y0: drawnBox(chain).y1 - rows, y1: drawnBox(chain).y1, depth: chain.depth } : null,
+              chain: chain.visible ? { ...croppedBox(chain), depth: chain.depth } : null,
               sling: sling.visible ? { ...drawnBox(sling), depth: sling.depth } : null,
             };
           }),
@@ -2200,10 +2202,9 @@ export class PlayScene extends Phaser.Scene {
       // Every visible image of the pool, so one left showing past the particles' end is read too (named 'stale': no particle has it).
       particles: this.catorceFxImages.flatMap((image, i) => {
         if (!image.visible) return [];
-        const box = drawnBox(image);
-        // A cropped image (an empty sling at the tie beam) shows only its crop's rows, the frame's bottom ones: its top is that many rows over its bottom.
-        const rows = croppedRows(image);
-        return [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, x0: box.x0, x1: box.x1, y0: rows === null ? box.y0 : box.y1 - rows, y1: box.y1, depth: image.depth, flip: image.flipX }];
+        // A cropped image (an empty sling at the tie beam) shows only its crop's rows.
+        const box = croppedBox(image);
+        return [{ kind: this.catorceFx[i]?.kind ?? 'stale', look: image.frame.name, x: image.x, y: image.y, x0: box.x0, x1: box.x1, y0: box.y0, y1: box.y1, depth: image.depth, flip: image.flipX }];
       }),
       purga: purga.visible ? { ...drawnBox(purga), look: purga.frame.name, flip: purga.flipX } : null,
       sparks: this.catorceSparkImages.filter((image) => image.visible).map((image) => ({ x: image.x, y: image.y, look: image.frame.name, flip: image.flipX })),
@@ -2377,6 +2378,7 @@ export class PlayScene extends Phaser.Scene {
     if (!back?.visible || !front) return {};
     const look = CART_LOOKS[Number(back.frame.name)]!;
     if (CART_LOOKS[Number(front.frame.name) - CART_LOOKS.length] !== look) throw new Error(`cart ${i}: its layers show two looks`);
+    if (front.flipX !== back.flipX) throw new Error(`cart ${i}: its layers face two ways`);
     return { look, layers: { back: back.depth, front: front.depth } };
   }
 
