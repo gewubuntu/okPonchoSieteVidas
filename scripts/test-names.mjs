@@ -1,7 +1,7 @@
 // Whether a test source writes a test's name, and whether a config's list of patterns holds a file: the searches behind a list that opts
 // tests out of a run by their full name (GDD-PRG-01, `src/levels/cling-unlocked.test.ts`). They live here, not in that test file, so that
 // `node scripts/mutate.mjs --suggest` lists their mutants and `scripts/test-names.test.mjs` holds a fixture each must refuse (L-010,
-// recurrence 66: written inside the test file, the search took any template in a source for a test's name, and a name no test had passed).
+// recurrence 68: written inside the test file, the search took any template in a source for a test's name, and a name no test had passed).
 
 /** A text as a pattern that matches only itself. */
 const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { baselineProblem, commandProblem, mutantVerdict, runLimited, testsRun, verdict } from './run-limited.mjs';
+import { baselineProblem, commandProblem, mutantVerdict, runLimited, runRetrying, testsRun, verdict } from './run-limited.mjs';
 
 describe('run-limited (L-064)', () => {
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -167,6 +167,64 @@ describe('run-limited (L-064)', () => {
     expect(mutantVerdict(run({ output: '      Tests  no tests\n' }))).toBe('caught');
     expect(mutantVerdict(run({ status: 0, output: '      Tests  2 passed (2)\n' }))).toBe('survived');
     expect(mutantVerdict(run({ stopped: true, status: null }))).toBe('stopped');
+  });
+
+  // Playwright's output when Vite refuses to start beside the last run's dev server, still closing.
+  const NO_SERVER = '[WebServer] error when starting dev server:\n[WebServer] Error: Found another Vite dev process for this project at http://localhost:4173/ (PID 2956).\n\nError: Process from config.webServer was not able to start. Exit code: 1\n';
+
+  it('reads a red playtest run whose servers did not start as no kill (L-129)', () => {
+    const run = (over) => ({ started: true, status: 1, output: NO_SERVER, stopped: false, ...over });
+    expect(verdict(run({}))).toBe('no server');
+    expect(mutantVerdict(run({}))).toBe('no server');
+    expect(baselineProblem(run({}))).toBe('could not start the servers its playtest needs');
+    // Playwright colours the line when told to; the codes are no part of it, also where one starts the line itself.
+    expect(verdict(run({ output: `\x1b[31m${NO_SERVER}\x1b[39m` }))).toBe('no server');
+    expect(verdict(run({ output: '\x1b[31mError: Process from config.webServer was not able to start. Exit code: 1\x1b[39m\n' }))).toBe('no server');
+    // A test that only quotes the line, or prints it in a run that ran a test, went red itself.
+    expect(verdict(run({ output: "  expect(log).toBe('Error: Process from config.webServer was not able to start')\n" }))).toBe('caught');
+    expect(verdict(run({ output: 'Running 1 test using 1 worker\nError: Process from config.webServer was not able to start. Exit code: 1\n  1 failed\n' }))).toBe('caught');
+    // A stop is told first.
+    expect(verdict(run({ stopped: true }))).toBe('stopped');
+  });
+
+  it('reads each of Playwright\'s four lines for a server that did not come up as no server (L-129)', () => {
+    const run = (output) => ({ started: true, status: 1, output, stopped: false });
+    expect(verdict(run('Error: Process from config.webServer was not able to start. Exit code: 1\n'))).toBe('no server');
+    expect(verdict(run('Error: Process from config.webServer exited early.\n'))).toBe('no server');
+    expect(verdict(run('Error: Timed out waiting 60000ms from config.webServer.\n'))).toBe('no server');
+    expect(verdict(run('Error: http://localhost:4173 is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer.\n'))).toBe('no server');
+    // Another error of the runner's, and a test's own timeout, are red runs like any other.
+    expect(verdict(run('Error: Timed out waiting 3600s for the global setup to run\n'))).toBe('caught');
+    expect(verdict(run('Running 1 test using 1 worker\nError: Timed out waiting 60000ms from config.webServer.\n  1 failed\n'))).toBe('caught');
+  });
+
+  it('runs a playtest again, after a growing wait, while its servers do not start, five times at most (L-129)', async () => {
+    const red = { started: true, status: 1, output: '  1 failed\n', stopped: false };
+    const none = { started: true, status: 1, output: NO_SERVER, stopped: false };
+    const trial = async (results, options = {}) => {
+      const calls = [];
+      const waits = [];
+      const left = [...results];
+      const result = await runRetrying('npx playwright test a.spec.ts', { seconds: 9 }, { run: async (...args) => { calls.push(args); return left.shift(); }, wait: async (ms) => { waits.push(ms); }, ...options });
+      return { result, calls, waits };
+    };
+    // A run that started its servers is taken as it is, red or green, with no wait.
+    const once = await trial([red]);
+    expect(once.result).toBe(red);
+    expect(once.calls).toEqual([['npx playwright test a.spec.ts', { seconds: 9 }]]);
+    expect(once.waits).toEqual([]);
+    // Two runs with no server, then one with: its result, after waits of 2 and 4 seconds.
+    const third = await trial([none, none, red, none]);
+    expect(third.result).toBe(red);
+    expect(third.calls.length).toBe(3);
+    expect(third.waits).toEqual([2000, 4000]);
+    // Never a server: the fifth run's result, after four waits, and no sixth run.
+    const last = { ...none };
+    const never = await trial([none, none, none, none, last, red]);
+    expect(never.result).toBe(last);
+    expect(never.calls.length).toBe(5);
+    expect(never.waits).toEqual([2000, 4000, 6000, 8000]);
+    expect((await trial([none, none, red], { tries: 2, waitMs: 10 })).waits).toEqual([10]);
   });
 });
 

@@ -251,13 +251,13 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   await fingers(cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   await page.waitForFunction(() => !window.__PONCHO__!.state().jumpWasHeld); // a step has seen the release (L-022)
-  // Game (446, 256) is inside where the jump button was and below where it is now: it presses nothing.
+  // Game (446, 256) is inside where the jump button was and below where it is now, in the inset strip: the touch zones reach over it
+  // (GDD-CTL-03 "Touch zones"), and Jump is the nearest button there, so it presses Jump.
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
   await fingers(cdp, 'touchStart', [{ x: box.x + 446 * k, y: box.y + 256 * k, id: 2 }]);
-  await framesLater(page, 10);
-  expect((await touchState(page)).pressed).toEqual([]);
-  expect((await api(page, () => window.__PONCHO__!.state())).grounded).toBe(true);
+  await page.waitForFunction(() => JSON.stringify(window.__PONCHO__!.touch().pressed) === '["jump"]');
+  await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
   await fingers(cdp, 'touchEnd', []);
   expect(errors).toEqual([]);
 });

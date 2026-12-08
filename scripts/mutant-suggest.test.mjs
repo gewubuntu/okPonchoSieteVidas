@@ -253,7 +253,7 @@ describe('mutant-suggest (L-010)', () => {
     expect(suggest('src/a.ts', text, new Set([3, 4, 5]))).toEqual([]);
   });
 
-  it('widens a pattern a step each way: a negated class under * or + becomes a dot, a + becomes *, the opening ^ and the closing $ go (L-010, recurrence 67)', () => {
+  it('widens a pattern a step each way: a negated class under * or + becomes a dot, a + becomes *, the opening ^ and the closing $ go (L-010, recurrence 69)', () => {
     const of = (pattern) => patternMutants(pattern).map((m) => [m.start, m.end, m.to, m.what]);
     expect(of(String.raw`\$\{[^}]*\}`)).toEqual([[4, 8, '.', 'class [^}] becomes .']]);
     expect(of('^a+$')).toEqual([[0, 1, '', 'anchor ^ dropped'], [2, 3, '*', 'quantifier + becomes *'], [3, 4, '', 'anchor $ dropped']]);

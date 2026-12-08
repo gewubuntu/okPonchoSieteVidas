@@ -57,7 +57,7 @@ export const breaksSyntax = (path, original, mutated, parse = viteParse) => pars
 export const BOUNDS = { '<': '<=', '<=': '<', '>': '>=', '>=': '>' };
 
 /**
- * The mutants of a regular expression's pattern, each a step wider (L-010, recurrences 48 and 67: a pattern's classes, quantifiers and
+ * The mutants of a regular expression's pattern, each a step wider (L-010, recurrences 48 and 69: a pattern's classes, quantifiers and
  * anchors are bounds): a negated class under `*` or `+` becomes `.` (`[^}]*` to `.*`), a `+` becomes `*`, and the `^` that opens the
  * pattern or the `$` that closes it is dropped. Each is `{ start, end, to, what }`, `start` and `end` counted in the pattern. An escaped
  * character is none of these, nor is a `+`, `^` or `$` inside a class, nor an anchor further in (after a `|`, in a group), and a
@@ -191,7 +191,7 @@ export function suggest(path, text, lines, parse = viteParse) {
       });
     }
     // A regular expression on a changed line: its pattern, which stands in the source as written after the opening `/`, a step wider
-    // each way (L-010, recurrence 67: a class of a pattern made greedy passed every test).
+    // each way (L-010, recurrence 69: a class of a pattern made greedy passed every test).
     if (node.regex !== undefined && lines.has(lineOf(node.start))) {
       for (const m of patternMutants(node.regex.pattern)) add(node.start + 1 + m.start, node.start + 1 + m.start, node.start + 1 + m.end, m.to, `pattern: ${m.what}`);
     }

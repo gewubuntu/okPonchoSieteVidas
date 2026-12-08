@@ -97,10 +97,14 @@ function runHit(page: Page, act: Act): Promise<{ samples: Sample[]; base: { held
         if ('keys' in what) for (const [code, keyCode] of what.keys) io.press(code, keyCode);
         else if ('touch' in what) {
           const { x, y } = what.touch;
+          // As a browser sends a touch: the pointer event first (the touch buttons read those, GDD-CTL-03), then the touch event.
           const target = document.querySelector('canvas')!;
+          const pointer = { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y };
           const touch = new Touch({ identifier: 7, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
           const init = { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] };
+          target.dispatchEvent(new PointerEvent('pointerdown', pointer));
           target.dispatchEvent(new TouchEvent('touchstart', init));
+          target.dispatchEvent(new PointerEvent('pointerup', pointer));
           target.dispatchEvent(new TouchEvent('touchend', { ...init, touches: [], targetTouches: [] }));
         } else io.press('Escape', 27);
       }

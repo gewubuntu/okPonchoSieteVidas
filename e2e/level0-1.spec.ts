@@ -231,7 +231,7 @@ async function stickMode(page: Page, cdp: CDPSession): Promise<void> {
 }
 
 for (const mode of ['buttons', 'stick'] as const) {
-  // L-032: the Next level row (x 160 to 240 of it) is inside the lower left quarter the slide stick reads.
+  // L-032: the Next level row (x 160 to 240 of it) is inside the move zone the slide stick reads (GDD-CTL-03).
   test(`GDD-UI-02 a finger held on the Next level row into 1-1 does not move or jump him, in ${mode} mode`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'touch device only');
     await atExit(page);

@@ -5,20 +5,17 @@ import { BASE_WIDTH, TIPS } from '../config/tuning';
 import type { PlayerInput } from '../sim/movement';
 import type { ButtonOpacity, TouchLayout } from '../sim/settings';
 import { dashedRect } from './dashed';
-import { gamePoint } from './gamePoint';
+import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
 import { canvasInsets, NO_INSETS, readSafeRect, sameInsets, type Insets } from './safeArea';
 import { touchAlpha } from './touchOpacity';
-import { layoutTouchButtons, pressedButtons, stickMove, touchInput, type TouchButton, type TouchButtonId, type TouchMode } from './touchLayout';
+import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, touchInput, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode } from './touchLayout';
 
 const IDLE_ALPHA = 0.35;
 const PRESSED_ALPHA = 0.75;
 const MODE_KEY = 'poncho.touchMode';
 /** Phaser's Graphics command for a line style (`Commands.LINE_STYLE` in Phaser's graphics module, not exported in its types). */
 const LINE_STYLE = 6;
-
-/** A finger, told apart from a later one on the same pointer slot by when it went down. */
-const fingerKey = (p: { id: number; downTime: number }): string => `${p.id}:${p.downTime}`;
 
 /** The player's choice survives a reload; storage can be blocked, so it is only a convenience (GDD-CTL-03). */
 const loadMode = (): TouchMode => {
@@ -44,6 +41,8 @@ export interface TouchDebug {
   /** Whether the left thumb zone holds buttons or the slide stick, and the stick's last analog move (-1 to 1). */
   mode: TouchMode;
   stick: number;
+  /** GDD-CTL-03 "Touch zones": what each finger down now claimed where it went down, oldest first, held-back fingers included. */
+  claims: readonly FingerClaim[];
   /** GDD-UI-05: the button outlined by a tutorial tip, as drawn: 'move' for the left and right buttons or the stick, or null. */
   highlighted: TouchButtonId | 'move' | null;
   /** GDD-CTL-03: the Button opacity step in use, and the alphas of the idle and the pressed buttons' outline in the last `draw()`, as drawn. */
@@ -94,9 +93,13 @@ export class TouchControls {
   private fuego = false;
   /** Hidden on the title screen (GDD-UI-02). */
   private hidden = false;
-  /** Fingers that already flipped the mode, so one touch flips it once. */
-  private readonly flipped = new Set<number>();
-  /** GDD-UI-02: the fingers down when the pause began, which keep steering after it, and the fingers the slide stick ignores until they lift. */
+  /** GDD-CTL-03 "Touch zones": the fingers on the game's page, from the browser's pointer events, each with what it claimed where it went down. */
+  private readonly fingers = new Fingers<FingerClaim>();
+  /** A finger went down on the mode switch: the next read flips the mode once, so a tap shorter than a frame flips it too. */
+  private pendingFlip = false;
+  /** GDD-UI-02: between `notePause()` and `holdBack()`. A tap on the mode switch then waits, and the resume drops it. */
+  private paused = false;
+  /** GDD-UI-02: the fingers down when the pause began, which keep pressing after it, and the fingers that press nothing until they lift. */
   private downAtPause = new Set<string>();
   private readonly heldBack = new Set<string>();
 
@@ -109,32 +112,65 @@ export class TouchControls {
     // Buttons keep their size on the player's screen, so lay them out again when the canvas is resized.
     const onResize = () => this.relayout();
     scene.scale.on(Phaser.Scale.Events.RESIZE, onResize);
-    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      // A tap latched while the buttons are hidden is never read: `read()` returns nothing while hidden, and the latches are spent
-      // each frame of the title and when it closes (`consume`, `holdBack`). No guard here (L-025).
-      const hit = pressedButtons(this.buttons, [gamePoint(p)]);
-      if (hit.has('jump')) this.jumpLatch.press();
-      if (hit.has('claw')) this.clawLatch.press();
-      if (hit.has('fuego')) this.fuegoLatch.press();
-      if (hit.has('left')) this.leftLatch.press();
-      if (hit.has('right')) this.rightLatch.press();
-    });
+    // GDD-CTL-03 "Touch zones": every finger on the game's page counts, on the picture and on the bars beside it, so the fingers are read
+    // from the browser's own pointer events on the window (Phaser starts a pointer only on the canvas, and stops following it off it).
+    // A place is in game px from the picture's top-left corner.
+    const canvas = scene.game.canvas;
+    const at = (e: PointerEvent) => pagePoint(canvas.getBoundingClientRect(), e.clientX, e.clientY);
+    const onDown = (e: PointerEvent) => {
+      // The browser's first finger goes down only with no other finger on the screen, wherever on the page. One still held here lost
+      // its lift (the browser reported neither an up nor a cancel), and would press for ever: touches get a new pointer id each, so no
+      // later down replaces it. A mouse or a pen is always its kind's first pointer, and says nothing about the fingers.
+      if (e.isPrimary && e.pointerType === 'touch') this.fingers.clear();
+      // A finger on a window laid over the page (the wallet's own windows, GDD-UI-06) is not on the game.
+      const t = e.target;
+      if (t !== canvas && t !== canvas.parentElement && t !== document.body && t !== document.documentElement) return;
+      const p = at(e);
+      // No guard while the buttons are hidden (L-025): `read()` returns nothing then, and the title's close holds back every finger down
+      // and drops its latched taps and a tap on the mode switch (`holdBack`), so a finger that went down on the title presses nothing.
+      const claim = claimFinger(this.buttons, p);
+      this.fingers.down(e.pointerId, claim, p.x, p.y);
+      // L-006: a tap that is over before the next read still counts for one step, for the button its place gave it. Left and right
+      // too: a tap of either ends the Siete vidas gastadas screen (GDD-LIFE-05).
+      if (claim === 'jump') this.jumpLatch.press();
+      if (claim === 'claw') this.clawLatch.press();
+      if (claim === 'fuego') this.fuegoLatch.press();
+      if (claim === 'move') {
+        const side = touchState(this.buttons, [{ claim, ...p }]).pressed;
+        if (side.has('left')) this.leftLatch.press();
+        if (side.has('right')) this.rightLatch.press();
+      }
+      if (claim === 'mode') this.pendingFlip = true;
+    };
+    const onMove = (e: PointerEvent) => {
+      const p = at(e);
+      this.fingers.move(e.pointerId, p.x, p.y);
+    };
+    const onUp = (e: PointerEvent) => this.fingers.up(e.pointerId);
+    const capture = { capture: true };
+    window.addEventListener('pointerdown', onDown, capture);
+    window.addEventListener('pointermove', onMove, capture);
+    window.addEventListener('pointerup', onUp, capture);
+    window.addEventListener('pointercancel', onUp, capture);
+    const unhook = () => {
+      scene.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+      window.removeEventListener('pointerdown', onDown, capture);
+      window.removeEventListener('pointermove', onMove, capture);
+      window.removeEventListener('pointerup', onUp, capture);
+      window.removeEventListener('pointercancel', onUp, capture);
+    };
     // A scene removed for the next level is destroyed without a shutdown (GDD-UI-02), so both events unhook it.
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.scale.off(Phaser.Scale.Events.RESIZE, onResize));
-    scene.events.once(Phaser.Scenes.Events.DESTROY, () => scene.scale.off(Phaser.Scale.Events.RESIZE, onResize));
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, unhook);
+    scene.events.once(Phaser.Scenes.Events.DESTROY, unhook);
   }
 
   /** What the fingers on the screen press now, as the same input the keyboard gives. Nothing while the buttons are hidden. */
   read(): PlayerInput {
     if (!this.enabled) return { move: 0, jumpHeld: false };
-    const fingers = this.scene.input.manager.pointers.filter((p) => p.isDown);
-    // Fingers that have lifted no longer count as flipped, so the next touch can flip the mode.
-    const live = new Set(fingers.map((f) => f.id));
-    for (const id of this.flipped) if (!live.has(id)) this.flipped.delete(id);
+    const fingers = this.fingers.live;
     if (this.hidden) {
-      // GDD-UI-02: hidden buttons press nothing, the slide stick's area included, and a finger that went down while they were
-      // hidden flips nothing, then or later.
-      for (const f of fingers) this.flipped.add(f.id);
+      // GDD-UI-02: hidden buttons press nothing, their zones included, and a tap on the hidden mode switch flips nothing: the flip waits
+      // here, and the title's close drops it (`holdBack`, L-025).
       if (this.pressed.size > 0 || this.stick !== 0) {
         this.pressed = new Set();
         this.stick = 0;
@@ -143,21 +179,16 @@ export class TouchControls {
       return { move: 0, jumpHeld: false };
     }
     // GDD-UI-02: a finger held back since a pause presses nothing until it lifts.
-    const keys = new Set(fingers.map(fingerKey));
+    const keys = new Set(fingers.map((f) => f.key));
     for (const k of this.heldBack) if (!keys.has(k)) this.heldBack.delete(k);
-    const active = fingers.filter((f) => !this.heldBack.has(fingerKey(f)));
-    // Pointer positions are canvas pixels; the buttons are laid out in game pixels (GDD-ART-01).
-    const points = active.map(gamePoint);
-    const pressed = pressedButtons(this.buttons, points);
-    // A finger that went down on the mode switch flips the zone once. A finger that slid onto it from the stick, or
-    // that stays on it, does not.
-    const mode = this.buttons.filter((b) => b.id === 'mode');
-    const flip = fingers.find((f) => !this.flipped.has(f.id) && pressedButtons(mode, [gamePoint({ x: f.downX, y: f.downY })]).size > 0);
-    if (flip) {
-      this.flipped.add(flip.id);
+    const active = fingers.filter((f) => !this.heldBack.has(f.key));
+    // A finger that went down on the mode switch flips the zone once. A finger that slid onto it from the stick, or that stays on it,
+    // does not. While paused the flip waits, and the resume drops it (`holdBack`).
+    if (this.pendingFlip && !this.paused) {
+      this.pendingFlip = false;
       this.setMode(this.mode === 'stick' ? 'buttons' : 'stick');
     }
-    const stick = stickMove(this.buttons, points);
+    const { pressed, stick } = touchState(this.buttons, active);
     if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick) {
       this.pressed = pressed;
       this.stick = stick;
@@ -174,22 +205,26 @@ export class TouchControls {
 
   /** GDD-UI-02: the game pauses. A finger down now, pressing or steering before the pause, keeps doing so after it. */
   notePause(): void {
-    this.downAtPause = new Set(this.liveFingers().map(fingerKey));
+    this.paused = true;
+    this.downAtPause = new Set(this.liveFingers().map((f) => f.key));
   }
 
   /**
    * GDD-UI-02: the level goes on after a pause, or starts from the title screen. A finger that went down meanwhile (the tap that
    * resumed, on a button, the Resume row or anywhere) is no game press: no button or stick reads it until it lifts, and the
-   * taps latched meanwhile are spent.
+   * taps latched meanwhile are spent, a tap on the mode switch too.
    */
   holdBack(): void {
-    for (const f of this.liveFingers()) if (!this.downAtPause.has(fingerKey(f))) this.heldBack.add(fingerKey(f));
+    for (const f of this.liveFingers()) if (!this.downAtPause.has(f.key)) this.heldBack.add(f.key);
     this.downAtPause = new Set();
+    this.paused = false;
+    this.pendingFlip = false;
     this.consume();
   }
 
-  private liveFingers(): Phaser.Input.Pointer[] {
-    return this.enabled ? this.scene.input.manager.pointers.filter((p) => p.isDown) : [];
+  /** The fingers down now, oldest first; none without touch, where no pointer event is listened to. */
+  private liveFingers(): readonly { key: string }[] {
+    return this.fingers.live;
   }
 
   /** A simulation step has used what was read: the taps latched since the last step are spent. */
@@ -253,7 +288,7 @@ export class TouchControls {
   }
 
   debug(): TouchDebug {
-    return { visible: this.enabled && this.gfx.visible, buttons: this.buttons, pressed: this.drawnPressed, mode: this.mode, stick: this.stick, highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.styleAlphas, highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, shiftY: this.shiftY() };
+    return { visible: this.enabled && this.gfx.visible, buttons: this.buttons, pressed: this.drawnPressed, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.styleAlphas, highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, shiftY: this.shiftY() };
   }
 
   /** The camera's y scroll moves a drawing by minus the scroll times its scroll factor. */

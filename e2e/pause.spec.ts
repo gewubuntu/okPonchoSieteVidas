@@ -633,7 +633,7 @@ async function stickMode(page: Page, cdp: CDPSession): Promise<void> {
   await touchAt(page, cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
 }
-// On the "R" of Resume, inside the lower left quarter the slide stick reads (x < 240, y >= 135), far right of the track's centre.
+// On the "R" of Resume, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03), far right of the track's centre.
 const resumeInStickZone = { x: 224, y: 150 };
 const ponchoX = async (page: Page) => (await api(page, () => window.__PONCHO__!.state())).x;
 
