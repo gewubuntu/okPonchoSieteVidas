@@ -503,7 +503,7 @@ Retired IDs: L-046
 - **Rule:** At the start of every task, `git fetch origin main` and compare; if the branch carries only merged history, restart it from `origin/main` before reading the backlog or the GDD.
 - **Recurrence 2 (2026-10-31, harness audit):** the audit of the skills, subagents and hooks read the branch as it was, the merged PR #62, while `main` already held PR #63; the planned edits had to be checked again on `main` and one gate-check list rebased before they could be applied. The rule was not yet promoted, so no step said to fetch before a task that is not a feature.
 - **Recurrence:** 2
-- **Promoted:** CLAUDE.md (Work loop step 1, for every task, harness work included); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and asks when the branch lacks some of it)
+- **Promoted:** CLAUDE.md (Work loop step 1, for every task, harness work included); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and, since L-052's recurrence 3, refuses the call when the branch lacks some of it)
 
 ## L-031 The PR overview sheet has no tool, so each session builds one by hand
 
@@ -731,8 +731,9 @@ Retired IDs: L-046
 - **Root cause:** The work loop checks `main` at the start of a task (L-030) but not before the push, and a branch can wait a long time for the user's screenshot approval.
 - **Rule:** Right before pushing a PR, `git fetch origin main`; if it moved, merge it (user, 2026-11-01: a draft PR opens after every push, so the branch is always pushed and is never rebased; `harness-feature`, Push and pull request) [before that: if it moved, rebase], read the new commits' GDD changelog lines for conventions the branch's new code must follow, rerun the gate and the touched playtests, and retake screenshots that the merged change affects.
 - **Recurrence 2 (2026-12-07, PR #160, GDD-PRG-01):** main took PR #159 during the 21 minutes of the gate behind the screenshots' commit; `git fetch origin main` and the push were then sent as two commands of one batch, so the push went out before the fetch's answer was read, and the pushed head lacked main (merged right after, with its GDD version and lesson renumbered). The rule says "right before pushing", not "read the fetch's answer first", and the hook that asks before such a push did not stop it in this session; why is not known (its question may have been answered by the session's permission mode). From now on the fetch is a command of its own, read before the push is sent.
-- **Recurrence:** 2
-- **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and asks when the branch lacks some of it)
+- **Recurrence 3 (2026-12-08, the branch after PR #161, GDD-BOS-01):** `git fetch origin main`, a `git log HEAD..origin/main` and the push were one command, so the push went out before I read that main had taken PRs #152 and #160; `stale-main.mjs` only asked, and in the session's automatic permission mode the ask let the push through. Merged right after, with the GDD version renumbered to 0.14.6 and the touched playtests and screenshots run again. Escalated: the hook now refuses the push or new PR (`deny`) while the branch lacks `origin/main` (`staleDecision`, tested in `scripts/hooks/stale-main.test.mjs`).
+- **Recurrence:** 3
+- **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and, since L-052's recurrence 3, refuses the call when the branch lacks some of it) Guard: `scripts/hooks/stale-main.mjs` (refuses the push since recurrence 3; `scripts/hooks/stale-main.test.mjs`).
 
 ## L-053 A changed process rule left other harness files stating the old one
 
