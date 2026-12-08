@@ -206,6 +206,17 @@ describe('GDD-WLD-07 playing 1-1', () => {
     expect(touchesExit(run.player, LEVEL_1_1.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 1-1 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_1_1, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps } = bot(played, 1500);
+    expect(run.phase).toBe('clear');
+    expect(steps).toBeLessThan(1500);
+    expect(run.lives.lives).toBe(7);
+    expect(touchesExit(run.player, LEVEL_1_1.exit!)).toBe(true);
+  });
+
   it('GDD-WLD-07 1-1 in Taco, a claw from the right end of the 2-tile wall opens the piñata at column 75, and a hop onto it takes the chile', () => {
     const level: Level = { ...LEVEL_1_1, enemies: [] };
     let run: RunState = { ...startRun(level), power: 'taco', player: { ...spawn(1176, 192), grounded: true } };

@@ -869,6 +869,19 @@ describe('GDD-WLD-13 2-2 played through', () => {
     expect(p.states.length).toBeLessThan(2700);
   });
 
+  it('GDD-PRG-01 2-2 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)"). The glided twin's route, jump let go
+    // in falls; it slides at three walls and one re-press at the flower stall's wall is a kick, so it takes longer than the glided twin's 2700.
+    const played = withUnlocks(L, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const p = play([...route(), ...finale()].map(letGo), played);
+    expect(p.run.phase).toBe('clear');
+    expect(p.lost).toBe(0);
+    expect(p.run.lives.lives).toBe(7);
+    expect(p.states.length).toBeLessThan(3000);
+    expect(p.states.some((s) => s.player.clinging === true)).toBe(true);
+  });
+
   it('GDD-WLD-13 2-2 on the way it unrolls every rollo, the fireball one by a fireball, and collects 49 hilos', () => {
     const main = playMain();
     expect(main.run.rollos.every((s) => s.steps !== null)).toBe(true);

@@ -130,6 +130,17 @@ describe('GDD-WLD-06 playing 0-1', () => {
     expect(touchesExit(run.player, LEVEL_0_1.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 0-1 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_0_1, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    const { run, steps } = bot(played, 900);
+    expect(run.phase).toBe('clear');
+    expect(steps).toBeLessThan(900);
+    expect(run.lives.lives).toBe(7);
+    expect(touchesExit(run.player, LEVEL_0_1.exit!)).toBe(true);
+  });
+
   it('GDD-TEC-09 0-1 the bot run replays from its record, plain and with the glide', () => {
     // Each run is stepped through the tape, written as a record under its header (GDD-PRG-01: the glided twin names the glide) and replayed on
     // the level as registered: every step's state hash is the replay's, and the clear comes on the same step, the run's last.

@@ -1,45 +1,128 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, phase3Hit, pixelsAt, resultsRowCentre, start, stepUntil, waitForResults } from './helpers';
+import { PONCHO_LOOKS } from '../src/ui/ponchoLooks';
+import { boot, clearOfButtons, nearHex, phase3Hit, pixelsAt, readSheet, resultsRowCentre, spotsIn, start, stepUntil, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 type Input = { move: number; jumpHeld: boolean };
-const step = (page: Page, n: number, input: Input) => page.evaluate(({ k, i }) => window.__PONCHO__!.step(k, i), { k: n, i: input });
-type Colour = { r: number; g: number; b: number };
-const red = (c: Colour) => c.r > 150 && c.g < 110 && c.b < 110; // the red stripes, b94842
-const cream = (c: Colour) => c.r > 220 && c.g > 210 && c.b > 180; // the cream stripes, fff3dc
 const hold: Input = { move: 0, jumpHeld: true };
 const idle: Input = { move: 0, jumpHeld: false };
 
 // Open sky over the spawn (columns 2 and 3 are clear down to the floor at y = 224): Poncho dropped from y = 100 falls 124 px.
 const DROP = { x: 40, y: 100 };
 
-test('GDD-MOV-07 holding jump while falling glides at 70 px/s under the spread poncho; letting go falls again', async ({ page }) => {
-  await boot(page);
+// GDD-MOV-07, GDD-ART-04: spots of Poncho blue (#3F66B1) at least 2 game px square in glide0 where fall0 is clear (L-017).
+const SHEET = readSheet('poncho.png');
+const WING_SPOTS = spotsIn(SHEET, 48, 48, PONCHO_LOOKS.indexOf('glide0'), '#3F66B1', { size: 2, not: PONCHO_LOOKS.indexOf('fall0') });
+
+test('GDD-MOV-07 holding jump while falling glides at 70 px/s in the wingsuit; letting go falls again', async ({ page }) => {
+  const errors = await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  await page.evaluate(() => window.__PONCHO__!.pause(true));
-  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), DROP);
-  await step(page, 14, idle); // falling, faster than a glide
-  expect((await api(page, () => window.__PONCHO__!.state())).vy).toBeGreaterThan(70);
-  await step(page, 6, hold); // held for the 0.1 s jump buffer: not yet a glide (GDD-MOV-03)
-  expect(await api(page, () => window.__PONCHO__!.state().gliding)).toBe(false);
-  await step(page, 1, hold);
+  const before = await page.evaluate((p) => {
+    const d = window.__PONCHO__!;
+    d.pause(true);
+    d.setPower('taco');
+    d.teleport(p.x, p.y);
+    d.step(4, { move: 0, jumpHeld: true }); // falling at 93.75 px/s: faster than glide (70), fall0 (< 250), within jump buffer
+    const mid = { vy: d.state().vy, look: d.ponchoSprite().look, held: d.heldDrawn()?.look ?? null };
+    d.step(2, { move: 0, jumpHeld: true }); // 6 steps held (0.1 s jump buffer): vy 168.75, still fall0, not yet gliding (GDD-MOV-03)
+    const buf = { gliding: d.state().gliding, drawn: d.glideDrawn(), look: d.ponchoSprite().look };
+    // Glide step 1: wingsuit unfurl snap (glide0), held taco hidden.
+    d.step(1, { move: 0, jumpHeld: true });
+    const s = d.state();
+    return { mid, buf, s, drawn: d.glideDrawn(), sp: d.ponchoSprite(), held: d.heldDrawn() };
+  }, DROP);
+  expect(before.mid.vy).toBeGreaterThan(70);
+  expect(before.mid.look).toBe('fall0');
+  expect(before.mid.held).toBe('tacoHeld');
+  expect(before.buf).toEqual({ gliding: false, drawn: false, look: 'fall0' });
+  expect(before.s).toMatchObject({ gliding: true, vy: 70, grounded: false });
+  expect(before.drawn).toBe(true);
+  expect(before.sp.look).toBe('glide0');
+  expect(before.held).toBeNull();
+
   await frames(page);
-  const s = await api(page, () => window.__PONCHO__!.state());
-  expect(s).toMatchObject({ gliding: true, vy: 70, grounded: false });
-  expect(await api(page, () => window.__PONCHO__!.glideDrawn())).toBe(true);
-  // The bar spans x - 14 to x + 14, 6 to 2 px above the body's top (feet y - 32): a red stripe at its left end, cream next to it.
-  const { x, y } = await api(page, () => window.__PONCHO__!.bodyPose());
-  const top = y - 32 - 4;
-  const [r, c] = await pixelsAt(page, [{ x: x - 12, y: top }, { x: x - 8, y: top }]);
-  expect(red(r!), JSON.stringify(r)).toBe(true);
-  expect(cream(c!), JSON.stringify(c)).toBe(true);
-  await step(page, 1, idle);
+  const clear = await clearOfButtons(page, WING_SPOTS.map((w) => ({ x: before.sp.centerX + w.dx, y: before.sp.bottom - 24 + w.dy })));
+  expect(clear.length).toBeGreaterThan(0);
+  const offset = { dx: clear[0]!.x - before.sp.centerX, dy: clear[0]!.y - (before.sp.bottom - 24) };
+  const [wingPx] = await pixelsAt(page, [clear[0]!]);
+  expect(nearHex(wingPx!, '#3F66B1', 28), JSON.stringify(wingPx)).toBe(true);
+
+  // Full unfurl + wind-ripple cycle (step 4 -> glide0, step 5 -> glide1, step 13 -> glide2, step 21 -> glide1), then release 1 step.
+  const after = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const h = { move: 0, jumpHeld: true };
+    d.step(3, h);
+    const s4 = d.ponchoSprite().look;
+    d.step(1, h);
+    const s5 = d.ponchoSprite().look;
+    d.step(8, h);
+    const s13 = d.ponchoSprite().look;
+    d.step(8, h);
+    const s21 = d.ponchoSprite().look;
+    d.step(1, { move: 0, jumpHeld: false });
+    return {
+      cycle: [s4, s5, s13, s21],
+      gliding: d.state().gliding,
+      drawn: d.glideDrawn(),
+      sp: d.ponchoSprite(),
+      held: d.heldDrawn()?.look ?? null,
+    };
+  });
+  expect(after.cycle).toEqual(['glide0', 'glide1', 'glide2', 'glide1']);
+  expect(after.gliding).toBe(false);
+  expect(after.drawn).toBe(false);
+  expect(after.sp.look).toBe('fall0');
+  expect(after.held).toBe('tacoHeld');
+
   await frames(page);
-  expect(await api(page, () => window.__PONCHO__!.state().gliding)).toBe(false);
+  const [afterPx] = await pixelsAt(page, [{ x: after.sp.centerX + offset.dx, y: after.sp.bottom - 24 + offset.dy }]);
+  expect(nearHex(afterPx!, '#3F66B1', 28), JSON.stringify(afterPx)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-MOV-07, GDD-ART-04 unpaused glide animates glide1 and glide2 with Chile Fantasma glow matching each frame', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard unpaused test');
+  const errors = await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
+  await page.evaluate((x) => {
+    const d = window.__PONCHO__!;
+    d.setPower('taco');
+    d.teleport(x, -200);
+    d.setFantasma(120);
+  }, DROP.x);
+  await page.keyboard.down('Space');
+  // L-033: read glideDrawn, sprite look, hidden held item, and matching glow copy frame in one waitForFunction.
+  await page.waitForFunction(() => {
+    const d = window.__PONCHO__!;
+    const sp = d.ponchoSprite();
+    const glow = d.glowDrawn();
+    return d.glideDrawn()
+      && sp.look.startsWith('glide')
+      && d.heldDrawn() === null
+      && glow.look !== null
+      && glow.copies[0]!.frame === sp.frame;
+  });
+  // L-021: collect live rendered frames until both glide1 and glide2 have been drawn while gliding.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as Window & { glideSeen?: string[] }).glideSeen = seen;
+    const note = () => {
+      const d = window.__PONCHO__!;
+      if (d.glideDrawn()) seen.push(d.ponchoSprite().look);
+      if (!(seen.includes('glide1') && seen.includes('glide2')) && !d.state().grounded) requestAnimationFrame(note);
+    };
+    requestAnimationFrame(note);
+  });
+  await page.waitForFunction(() => {
+    const seen = (window as Window & { glideSeen?: string[] }).glideSeen ?? [];
+    return seen.includes('glide1') && seen.includes('glide2');
+  });
+  await page.keyboard.up('Space');
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  await frames(page);
   expect(await api(page, () => window.__PONCHO__!.glideDrawn())).toBe(false);
-  const [after] = await pixelsAt(page, [{ x: x - 12, y: top + 1 }]); // he has moved down a little: still above him, now sky
-  expect(red(after!)).toBe(false);
+  expect(errors).toEqual([]);
 });
 
 test('GDD-MOV-07 a real held jump key (Space, Z, W or Up) glides a fall to the floor, and he stands without the poncho', async ({ page, isMobile }) => {

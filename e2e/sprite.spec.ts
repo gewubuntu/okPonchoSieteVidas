@@ -81,9 +81,10 @@ test('GDD-ART-04 in the air he shows the air frames by his speed, not the run fr
     const running = p.ponchoSprite().look;
     const air: { look: string; vy: number }[] = [];
     p.step(1, { move: 1, jumpHeld: true });
+    // Jump held while he rises and let go just before the top, so the fall does not start a glide (GDD-MOV-07, on in this level).
     for (let i = 0; i < 120 && !p.state().grounded; i++) {
       air.push({ look: p.ponchoSprite().look, vy: p.state().vy });
-      p.step(1, { move: 1, jumpHeld: true });
+      p.step(1, { move: 1, jumpHeld: p.state().vy < -20 });
     }
     return { running, air };
   });

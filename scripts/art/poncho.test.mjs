@@ -11,6 +11,7 @@ import { COLOURS, ROWS } from './poncho-pixels.mjs';
 import { RUN_LEGS } from './poncho-run-legs.mjs';
 import { buildSheet, PONCHO_LOOKS as SHEET_LOOKS, ponchoFrames, SHEET_COLUMNS } from './make-sprites.mjs';
 import * as actions from './poncho/actions.mjs';
+import * as glide from './poncho/glide.mjs';
 import * as moves from './poncho/moves.mjs';
 import { ITEM_SHEETS } from './make-poncho-items.mjs';
 import { FANTASMA_COLOURS, ITEM_COLOURS } from './poncho/items.mjs';
@@ -96,9 +97,9 @@ describe('GDD-ART-04 Poncho\'s sheet: his animation frames', { timeout: 60_000 }
   it('GDD-ART-04 the sheet is rows of 8 frames of 192 x 192 art px (under 4096 px wide), in the order the game picks them', () => {
     expect(SHEET_LOOKS).toEqual([...PONCHO_LOOKS]);
     expect(PONCHO_LOOKS.slice(0, 5)).toEqual(['idle', 'run0', 'run1', 'run2', 'run3']);
-    expect(PONCHO_LOOKS).toEqual(['idle', 'run0', 'run1', 'run2', 'run3', ...moves.LOOKS.filter((l) => l !== 'idle'), ...actions.LOOKS, ...victory.LOOKS]);
+    expect(PONCHO_LOOKS).toEqual(['idle', 'run0', 'run1', 'run2', 'run3', ...moves.LOOKS.filter((l) => l !== 'idle'), ...actions.LOOKS, ...glide.LOOKS, ...victory.LOOKS]);
     expect(PONCHO_LOOKS.slice(-4)).toEqual(['victory0', 'victory1', 'victory2', 'victory3']);
-    expect(PONCHO_LOOKS).toHaveLength(35);
+    expect(PONCHO_LOOKS).toHaveLength(38);
     expect(FRAMES.map((f) => f.look)).toEqual([...PONCHO_LOOKS]);
     expect([SPRITE_FRAME, PONCHO_ART.frame]).toEqual([48, 48]);
     const s = sheet(FRAMES.map((f) => f.grid), POSE_FRAME, SHEET_COLUMNS);
@@ -224,5 +225,18 @@ describe('GDD-ART-04 Poncho\'s sheet: his animation frames', { timeout: 60_000 }
 
   it('GDD-ART-04 no frame reaches below his feet but the respawn flip\'s, drawn in the air (L-059)', () => {
     for (const look of PONCHO_LOOKS) if (!/^flip/.test(look)) expect(PONCHO_ART.reach[look].below, look).toBe(0);
+  });
+
+  it('GDD-ART-04, GDD-MOV-07 glide0, glide1 and glide2 are pairwise distinct grids and hold nothing', () => {
+    const glideFrames = glide.LOOKS.map((look) => FRAMES.find((f) => f.look === look));
+    expect(glide.LOOKS).toEqual(['glide0', 'glide1', 'glide2']);
+    for (const f of glideFrames) {
+      expect(f, 'glide frame present').toBeDefined();
+      expect(f.holds, f.look).toBe('none');
+    }
+    const [g0, g1, g2] = glideFrames.map((f) => grids(f.grid));
+    expect(g0).not.toEqual(g1);
+    expect(g0).not.toEqual(g2);
+    expect(g1).not.toEqual(g2);
   });
 });

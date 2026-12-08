@@ -10,7 +10,7 @@ import { murcielagoAt } from '../sim/murcielago';
 import { startRun, stepRun as simStepRun, type Level, type RunState } from '../sim/run';
 import { veladoraUsed } from '../sim/veladora';
 import { cutCameraY } from '../ui/camera';
-import { levelById } from './index';
+import { levelById, withUnlocks } from './index';
 import { LEVEL_3_1, LEVEL_3_1_ENEMIES, TIPS_3_1 } from './level3-1';
 import { onScreen, tileBox, viewsAlong } from './sightSweep';
 import { gaps, openGaps, validateLevel } from './validate';
@@ -1460,5 +1460,14 @@ describe('GDD-WLD-16 3-1 played through', () => {
     expect(landsAt(drive([leap(63.6, 999)], L, at(L, mid(58), Y(13), 120)))!.y).toBe(Y(15));
     for (const states of plainJumps(64 * TILE, 13)) expect(states[states.length - 1]!.phase, `from ${states[0]!.player.x}`).toBe('respawning');
     expect(drive(careful(), { ...L, abilities: {} }).run.phase).not.toBe('clear');
+  });
+
+  it('GDD-PRG-01 3-1 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)"). The careful bot: the route bot
+    // holds toward the wall while it falls in the two shafts, slides, and comes late to the last bats.
+    const p = drive(careful(), withUnlocks(L, { wallCling: true }));
+    expect(p.run.phase).toBe('clear');
+    expect(p.lost).toEqual([]);
+    expect(p.run.lives.lives).toBe(7);
   });
 });

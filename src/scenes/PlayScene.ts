@@ -713,7 +713,7 @@ export interface PonchoDebug {
    * `empty` its count of steps (GDD-BOS-04: 150 to 179 is the hoist): `{ phase, m, empty }` on the cart, left out when not given.
    */
   setCart(i: number, phase: 'waiting' | 'rolling' | 'gone', m: number, empty?: number): void;
-  /** GDD-MOV-07: whether the spread poncho is drawn over Poncho (gliding). Read from what was drawn. */
+  /** GDD-MOV-07, GDD-ART-04: whether a wingsuit glide frame (`glide0`..`glide2`) is drawn on Poncho. Read from what was drawn. */
   glideDrawn(): boolean;
   /** GDD-MOV-08: the side the claw marks are drawn on while sliding down a wall (-1 left, 1 right), or 0. Read from what was drawn. */
   clingDrawn(): -1 | 0 | 1;
@@ -1100,13 +1100,11 @@ export class PlayScene extends Phaser.Scene {
   private devOfrendas = 0;
   private devVeladoras = 0;
   private devKeys?: Record<'lose' | 'ofrenda' | 'veladora', Phaser.Input.Keyboard.Key>;
-  /** Poncho (GDD-ART-04): his sheet frame at the box's feet, in a container at the middle of the body box, with the glide and cling placeholders. */
+  /** Poncho (GDD-ART-04): his sheet frame at the box's feet, in a container at the middle of the body box, with the cling placeholder. */
   private body!: Phaser.GameObjects.Container;
   private bodySprite!: Phaser.GameObjects.Image;
   /** GDD-ART-04: which frame shows and what is drawn with it, advanced by each simulation step. */
   private pose: PonchoPose;
-  /** GDD-MOV-07: the poncho spread like a parachute over the body while gliding (placeholder). */
-  private glideGfx!: Phaser.GameObjects.Graphics;
   /** GDD-MOV-08: claw marks on the wall side of the body while sliding down a wall (placeholder), and the side drawn. */
   private clingGfx!: Phaser.GameObjects.Graphics;
   private clingPainted: -1 | 0 | 1 = 0;
@@ -1341,7 +1339,8 @@ export class PlayScene extends Phaser.Scene {
       // GDD-PRG-02: the saved run, this visit's winning where the browser refuses storage. The game's title opens on "Continue" if there is one.
       this.savedRun = runThisVisit === undefined ? save.run : runThisVisit;
     }
-    // GDD-PRG-01: the glide, once 2-4 is cleared, in every level (this visit's clears count where the browser refuses storage).
+    // GDD-PRG-01: the glide once 2-4 is cleared, and the wall cling once 3-4 is, in every level (this visit's clears count where the browser
+    // refuses storage).
     this.unlocked = unlockedAbilities(this.progress);
     this.level = withUnlocks(this.entry.level, this.unlocked);
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
@@ -1519,7 +1518,6 @@ export class PlayScene extends Phaser.Scene {
     this.body = this.add
       .container(this.run.player.x, this.run.player.y - HITBOX.height / 2, [
         (this.bodySprite = this.add.image(0, HITBOX.height / 2, 'poncho', ponchoFrame('idle')).setOrigin(0.5, 1).setScale(1 / ART_SCALE)),
-        (this.glideGfx = this.paintGlide()),
         (this.clingGfx = this.add.graphics().setVisible(false)),
       ])
       .setDepth(3);
@@ -1997,7 +1995,8 @@ export class PlayScene extends Phaser.Scene {
           if (this.run.carts[i] === undefined) return;
           this.devRun({ ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m, ...(empty !== undefined ? { empty } : {}) } : c)) });
         },
-        glideDrawn: () => this.glideGfx.visible,
+        // L-010, L-025: read back from bodySprite's drawn frame; stepPose returns 'idle' outside 'playing' (hidden wait, gameover), so body.visible needs no guard.
+        glideDrawn: () => ponchoLookAt(Number(this.bodySprite.frame.name)).startsWith('glide'),
         clingDrawn: () => (this.clingGfx.visible ? this.clingPainted : 0),
         setPower: (power) => {
           this.devRun({ ...this.run, power });
@@ -2068,18 +2067,6 @@ export class PlayScene extends Phaser.Scene {
     const g = this.clingGfx.clear().lineStyle(2, 0xfff3dc, 1);
     const edge = side * (HITBOX.width / 2 - 2);
     for (const dy of [-4, 0, 4]) g.lineBetween(edge, dy - 2, edge - side * 3, dy + 1);
-  }
-
-  /**
-   * Placeholder spread poncho (GDD-MOV-07): a bar 28 px wide and 4 px tall just above the body, in red and cream stripes 4 px
-   * wide (the serape), with a dark edge, drawn while gliding.
-   */
-  private paintGlide(): Phaser.GameObjects.Graphics {
-    const g = this.add.graphics().setVisible(false);
-    const top = -HITBOX.height / 2 - 6;
-    for (let i = 0; i < 7; i++) g.fillStyle(i % 2 === 0 ? 0xb94842 : 0xfff3dc, 1).fillRect(-14 + i * 4, top, 4, 4);
-    g.lineStyle(1, 0x5e0f0a, 1).strokeRect(-14.5, top - 0.5, 29, 5);
-    return g;
   }
 
   /**
@@ -3210,7 +3197,6 @@ export class PlayScene extends Phaser.Scene {
     // GDD-UI-02, GDD-ART-04: on the clear screen he plays the victory above the veil and under the screen's lines and menu.
     this.body.setDepth(this.run.phase === 'clear' ? 9.1 : 3);
     this.bodySprite.setFrame(this.pose.frame).setFlipX(this.pose.flip);
-    this.glideGfx.setVisible(this.run.phase === 'playing' && player.gliding === true);
     this.paintCling(this.run.phase === 'playing' && player.clinging === true ? (player.wallSide ?? 0) : 0);
     // The blink phase comes from the invulnerability counter, so it is the same every time: bright for the first
     // 0.1 s after a respawn, then dim and bright in turn.

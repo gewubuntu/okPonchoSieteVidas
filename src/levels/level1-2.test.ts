@@ -385,6 +385,27 @@ describe('GDD-WLD-08 playing 1-2', () => {
     expect(touchesExit(run.player, LEVEL_1_2.exit!)).toBe(true);
   });
 
+  it('GDD-PRG-01 1-2 with the wall cling unlocked the route still reaches the exit losing no life', () => {
+    // As in every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)").
+    const played = withUnlocks(LEVEL_1_2, { glide: true, wallCling: true });
+    expect(played.abilities).toMatchObject({ wallCling: true });
+    let lost = 0;
+    let before = 7;
+    let clung = false;
+    const { run, steps } = bot(played, 1800, (r) => {
+      if (r.lives.lives < before) lost++;
+      before = r.lives.lives;
+      clung ||= r.player.clinging === true;
+    });
+    expect(run.phase).toBe('clear');
+    expect(steps).toBeLessThan(1800);
+    expect(lost).toBe(0);
+    expect(run.lives.lives).toBe(7);
+    expect(touchesExit(run.player, LEVEL_1_2.exit!)).toBe(true);
+    // He slides on the way: the cling is on in the level played.
+    expect(clung).toBe(true);
+  });
+
   it('GDD-WLD-08 1-2 holding right from the start runs over the first dune and hill on the ground and collects the first three hilos', () => {
     let run = startRun(LEVEL_1_2);
     let hilosAt = -1;

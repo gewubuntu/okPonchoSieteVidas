@@ -730,7 +730,8 @@ Retired IDs: L-046
 - **What went wrong:** The results-screen branch was planned and built on one `main`; while its screenshots waited for approval, two PRs merged (the Language row, then the Mexican Spanish wording). The branch's new texts did not follow the new text table, and only the user's "check main again" caught it, twice.
 - **Root cause:** The work loop checks `main` at the start of a task (L-030) but not before the push, and a branch can wait a long time for the user's screenshot approval.
 - **Rule:** Right before pushing a PR, `git fetch origin main`; if it moved, merge it (user, 2026-11-01: a draft PR opens after every push, so the branch is always pushed and is never rebased; `harness-feature`, Push and pull request) [before that: if it moved, rebase], read the new commits' GDD changelog lines for conventions the branch's new code must follow, rerun the gate and the touched playtests, and retake screenshots that the merged change affects.
-- **Recurrence:** 1
+- **Recurrence 2 (2026-12-07, PR #160, GDD-PRG-01):** main took PR #159 during the 21 minutes of the gate behind the screenshots' commit; `git fetch origin main` and the push were then sent as two commands of one batch, so the push went out before the fetch's answer was read, and the pushed head lacked main (merged right after, with its GDD version and lesson renumbered). The rule says "right before pushing", not "read the fetch's answer first", and the hook that asks before such a push did not stop it in this session; why is not known (its question may have been answered by the session's permission mode). From now on the fetch is a command of its own, read before the push is sent.
+- **Recurrence:** 2
 - **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and asks when the branch lacks some of it)
 
 ## L-053 A changed process rule left other harness files stating the old one
@@ -1558,5 +1559,25 @@ Retired IDs: L-046
 - **What went wrong:** The hoist's empty sling (GDD-BOS-04, PR #159) was built to rise until its hook's top reached the tie beam, quickening, and to end there; on its last step it hung whole under the beam, 10 px tall, and on the next it was gone. The screenshots showed it mid-rise only, so the user approved them; the `pr-reviewer` found the pop on the pushed head. The fix eases it in and out until its bottom is at the beam and cuts it off there (`slingCrop`), so it slides out over two steps.
 - **Root cause:** The motion's end was defined by one point of the drawing (the hook) meeting the boundary, not by the whole drawing having crossed it, and nothing asked what the step before an exit looks like: the screenshot plan covered the motion's middle, not the frame where it leaves.
 - **Rule:** When a drawing leaves the view by passing behind or through something (a beam, a ledge, the screen's edge), its motion ends when its whole drawing has crossed, it is cut off at the boundary on the way (a crop, a mask or a depth behind it), and it moves slowly enough there that at least one step shows it part-way; plan a test of that step's drawn box and a screenshot of it.
+- **Recurrence:** 1
+- **Promoted:** no
+
+## L-126 A stand-in drawn beside the sprite hid a state that playtests entered without meaning to
+
+- **Date:** 2026-12-07
+- **Area:** playtest, art
+- **What went wrong:** The glide's placeholder was a bar drawn beside Poncho, so his own frame stayed the fall frame while he glided. PR #152 (GDD-MOV-07, GDD-ART-04) drew the glide as his own frames, and two playtests that held jump through a whole jump in a level with the glide on now saw `glide0` where they asserted `apex` or `fall0`: `e2e/ponchoanim.spec.ts` (found by a local run before the push) and `e2e/sprite.spec.ts` (found by CI on the pushed head). Neither spec was about the glide; they had glided unseen for weeks.
+- **Root cause:** The plan grepped the specs for the stand-in's own details (L-062), but not for the specs that reach the state the stand-in drew: a playtest that enters a state by accident is invisible while that state leaves the asserted thing alone.
+- **Rule:** A change that makes a state show on something tests already assert (a frame, a colour, a position) greps `e2e/` and `src/` for the inputs that enter that state (for the glide, jump held past the top in a level with the glide on) in specs that assert that thing, and runs each one before the push.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/art.md` (the stand-ins line)
+
+## L-127 A question to the user quoted an audit's figures from memory
+
+- **Date:** 2026-12-07
+- **Area:** process, gdd
+- **What went wrong:** the question that put the wall cling's unlock to the user (Open Question 65 (b), GDD-PRG-01) said "35 of 467" tests change and "No play-through became impossible". The four audit reports it summed up carried 37 changed tests, three of them artefacts of the forced glide, and one scripted bot (3-1's route bot) that loses a life with the cling on. The user answered on those words; the figures were corrected to them in the session afterwards, and the GDD says the list reaches them with the pull request.
+- **Root cause:** the question was written from the agents' closing summaries as they came in, before the four reports were read side by side; nothing in the harness has a figure in a question checked the way a figure in the GDD is (the local GDD audit) or in a PR description (L-084).
+- **Rule:** a figure or an "everything still holds" claim in a question put to the user is copied from the report or run it comes from, opened right before the question is asked; where several reports are summed, the sum is made from the reports' own lines, and a claim one report contradicts is given with its exception. A figure that is still a scratch probe's is called that in the question.
 - **Recurrence:** 1
 - **Promoted:** no
