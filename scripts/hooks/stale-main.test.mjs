@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { isPush, publishes, staleReason } from './stale-main.mjs';
+import { isPush, publishes, staleDecision, staleReason } from './stale-main.mjs';
 
 describe('L-052 stale-main hook', () => {
   it('sees a push, also with git options or after cd', () => {
@@ -54,10 +57,51 @@ describe('L-052 stale-main hook', () => {
     expect(publishes(null)).toBe(false);
   });
 
-  it('asks only when origin/main has commits the branch lacks', () => {
+  it('gives a reason only when origin/main has commits the branch lacks', () => {
     expect(staleReason(0)).toBeNull();
     expect(staleReason(Number.NaN)).toBeNull();
     expect(staleReason(3)).toMatch(/L-052: origin\/main has 3 commit/);
+  });
+
+  it('refuses the push while the branch lacks origin/main, and lets it through once it has it (L-052, recurrence 3)', () => {
+    expect(staleDecision(staleReason(3))).toBe('deny');
+    expect(staleDecision(staleReason(0))).toBeNull();
+  });
+
+  it('refuses a push from a clone whose main moved on, end to end, and lets the same push through once it is merged', () => {
+    // A bare origin, a clone that pushed main's first commit, and a second clone that adds a commit to main the first lacks.
+    const root = mkdtempSync(join(tmpdir(), 'stale-main-'));
+    const git = (cwd, ...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8' });
+      expect(r.status, `${args.join(' ')}: ${r.stderr}`).toBe(0);
+    };
+    try {
+      git(root, 'init', '-q', '--bare', 'origin.git');
+      git(root, 'clone', '-q', join(root, 'origin.git'), 'work');
+      const work = join(root, 'work');
+      writeFileSync(join(work, 'a.txt'), 'a');
+      git(work, 'add', 'a.txt');
+      git(work, 'commit', '-q', '-m', 'a');
+      git(work, 'push', '-q', 'origin', 'HEAD:main');
+      git(root, 'clone', '-q', join(root, 'origin.git'), 'other');
+      writeFileSync(join(root, 'other', 'b.txt'), 'b');
+      git(join(root, 'other'), 'add', 'b.txt');
+      git(join(root, 'other'), 'commit', '-q', '-m', 'b');
+      git(join(root, 'other'), 'push', '-q', 'origin', 'HEAD:main');
+      const hook = () =>
+        spawnSync(process.execPath, [fileURLToPath(new URL('./stale-main.mjs', import.meta.url))], {
+          input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push -u origin work' }, cwd: work }),
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+        });
+      const behind = JSON.parse(hook().stdout).hookSpecificOutput;
+      expect(behind.permissionDecision).toBe('deny');
+      expect(behind.permissionDecisionReason).toMatch(/L-052: origin\/main has 1 commit/);
+      git(work, 'merge', '-q', 'origin/main');
+      expect(hook().stdout).toBe('');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('prints nothing (or allow in Antigravity), and fetches nothing, for a call that does not publish', () => {
