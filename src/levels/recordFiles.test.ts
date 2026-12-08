@@ -61,7 +61,7 @@ describe('GDD-TEC-09 the kept records', () => {
   });
 
   it('GDD-TEC-09 under the unlocked glide keptRecordProblem neither compares nor writes', () => {
-    // `npm run test:glide` gives the bots the glide on top of their levels: their runs are not the kept ones.
+    // `npm run test:glide` gives the bots the glide on top of their levels, and `npm run test:cling` the wall cling too: their runs are not the kept ones.
     vi.stubEnv('PONCHO_GLIDE_UNLOCKED', '1');
     try {
       const { io, writes } = fakeIo({ 'e2e/records/x.txt': 'B\n' });

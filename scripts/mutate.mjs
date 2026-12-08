@@ -12,7 +12,7 @@
 // it made the filter match others than the one test it names, as by renaming tests or building them from its data (L-026).
 // A mutant's own `test` replaces the file's, so each mutant can run against the one test that must kill it (L-026). Each command
 // must be one of four forms, with no other part of the shell (`commandProblem` in scripts/run-limited.mjs): `npx vitest run
-// <file> -t '<name>'` (with `-c vitest.<abilities|glide|sight>.config.ts` before the file for a rule only that config tests),
+// <file> -t '<name>'` (with `-c vitest.<abilities|glide|cling|sight>.config.ts` before the file for a rule only that config tests),
 // `npx playwright test <spec> -g '<name>' --project <project>`, `npm run server:check` (for what only the bundle tests, as
 // server/main.ts), or `node scripts/<check>.mjs` with plain arguments. It is then run once on the unmutated code: one that fails there, finds no test, or runs other than one test by its
 // Vitest or Playwright summary is refused, reported REFUSED and its mutants counted as not caught, since a run of more counts a

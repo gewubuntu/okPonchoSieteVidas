@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TACO } from '../config/tuning';
+import { TACO, WALL } from '../config/tuning';
 import { BOUNCE_SPEED, stepFireball, type Fireball } from './fireball';
 import { enemyBox, freshEnemies, stepEnemy, type Enemy, type EnemyState } from './enemy';
 import { stepItem, type Item } from './item';
@@ -20,6 +20,9 @@ const CLIFF = parseTiles(['..........', '..........', '..........', '..../.....'
 const FACE = parseTiles(['........', '........', '........', '...\\....', '########']);
 // WALL_TOP: a `/` at (2,4) (y = 112 - x over x 32..48) rising into a wall 3 tiles high at column 3 (x = 48); floor row 5 (y = 80).
 const WALL_TOP = parseTiles(['........', '........', '...#....', '...#....', '../#....', '########']);
+// WALL_HIGH: WALL_TOP with the wall 5 tiles high (column 3, x = 48, from the top of the map to the floor), too high to jump over:
+// the same `/` at (2,4) (y = 112 - x over x 32..48) and floor row 5 (y = 80).
+const WALL_HIGH = parseTiles(['...#....', '...#....', '...#....', '...#....', '../#....', '########']);
 // WALL_FOOT: `#\#` on row 4 with nothing above it: a `\` at (3,4) (y = 16 + x over x 48..64) running down into a wall one tile high at
 // column 4 (x = 64, top y = 64). One tile, not two, so only the box's lowered bottom edge (6 px on 45 degrees) decides whether it is met.
 const WALL_FOOT = parseTiles(['........', '........', '........', '........', '..#\\#...', '########']);
@@ -350,6 +353,40 @@ describe('GDD-MOV-09 other rules on slopes', () => {
     expect(hold.vy).toBeCloseTo(137.5, 9);
     const press = step(beside, { move: 1, jumpHeld: true }, FACE, abilities);
     expect(press.takeoff).toBeUndefined();
+  });
+
+  it('GDD-MOV-09 GDD-MOV-08 the wall a ramp runs up into is a wall over the ramp: he slides down it onto the ramp, and kicks off it', () => {
+    const abilities: Abilities = { wallCling: true };
+    // At rest against the wall with his feet on the ramp, as `a ramp into a wall` measures.
+    const rest = last(play(spawn(8, 80), () => right, WALL_HIGH, 120));
+    expect(rest).toMatchObject({ grounded: true, vx: 0 });
+    expect(rest.y).toBeCloseTo(112 - rest.x, 9);
+    // A full jump held toward the wall: from its top he slides down the wall at the slide speed until his feet are on the ramp again.
+    const slid: PlayerState[] = [];
+    for (let i = 0; i < 200 && !(i > 0 && last(slid).grounded); i++) slid.push(step(last(slid) ?? rest, { move: 1, jumpHeld: i < 30 }, WALL_HIGH, abilities));
+    const falling = slid.filter((s) => !s.grounded && s.vy > 0);
+    expect(falling.length).toBeGreaterThan(0);
+    for (const s of falling) {
+      expect(s.clinging).toBe(true);
+      expect(s.vy).toBeLessThanOrEqual(WALL.slideSpeed);
+    }
+    expect(Math.max(...falling.map((s) => s.vy))).toBe(WALL.slideSpeed);
+    const landed = last(slid);
+    expect(landed).toMatchObject({ grounded: true, vy: 0 });
+    expect(landed.clinging).toBeFalsy();
+    expect(landed.x).toBeCloseTo(rest.x, 9);
+    expect(landed.y).toBeCloseTo(112 - landed.x, 9);
+    // A jump pressed on any step of the slide kicks him off the wall, away from it: on its last steps too, where his feet are in the
+    // ramp's own tile (row 4, y over 64) and still above its surface.
+    for (const s of falling) {
+      const kicked = step({ ...s, jumpWasHeld: false }, { move: 1, jumpHeld: true }, WALL_HIGH, abilities);
+      expect(kicked, `y ${s.y}`).toMatchObject({ takeoff: 'kick', facing: -1 });
+      expect(kicked.vx, `y ${s.y}`).toBeLessThan(0);
+      expect(kicked.x, `y ${s.y}`).toBeLessThan(s.x);
+    }
+    const inRampTile = falling.filter((s) => s.y > 64 && s.y < 112 - s.x);
+    expect(inRampTile.length).toBeGreaterThan(0);
+    for (const s of inRampTile) expect(Math.floor(s.x / 16)).toBe(2);
   });
 
   it('GDD-MOV-09 corner correction works on a jump from a slope', () => {
