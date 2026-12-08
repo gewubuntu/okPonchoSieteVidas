@@ -161,6 +161,31 @@ test('GDD-BOS-04 catorce: the first hit bursts, later, the pieces falling and th
   await shot(page, info, 'catorce-hit-burst-late');
 });
 
+test("GDD-BOS-01 catorce: the hit-stop's frame, the other cart held where it is on the hit's step", async ({ page, isMobile }, info) => {
+  await fight(page, isMobile, 0);
+  // Her first hit as in `hitHer(1)`, with the right cart set rolling at m 40 five steps before it: on the hit's step it is at m 52.5 (x 324.5, its back image
+  // there), and the hit-stop holds it there, as it holds her, the star and Poncho (the debug steps run no hold: this is the frame the hold keeps).
+  const n = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    d.setCatorce(0);
+    d.step(270 - 54);
+    d.setCart(0, 'rolling', 16);
+    d.step(50);
+    d.setCart(1, 'rolling', 40);
+    let k = 50;
+    while (k < 100 && d.catorce()!.hits < 1) {
+      d.step(1);
+      k++;
+    }
+    return k;
+  });
+  expect(n).toBe(55);
+  await heldFrame(page, { x: 59.25, y: 193.5625 });
+  const right = (await page.evaluate(() => window.__PONCHO__!.carts()))[1]!;
+  expect(right).toMatchObject({ phase: 'rolling', m: 52.5, at: { x: 324.5, y: 120 } });
+  await shot(page, info, 'catorce-hold-cart');
+});
+
 test('GDD-BOS-04 catorce: a cart that meets her armoured breaks in two halves that drop', async ({ page, isMobile }, info) => {
   await fight(page, isMobile, 0);
   // Her phase 1 afresh, the left cart set rolling at step 205: it breaks on her roof 55 steps later, 10 steps before her first slam, while her armour holds.

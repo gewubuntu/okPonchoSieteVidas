@@ -23,7 +23,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with where 
 
 ## Tests
 
-- Every bound gets a fixture on it: the last bought life, the clamp of what is left, the carry of a month or a year into the next (L-010, recurrence 36). `node scripts/mutate.mjs --suggest` lists them.
+- Every bound gets a fixture on it: the last bought life, the clamp of what is left, the carry of a month or a year into the next (L-010, recurrence 36). `node scripts/mutate.mjs --suggest` lists each bound with its operator moved, which is one side (`rules/plan.md`, Mutants).
 - A rule that carries several fields over (hours, minutes, seconds, milliseconds) gets a fixture where each is not zero, so dropping one changes the answer (L-010, recurrence 37).
 - A pattern's quantifier and anchors are bounds too: a check of a shape (an address, a token ID) gets a fixture exactly one step longer and one step shorter (on the bound, not anywhere past it), empty, and with text before it and after it, at every place that checks the shape. Of a written pattern `--suggest` lists three kinds of mutant (a negated class under `*` or `+` made `.`, a `+` made `*`, the opening `^` or closing `$` dropped); a counted quantifier (`{40}` made `{40,}`), a `?`, an alternative and a pattern built from a text (`new RegExp`) get theirs by hand (L-010).
 - A mock of the chain models what the listener relies on: its head is a sealed block, and the plan works a case where an event arrives after a read, not only the first read (L-077).
