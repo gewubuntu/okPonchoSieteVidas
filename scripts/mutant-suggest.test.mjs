@@ -263,6 +263,10 @@ describe('mutant-suggest (L-010)', () => {
     for (const pattern of ['[a]*', '[a^]*', '[^a]', '[^a]?', '[^a]{2}', '[^a]b*']) expect(of(pattern), pattern).toEqual([]);
     // An escaped character is a plain one, and so are a plus and the anchors inside a class.
     for (const pattern of [String.raw`a\+`, String.raw`\^a`, String.raw`a\$`, String.raw`\[^a]*`, '[+$^]', '[a+]']) expect(of(pattern), pattern).toEqual([]);
+    // On the bound: a pattern of two characters keeps its anchor's mutant, and one of two anchors both.
+    expect(of('^a')).toEqual([[0, 1, '', 'anchor ^ dropped']]);
+    expect(of('a$')).toEqual([[1, 2, '', 'anchor $ dropped']]);
+    expect(of('^$')).toEqual([[0, 1, '', 'anchor ^ dropped'], [1, 2, '', 'anchor $ dropped']]);
     // Only the anchor that opens the pattern and the one that closes it, and never the whole pattern.
     for (const pattern of ['a^b', 'a$b', 'a|^b', '(a$)|b', '^', '$']) expect(of(pattern), pattern).toEqual([]);
   });
