@@ -185,6 +185,17 @@ describe('run-limited (L-064)', () => {
     expect(verdict(run({ stopped: true }))).toBe('stopped');
   });
 
+  it('reads each of Playwright\'s four lines for a server that did not come up as no server (L-129)', () => {
+    const run = (output) => ({ started: true, status: 1, output, stopped: false });
+    expect(verdict(run('Error: Process from config.webServer was not able to start. Exit code: 1\n'))).toBe('no server');
+    expect(verdict(run('Error: Process from config.webServer exited early.\n'))).toBe('no server');
+    expect(verdict(run('Error: Timed out waiting 60000ms from config.webServer.\n'))).toBe('no server');
+    expect(verdict(run('Error: http://localhost:4173 is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer.\n'))).toBe('no server');
+    // Another error of the runner's, and a test's own timeout, are red runs like any other.
+    expect(verdict(run('Error: Timed out waiting 3600s for the global setup to run\n'))).toBe('caught');
+    expect(verdict(run('Running 1 test using 1 worker\nError: Timed out waiting 60000ms from config.webServer.\n  1 failed\n'))).toBe('caught');
+  });
+
   it('runs a playtest again, after a growing wait, while its servers do not start, five times at most (L-129)', async () => {
     const red = { started: true, status: 1, output: '  1 failed\n', stopped: false };
     const none = { started: true, status: 1, output: NO_SERVER, stopped: false };

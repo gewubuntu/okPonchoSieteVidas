@@ -46,6 +46,12 @@ export function runLimited(command, { cwd, env, seconds }, start = spawn) {
 }
 
 /**
+ * Playwright's errors for a `webServer` of its config that did not come up (its `webServerPlugin`): the process ended with an error,
+ * ended at once, did not answer in time, or its address was already taken (where the config reuses no server, as in CI).
+ */
+const NO_SERVER = /^Error: (?:Process from config\.webServer was not able to start|Process from config\.webServer exited early|Timed out waiting \d+ms from config\.webServer|\S+ is already used, make sure that nothing is running on the port\/url)/m;
+
+/**
  * What a mutant's test run says about the mutant: 'not started' (the command could not be run, or the shell could not run
  * or find it: its exit status 126 or 127), 'stopped' (the limit ended
  * it), 'no test' (the filter matched no test: Playwright exits 1 on "No tests found", Vitest on a missing file), 'no server'
@@ -58,9 +64,9 @@ export function verdict(run) {
   // At the start of a line, as the two tools print it (colour codes aside), in a run that reports no test run: a failing test that
   // only quotes the words is a failing test, and a test that prints them at the start of a line of its own output still ran.
   if (/^(Error: No tests found|No test files found)/m.test(run.output.replace(/\x1b\[[0-9;]*m/g, '')) && !((testsRun(run.output) ?? 0) > 0)) return 'no test';
-  // L-129: Playwright's own line, at the start of a line, in a run that reports no test run: the dev server or the game server the
-  // playtests need did not start (as beside the last run's dev server, still closing), so the red is no test's.
-  if (/^Error: Process from config\.webServer was not able to start/m.test(run.output.replace(/\x1b\[[0-9;]*m/g, '')) && !((testsRun(run.output) ?? 0) > 0)) return 'no server';
+  // L-129: one of Playwright's own four lines, at the start of a line, in a run that reports no test run: the dev server or the game
+  // server the playtests need did not start (as beside the last run's dev server, still closing), so the red is no test's.
+  if (NO_SERVER.test(run.output.replace(/\x1b\[[0-9;]*m/g, '')) && !((testsRun(run.output) ?? 0) > 0)) return 'no server';
   return run.status !== 0 ? 'caught' : 'survived';
 }
 

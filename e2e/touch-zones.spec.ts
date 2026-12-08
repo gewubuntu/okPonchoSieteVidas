@@ -270,6 +270,30 @@ test('GDD-CTL-03 touch zones: a finger whose lift the browser never reported sto
   await pressedIs(page, []);
 });
 
+test('GDD-CTL-03 touch zones: a first finger on a window laid over the page also ends a finger whose lift was never reported', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await onOpenGround(page);
+  const cdp = await page.context().newCDPSession(page);
+  const { centre } = await page2(page);
+  await page.evaluate(({ x, y }) => {
+    const init = { bubbles: true, cancelable: true, composed: true, pointerId: 50, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y };
+    document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointerdown', init));
+  }, centre('left'));
+  await pressedIs(page, ['left']);
+  // A window over the right half of the page: the next first finger goes down on it, anywhere on the page but not on the game.
+  await page.evaluate(() => {
+    const div = document.createElement('div');
+    div.style.cssText = 'position:fixed;right:0;top:0;width:50vw;height:100vh;z-index:10;background:rgba(0,0,0,0.2)';
+    document.body.appendChild(div);
+  });
+  await touch(cdp, 'touchStart', [{ ...centre('jump'), id: 1 }]);
+  await pressedIs(page, []);
+  await claimsAre(page, []);
+  await page.waitForFunction(() => window.__PONCHO__!.state().vx === 0);
+  await touch(cdp, 'touchEnd');
+});
+
 test('GDD-CTL-03 touch zones: a finger that goes down in a zone on the title screen presses nothing until it lifts', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await openGame(page);
