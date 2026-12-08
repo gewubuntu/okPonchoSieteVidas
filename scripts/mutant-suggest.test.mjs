@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badRegexes, BOUNDS, breaksSyntax, changedCode, changedLines, covered, langOf, occurrences, suggest } from './mutant-suggest.mjs';
+import { badRegexes, BOUNDS, breaksSyntax, changedCode, changedLines, covered, langOf, occurrences, patternMutants, suggest } from './mutant-suggest.mjs';
 
 describe('mutant-suggest (L-010)', () => {
   const all = (text) => new Set(text.split('\n').map((_, i) => i + 1));
@@ -251,6 +251,32 @@ describe('mutant-suggest (L-010)', () => {
     const text = 'const ok = ready &&\n  near(\n    a,\n    b,\n  );\n';
     expect(suggest('src/a.ts', text, new Set([2])).map((m) => m.name)).toEqual(['src/a.ts:2:3 clause dropped from &&: near( a, b, )']);
     expect(suggest('src/a.ts', text, new Set([3, 4, 5]))).toEqual([]);
+  });
+
+  it('widens a pattern a step each way: a negated class under * or + becomes a dot, a + becomes *, the opening ^ and the closing $ go (L-010, recurrence 67)', () => {
+    const of = (pattern) => patternMutants(pattern).map((m) => [m.start, m.end, m.to, m.what]);
+    expect(of(String.raw`\$\{[^}]*\}`)).toEqual([[4, 8, '.', 'class [^}] becomes .']]);
+    expect(of('^a+$')).toEqual([[0, 1, '', 'anchor ^ dropped'], [2, 3, '*', 'quantifier + becomes *'], [3, 4, '', 'anchor $ dropped']]);
+    expect(of('x[^a]+b')).toEqual([[1, 5, '.', 'class [^a] becomes .'], [5, 6, '*', 'quantifier + becomes *']]);
+    expect(of(String.raw`[^\]]*`)).toEqual([[0, 5, '.', String.raw`class [^\]] becomes .`]]);
+    // A class that is not negated, or under no star or plus, stays.
+    for (const pattern of ['[a]*', '[a^]*', '[^a]', '[^a]?', '[^a]{2}', '[^a]b*']) expect(of(pattern), pattern).toEqual([]);
+    // An escaped character is a plain one, and so are a plus and the anchors inside a class.
+    for (const pattern of [String.raw`a\+`, String.raw`\^a`, String.raw`a\$`, String.raw`\[^a]*`, '[+$^]', '[a+]']) expect(of(pattern), pattern).toEqual([]);
+    // Only the anchor that opens the pattern and the one that closes it, and never the whole pattern.
+    for (const pattern of ['a^b', 'a$b', 'a|^b', '(a$)|b', '^', '$']) expect(of(pattern), pattern).toEqual([]);
+  });
+
+  it('suggests a pattern\'s mutants for a regular expression on a changed line, placed in the source after its opening slash', () => {
+    const text = String.raw`const parts = s.split(/\$\{[^}]*\}/);` + '\nconst whole = /^b+$/.test(s);\nconst c = `^b+$`;';
+    const first = suggest('src/a.ts', text, new Set([1]));
+    expect(first.map((m) => m.name)).toEqual(['src/a.ts:1:28 pattern: class [^}] becomes .']);
+    expect(applied(text, first[0])).toBe(text.replace('[^}]*', '.*'));
+    const second = suggest('src/a.ts', text, new Set([2]));
+    expect(second.map((m) => m.name)).toEqual(['src/a.ts:2:16 pattern: anchor ^ dropped', 'src/a.ts:2:18 pattern: quantifier + becomes *', 'src/a.ts:2:19 pattern: anchor $ dropped']);
+    expect(second.map((m) => applied(text, m).split('\n')[1])).toEqual(['const whole = /b+$/.test(s);', 'const whole = /^b*$/.test(s);', 'const whole = /^b+/.test(s);']);
+    // A text that only looks like a pattern is none.
+    expect(suggest('src/a.ts', text, new Set([3]))).toEqual([]);
   });
 
   it('counts the places a text stands in another, overlapping ones too', () => {

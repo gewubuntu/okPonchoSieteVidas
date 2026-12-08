@@ -4,7 +4,9 @@
 // For every comparison on a changed line it moves the bound (`<` to `<=`, `>` to `>=` and back), and for every `&&` or `||`
 // chain it drops each operand that starts on a changed line, it drops each statement on a changed line that sets a field of `this`
 // (a piece of state set or reset), and it puts 0 for each argument on a changed line, other than a literal, of a method named `set...`
-// (a drawn object's state: a crop's rows, a position, an origin). Each mutant comes with no test: the author names the one test
+// (a drawn object's state: a crop's rows, a position, an origin), and for each regular expression on a changed line it widens the
+// pattern a step: a negated class under `*` or `+` becomes `.`, a `+` becomes `*`, and the `^` that opens it or the `$` that closes
+// it is dropped. Each mutant comes with no test: the author names the one test
 // that must kill it, or says why the mutant changes nothing. It lists where a test may be missing; it cannot tell which
 // GDD clause has no code at all.
 import { createRequire } from 'node:module';
@@ -53,6 +55,32 @@ export const breaksSyntax = (path, original, mutated, parse = viteParse) => pars
 
 /** A bound and the bound one step from it. */
 export const BOUNDS = { '<': '<=', '<=': '<', '>': '>=', '>=': '>' };
+
+/**
+ * The mutants of a regular expression's pattern, each a step wider (L-010, recurrences 48 and 67: a pattern's classes, quantifiers and
+ * anchors are bounds): a negated class under `*` or `+` becomes `.` (`[^}]*` to `.*`), a `+` becomes `*`, and the `^` that opens the
+ * pattern or the `$` that closes it is dropped. Each is `{ start, end, to, what }`, `start` and `end` counted in the pattern. An escaped
+ * character is none of these, nor is a `+`, `^` or `$` inside a class, nor an anchor further in (after a `|`, in a group), and a
+ * pattern that is one anchor alone is left whole (`//` would be a comment).
+ */
+export function patternMutants(pattern) {
+  const mutants = [];
+  // Where the class being read opens, or -1 outside one.
+  let open = -1;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === '\\') i++;
+    else if (open !== -1) {
+      if (c !== ']') continue;
+      const next = pattern[i + 1];
+      if (pattern[open + 1] === '^' && (next === '*' || next === '+')) mutants.push({ start: open, end: i + 1, to: '.', what: `class ${pattern.slice(open, i + 1)} becomes .` });
+      open = -1;
+    } else if (c === '[') open = i;
+    else if (c === '+') mutants.push({ start: i, end: i + 1, to: '*', what: 'quantifier + becomes *' });
+    else if (pattern.length > 1 && ((c === '^' && i === 0) || (c === '$' && i === pattern.length - 1))) mutants.push({ start: i, end: i + 1, to: '', what: `anchor ${c} dropped` });
+  }
+  return mutants;
+}
 
 /** Whether suggestions are made for the file at `path` (`/`-separated, from the repository's root): code, not its tests. */
 export const covered = (path) => /^(src|server|scripts)\//.test(path) && /\.(ts|mjs)$/.test(path) && !/\.(test|d)\.(ts|mjs)$/.test(path);
@@ -161,6 +189,11 @@ export function suggest(path, text, lines, parse = viteParse) {
         const shown = text.slice(arg.start, arg.end).replace(/\s+/g, ' ');
         add(arg.start, arg.start, arg.end, '0', `argument ${k + 1} of ${setter} becomes 0: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
       });
+    }
+    // A regular expression on a changed line: its pattern, which stands in the source as written after the opening `/`, a step wider
+    // each way (L-010, recurrence 67: a class of a pattern made greedy passed every test).
+    if (node.regex !== undefined && lines.has(lineOf(node.start))) {
+      for (const m of patternMutants(node.regex.pattern)) add(node.start + 1 + m.start, node.start + 1 + m.start, node.start + 1 + m.end, m.to, `pattern: ${m.what}`);
     }
     // Only a binary expression has one of these operators. It stands between the two sides, after any comment.
     if (node.operator in BOUNDS) {

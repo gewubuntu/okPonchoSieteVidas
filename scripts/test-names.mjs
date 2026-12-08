@@ -10,7 +10,8 @@ const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * The end of the first place at or after `at` where `source` writes the name `part`, or -1: in single quotes (an apostrophe escaped), in
  * double quotes, or as the template that opens an `it(`, `test(` or `describe(` call, whose `${}` parts stand for any text, as a test made
  * in a loop is written (2-3's `rebound ${after}`). No other template names a test: an assertion's message of `${a} ${b}` fits almost any
- * name. The end is given, not the start, so that the next part of a name is looked for after this one.
+ * name. The end is given, not the start, so that the next part of a name is looked for after this one. Of a name written as a template
+ * only the fixed text is compared: a value its loop never makes (`rebound 9`) is found all the same.
  */
 export function nameEnd(source, part, at) {
   const ends = [`'${part.replaceAll("'", "\\'")}'`, `"${part}"`]

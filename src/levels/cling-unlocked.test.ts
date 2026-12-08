@@ -73,7 +73,8 @@ describe('GDD-PRG-01 the cling-unlocked run', () => {
       expect(reason.length).toBeGreaterThan(0);
       expect(GLIDE_OFF_TESTS.has(name), name).toBe(false);
     }
-    // The search does fail: a name no test has, and a listed name with its end changed, are found in no file the run plays.
+    // The search does fail: a name no test has, and a listed name with its end changed, are found in no file the run plays. (A listed
+    // test whose template ended in a `${}` part would fit its own name with letters added; no level test is named so.)
     expect(sources.some((source) => namesTest(source, 'no such suite > no such test'))).toBe(false);
     for (const name of CLING_OFF_TESTS.keys()) expect(sources.some((source) => namesTest(source, `${name}ing`)), name).toBe(false);
   });

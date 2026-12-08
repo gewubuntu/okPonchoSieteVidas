@@ -5,7 +5,8 @@
 // every level once 3-4 is cleared (user, 2026-12-07: "Everywhere, accept skips (Recommended)", whose option read "their tests play with
 // it off and on"). There a test of either list keeps its own abilities (its level's, or those the test sets itself); CLING_OFF_TESTS holds those the wall
 // cling changes,
-// and `cling-unlocked.test.ts` fails when one of them is gone.
+// and `cling-unlocked.test.ts` fails when one of them is gone (of a test named by a template in a loop, when its fixed text is gone: the
+// values the loop makes are not compared).
 import { expect, vi } from 'vitest';
 import type * as Movement from '../sim/movement';
 import type { Abilities } from '../sim/movement';

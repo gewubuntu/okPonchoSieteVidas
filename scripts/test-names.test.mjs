@@ -19,6 +19,10 @@ describe('test-names (GDD-PRG-01, L-010)', () => {
     expect(nameEnd(src, 'four 2 time', 0)).toBe(-1);
     expect(nameEnd(src, 'four 2 times more', 0)).toBe(-1);
     expect(nameEnd(src, 'the four 2 times', 0)).toBe(-1);
+    // Every fixed piece of a template counts, the ones between two `${}` parts too (as 3-3's clock sweeps are named).
+    expect(nameEnd('it(`a ${x} b ${y} c`, f)', 'a 1 b 2 c', 0)).toBeGreaterThan(0);
+    expect(nameEnd('it(`a ${x} b ${y} c`, f)', 'a 1 x 2 c', 0)).toBe(-1);
+    expect(nameEnd('it(`a ${x} b ${y} c`, f)', 'a 1 b 2 d', 0)).toBe(-1);
     // A template's fixed text is matched letter for letter.
     expect(nameEnd('it(`a.b ${n}`, f)', 'a.b 1', 0)).toBeGreaterThan(0);
     expect(nameEnd('it(`a.b ${n}`, f)', 'axb 1', 0)).toBe(-1);
@@ -30,6 +34,9 @@ describe('test-names (GDD-PRG-01, L-010)', () => {
     expect(nameEnd(loose, 'the bot run replays from its record-ing', 0)).toBe(-1);
     expect(nameEnd(loose, 'sub 1', 0)).toBe(-1);
     expect(nameEnd(loose, 'run 1', 0)).toBeGreaterThan(0);
+    // A template ends at its own backtick: one further along the line is no part of it.
+    expect(nameEnd('it(`plain`, f); out(`${a} ${b}`);', 'plain`, f); out(`1 2', 0)).toBe(-1);
+    expect(nameEnd('it(`run ${n}`, f); out(`x`);', 'run 1', 0)).toBeGreaterThan(0);
     expect(nameEnd('test(`t ${n}`, f); describe(`d ${n}`, f); commit(`c ${n}`);', 't 1', 0)).toBeGreaterThan(0);
     expect(nameEnd('test(`t ${n}`, f); describe(`d ${n}`, f); commit(`c ${n}`);', 'd 1', 0)).toBeGreaterThan(0);
     expect(nameEnd('test(`t ${n}`, f); describe(`d ${n}`, f); commit(`c ${n}`);', 'c 1', 0)).toBe(-1);
