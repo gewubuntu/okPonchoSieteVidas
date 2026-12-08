@@ -2,7 +2,7 @@
 // Poncho is drawn from his sprite sheet (GDD-ART-02, GDD-ART-04), and the backdrop, the decor and the ground tiles are the level's
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, EXIT, GAME_OVER, HILO, HITBOX, LIVES_MAX, MEDAL, OFRENDA, PAUSE_MENU, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO, VELADORA } from '../config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, GAME_OVER, HILO, HITBOX, LIVES_MAX, MEDAL, PAUSE_MENU, PROPS_ART, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO } from '../config/tuning';
 import { accountAction, playerEvent, playerState } from '../chain/player';
 import { PlayerView, type PlayerDrawn } from '../chain/playerView';
 import { serverConfig } from '../chain/serverConfig';
@@ -59,6 +59,11 @@ import railPng from '../../assets/sprites/sierra/rail.png';
 import bufferPng from '../../assets/sprites/sierra/buffer.png';
 import postPng from '../../assets/sprites/sierra/post.png';
 import vagonetaPng from '../../assets/sprites/sierra/vagoneta.png';
+import hiloPropPng from '../../assets/sprites/props/hilo.png';
+import veladoraPropPng from '../../assets/sprites/props/veladora.png';
+import ofrendaPropPng from '../../assets/sprites/props/ofrenda.png';
+import pinataPropPng from '../../assets/sprites/props/pinata.png';
+import exitPropPng from '../../assets/sprites/props/exit.png';
 import ofrendaOgg from '../../assets/audio/sfx/ofrenda.ogg';
 import ofrendaMp3 from '../../assets/audio/sfx/ofrenda.mp3';
 import jumpOgg from '../../assets/audio/sfx/jump.ogg';
@@ -156,7 +161,8 @@ import { crumbleLook } from '../ui/crumbleLook';
 import { effectiveHeld, InputLatch } from '../ui/inputLatch';
 import { crackFrame, crackLine, updateCracks, type Crack } from '../ui/lifeCrack';
 import { lastLifePulse, updatePulseStart } from '../ui/lastLife';
-import { HILO_COLOURS, HILO_HUD, hiloColour, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from '../ui/hiloCounter';
+import { HILO_HUD, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from '../ui/hiloCounter';
+import { EXIT_LOOKS, HILO_LOOKS, OFRENDA_LOOKS, PINATA_LOOKS, VELADORA_LOOKS, exitFrame, hiloFrame, hiloHudFrame, ofrendaFrame, pinataFrame, veladoraFrame } from '../ui/propPose';
 import { drawnLife, layoutLives, LIVES_HUD, type TrianglePoints } from '../ui/livesLayout';
 import { gamePoint } from '../ui/gamePoint';
 import { ITEM_FRAMES } from '../ui/ponchoFrames';
@@ -558,6 +564,18 @@ export interface PonchoDebug {
    * (GDD-PWR-02), and the middle of their frame, read from the image (GDD-ART-04).
    */
   pinatasDrawn(): boolean[];
+  /**
+   * GDD-ART-01: all five shared gameplay prop sprite sheets as drawn (frames, look names, visibility, alpha, positions), read straight
+   * from the Phaser Image objects.
+   */
+  propsDrawn(): {
+    hilos: { frame: number; look: string; visible: boolean; alpha: number; x: number; y: number }[];
+    hiloIcon: { frame: number; look: string; x: number; y: number; visible: boolean };
+    veladora: { frame: number; look: string; visible: boolean; x: number; y: number } | null;
+    ofrendas: { frame: number; look: string; x: number; y: number }[];
+    pinatas: { frame: number; look: string; x: number; y: number }[];
+    exit: { frame: number; look: string; x: number; y: number } | null;
+  };
   itemsDrawn(): { x: number; y: number; kind: string; frameAt: { x: number; y: number } }[];
   /** Keys Poncho carries, the keys still drawn on the floor, the doors drawn open, and the key icons on the HUD (GDD-WLD-05). Read from what was drawn. */
   keysHeld(): number;
@@ -911,25 +929,20 @@ export class PlayScene extends Phaser.Scene {
   private fxImage!: Phaser.GameObjects.Image;
   /** GDD-UI-01: the power-up icon on the HUD. */
   private hudPowerImage!: Phaser.GameObjects.Image;
-  private hiloGfx!: Phaser.GameObjects.Graphics;
-  /** GDD-WLD-04, GDD-PRG-02: the hilos saved in an earlier run, painted at `HILO.savedAlpha`. */
-  private hiloFadedGfx!: Phaser.GameObjects.Graphics;
-  private hilosKey = '';
-  private hilosPainted = 0;
-  private hilosFaded = 0;
-  /** GDD-UI-01: the hilo counter's text and the graphics behind its skein icon, and the text and right edge it was last drawn with. */
+  /** GDD-WLD-04, GDD-PRG-02: one sprite per hilo in the level; saved ones stay visible at `HILO.savedAlpha`. */
+  private hiloImages: Phaser.GameObjects.Image[] = [];
+  /** GDD-UI-01: the hilo counter's text and its yellow spool icon sprite, and the text and right edge it was last drawn with. */
   private hiloText!: Phaser.GameObjects.Text;
-  private hiloIcon!: Phaser.GameObjects.Graphics;
+  private hiloIcon!: Phaser.GameObjects.Image;
   private hiloHudKey = '';
   private hiloIconX = 0;
   private tacosPainted = 0;
-  private pinatasPainted: boolean[] = [];
   private doorsPaintedShut: boolean[] = [];
   private keysPainted = 0;
-  private pinataGfx!: Phaser.GameObjects.Graphics;
+  /** GDD-PWR-05: one sprite per piñata in the level. */
+  private pinataImages: Phaser.GameObjects.Image[] = [];
   /** GDD-PWR-02, GDD-PWR-03: the tacos and chiles out of the piñatas, a pool of images reused frame to frame. */
   private itemImages: Phaser.GameObjects.Image[] = [];
-  private pinatasKey = '';
   private doorGfx!: Phaser.GameObjects.Graphics;
   private keyGfx!: Phaser.GameObjects.Graphics;
   private doorsKey = '';
@@ -1001,8 +1014,8 @@ export class PlayScene extends Phaser.Scene {
   private bossPipsPainted = 0;
   private bossOutlinesPainted = 0;
   private readonly fuegoLatch = new InputLatch();
-  private ofrendaGfx!: Phaser.GameObjects.Graphics;
-  private ofrendasDrawn: { id: string; x: number; used: boolean }[] = [];
+  /** GDD-WLD-05: one sprite per ofrenda in the level. */
+  private ofrendaImages: Phaser.GameObjects.Image[] = [];
   private drawnLives = 0;
   private cracks: Crack[] = [];
   private cracksDrawn: { index: number; fillAlpha: number; crackAlpha: number }[] = [];
@@ -1163,11 +1176,9 @@ export class PlayScene extends Phaser.Scene {
   private readonly cameraBounds: CameraLimits;
   /** GDD-ART-06: the backdrop, the decor and the ground tiles of the level's world. */
   private readonly scenery: Scenery;
-  /** GDD-LIFE-03: the veladora's graphics, whether it was last drawn as used, and whether it is painted. GDD-WLD-03: whether the exit is. */
-  private veladoraGfx!: Phaser.GameObjects.Graphics;
-  private veladoraUsedDrawn = false;
-  private veladoraPainted = false;
-  private exitPainted = false;
+  /** GDD-LIFE-03: the veladora sprite (null when the level has none). GDD-WLD-03: the exit arch sprite (null when the level has none). */
+  private veladoraImage: Phaser.GameObjects.Image | null = null;
+  private exitImage: Phaser.GameObjects.Image | null = null;
   private readonly clawLatch = new InputLatch();
   /** Left and right are latched too: a tap of either ends the Siete vidas gastadas screen (GDD-LIFE-05). */
   private readonly leftLatch = new InputLatch();
@@ -1223,6 +1234,12 @@ export class PlayScene extends Phaser.Scene {
     // are small): the pickups, what he holds, the claw swipe and the effects, their frames in drawing px, two to a game px.
     this.load.spritesheet('poncho', ponchoPng, { frameWidth: SPRITE_FRAME * ART_SCALE, frameHeight: SPRITE_FRAME * ART_SCALE });
     for (const sheet of ITEM_SHEETS) this.load.spritesheet(`poncho-${sheet}`, ITEM_PNGS[sheet], { frameWidth: (ITEM_FRAMES[sheet].w / 2) * ART_SCALE, frameHeight: (ITEM_FRAMES[sheet].h / 2) * ART_SCALE });
+    // GDD-ART-01: the five shared gameplay prop sheets (always loaded; ~11 KB total).
+    this.load.spritesheet('props-hilo', hiloPropPng, { frameWidth: PROPS_ART.hilo.frame.w * ART_SCALE, frameHeight: PROPS_ART.hilo.frame.h * ART_SCALE });
+    this.load.spritesheet('props-veladora', veladoraPropPng, { frameWidth: PROPS_ART.veladora.frame.w * ART_SCALE, frameHeight: PROPS_ART.veladora.frame.h * ART_SCALE });
+    this.load.spritesheet('props-ofrenda', ofrendaPropPng, { frameWidth: PROPS_ART.ofrenda.frame.w * ART_SCALE, frameHeight: PROPS_ART.ofrenda.frame.h * ART_SCALE });
+    this.load.spritesheet('props-pinata', pinataPropPng, { frameWidth: PROPS_ART.pinata.frame.w * ART_SCALE, frameHeight: PROPS_ART.pinata.frame.h * ART_SCALE });
+    this.load.spritesheet('props-exit', exitPropPng, { frameWidth: PROPS_ART.exit.frame.w * ART_SCALE, frameHeight: PROPS_ART.exit.frame.h * ART_SCALE });
     // GDD-ART-06: the backdrop, the decor and the ground sheet of the level's world, and of no other.
     this.scenery.preload(this.load);
     // GDD-BOS-02: Don Zopilote's sheet (BOSS_ART.columns frames across, 35 in all), his cactus fruit (falling, lying) and the arena's rock.
@@ -1383,17 +1400,19 @@ export class PlayScene extends Phaser.Scene {
     this.bossName = this.add.text(BASE_WIDTH / 2, BOSS_BAR.nameY, '', { fontFamily: 'monospace', fontSize: '8px', color: '#fff3dc', stroke: BOSS_BAR.nameStroke, strokeThickness: BOSS_BAR.nameStrokePx }).setOrigin(0.5).setScrollFactor(0).setDepth(10).setVisible(isBossLevel(this.level));
     this.bossBarGfx = this.add.graphics().setScrollFactor(0).setDepth(10);
 
-    this.ofrendaGfx = this.add.graphics().setDepth(2);
+    this.ofrendaImages = this.level.ofrendas.map((o) => this.add.image(o.x, o.y, 'props-ofrenda', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(2));
     this.drawOfrendas();
+    const exit = this.level.exit;
+    this.exitImage = exit ? this.add.image(exit.x, exit.y, 'props-exit', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(1) : null;
     this.drawExit();
-    this.veladoraGfx = this.add.graphics().setDepth(2);
+    const v = this.level.veladora;
+    this.veladoraImage = v ? this.add.image(v.col * TILE + TILE / 2, v.row * TILE + TILE / 2, 'props-veladora', 0).setScale(1 / ART_SCALE).setDepth(2) : null;
     this.drawVeladora();
     this.drawSpikes();
     this.drawSprings();
     this.tacoImages = this.level.tacos.map(() => this.add.image(0, 0, 'poncho-taco', 0).setScale(1 / ART_SCALE).setDepth(2));
     this.drawTacos();
-    this.hiloGfx = this.add.graphics().setDepth(2);
-    this.hiloFadedGfx = this.add.graphics().setDepth(2).setAlpha(HILO.savedAlpha);
+    this.hiloImages = (this.level.hilos ?? []).map((h) => this.add.image(h.col * TILE + TILE / 2, h.row * TILE + TILE / 2, 'props-hilo', 0).setScale(1 / ART_SCALE).setDepth(2));
     this.drawHilos();
     // GDD-ART-04: just above his body; the swipe in front of what he holds.
     this.heldImage = this.add.image(0, 0, 'poncho-held', 0).setScale(1 / ART_SCALE).setDepth(3.5).setVisible(false);
@@ -1444,7 +1463,7 @@ export class PlayScene extends Phaser.Scene {
       this.homeImages = this.drawsLedges() ? this.level.catorce.home.map((h) => this.add.image(h.col * TILE, h.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
       this.drawCatorce();
     }
-    this.pinataGfx = this.add.graphics().setDepth(1);
+    this.pinataImages = this.level.pinatas.map((p) => this.add.image(p.col * TILE + TILE / 2, p.row * TILE + TILE / 2, 'props-pinata', 0).setScale(1 / ART_SCALE).setDepth(1));
     this.drawPinatas();
     this.doorGfx = this.add.graphics().setDepth(1);
     this.keyGfx = this.add.graphics().setDepth(2);
@@ -1546,7 +1565,7 @@ export class PlayScene extends Phaser.Scene {
     this.touch = new TouchControls(this);
 
     // GDD-UI-01: the hilo counter in the top right, left of the touch pause button where there is one.
-    this.hiloIcon = this.add.graphics().setScrollFactor(0).setDepth(10);
+    this.hiloIcon = this.add.image(0, 0, 'props-hilo', hiloHudFrame()).setScale(1 / ART_SCALE).setScrollFactor(0).setDepth(10);
     this.hiloText = this.add
       .text(0, HILO_HUD.top, '', { fontFamily: 'monospace', fontSize: '8px', color: '#fff3dc', stroke: `#${HILO_HUD.outline.colour.toString(16).padStart(6, '0')}`, strokeThickness: hiloStroke(HILO_HUD.outline.px) })
       .setOrigin(1, 0)
@@ -1763,8 +1782,8 @@ export class PlayScene extends Phaser.Scene {
         tipsDone: () => this.tipsDoneNow,
         wrapTip: (text) => this.tipText.getWrappedText(text),
         placeholderLines: () => this.placeholderLines,
-        veladoraDrawn: () => this.veladoraPainted,
-        exitDrawn: () => this.exitPainted,
+        veladoraDrawn: () => Boolean(this.veladoraImage?.visible),
+        exitDrawn: () => Boolean(this.exitImage?.visible),
         invulnerable: () => this.run.invulnerable,
         bodyVisible: () => this.body.visible,
         bodyAlpha: () => this.body.alpha,
@@ -1877,12 +1896,14 @@ export class PlayScene extends Phaser.Scene {
           this.drawEstrella();
           this.renderBody(1); // draw now, so a test that reads the picture right away sees this step
           this.followBody(1);
+          this.drawOfrendas();
           this.drawVeladora();
+          this.drawExit();
           this.drawGameOver();
           this.drawClear();
           this.drawTip();
         },
-        ofrendas: () => this.ofrendasDrawn,
+        ofrendas: () => this.level.ofrendas.map((o, i) => ({ id: o.id, x: o.x, used: Number(this.ofrendaImages[i]!.frame.name) > 0 })),
         platforms: () => this.level.platforms.map((p) => platformAt(p, this.run.platformTick)),
         blocks: () => (this.level.blocks ?? []).map((b) => blockAt(b, this.run.platformTick)),
         carts: () =>
@@ -1929,7 +1950,13 @@ export class PlayScene extends Phaser.Scene {
         checkpoint: () => this.run.checkpoint,
         power: () => this.run.power,
         tacosDrawn: () => this.tacosPainted,
-        hilos: () => ({ taken: hilosCollected(this.run.hilosTaken), total: this.level.hilos?.length ?? 0, drawn: this.hilosPainted, faded: this.hilosFaded }),
+        hilos: () => ({
+          taken: hilosCollected(this.run.hilosTaken),
+          total: this.level.hilos?.length ?? 0,
+          drawn: this.hiloImages.filter((img) => img.visible && img.alpha === 1).length,
+          // L-025: `drawHilos` only sets `alpha < 1` on saved hilos, which always stay visible (`!taken || saved`).
+          faded: this.hiloImages.filter((img) => img.alpha < 1).length,
+        }),
         progress: () => this.progress,
         hudHilos: () => {
           const stroke = this.hiloText.style.strokeThickness;
@@ -2013,7 +2040,29 @@ export class PlayScene extends Phaser.Scene {
           copies: this.glowCopies.map((c) => ({ x: c.x, y: c.y, frame: Number(c.frame.name), visible: c.visible, flipX: c.flipX, alpha: c.alpha })),
           fx: this.glowSparks.filter((s) => s.visible).map((s) => ({ look: ITEM_LOOKS.glow[Number(s.frame.name)]!, x: s.x, y: s.y, alpha: s.alpha })),
         }),
-        pinatasDrawn: () => this.pinatasPainted,
+        pinatasDrawn: () => this.pinataImages.map((img) => Number(img.frame.name) === 4),
+        propsDrawn: () => {
+          const iconFrame = Number(this.hiloIcon.frame.name);
+          const velFrame = this.veladoraImage ? Number(this.veladoraImage.frame.name) : 0;
+          const exitFrameNow = this.exitImage ? Number(this.exitImage.frame.name) : 0;
+          return {
+            hilos: this.hiloImages.map((img) => {
+              const frame = Number(img.frame.name);
+              return { frame, look: HILO_LOOKS[frame]!, visible: img.visible, alpha: img.alpha, x: img.x, y: img.y };
+            }),
+            hiloIcon: { frame: iconFrame, look: HILO_LOOKS[iconFrame]!, x: this.hiloIcon.x, y: this.hiloIcon.y, visible: this.hiloIcon.visible },
+            veladora: this.veladoraImage ? { frame: velFrame, look: VELADORA_LOOKS[velFrame]!, visible: this.veladoraImage.visible, x: this.veladoraImage.x, y: this.veladoraImage.y } : null,
+            ofrendas: this.ofrendaImages.map((img) => {
+              const frame = Number(img.frame.name);
+              return { frame, look: OFRENDA_LOOKS[frame]!, x: img.x, y: img.y };
+            }),
+            pinatas: this.pinataImages.map((img) => {
+              const frame = Number(img.frame.name);
+              return { frame, look: PINATA_LOOKS[frame]!, x: img.x, y: img.y };
+            }),
+            exit: this.exitImage ? { frame: exitFrameNow, look: EXIT_LOOKS[exitFrameNow]!, x: this.exitImage.x, y: this.exitImage.y } : null,
+          };
+        },
         itemsDrawn: () => this.itemsDrawn,
         keysHeld: () => this.run.keysHeld,
         keysDrawn: () => this.keysPainted,
@@ -2599,48 +2648,22 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * The hilos not yet collected (GDD-WLD-04), each in the next serape colour, and the ones saved in an earlier run (GDD-PRG-02) faded.
-   * One collected in this run is not drawn. Redrawn when one is collected.
+   * The hilos not yet collected (GDD-WLD-04), each in the next serape colour with 3-frame animation, and the ones saved in an earlier run
+   * (GDD-PRG-02) faded and static. One collected in this run is hidden.
    */
   private drawHilos(): void {
-    this.hilosKey = this.hilosState();
-    this.hiloGfx.clear();
-    this.hiloFadedGfx.clear();
-    this.hilosPainted = 0;
-    this.hilosFaded = 0;
-    (this.level.hilos ?? []).forEach((h, i) => {
-      const saved = this.run.hilosSaved[i];
-      if (this.run.hilosTaken[i] && !saved) return;
-      if (saved) this.hilosFaded++;
-      else this.hilosPainted++;
-      this.paintHilo(saved ? this.hiloFadedGfx : this.hiloGfx, h.col * TILE + TILE / 2, h.row * TILE + TILE / 2, hiloColour(i));
+    (this.level.hilos ?? []).forEach((_h, i) => {
+      const saved = Boolean(this.run.hilosSaved[i]);
+      const taken = Boolean(this.run.hilosTaken[i]);
+      const visible = !taken || saved;
+      const img = this.hiloImages[i]!;
+      img.setVisible(visible);
+      if (visible) img.setAlpha(saved ? HILO.savedAlpha : 1).setFrame(hiloFrame(i, this.run.clock, saved));
     });
   }
 
-  /** What `drawHilos` paints from: the flags collected and saved. */
-  private hilosState(): string {
-    return `${this.run.hilosTaken.join()}|${this.run.hilosSaved.join()}`;
-  }
-
   /**
-   * Placeholder skein (GDD-WLD-04): a round coil of thread, two dark wraps across it and a short loose end. The middle stays plain colour.
-   * With an `edge` (the HUD's icon, GDD-UI-01), a dark disc `edge.px` wider than the coil and the loose end drawn `edge.px` to each side
-   * go under it first.
-   */
-  private paintHilo(g: Phaser.GameObjects.Graphics, cx: number, cy: number, colour: number, edge?: { colour: number; px: number }): void {
-    if (edge) {
-      g.fillStyle(edge.colour, 1).fillCircle(cx, cy, HILO.size / 2 + edge.px);
-      g.lineStyle(1, edge.colour, 1);
-      for (const [dx, dy] of [[-edge.px, 0], [edge.px, 0], [0, -edge.px], [0, edge.px]] as const) g.beginPath().moveTo(cx + 3 + dx, cy + 3 + dy).lineTo(cx + 6 + dx, cy + 5 + dy).strokePath();
-    }
-    g.fillStyle(colour, 1).fillCircle(cx, cy, HILO.size / 2);
-    g.lineStyle(1, 0x382e47, 0.6);
-    for (const dy of [-2, 2]) g.beginPath().moveTo(cx - 3, cy + dy).lineTo(cx + 3, cy + dy).strokePath();
-    g.lineStyle(1, colour, 1).beginPath().moveTo(cx + 3, cy + 3).lineTo(cx + 6, cy + 5).strokePath();
-  }
-
-  /**
-   * GDD-UI-01: a yellow skein and "collected/total", right-aligned to the screen's edge, or to the touch pause button. Redrawn
+   * GDD-UI-01: a yellow spool icon and "collected/total", right-aligned to the screen's edge, or to the touch pause button. Redrawn
    * when the text or the right edge changes, which `update()` checks every frame.
    */
   private drawHiloCounter(): void {
@@ -2654,37 +2677,16 @@ export class PlayScene extends Phaser.Scene {
     const place = hiloTextPlace(right, stroke);
     this.hiloText.setText(text).setPosition(place.x, place.y);
     this.hiloIconX = right - (this.hiloText.width - stroke) - HILO_HUD.iconGap - HILO_HUD.iconSize / 2;
-    this.hiloIcon.clear();
-    this.paintHilo(this.hiloIcon, this.hiloIconX, HILO_HUD.top + (this.hiloText.height - stroke) / 2, HILO_COLOURS[1], HILO_HUD.outline);
+    this.hiloIcon.setPosition(this.hiloIconX, HILO_HUD.top + (this.hiloText.height - stroke) / 2);
   }
 
   /**
-   * Placeholder piñata art (GDD-PWR-05): a closed one is a diamond in four party colours with a fringe along the top and a
-   * string, so it reads as a piñata and not as a tile. An open one is a dull torn shell with a dark hole, so the two
-   * differ by shape and not only by colour (GDD-UI-03).
+   * GDD-PWR-05, GDD-ART-01: hanging folk-art piñatas with 2-frame tassel sway (normal or Chile Fantasma special), switching to the broken
+   * shell frame once opened.
    */
   private drawPinatas(): void {
-    this.pinatasKey = this.run.pinatasOpen.join();
-    this.pinataGfx.clear();
-    this.pinatasPainted = this.level.pinatas.map(() => false);
     this.level.pinatas.forEach((p, i) => {
-      const x = p.col * TILE;
-      const y = p.row * TILE;
-      const cx = x + TILE / 2;
-      const cy = y + TILE / 2;
-      if (this.run.pinatasOpen[i]) {
-        this.pinatasPainted[i] = true; // painted as the open shell
-        this.pinataGfx.fillStyle(0x8a7a62, 1).fillTriangle(x + 1, cy, cx, y + 2, x + TILE - 1, cy).fillTriangle(x + 1, cy, x + TILE - 1, cy, cx, y + TILE - 1);
-        this.pinataGfx.fillStyle(0x2a2218, 1).fillRect(cx - 4, cy - 2, 8, 4);
-        this.pinataGfx.lineStyle(1, 0x4a3f2e, 1).strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-        return;
-      }
-      this.pinataGfx.fillStyle(0xe0508a, 1).fillTriangle(x + 1, cy, cx, y + 1, cx, cy);
-      this.pinataGfx.fillStyle(0xf2c230, 1).fillTriangle(x + TILE - 1, cy, cx, y + 1, cx, cy);
-      this.pinataGfx.fillStyle(0x2fb5a0, 1).fillTriangle(x + 1, cy, cx, y + TILE - 1, cx, cy);
-      this.pinataGfx.fillStyle(0xf28a30, 1).fillTriangle(x + TILE - 1, cy, cx, y + TILE - 1, cx, cy);
-      this.pinataGfx.lineStyle(1, 0x3a1530, 1).strokeTriangle(x + 1, cy, cx, y + 1, x + TILE - 1, cy).strokeTriangle(x + 1, cy, cx, y + TILE - 1, x + TILE - 1, cy);
-      this.pinataGfx.fillStyle(0xfff3dc, 1).fillRect(x + 3, y, TILE - 6, 1);
+      this.pinataImages[i]!.setFrame(pinataFrame(Boolean(this.run.pinatasOpen[i]), Boolean(p.special), this.run.clock, i));
     });
   }
 
@@ -2787,59 +2789,34 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * Placeholder ofrenda art (GDD-WLD-05): an outlined frame when unused, filled with a flame on top once used, so the two
-   * differ by shape and not only by colour (GDD-UI-03). Real art arrives with GDD-ART-01.
+   * GDD-WLD-05, GDD-ART-01: unlit shrine before activation, then 3-frame marigold candle flame flicker once lit.
    */
   private drawOfrendas(): void {
-    this.ofrendaGfx.clear();
-    this.ofrendasDrawn = this.level.ofrendas.map((o) => ({ id: o.id, x: o.x, used: this.run.lives.used.has(`ofrenda:${o.id}`) }));
-    for (const o of this.level.ofrendas) {
+    this.level.ofrendas.forEach((o, i) => {
       const used = this.run.lives.used.has(`ofrenda:${o.id}`);
-      const x = o.x - OFRENDA.width / 2;
-      const y = o.y - OFRENDA.height;
-      if (used) {
-        this.ofrendaGfx.fillStyle(0xe8a33d, 1).fillRect(x + 2, y + 10, OFRENDA.width - 4, OFRENDA.height - 10);
-        this.ofrendaGfx.fillStyle(0xfff3dc, 1).fillTriangle(x + 8, y, x + 4, y + 10, x + 12, y + 10);
-      }
-      this.ofrendaGfx.lineStyle(1, used ? 0xfff3dc : 0x9ba3c4, 1).strokeRect(x + 2.5, y + 10.5, OFRENDA.width - 5, OFRENDA.height - 11);
-    }
+      this.ofrendaImages[i]!.setFrame(ofrendaFrame(used, this.run.clock));
+    });
     this.ofrendasKey = this.usedKey();
   }
 
   /**
-   * Placeholder exit art (GDD-WLD-03): a wooden arch over the exit box, two 3 px posts at its sides and a 4 px lintel across the top,
-   * with a marigold pennant on a 1 px pole above it. Drawn once; a level without an exit has none.
+   * GDD-WLD-03, GDD-ART-01, GDD-ART-06: per-world finish portal (`desierto`, `mercado`, `sierra`) with 3-frame pennant/decoration cycle;
+   * a level without an exit has none.
    */
   private drawExit(): void {
-    const exit = this.level.exit;
-    this.exitPainted = exit !== undefined;
-    if (!exit) return;
-    const g = this.add.graphics().setDepth(1);
-    const x = exit.x - EXIT.width / 2;
-    const y = exit.y - EXIT.height;
-    g.fillStyle(0x8b5a2b, 1).fillRect(x, y, 3, EXIT.height).fillRect(x + EXIT.width - 3, y, 3, EXIT.height).fillRect(x, y, EXIT.width, 4);
-    g.lineStyle(1, 0x4a2f14, 1).strokeRect(x + 0.5, y + 0.5, 2, EXIT.height - 1).strokeRect(x + EXIT.width - 2.5, y + 0.5, 2, EXIT.height - 1).strokeRect(x + 0.5, y + 0.5, EXIT.width - 1, 3);
-    g.fillStyle(0x4a2f14, 1).fillRect(exit.x - 0.5, y - 9, 1, 9);
-    g.fillStyle(0xf2a33a, 1).fillTriangle(exit.x + 0.5, y - 9, exit.x + 8.5, y - 6, exit.x + 0.5, y - 3);
+    if (this.exitImage) this.exitImage.setFrame(exitFrame(artSetFor(this.entry.world), this.run.clock));
   }
 
   /**
-   * Placeholder veladora art (GDD-LIFE-03): a red glass 8 px wide and 7 px tall at the bottom of its 12 x 12 box, a white candle top
-   * above it and a yellow flame on top. Not drawn once used, nor when the level has none. Redrawn when it is used or comes back.
+   * GDD-LIFE-03, GDD-ART-01: red glass veladora candle with 3-frame flame flicker; hidden once used, or when the level has none.
    */
   private drawVeladora(): void {
     const v = this.level.veladora;
-    this.veladoraGfx.clear();
-    this.veladoraUsedDrawn = v !== undefined && veladoraUsed(this.run.lives, v);
-    this.veladoraPainted = v !== undefined && !this.veladoraUsedDrawn;
-    if (!v || this.veladoraUsedDrawn) return;
-    const cx = v.col * TILE + TILE / 2;
-    const bottom = v.row * TILE + TILE / 2 + VELADORA.size / 2;
-    const g = this.veladoraGfx;
-    g.fillStyle(0xb8352a, 1).fillRect(cx - 4, bottom - 7, 8, 7);
-    g.lineStyle(1, 0x5e0f0a, 1).strokeRect(cx - 3.5, bottom - 6.5, 7, 6);
-    g.fillStyle(0xfff3dc, 1).fillRect(cx - 2, bottom - 10, 4, 3);
-    g.fillStyle(0xffd27a, 1).fillTriangle(cx - 1.5, bottom - 10, cx + 1.5, bottom - 10, cx, bottom - 12);
+    if (!v) return;
+    // L-025: `veladoraImage` is created in `create()` whenever `this.level.veladora` is defined.
+    const visible = !veladoraUsed(this.run.lives, v);
+    this.veladoraImage!.setVisible(visible);
+    if (visible) this.veladoraImage!.setFrame(veladoraFrame(this.run.clock));
   }
 
   /** GDD-AUD-02: a hilo note is the one sound played faster, `semitones` above its root. */
@@ -3393,10 +3370,10 @@ export class PlayScene extends Phaser.Scene {
     if (this.run.lives.lives !== this.drawnLives || this.cracks.length > 0 || this.pulseDrawn !== null || this.run.power !== this.hudPower || this.run.keysHeld !== this.hudKeyCount) this.drawHud();
     if (`${this.run.doorsOpen.join()}|${this.run.keysTaken.join()}` !== this.doorsKey) this.drawDoorsAndKeys();
     this.drawTacos();
-    if (this.hilosState() !== this.hilosKey) this.drawHilos();
+    this.drawHilos();
     this.drawHiloCounter();
     this.drawBossBar();
-    if (this.run.pinatasOpen.join() !== this.pinatasKey) this.drawPinatas();
+    this.drawPinatas();
     if (this.run.fragilesBroken.join() !== this.fragilesKey) this.drawFragiles();
     this.drawItems();
     this.drawFireballs();
@@ -3410,17 +3387,17 @@ export class PlayScene extends Phaser.Scene {
     this.drawRocks();
     if (this.run.crumbles.map((c) => `${c.phase}${c.steps}`).join() !== this.crumblesKey) this.drawCrumbles();
     const key = this.usedKey();
-    if (key !== this.ofrendasKey) {
-      // GDD-AUD-02: the marimba plays when an ofrenda is used for the first time, not when a restart resets them.
-      const activated = countUsed(key) > countUsed(this.ofrendasKey);
-      this.drawOfrendas();
-      if (activated) this.playSfx('ofrenda');
-    }
+    // GDD-AUD-02: the marimba plays when an ofrenda is used for the first time, not when a restart resets them.
+    // L-025: `countUsed(key) > countUsed(this.ofrendasKey)` already implies `key !== this.ofrendasKey`.
+    const activated = countUsed(key) > countUsed(this.ofrendasKey);
+    this.drawOfrendas();
+    if (activated) this.playSfx('ofrenda');
 
     this.renderPlatforms(alpha);
     this.market?.draw(this.run);
     this.renderBlocks(alpha);
-    if (this.level.veladora && veladoraUsed(this.run.lives, this.level.veladora) !== this.veladoraUsedDrawn) this.drawVeladora();
+    this.drawVeladora();
+    this.drawExit();
     this.renderBody(alpha);
     this.followBody(alpha);
     // GDD-UI-02: from the frame of a language change every text is drawn in the new language.

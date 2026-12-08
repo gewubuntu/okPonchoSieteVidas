@@ -108,8 +108,8 @@ test('GDD-WLD-04 saved hilos are faded and count from the start', async ({ page 
 });
 
 test('GDD-WLD-04 a saved hilo is painted at 35 percent opacity', async ({ page }) => {
-  // The fourth hilo (on the floor at column 6, blue 111 143 216), read three ways at its middle, which is plain colour, clear of the wraps, and
-  // not under a touch button (L-018): at full strength (nothing saved), gone (collected), and saved. Saved is 35 % of the first over the second.
+  // The fourth hilo (on the floor at column 6, blue #3F66B1 [63, 102, 177]), read three ways at its middle drawing pixel (12, 12), which is
+  // pure base thread colour on all 3 phases and not under a touch button (L-018): at full strength (nothing saved), gone (collected), and saved. Saved is 35 % of the first over the second.
   const spot = { x: 104, y: 216 };
   const readSpot = async () => {
     await api(page, () => {
@@ -125,7 +125,7 @@ test('GDD-WLD-04 a saved hilo is painted at 35 percent opacity', async ({ page }
   const buttons = (await api(page, () => window.__PONCHO__!.touch())).buttons;
   expect(buttons.some((b) => spot.x >= b.x && spot.x <= b.x + b.w && spot.y >= b.y && spot.y <= b.y + b.h)).toBe(false);
   const full = await readSpot();
-  expect(Math.hypot(full.r - 111, full.g - 143, full.b - 216)).toBeLessThan(40);
+  expect(Math.hypot(full.r - 63, full.g - 102, full.b - 177)).toBeLessThan(40);
   await walkOnto(page, FLOOR[3]!);
   const gone = await readSpot();
   // Now the same level with that hilo saved.

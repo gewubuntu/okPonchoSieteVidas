@@ -194,6 +194,49 @@ export const EXIT = { width: TILE, height: 3 * TILE } as const;
 export const VELADORA = { size: 12 } as const;
 
 /**
+ * GDD-ART-01, GDD-WLD-04, GDD-LIFE-03, GDD-WLD-05, GDD-PWR-05, GDD-WLD-03: the five shared gameplay prop sprite sheets under
+ * `assets/sprites/props/`, their frame sizes in game pixels (art px = frame * ART_SCALE), animation cadences in simulation steps,
+ * and exact measured reach past each prop's GDD box in game pixels (`scripts/art/props.test.mjs`, L-059, L-072, L-119). Each world
+ * art set (`desierto`, `mercado`, `sierra`) has 3 exit portal frames in `EXIT_LOOKS`.
+ */
+export const PROPS_ART = {
+  hilo: {
+    frame: { w: 12, h: 12 },
+    phaseSteps: 14,
+    staggerSteps: 4,
+    phases: 3,
+    colours: 5,
+    reach: { left: 0, right: 1.5, above: 0.5, below: 0 },
+  },
+  veladora: {
+    frame: { w: 16, h: 16 },
+    phaseSteps: 10,
+    phases: 3,
+    reach: { left: 0, right: 0, above: 1.5, below: 1.5 },
+  },
+  ofrenda: {
+    frame: { w: 24, h: 36 },
+    phaseSteps: 10,
+    litPhases: 3,
+    reach: { left: 1.5, right: 1.5, above: 0, below: 0 },
+  },
+  pinata: {
+    frame: { w: 20, h: 20 },
+    phaseSteps: 24,
+    staggerSteps: 6,
+    phases: 2,
+    reach: { left: 1.5, right: 1.5, above: 1.5, below: 0 },
+  },
+  exit: {
+    frame: { w: 32, h: 60 },
+    phaseSteps: 12,
+    phases: 3,
+    worlds: 3,
+    reach: { left: 6.5, right: 6.5, above: 11.5, below: 0 },
+  },
+} as const;
+
+/**
  * GDD-UI-04: the camera stands still while Poncho is inside a dead zone this many px wide, in the middle of the screen. Up and down: on
  * the ground it stands still while his feet are between screen y `bandTop` and `bandBottom` and pans at up to `panSpeed` px/s to the
  * nearer edge; in the air it goes up with him past `airTop`, and in a fall below `bandBottom` it moves at his fall speed plus `leadSpeed`
