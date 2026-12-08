@@ -85,6 +85,15 @@ export async function tapAt(page: Page, x: number, y: number, touch: boolean): P
   else await page.mouse.click(box.x + x * k, box.y + y * k);
 }
 
+/**
+ * GDD-PRG-02: a save with these settings (the rest read as the defaults), put in the browser's storage before the page loads, as a player's
+ * own earlier save would be; on every load of the page, a reload too. `{ movement: 'stick' }` starts with the slide stick (GDD-CTL-03,
+ * GDD-UI-02, the Movement row).
+ */
+export async function seedSettings(page: Page, settings: Record<string, string | number>): Promise<void> {
+  await page.addInitScript(([key, text]) => localStorage.setItem(key, text), ['poncho-siete-vidas', JSON.stringify({ version: 1, settings })] as const);
+}
+
 /** Starts the level the way the device does: Enter on a desktop, a tap off the menu rows on a phone. */
 export async function start(page: Page, isMobile: boolean, path = '/'): Promise<void> {
   await openGame(page, path);

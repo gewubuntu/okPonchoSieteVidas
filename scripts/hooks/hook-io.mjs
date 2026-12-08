@@ -68,8 +68,17 @@ export function projectRoot(input, fallback = '/', projectDir = process.env.CLAU
   return workspaceRoot(input, repoRoot) || projectDir || fallback;
 }
 
-/** Serialized stdout for a PreToolUse hook decision ('deny' | 'ask' | null to allow). */
-export function preToolOutput(input, decision, reason) {
+/** L-085: what every denied shell command's reason ends with, so the retry re-runs the parts the reason does not name. */
+export const NONE_RAN =
+  'None of this command ran: re-run every part of it (its edits, a file it writes such as a commit message, each step before the one named here), not only the part named here (L-085).';
+
+/** A hook's reason as the agent reads it: a denied shell command's ends with NONE_RAN; an ask, another tool's denial or no reason is as given. */
+export const reasonShown = (input, decision, reason) =>
+  decision === 'deny' && reason && shellCommand(input) !== null ? `${reason} ${NONE_RAN}` : reason;
+
+/** Serialized stdout for a PreToolUse hook decision ('deny' | 'ask' | null to allow); the reason goes out as `reasonShown` gives it. */
+export function preToolOutput(input, decision, given) {
+  const reason = reasonShown(input, decision, given);
   if (isAntigravity(input)) {
     if (!decision) return JSON.stringify({ decision: 'allow' });
     // In Antigravity, `force_ask` always prompts even when the user cached Always Allow for git/gh.

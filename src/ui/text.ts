@@ -24,6 +24,10 @@ export interface UiText {
   readonly layout: string;
   readonly standard: string;
   readonly mirrored: string;
+  /** GDD-CTL-03, GDD-UI-02: the Movement row's name and its two steps. */
+  readonly movement: string;
+  readonly buttons: string;
+  readonly stick: string;
   /** GDD-UI-02: the Screen shake row's name and its two steps. */
   readonly shake: string;
   readonly on: string;
@@ -73,6 +77,9 @@ export const TEXT: Record<Language, UiText> = {
     layout: 'Layout',
     standard: 'Standard',
     mirrored: 'Mirrored',
+    movement: 'Movement',
+    buttons: 'Buttons',
+    stick: 'Stick',
     shake: 'Screen shake',
     on: 'On',
     off: 'Off',
@@ -111,6 +118,9 @@ export const TEXT: Record<Language, UiText> = {
     layout: 'Disposición',
     standard: 'Estándar',
     mirrored: 'Invertida',
+    movement: 'Movimiento',
+    buttons: 'Botones',
+    stick: 'Stick',
     shake: 'Temblor de pantalla',
     on: 'Sí',
     off: 'No',
@@ -149,6 +159,9 @@ export const TEXT: Record<Language, UiText> = {
     layout: 'Anordnung',
     standard: 'Standard',
     mirrored: 'Gespiegelt',
+    movement: 'Bewegung',
+    buttons: 'Tasten',
+    stick: 'Stick',
     shake: 'Bildschirmwackeln',
     on: 'An',
     off: 'Aus',

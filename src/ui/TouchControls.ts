@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { BASE_WIDTH, TIPS } from '../config/tuning';
 import type { PlayerInput } from '../sim/movement';
-import type { ButtonOpacity, TouchLayout } from '../sim/settings';
+import type { ButtonOpacity, TouchLayout, TouchMovement } from '../sim/settings';
 import { dashedRect } from './dashed';
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
@@ -13,25 +13,8 @@ import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, touchInput,
 
 const IDLE_ALPHA = 0.35;
 const PRESSED_ALPHA = 0.75;
-const MODE_KEY = 'poncho.touchMode';
 /** Phaser's Graphics command for a line style (`Commands.LINE_STYLE` in Phaser's graphics module, not exported in its types). */
 const LINE_STYLE = 6;
-
-/** The player's choice survives a reload; storage can be blocked, so it is only a convenience (GDD-CTL-03). */
-const loadMode = (): TouchMode => {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'stick' ? 'stick' : 'buttons';
-  } catch {
-    return 'buttons';
-  }
-};
-const saveMode = (mode: TouchMode): void => {
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    // ignore: the choice just lasts until the page closes
-  }
-};
 
 export interface TouchDebug {
   visible: boolean;
@@ -71,7 +54,8 @@ export class TouchControls {
   private buttons: TouchButton[] = [];
   private pressed = new Set<TouchButtonId>();
   private drawnPressed: TouchButtonId[] = [];
-  private mode: TouchMode = loadMode();
+  /** GDD-CTL-03: the Movement row's step, buttons or the slide stick; the scene sets it from the settings every frame. */
+  private mode: TouchMode = 'buttons';
   private stick = 0;
   /** GDD-CTL-03: the Button opacity step, which scales every alpha `draw()` uses, and the outline alphas the last `draw()` used. */
   private opacity: ButtonOpacity = 'medium';
@@ -95,10 +79,6 @@ export class TouchControls {
   private hidden = false;
   /** GDD-CTL-03 "Touch zones": the fingers on the game's page, from the browser's pointer events, each with what it claimed where it went down. */
   private readonly fingers = new Fingers<FingerClaim>();
-  /** A finger went down on the mode switch: the next read flips the mode once, so a tap shorter than a frame flips it too. */
-  private pendingFlip = false;
-  /** GDD-UI-02: between `notePause()` and `holdBack()`. A tap on the mode switch then waits, and the resume drops it. */
-  private paused = false;
   /** GDD-UI-02: the fingers down when the pause began, which keep pressing after it, and the fingers that press nothing until they lift. */
   private downAtPause = new Set<string>();
   private readonly heldBack = new Set<string>();
@@ -127,7 +107,7 @@ export class TouchControls {
       if (t !== canvas && t !== canvas.parentElement && t !== document.body && t !== document.documentElement) return;
       const p = at(e);
       // No guard while the buttons are hidden (L-025): `read()` returns nothing then, and the title's close holds back every finger down
-      // and drops its latched taps and a tap on the mode switch (`holdBack`), so a finger that went down on the title presses nothing.
+      // and drops its latched taps (`holdBack`), so a finger that went down on the title presses nothing.
       const claim = claimFinger(this.buttons, p);
       this.fingers.down(e.pointerId, claim, p.x, p.y);
       // L-006: a tap that is over before the next read still counts for one step, for the button its place gave it. Left and right
@@ -140,7 +120,6 @@ export class TouchControls {
         if (side.has('left')) this.leftLatch.press();
         if (side.has('right')) this.rightLatch.press();
       }
-      if (claim === 'mode') this.pendingFlip = true;
     };
     const onMove = (e: PointerEvent) => {
       const p = at(e);
@@ -169,8 +148,7 @@ export class TouchControls {
     if (!this.enabled) return { move: 0, jumpHeld: false };
     const fingers = this.fingers.live;
     if (this.hidden) {
-      // GDD-UI-02: hidden buttons press nothing, their zones included, and a tap on the hidden mode switch flips nothing: the flip waits
-      // here, and the title's close drops it (`holdBack`, L-025).
+      // GDD-UI-02: hidden buttons press nothing, their zones included.
       if (this.pressed.size > 0 || this.stick !== 0) {
         this.pressed = new Set();
         this.stick = 0;
@@ -182,12 +160,6 @@ export class TouchControls {
     const keys = new Set(fingers.map((f) => f.key));
     for (const k of this.heldBack) if (!keys.has(k)) this.heldBack.delete(k);
     const active = fingers.filter((f) => !this.heldBack.has(f.key));
-    // A finger that went down on the mode switch flips the zone once. A finger that slid onto it from the stick, or that stays on it,
-    // does not. While paused the flip waits, and the resume drops it (`holdBack`).
-    if (this.pendingFlip && !this.paused) {
-      this.pendingFlip = false;
-      this.setMode(this.mode === 'stick' ? 'buttons' : 'stick');
-    }
     const { pressed, stick } = touchState(this.buttons, active);
     if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick) {
       this.pressed = pressed;
@@ -205,20 +177,17 @@ export class TouchControls {
 
   /** GDD-UI-02: the game pauses. A finger down now, pressing or steering before the pause, keeps doing so after it. */
   notePause(): void {
-    this.paused = true;
     this.downAtPause = new Set(this.liveFingers().map((f) => f.key));
   }
 
   /**
    * GDD-UI-02: the level goes on after a pause, or starts from the title screen. A finger that went down meanwhile (the tap that
    * resumed, on a button, the Resume row or anywhere) is no game press: no button or stick reads it until it lifts, and the
-   * taps latched meanwhile are spent, a tap on the mode switch too.
+   * taps latched meanwhile are spent.
    */
   holdBack(): void {
     for (const f of this.liveFingers()) if (!this.downAtPause.has(f.key)) this.heldBack.add(f.key);
     this.downAtPause = new Set();
-    this.paused = false;
-    this.pendingFlip = false;
     this.consume();
   }
 
@@ -311,6 +280,13 @@ export class TouchControls {
     if (this.enabled) this.relayout(); // without touch there are no buttons to lay out
   }
 
+  /** GDD-CTL-03, GDD-UI-02: the Movement, the left and right buttons or the slide stick; the buttons are laid out again when it changes. */
+  setMovement(mode: TouchMovement): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    if (this.enabled) this.relayout(); // without touch there are no buttons to lay out
+  }
+
   /** GDD-CTL-03: the safe-area insets the buttons were last laid out with (none without touch), for what else keeps clear of a notch (the player chip, GDD-UI-06). */
   safeInsets(): Insets {
     return this.insets;
@@ -324,12 +300,6 @@ export class TouchControls {
     const insets = canvasInsets(readSafeRect(), this.scene.game.canvas.getBoundingClientRect());
     if (sameInsets(insets, this.insets)) return;
     this.insets = insets;
-    this.relayout();
-  }
-
-  private setMode(mode: TouchMode): void {
-    this.mode = mode;
-    saveMode(mode);
     this.relayout();
   }
 
@@ -376,7 +346,6 @@ export class TouchControls {
       if (b.id === 'left') this.gfx.fillTriangle(cx - r, cy, cx + r, cy - r, cx + r, cy + r);
       else if (b.id === 'right') this.gfx.fillTriangle(cx + r, cy, cx - r, cy - r, cx - r, cy + r);
       else if (b.id === 'stick') this.drawStick(b);
-      else if (b.id === 'mode') this.drawModeIcon(b);
       else if (b.id === 'claw') this.drawClawIcon(b, down);
       else if (b.id === 'fuego') this.drawFuegoIcon(b, down);
       else if (b.id === 'pause') this.drawPauseIcon(b, down);
@@ -424,20 +393,5 @@ export class TouchControls {
     const r = b.w * 0.28;
     this.line(2, down ? 0xe8a33d : 0xfff3dc, this.a(down ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
     for (const dx of [-r * 0.7, 0, r * 0.7]) this.gfx.lineBetween(cx + dx - r * 0.4, cy - r, cx + dx + r * 0.4, cy + r);
-  }
-
-  /** The switch shows what a tap changes to: the stick's groove while on buttons, a pair of triangles while on the stick. */
-  private drawModeIcon(b: TouchButton): void {
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
-    const r = b.w * 0.14;
-    this.fill(0xfff3dc, this.a(IDLE_ALPHA + 0.25));
-    if (this.mode === 'buttons') {
-      this.gfx.fillRect(cx - b.w * 0.3, cy - 1, b.w * 0.6, 2);
-      this.gfx.fillCircle(cx, cy, r);
-    } else {
-      this.gfx.fillTriangle(cx - 2, cy, cx - 2 - r * 2, cy - r, cx - 2 - r * 2, cy + r);
-      this.gfx.fillTriangle(cx + 2, cy, cx + 2 + r * 2, cy - r, cx + 2 + r * 2, cy + r);
-    }
   }
 }

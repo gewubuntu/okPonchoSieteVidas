@@ -33,18 +33,41 @@ test('GDD-CTL-03 touch: buttons idle, then right and jump held', async ({ page, 
 
 test('GDD-CTL-03 touch: slide stick idle, then pushed right with jump held', async ({ page, isMobile }, info) => {
   if (!isMobile) return; // no touch buttons on the desktop
-  await boot(page);
+  // Started, and the Movement row set to Stick, by touch as a phone player does (L-045): the pause button, the pause menu's Settings row,
+  // the row's right half, Back (two taps on the down arrow bring it into view) and the pause button again to resume.
+  await start(page, isMobile, '/?level=sandbox');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
+  const tap = async (x: number, y: number) => {
+    const box = (await page.locator('canvas').boundingBox())!;
+    const k = box.width / 480;
+    await page.touchscreen.tap(box.x + x * k, box.y + y * k);
+  };
   const at = async (id: string, fx = 0.5, fy = 0.5) => {
     const btn = (await page.evaluate(() => window.__PONCHO__!.touch())).buttons.find((x) => x.id === id)!;
     const box = (await page.locator('canvas').boundingBox())!;
     const k = box.width / 480;
     return { x: box.x + (btn.x + btn.w * fx) * k, y: box.y + (btn.y + btn.h * fy) * k };
   };
-  const sw = await at('mode');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...sw, id: 9 }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const pause = (await page.evaluate(() => window.__PONCHO__!.touch())).buttons.find((x) => x.id === 'pause')!;
+  await tap(pause.x + pause.w / 2, pause.y + pause.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  const settings = (await page.evaluate(() => window.__PONCHO__!.pauseMenu())).find((x) => x.item === 'settings')!;
+  await tap(settings.x + settings.w / 2, settings.y + settings.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  const row = (await page.evaluate(() => window.__PONCHO__!.settingsMenu())).find((x) => x.item === 'movement')!;
+  await tap(row.x + row.w * 0.75, row.y + row.h / 2);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  const down = (await page.evaluate(() => window.__PONCHO__!.settingsScroll())).arrows.find((a) => a.dir === 'below')!;
+  await tap(down.tap.x + down.tap.w / 2, down.tap.y + down.tap.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'shake');
+  await tap(down.tap.x + down.tap.w / 2, down.tap.y + down.tap.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'back');
+  const back = (await page.evaluate(() => window.__PONCHO__!.settingsMenu())).find((x) => x.item === 'back')!;
+  await tap(back.x + back.w / 2, back.y + back.h / 2);
+  await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.pauseDrawn().menu.shown);
+  await tap(pause.x + pause.w / 2, pause.y + pause.h / 2);
+  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
   await shot(page, info, 'touch-stick-idle');
   await page.evaluate(() => window.__PONCHO__!.teleport(290, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);

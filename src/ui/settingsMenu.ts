@@ -22,8 +22,8 @@ export interface VolumeBar {
 }
 
 /**
- * Seven rows, "Master volume", "Effects volume", "Language", "Button opacity", "Layout", "Screen shake" and "Back", centred, the first's top at SETTINGS_MENU.top and each next
- * directly below, growing like the pause menu's rows so none is under TOUCH.minCssPx tall on the player's screen. All seven, at the
+ * One row for each of `SETTINGS_ROWS`, eight: "Master volume", "Effects volume", "Language", "Button opacity", "Layout", "Movement", "Screen shake" and "Back", centred, the first's top at SETTINGS_MENU.top and each next
+ * directly below, growing like the pause menu's rows so none is under TOUCH.minCssPx tall on the player's screen. All eight, at the
  * places they have with the list at its top: `shownSettingsRows` (settingsScroll.ts) picks the ones the screen shows.
  */
 export function layoutSettingsMenu(cssPerVirtualPx: number): SettingsMenuRow[] {
@@ -53,5 +53,5 @@ export function volumeBars(row: SettingsMenuRow, value: number): VolumeBar[] {
   return Array.from({ length: VOLUME.steps }, (_, i) => ({ x: left + i * (barWidth + barGap), y, w: barWidth, h: barHeight, filled: i < value }));
 }
 
-/** GDD-UI-02, GDD-CTL-03: the middle x of the language's name or the Button opacity step's name, where a volume row's bars are (the middle of their span). */
+/** GDD-UI-02, GDD-CTL-03: the middle x of the language's name or a steps row's step name (Button opacity, Layout, Movement, Screen shake), where a volume row's bars are (the middle of their span). */
 export const languageValueX = (row: SettingsMenuRow): number => row.x + row.w - SETTINGS_MENU.barsInset - barsSpan() / 2;

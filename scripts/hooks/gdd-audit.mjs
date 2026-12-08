@@ -138,14 +138,14 @@ export function auditProblem(command, diff, version, audited, mark, auditedMark)
     return (
       `L-094: docs/GDD.md was edited after the last local GDD audit of GDD ${version} was launched, so that audit did not read the text this commit holds. ` +
       'Launch it again, or continue the same auditor with a SendMessage whose message begins "local GDD audit" and names the sentences changed since (in Antigravity, launch it again); fix what it finds and have it read those fixes too, then commit. ' +
-      'If this command only names a commit and makes none (a search, a comment), run it without the word. None of this command ran: re-run every part of it.'
+      'If this command only names a commit and makes none (a search, a comment), run it without the word.'
     );
   }
   return (
     `L-097: this commit changes a status line, the version or the changelog of docs/GDD.md, and no local GDD audit has been launched for GDD ${version ?? '(no version found)'}` +
     (audited ? ` (the last one was for ${audited})` : '') +
     '. Launch the pr-reviewer subagent (or, where the session lacks it, a general-purpose / self agent told to follow .claude/agents/pr-reviewer.md or .agents/agents/pr-reviewer.md) with a prompt that begins "local GDD audit" in place of a PR number (harness-gdd-update step 6), give it the user\'s words for each decision and the IDs and terms hunted, fix what it finds, then commit. ' +
-    'If this command only names a commit and makes none (a search, a comment), launch the audit or run it without the word. None of this command ran: re-run every part of it.'
+    'If this command only names a commit and makes none (a search, a comment), launch the audit or run it without the word.'
   );
 }
 

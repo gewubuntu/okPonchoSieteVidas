@@ -1,10 +1,10 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot } from './helpers';
+import { boot, seedSettings } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
 /** Where the centre of a touch button is on the page, in CSS px. */
-async function buttonAt(page: Page, id: 'left' | 'right' | 'jump' | 'claw' | 'stick' | 'mode' | 'pause') {
+async function buttonAt(page: Page, id: 'left' | 'right' | 'jump' | 'claw' | 'stick' | 'pause') {
   const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === id)!;
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480; // CSS px per virtual px
@@ -19,14 +19,14 @@ test('GDD-CTL-03 touch buttons show on a touch device and not on a desktop', asy
   await boot(page);
   const touch = await api(page, () => window.__PONCHO__!.touch());
   expect(touch.visible).toBe(isMobile);
-  expect(new Set(touch.buttons.map((b) => b.id))).toEqual(new Set(isMobile ? ['left', 'right', 'jump', 'claw', 'mode', 'pause'] : []));
-  expect(touch.buttons).toHaveLength(isMobile ? 6 : 0);
+  expect(new Set(touch.buttons.map((b) => b.id))).toEqual(new Set(isMobile ? ['left', 'right', 'jump', 'claw', 'pause'] : []));
+  expect(touch.buttons).toHaveLength(isMobile ? 5 : 0);
 });
 
 test('GDD-CTL-03 every touch button is at least 48 CSS px on screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await boot(page);
-  for (const id of ['left', 'right', 'jump', 'claw', 'mode', 'pause'] as const) {
+  for (const id of ['left', 'right', 'jump', 'claw', 'pause'] as const) {
     const b = await buttonAt(page, id);
     expect(b.widthCss).toBeGreaterThanOrEqual(48);
     expect(b.heightCss).toBeGreaterThanOrEqual(48);
@@ -121,40 +121,19 @@ test('GDD-CTL-03 the buttons are laid out again, and stay at least 48 CSS px, wh
   const before = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'left')!.w;
   await page.setViewportSize({ width: 360, height: 200 }); // a very small landscape screen
   await page.waitForFunction((w) => window.__PONCHO__!.touch().buttons.find((b) => b.id === 'left')!.w > w, before);
-  for (const id of ['left', 'right', 'jump', 'claw', 'mode', 'pause'] as const) {
+  for (const id of ['left', 'right', 'jump', 'claw', 'pause'] as const) {
     const b = await buttonAt(page, id);
     expect(b.widthCss).toBeGreaterThanOrEqual(48);
     expect(b.heightCss).toBeGreaterThanOrEqual(48);
   }
 });
 
-/** Taps the mode switch with a real touch and waits for the zone to change. */
-async function switchTo(page: Page, cdp: CDPSession, mode: 'buttons' | 'stick') {
-  const sw = await buttonAt(page, 'mode');
-  await fingers(cdp, 'touchStart', [{ x: sw.x, y: sw.y, id: 9 }]);
-  await fingers(cdp, 'touchEnd', []);
-  await page.waitForFunction((m) => window.__PONCHO__!.touch().mode === m, mode);
-}
-
-test('GDD-CTL-03 the mode switch swaps the buttons for the slide stick and back, and the choice survives a reload', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'touch device only');
-  await boot(page);
-  const cdp = await page.context().newCDPSession(page);
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('buttons');
-  await switchTo(page, cdp, 'stick');
-  expect(new Set((await api(page, () => window.__PONCHO__!.touch())).buttons.map((b) => b.id))).toEqual(new Set(['stick', 'jump', 'claw', 'mode', 'pause']));
-  await page.reload();
-  await boot(page);
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('stick');
-  await switchTo(page, cdp, 'buttons');
-  expect(new Set((await api(page, () => window.__PONCHO__!.touch())).buttons.map((b) => b.id))).toEqual(new Set(['left', 'right', 'jump', 'claw', 'mode', 'pause']));
-});
-
 test('GDD-CTL-03 sliding the finger right of the stick centre runs right, slower near the centre than at the end', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
-  await switchTo(page, cdp, 'stick');
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const track = await buttonAt(page, 'stick');
   let finger = 1;
   const speedAt = async (frac: number, steers = true) => {
@@ -197,26 +176,6 @@ test('GDD-CTL-03 sliding the finger right of the stick centre runs right, slower
   expect(await speedAt(-1)).toBeCloseTo(-120, 0);
 });
 
-test('GDD-CTL-03 a finger that slides from the stick onto the mode switch does not flip the mode', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'touch device only');
-  await boot(page);
-  const cdp = await page.context().newCDPSession(page);
-  await switchTo(page, cdp, 'stick');
-  const track = await buttonAt(page, 'stick');
-  const sw = await buttonAt(page, 'mode');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: track.x, y: track.y, id: 1 }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sw.x, y: sw.y, id: 1 }] });
-  await page.waitForTimeout(300);
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('stick');
-  await fingers(cdp, 'touchEnd', []);
-  // and a finger that stays on the switch flips it once, not every frame
-  await fingers(cdp, 'touchStart', [{ x: sw.x, y: sw.y, id: 2 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'buttons');
-  await page.waitForTimeout(300);
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('buttons');
-  await fingers(cdp, 'touchEnd', []);
-});
-
 // GDD-CTL-03 safe-area insets
 
 /** Makes the browser report these safe-area insets (CSS px) as `env(safe-area-inset-*)`; `{}` clears them. */
@@ -241,7 +200,6 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   expect(at('left')).toMatchObject({ x: 6, y: 209, w: 40, h: 40 });
   expect(at('right')).toMatchObject({ x: 50, y: 209, w: 40, h: 40 });
   expect(at('claw')).toMatchObject({ x: 374, y: 209, w: 40, h: 40 });
-  expect(at('mode')).toMatchObject({ x: 6, y: 165, w: 40, h: 40 });
   expect(at('pause')).toMatchObject({ x: 440, y: 6, w: 34, h: 34 });
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground, as the two-finger test
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
@@ -274,7 +232,7 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
     const t = window.__PONCHO__!.touch();
     return t.insets.left === 24 && t.buttons.find((b) => b.id === 'left')!.x === 30;
   });
-  expect([(await box('mode')).x, (await box('claw')).x, (await box('jump')).x]).toEqual([30, 374, 418]);
+  expect([(await box('right')).x, (await box('claw')).x, (await box('jump')).x]).toEqual([74, 374, 418]);
 
   await insetsTo(cdp, { right: 40 });
   // L-033: from the first frame the moved buttons show, the hilo counter already ends 6 px left of the moved pause button (GDD-UI-01).

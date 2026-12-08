@@ -7,9 +7,11 @@ import {
   enqueueReminder,
   hookCwd,
   isAntigravity,
+  NONE_RAN,
   postToolOutput,
   preToolOutput,
   projectRoot,
+  reasonShown,
   reminderFile,
   shellCommand,
   subagentLaunches,
@@ -103,7 +105,7 @@ describe('hook-io adapter (Claude Code and Antigravity)', () => {
     const agy = { toolCall: { name: 'run_command', args: { CommandLine: 'git push' } } };
     expect(preToolOutput(claude, null, null)).toBe('');
     expect(JSON.parse(preToolOutput(claude, 'deny', 'bad'))).toEqual({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'bad' },
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bad ${NONE_RAN}` },
     });
     expect(JSON.parse(preToolOutput(claude, 'ask', 'check'))).toEqual({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'check' },
@@ -111,6 +113,26 @@ describe('hook-io adapter (Claude Code and Antigravity)', () => {
     expect(JSON.parse(preToolOutput(agy, null, null))).toEqual({ decision: 'allow' });
     expect(JSON.parse(preToolOutput(agy, 'ask', 'check'))).toEqual({ decision: 'force_ask', reason: 'check' });
     expect(JSON.parse(preToolOutput(agy, 'deny', ''))).toEqual({ decision: 'deny' });
+  });
+
+  it('L-085 ends a denied shell command with the sentence that none of it ran, on both platforms', () => {
+    const claude = { tool_name: 'Bash', tool_input: { command: 'cat > msg <<EOF\nx\nEOF\nnode scripts/check.mjs && git commit -F msg' } };
+    const agy = { toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m x' } } };
+    expect(NONE_RAN).toMatch(/^None of this command ran: re-run every part of it .*\(L-085\)\.$/);
+    expect(reasonShown(claude, 'deny', 'no audit')).toBe(`no audit ${NONE_RAN}`);
+    expect(JSON.parse(preToolOutput(agy, 'deny', 'no audit'))).toEqual({ decision: 'deny', reason: `no audit ${NONE_RAN}` });
+  });
+
+  it('L-085 leaves an ask as given: the command runs whole once the user allows it', () => {
+    expect(reasonShown({ tool_name: 'Bash', tool_input: { command: 'git push' } }, 'ask', 'main moved')).toBe('main moved');
+  });
+
+  it('L-085 leaves a denial of a tool that is no shell command as given: an Agent launch has no other parts', () => {
+    expect(reasonShown({ tool_name: 'Agent', tool_input: { subagent_type: 'implementer', prompt: 'x' } }, 'deny', 'no plan')).toBe('no plan');
+  });
+
+  it('L-085 leaves a denial with no reason without one', () => {
+    expect(reasonShown({ tool_name: 'Bash', tool_input: { command: 'git push' } }, 'deny', '')).toBe('');
   });
 
   it('queues and drains Antigravity PostToolUse reminders once per conversation, filtering bad items, bounding size, and never throwing on write failure', () => {

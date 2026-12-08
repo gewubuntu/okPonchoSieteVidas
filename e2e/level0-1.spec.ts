@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt, resultsRowCentre, waitForResults } from './helpers';
+import { boot, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
 
 // GDD-WLD-06: level 0-1, its camera (GDD-UI-04), its exit and the level clear screen (GDD-WLD-03, GDD-UI-02), its veladora
 // (GDD-LIFE-03), and the clear screen leading on to 1-1 (GDD-WLD-07). These open the game at "/", which plays 0-1; every other
@@ -220,23 +220,14 @@ test('GDD-UI-02 a tap on the Next level row starts 1-1', async ({ page, isMobile
 const touch = (cdp: CDPSession, type: 'touchStart' | 'touchEnd', at?: { x: number; y: number }) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ id: 1, ...at }] : [] });
 
-/** Switches the left thumb zone to the slide stick with a tap on the mode switch. */
-async function stickMode(page: Page, cdp: CDPSession): Promise<void> {
-  const sw = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'mode')!;
-  const box = (await page.locator('canvas').boundingBox())!;
-  const k = box.width / 480;
-  await touch(cdp, 'touchStart', { x: box.x + (sw.x + sw.w / 2) * k, y: box.y + (sw.y + sw.h / 2) * k });
-  await touch(cdp, 'touchEnd');
-  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-}
-
 for (const mode of ['buttons', 'stick'] as const) {
   // L-032: the Next level row (x 160 to 240 of it) is inside the move zone the slide stick reads (GDD-CTL-03).
   test(`GDD-UI-02 a finger held on the Next level row into 1-1 does not move or jump him, in ${mode} mode`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'touch device only');
+    if (mode === 'stick') await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
     await atExit(page);
     const cdp: CDPSession = await page.context().newCDPSession(page);
-    if (mode === 'stick') await stickMode(page, cdp);
+    await page.waitForFunction((m) => window.__PONCHO__!.touch().mode === m, mode);
     await afterLockout(page);
     // On the row's left end, in the stick's zone and left of its track's middle.
     const row = (await api(page, () => window.__PONCHO__!.resultsMenu())).find((r) => r.item === 'next')!;

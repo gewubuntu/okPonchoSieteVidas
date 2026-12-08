@@ -428,7 +428,7 @@ export interface PonchoDebug {
   /**
    * The settings screen as drawn (GDD-UI-02): whether it is shown, its title and its prompt line ("Turn your device sideways"
    * upright, empty otherwise), the menu it was opened from, its rows (the label, the bars drawn filled for a volume row, the language
-   * name for the Language row, the step's name for the Button opacity, Layout and Screen shake rows, null for Back, and the colour; for those four rows also the x of the name, in game px) and the row
+   * name for the Language row, the step's name for the Button opacity, Layout, Movement and Screen shake rows, null for Back, and the colour; for those five rows also the x of the name, in game px) and the row
    * the chosen look is on. The rows are empty and `chosen` null while it is hidden or upright.
    */
   settingsDrawn(): {
@@ -436,7 +436,15 @@ export interface PonchoDebug {
     title: string;
     prompt: string;
     from: 'pause' | 'title' | null;
-    rows: { item: SettingsRow; label: string; value: number | string | null; color: string; valueX?: number }[];
+    rows: {
+      item: SettingsRow;
+      label: string;
+      value: number | string | null;
+      color: string;
+      valueX?: number;
+      /** The Movement row only: its value text's own middle y, in game px like `valueX`. */
+      valueY?: number;
+    }[];
     chosen: SettingsRow | null;
   };
   /** The settings screen's rows shown now, each at its shown place in game px, for tapping them: a row scrolled out of the list is not there (GDD-UI-02). */
@@ -447,7 +455,7 @@ export interface PonchoDebug {
    * and the rows whose name is drawn. `arrows` is empty while the screen is hidden or upright, or when all the rows fit.
    */
   settingsScroll(): { first: number; fit: number; arrows: ScrollArrow[]; labels: SettingsRow[] };
-  /** The volumes, the language, the Button opacity, the Layout and the Screen shake in use now (GDD-UI-02, GDD-AUD-01, GDD-CTL-03). */
+  /** The volumes, the language, the Button opacity, the Layout, the Movement and the Screen shake in use now (GDD-UI-02, GDD-AUD-01, GDD-CTL-03). */
   settings(): Settings;
   /** Whether the tutorial 0-1 has been started, in the browser's save or in this visit (GDD-UI-02, GDD-PRG-02). */
   tutorialPlayed(): boolean;
@@ -1076,6 +1084,7 @@ export class PlayScene extends Phaser.Scene {
   private settingsLanguageValue!: Phaser.GameObjects.Text;
   private settingsOpacityValue!: Phaser.GameObjects.Text;
   private settingsLayoutValue!: Phaser.GameObjects.Text;
+  private settingsMovementValue!: Phaser.GameObjects.Text;
   private settingsShakeValue!: Phaser.GameObjects.Text;
   private settingsBars!: Phaser.GameObjects.Graphics;
   private settingsMarker!: Phaser.GameObjects.Text;
@@ -1599,23 +1608,26 @@ export class PlayScene extends Phaser.Scene {
       language: this.add.text(0, 0, 'Language', menuStyle).setOrigin(0, 0.5),
       buttonOpacity: this.add.text(0, 0, 'Button opacity', menuStyle).setOrigin(0, 0.5),
       layout: this.add.text(0, 0, 'Layout', menuStyle).setOrigin(0, 0.5),
+      movement: this.add.text(0, 0, 'Movement', menuStyle).setOrigin(0, 0.5),
       shake: this.add.text(0, 0, 'Screen shake', menuStyle).setOrigin(0, 0.5),
       back: this.add.text(0, 0, 'Back', menuStyle).setOrigin(0.5),
     };
-    // "<" and ">" for the two volume rows, the language row, the Button opacity row, the Layout row and the Screen shake row, left then right, row by row.
-    this.settingsArrows = ['<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>'].map((c) => this.add.text(0, 0, c, menuStyle).setOrigin(0.5));
+    // "<" and ">" for the two volume rows, the language row, the Button opacity row, the Layout row, the Movement row and the Screen shake row, left then right, row by row.
+    this.settingsArrows = ['<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>'].map((c) => this.add.text(0, 0, c, menuStyle).setOrigin(0.5));
     // GDD-UI-02: the chosen language's own name, where a volume row's bars are.
     this.settingsLanguageValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
     // GDD-CTL-03: the Button opacity step's name, in the same place.
     this.settingsOpacityValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
     // GDD-CTL-03: the Layout step's name, in the same place.
     this.settingsLayoutValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    // GDD-CTL-03, GDD-UI-02: the Movement step's name (Buttons or Stick), in the same place.
+    this.settingsMovementValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
     // GDD-UI-02: the Screen shake step's name (On or Off), in the same place.
     this.settingsShakeValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
     this.settingsBars = this.add.graphics();
     this.settingsMarker = this.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
     this.settingsScreen = this.add
-      .container(0, 0, [this.settingsVeil, this.settingsTitle, this.settingsPrompt, ...Object.values(this.settingsLabels), ...this.settingsArrows, this.settingsLanguageValue, this.settingsOpacityValue, this.settingsLayoutValue, this.settingsShakeValue, this.settingsBars, this.settingsMarker])
+      .container(0, 0, [this.settingsVeil, this.settingsTitle, this.settingsPrompt, ...Object.values(this.settingsLabels), ...this.settingsArrows, this.settingsLanguageValue, this.settingsOpacityValue, this.settingsLayoutValue, this.settingsMovementValue, this.settingsShakeValue, this.settingsBars, this.settingsMarker])
       .setScrollFactor(0)
       .setDepth(9.5)
       .setVisible(false);
@@ -3252,8 +3264,9 @@ export class PlayScene extends Phaser.Scene {
     const languageChanged = () => this.settings.language !== settingsBefore.language;
     const opacityChanged = () => this.settings.buttonOpacity !== settingsBefore.buttonOpacity;
     const layoutChanged = () => this.settings.layout !== settingsBefore.layout;
+    const movementChanged = () => this.settings.movement !== settingsBefore.movement;
     const shakeChanged = () => this.settings.shake !== settingsBefore.shake;
-    const settingsChanged = () => volumeChanged() || languageChanged() || opacityChanged() || layoutChanged() || shakeChanged();
+    const settingsChanged = () => volumeChanged() || languageChanged() || opacityChanged() || layoutChanged() || movementChanged() || shakeChanged();
 
     if (CHAIN_FEATURES) this.syncActiveWalletSave();
 
@@ -3345,7 +3358,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     // GDD-PRG-02: a change is saved at once. GDD-UI-02: a volume change plays the jump sound at the new volume, so the player hears
-    // it, and a language, Button opacity, Layout or Screen shake change plays nothing; a setting already at its end changes nothing, so nothing is saved or played.
+    // it, and a language, Button opacity, Layout, Movement or Screen shake change plays nothing; a setting already at its end changes nothing, so nothing is saved or played.
     if (settingsChanged()) this.writeSettings();
     if (volumeChanged()) this.playSfx('jump');
 
@@ -3406,6 +3419,8 @@ export class PlayScene extends Phaser.Scene {
     this.touch.setOpacity(this.settings.buttonOpacity);
     // GDD-CTL-03: and laid out at the Layout in use from this frame.
     this.touch.setLayout(this.settings.layout);
+    // GDD-CTL-03, GDD-UI-02: with the left and right buttons or the slide stick, as the Movement in use from this frame says.
+    this.touch.setMovement(this.settings.movement);
     this.drawGameOver();
     this.drawClear();
     this.drawTip();
@@ -3604,6 +3619,7 @@ export class PlayScene extends Phaser.Scene {
     this.settingsLabels.language.setText(t.language);
     this.settingsLabels.buttonOpacity.setText(t.buttonOpacity);
     this.settingsLabels.layout.setText(t.layout);
+    this.settingsLabels.movement.setText(t.movement);
     this.settingsLabels.shake.setText(t.shake);
     this.settingsLabels.back.setText(t.back);
     this.gameOverSubtitle.setText(t.gameOver);
@@ -3819,8 +3835,8 @@ export class PlayScene extends Phaser.Scene {
   /**
    * GDD-UI-02: the settings screen, open from the pause menu or the title menu. Sideways it shows the rows that fit, the chosen one
    * pale and the others grey; a volume row has "<" and ">" and its bars, the Language row "<" and ">" and the language's own name
-   * where the bars would be, the Button opacity, Layout and Screen shake rows "<" and ">" and the step's name there (GDD-CTL-03), Back a ">" in front of it when chosen.
-   * Where not all seven fit the list scrolls by whole rows, just far enough to show the chosen one, with a triangle on the title's line
+   * where the bars would be, the Button opacity, Layout, Movement and Screen shake rows "<" and ">" and the step's name there (GDD-CTL-03), Back a ">" in front of it when chosen.
+   * Where not all eight fit (on every screen) the list scrolls by whole rows, just far enough to show the chosen one, with a triangle on the title's line
    * while rows are hidden below (at the right) or above (at the left). Upright the rows and arrows
    * are hidden and the prompt asks to turn the device sideways; the chosen row and the scroll are kept. The rows follow the window.
    */
@@ -3849,6 +3865,7 @@ export class PlayScene extends Phaser.Scene {
     this.settingsLanguageValue.setVisible(false);
     this.settingsOpacityValue.setVisible(false);
     this.settingsLayoutValue.setVisible(false);
+    this.settingsMovementValue.setVisible(false);
     this.settingsShakeValue.setVisible(false);
     this.settingsArrows.forEach((a) => a.setVisible(false));
     Object.values(this.settingsLabels).forEach((l) => l.setVisible(false));
@@ -3891,6 +3908,15 @@ export class PlayScene extends Phaser.Scene {
         const name = TEXT[this.settings.language][this.settings.layout];
         this.settingsLayoutValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
         if (show) painted.push({ item: r.item, label: label.text, value: name, color: colour, valueX: this.settingsLayoutValue.x });
+        continue;
+      }
+      if (r.item === 'movement') {
+        const name = TEXT[this.settings.language][this.settings.movement];
+        const value = this.settingsMovementValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
+        // L-010: this row is reported from what its text object holds, not from what was handed to it (the other steps rows are older code
+        // and still report their variables).
+        const drawn = value.style.color;
+        if (value.visible) painted.push({ item: r.item, label: label.text, value: value.text, color: typeof drawn === 'string' ? drawn : '', valueX: value.x, valueY: value.y });
         continue;
       }
       if (r.item === 'shake') {

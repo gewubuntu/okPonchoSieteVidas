@@ -9,8 +9,8 @@ const settingsDrawn = (page: Page) => api(page, () => window.__PONCHO__!.setting
 const SAVE_KEY = 'poncho-siete-vidas';
 
 /** A save in the browser's storage, before the page loads (it is written again on a reload, so tests that reload do not use it). */
-const seed = (page: Page, language: string) =>
-  page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, `{"version":1,"settings":{"master":10,"effects":10,"language":"${language}"},"progress":{"tutorialPlayed":false}}`]);
+const seed = (page: Page, language: string, movement = 'buttons') =>
+  page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, `{"version":1,"settings":{"master":10,"effects":10,"language":"${language}","movement":"${movement}"},"progress":{"tutorialPlayed":false}}`]);
 
 /** A bare browser key event, like the settings specs, so the phone project takes the same path as the desktop one. */
 const KEYS = { Escape: 27, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 } as const;
@@ -58,8 +58,8 @@ async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchE
 }
 const languageRow = async (page: Page) => (await api(page, () => window.__PONCHO__!.settingsMenu())).find((r) => r.item === 'language')!;
 
-/** A landscape phone shows six of the seven rows (Back is scrolled out of sight at the top of the list); a desktop shows all seven (GDD-UI-02, "Scrolling"). */
-const shownRows = <T>(rows: T[], isMobile: boolean): T[] => (isMobile ? rows.slice(0, 6) : rows);
+/** A landscape phone shows six of the eight rows and a desktop seven, the rest scrolled out of sight at the top of the list (GDD-UI-02, "Scrolling"). */
+const shownRows = <T>(rows: T[], isMobile: boolean): T[] => rows.slice(0, isMobile ? 6 : 7);
 
 test('GDD-UI-02 the Language row switches every settings text at once', async ({ page, isMobile }) => {
   await openGame(page);
@@ -68,21 +68,23 @@ test('GDD-UI-02 the Language row switches every settings text at once', async ({
   await change(page, 'ArrowRight', 'es');
   const es = await settingsDrawn(page);
   expect(es.title).toBe('Configuración');
-  expect(es.rows.map((r) => r.label)).toEqual(shownRows(['Volumen general', 'Volumen de efectos', 'Idioma', 'Opacidad de botones', 'Disposición', 'Temblor de pantalla', 'Volver'], isMobile));
+  expect(es.rows.map((r) => r.label)).toEqual(shownRows(['Volumen general', 'Volumen de efectos', 'Idioma', 'Opacidad de botones', 'Disposición', 'Movimiento', 'Temblor de pantalla', 'Volver'], isMobile));
   expect(es.rows[2]).toMatchObject({ item: 'language', value: 'Español' });
   expect(es.rows[3]).toMatchObject({ item: 'buttonOpacity', value: 'Media', valueX: 316 });
   expect(es.rows[4]).toMatchObject({ item: 'layout', label: 'Disposición', value: 'Estándar', valueX: 316 });
-  expect(es.rows[5]).toMatchObject({ item: 'shake', label: 'Temblor de pantalla', value: 'Sí', valueX: 316 });
+  expect(es.rows[5]).toMatchObject({ item: 'movement', label: 'Movimiento', value: 'Botones', valueX: 316 });
+  if (!isMobile) expect(es.rows[6]).toMatchObject({ item: 'shake', label: 'Temblor de pantalla', value: 'Sí', valueX: 316 });
   // The name stands where a volume row's bars are: the middle of the 68 px span that ends 20 px inside a row at x 110 and 260 wide.
   expect(es.rows[2]!.valueX).toBe(316);
   expect(es.chosen).toBe('language');
   await change(page, 'ArrowRight', 'de');
   const de = await settingsDrawn(page);
   expect(de.title).toBe('Einstellungen');
-  expect(de.rows.map((r) => r.label)).toEqual(shownRows(['Gesamtlautstärke', 'Effektlautstärke', 'Sprache', 'Tastendeckkraft', 'Anordnung', 'Bildschirmwackeln', 'Zurück'], isMobile));
+  expect(de.rows.map((r) => r.label)).toEqual(shownRows(['Gesamtlautstärke', 'Effektlautstärke', 'Sprache', 'Tastendeckkraft', 'Anordnung', 'Bewegung', 'Bildschirmwackeln', 'Zurück'], isMobile));
   expect(de.rows[3]).toMatchObject({ item: 'buttonOpacity', value: 'Mittel' });
   expect(de.rows[4]).toMatchObject({ item: 'layout', label: 'Anordnung', value: 'Standard', valueX: 316 });
-  expect(de.rows[5]).toMatchObject({ item: 'shake', label: 'Bildschirmwackeln', value: 'An', valueX: 316 });
+  expect(de.rows[5]).toMatchObject({ item: 'movement', label: 'Bewegung', value: 'Tasten', valueX: 316 });
+  if (!isMobile) expect(de.rows[6]).toMatchObject({ item: 'shake', label: 'Bildschirmwackeln', value: 'An', valueX: 316 });
   expect(de.rows[2]).toMatchObject({ value: 'Deutsch', valueX: 316 });
   expect(de.chosen).toBe('language');
   await press(page, 'ArrowRight'); // Deutsch is the last: no wrap-around
@@ -94,10 +96,11 @@ test('GDD-UI-02 the Language row switches every settings text at once', async ({
   await change(page, 'ArrowLeft', 'en');
   const en = await settingsDrawn(page);
   expect(en.title).toBe('Settings');
-  expect(en.rows.map((r) => r.label)).toEqual(shownRows(['Master volume', 'Effects volume', 'Language', 'Button opacity', 'Layout', 'Screen shake', 'Back'], isMobile));
+  expect(en.rows.map((r) => r.label)).toEqual(shownRows(['Master volume', 'Effects volume', 'Language', 'Button opacity', 'Layout', 'Movement', 'Screen shake', 'Back'], isMobile));
   expect(en.rows[3]).toMatchObject({ item: 'buttonOpacity', value: 'Medium' });
   expect(en.rows[4]).toMatchObject({ item: 'layout', label: 'Layout', value: 'Standard', valueX: 316 });
-  expect(en.rows[5]).toMatchObject({ item: 'shake', label: 'Screen shake', value: 'On', valueX: 316 });
+  expect(en.rows[5]).toMatchObject({ item: 'movement', label: 'Movement', value: 'Buttons', valueX: 316 });
+  if (!isMobile) expect(en.rows[6]).toMatchObject({ item: 'shake', label: 'Screen shake', value: 'On', valueX: 316 });
   expect(en.rows[2]).toMatchObject({ value: 'English', valueX: 316 });
 });
 
@@ -159,7 +162,7 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
       await page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, '{"version":1,"settings":{"master":4,"effects":6,"language":"es"}}']);
       await openGame(page);
       expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
-      expect(await api(page, () => window.__PONCHO__!.settings())).toEqual({ master: 4, effects: 6, language: 'es', buttonOpacity: 'medium', layout: 'standard', shake: 'on' });
+      expect(await api(page, () => window.__PONCHO__!.settings())).toEqual({ master: 4, effects: 6, language: 'es', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
     });
   });
   test.describe('es-MX', () => {
@@ -333,13 +336,10 @@ test('GDD-UI-02 a tap on the Language row\'s halves', async ({ page, isMobile })
 
 test('GDD-UI-02 a finger held on the Language row moves the language once and steers nothing after the resume', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await seed(page, 'de');
+  await seed(page, 'de', 'stick'); // and the Movement row at Stick (GDD-UI-02)
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
-  const sw = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'mode')!;
-  await touchAt(page, cdp, 'touchStart', [{ x: sw.x + sw.w / 2, y: sw.y + sw.h / 2, id: 9 }]);
-  await touchAt(page, cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
