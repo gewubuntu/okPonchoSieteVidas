@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse hook for `git push` and for creating a pull request (see .claude/settings.json), the automated check for L-030
 // and L-052: work published on an old main. Before the branch is published it fetches main and, when the branch does not
-// contain it, asks the user first. It never fails: any problem (no network, no git) prints nothing and exits 0.
+// contain it, refuses the call (it asked the user until L-052's third recurrence, when an ask approved in an automatic permission
+// mode let a stale push through). It never fails: any problem (no network, no git) prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -36,14 +37,19 @@ export function publishes(input) {
   return isPush(cmd) || isCreatePr(cmd);
 }
 
-/** Why to ask before publishing, or null when the branch already contains origin/main. */
+/** Why the branch may not be published yet, or null when it already contains origin/main. */
 export function staleReason(behind) {
   if (!(behind > 0)) return null;
   return (
     `L-052: origin/main has ${behind} commit(s) this branch does not contain. Merge it first, read its new GDD changelog ` +
     'lines for conventions this branch must follow, rerun the gate and the touched playtests, and retake the screenshots ' +
-    'the merged change affects (harness-feature, Push and pull request). Approve only to publish without it.'
+    'the merged change affects (harness-feature, Push and pull request), then publish. A user who wants it published without main pushes it themselves.'
   );
+}
+
+/** The hook's decision for a publishing call: refused while the branch lacks origin/main (a `staleReason`), else none (L-052, recurrence 3). */
+export function staleDecision(reason) {
+  return reason ? 'deny' : null;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -60,7 +66,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         const r = spawnSync('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd, encoding: 'utf8', timeout: 5000 });
         reason = r.status === 0 ? staleReason(Number(r.stdout.trim())) : null;
       }
-      const out = preToolOutput(input, reason ? 'ask' : null, reason);
+      const out = preToolOutput(input, staleDecision(reason), reason);
       if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input or a failed fetch.
