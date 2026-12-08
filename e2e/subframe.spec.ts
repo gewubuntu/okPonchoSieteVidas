@@ -113,15 +113,30 @@ async function buttonCentre(page: Page, id: 'claw' | 'jump' | 'left' | 'right') 
   return { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k };
 }
 
-/** A touch that starts and ends in one task, so no frame runs while the finger is down. */
+/**
+ * A touch that starts and ends in one task, so no frame runs while the finger is down. As a browser sends a touch: the pointer event first
+ * (the touch buttons read those, GDD-CTL-03), then the touch event (Phaser's pointers, which the menus read).
+ */
 const tapTouch = (page: Page, at: { x: number; y: number }) =>
   page.evaluate(({ x, y }) => {
     const target = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y };
     const touch = new Touch({ identifier: 7, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
     const init = { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] };
+    target.dispatchEvent(new PointerEvent('pointerdown', pointer));
     target.dispatchEvent(new TouchEvent('touchstart', init));
+    target.dispatchEvent(new PointerEvent('pointerup', pointer));
     target.dispatchEvent(new TouchEvent('touchend', { ...init, touches: [], targetTouches: [] }));
   }, at);
+
+/** A place given in game px, on the page in CSS px. */
+async function gameAt(page: Page, x: number, y: number) {
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480;
+  return { x: box.x + x * k, y: box.y + y * k };
+}
+/** A touch button's box, in game px. */
+const buttonBox = async (page: Page, id: 'jump' | 'right') => (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === id)!;
 
 test('L-006 a touch tap on the Claw button shorter than one frame still swings', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
@@ -141,6 +156,16 @@ test('L-006 a touch tap on the Jump button shorter than one frame still makes Po
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   await tapTouch(page, await buttonCentre(page, 'jump'));
+  await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
+});
+
+test('L-006 a touch tap in Jump\'s zone, off its box, shorter than one frame still makes Poncho jump', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const jump = await buttonBox(page, 'jump');
+  await tapTouch(page, await gameAt(page, jump.x + jump.w / 2, jump.y - 20)); // GDD-CTL-03: 20 px above Jump's box, its zone
   await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
 });
 
@@ -214,6 +239,16 @@ for (const id of ['left', 'right', 'claw'] as const) {
     expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
   });
 }
+
+test('GDD-LIFE-05 a touch tap in the move zone, off the buttons, inside one frame ends the Siete vidas gastadas screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await onGameOver(page);
+  const right = await buttonBox(page, 'right');
+  // GDD-CTL-03: 20 px right of the Right box, at its middle height: the move zone, right of the line between Left and Right, a press of Right.
+  await tapTouch(page, await gameAt(page, right.x + right.w + 20, right.y + right.h / 2));
+  await page.waitForFunction(() => window.__PONCHO__!.phase() !== 'gameover');
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
+});
 
 test('GDD-LIFE-02 a claw tap inside one frame skips the respawn wait, and does not swing', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
@@ -380,10 +415,14 @@ test('GDD-UI-02 a touch tap on the Jump button inside one frame skips the clear 
   await toClearScreen(page);
   const waitAtTap = await page.evaluate(({ x, y }) => {
     const wait = window.__PONCHO__!.ticks() - window.__PONCHO__!.phaseSince();
+    // As `tapTouch`: the pointer events first, then the touch events.
     const target = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y };
     const touch = new Touch({ identifier: 7, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
     const init = { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] };
+    target.dispatchEvent(new PointerEvent('pointerdown', pointer));
     target.dispatchEvent(new TouchEvent('touchstart', init));
+    target.dispatchEvent(new PointerEvent('pointerup', pointer));
     target.dispatchEvent(new TouchEvent('touchend', { ...init, touches: [], targetTouches: [] }));
     return wait;
   }, jump);

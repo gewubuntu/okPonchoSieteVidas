@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_HEIGHT, BASE_WIDTH, TOUCH } from '../config/tuning';
 import { NO_INSETS } from './safeArea';
-import { layoutTouchButtons, pressedButtons, stickMove, touchInput, type TouchButton } from './touchLayout';
+import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, touchInput, touchState, type ClaimedFinger, type TouchButton } from './touchLayout';
 
 /** CSS px per game px on an 844 x 390 landscape phone: the 480 x 270 canvas is limited by the height, 390 / 270. */
 const PHONE = 390 / 270;
@@ -9,6 +9,10 @@ const find = (buttons: TouchButton[], id: string) => buttons.find((b) => b.id ==
 const centre = (b: TouchButton) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 /** The buttons a finger in the middle of each named button presses. */
 const pressIn = (buttons: TouchButton[], ...ids: string[]) => pressedButtons(buttons, ids.map((id) => centre(find(buttons, id))));
+/** A finger on the move control (it went down there), now at `x`. */
+const moveAt = (x: number, y = 240): ClaimedFinger => ({ claim: 'move', x, y });
+/** The slide stick's analog move for move fingers at these places, oldest first. */
+const stickAt = (buttons: TouchButton[], ...fingers: { x: number; y: number }[]) => touchState(buttons, fingers.map((f) => moveAt(f.x, f.y))).stick;
 
 describe('GDD-CTL-03 touch button layout', () => {
   const buttons = layoutTouchButtons(PHONE);
@@ -172,7 +176,7 @@ describe('GDD-CTL-03 slide stick', () => {
   const mode = find(stick, 'mode');
   const mid = track.x + track.w / 2;
   const half = track.w / 2;
-  const at = (dx: number, y = track.y + track.h / 2) => [{ x: mid + dx, y }];
+  const at = (dx: number, y = track.y + track.h / 2) => ({ x: mid + dx, y });
 
   it('swaps the left and right buttons for one track as wide as both, and keeps jump and the switch', () => {
     expect(new Set(stick.map((b) => b.id))).toEqual(new Set(['stick', 'jump', 'claw', 'mode', 'pause']));
@@ -191,37 +195,26 @@ describe('GDD-CTL-03 slide stick', () => {
   });
 
   it('does nothing with no finger, in the dead zone, or on the centre', () => {
-    expect(stickMove(stick, [])).toBe(0);
-    expect(stickMove(stick, at(0))).toBe(0);
-    expect(stickMove(stick, at(0.2 * half - 0.01))).toBe(0);
-    expect(stickMove(stick, at(-0.2 * half + 0.01))).toBe(0);
+    expect(stickAt(stick)).toBe(0);
+    expect(stickAt(stick, at(0))).toBe(0);
+    expect(stickAt(stick, at(0.2 * half - 0.01))).toBe(0);
+    expect(stickAt(stick, at(-0.2 * half + 0.01))).toBe(0);
   });
 
   it('ramps up from the 0.2 dead zone to full speed at the edge, either way', () => {
-    expect(stickMove(stick, at(0.6 * half))).toBeCloseTo(0.5, 5); // (0.6 - 0.2) / 0.8
-    expect(stickMove(stick, at(-0.6 * half))).toBeCloseTo(-0.5, 5);
-    expect(stickMove(stick, at(half))).toBeCloseTo(1, 5);
-    expect(stickMove(stick, at(-half))).toBeCloseTo(-1, 5);
+    expect(stickAt(stick, at(0.6 * half))).toBeCloseTo(0.5, 5); // (0.6 - 0.2) / 0.8
+    expect(stickAt(stick, at(-0.6 * half))).toBeCloseTo(-0.5, 5);
+    expect(stickAt(stick, at(half))).toBeCloseTo(1, 5);
+    expect(stickAt(stick, at(-half))).toBeCloseTo(-1, 5);
   });
 
   it('stays at full speed when the finger slides past either end of the track', () => {
-    expect(stickMove(stick, at(half + 30))).toBe(1);
-    expect(stickMove(stick, [{ x: 0, y: track.y }])).toBe(-1);
-  });
-
-  it('follows a finger above the track too, anywhere in the lower left quarter', () => {
-    expect(stickMove(stick, at(half, BASE_HEIGHT / 2))).toBeCloseTo(1, 5);
-    expect(stickMove(stick, at(half, BASE_HEIGHT / 2 - 1))).toBe(0); // the quarter starts at mid height
-    expect(stickMove(stick, [{ x: BASE_WIDTH / 2, y: track.y }])).toBe(0); // and ends at mid width
-    expect(stickMove(stick, [{ x: BASE_WIDTH / 2 - 1, y: track.y }])).toBe(1);
-  });
-
-  it('a finger on the mode switch does not steer', () => {
-    expect(stickMove(stick, [centre(mode)])).toBe(0);
+    expect(stickAt(stick, at(half + 30))).toBe(1);
+    expect(stickAt(stick, { x: 0, y: track.y })).toBe(-1);
   });
 
   it('in button mode there is no stick', () => {
-    expect(stickMove(layoutTouchButtons(PHONE), at(half))).toBe(0);
+    expect(stickAt(layoutTouchButtons(PHONE), at(half))).toBe(0);
   });
 
   it('feeds the move input and adds up with the buttons without leaving -1 to 1', () => {
@@ -232,7 +225,7 @@ describe('GDD-CTL-03 slide stick', () => {
     expect(touchInput(new Set(), -1)).toMatchObject({ left: true, right: false });
     expect(touchInput(new Set(), 0.3)).toMatchObject({ left: false, right: true });
     expect(touchInput(new Set(), 0)).toMatchObject({ left: false, right: false });
-    expect(pressedButtons(stick, [centre(track)]).size).toBe(0); // the stick is read by stickMove, not as a press
+    expect(pressedButtons(stick, [centre(track)]).size).toBe(0); // the stick is read by touchState, not as a press
     expect([...pressedButtons(stick, [centre(mode)])]).toEqual(['mode']);
   });
 });
@@ -303,34 +296,26 @@ describe('GDD-CTL-03 mirrored layout', () => {
     }
   });
 
-  it('mirrored stick: a finger in the lower right quarter steers, the lower left does nothing', () => {
+  it('mirrored stick: a move finger steers from the mirrored track', () => {
     const stick = mirroredSet(1, 'stick', false);
     const track = find(stick, 'stick');
-    const mode = find(stick, 'mode');
     expect([track.x, track.w]).toEqual([374, 100]); // 480 - 6 - 100, as wide as both buttons (48 + 4 + 48)
     const mid = track.x + track.w / 2;
     const half = track.w / 2;
     const y = track.y + track.h / 2;
-    expect(stickMove(stick, [{ x: track.x + track.w, y }])).toBe(1); // the track's right end
-    expect(stickMove(stick, [{ x: track.x, y }])).toBe(-1); // its left end
-    expect(stickMove(stick, [{ x: mid, y }])).toBe(0); // its centre
-    expect(stickMove(stick, [{ x: 100, y: 200 }])).toBe(0); // the lower left quarter
+    expect(stickAt(stick, { x: track.x + track.w, y })).toBe(1); // the track's right end
+    expect(stickAt(stick, { x: track.x, y })).toBe(-1); // its left end
+    expect(stickAt(stick, { x: mid, y })).toBe(0); // its centre
     // GDD: out = (|d| - 0.2) / 0.8 with d the finger's distance from the centre in half-tracks, capped at 1
-    expect(stickMove(stick, [{ x: mid + 0.6 * half, y }])).toBeCloseTo(0.5, 5);
-    expect(stickMove(stick, [{ x: mid - 0.6 * half, y }])).toBeCloseTo(-0.5, 5);
+    expect(stickAt(stick, { x: mid + 0.6 * half, y })).toBeCloseTo(0.5, 5);
+    expect(stickAt(stick, { x: mid - 0.6 * half, y })).toBeCloseTo(-0.5, 5);
     // (300, 140): 124 px left of the centre, 2.48 half-tracks, so full speed to the left
-    expect(stickMove(stick, [{ x: 300, y: 140 }])).toBe(-1);
-    expect(stickMove(stick, [{ x: 300, y: 120 }])).toBe(0); // above the middle
-    expect(stickMove(stick, [{ x: BASE_WIDTH / 2 - 1, y: 200 }])).toBe(0); // the quarter starts at mid width
-    expect(stickMove(stick, [{ x: BASE_WIDTH / 2, y: 200 }])).toBe(-1);
-    expect(stickMove(stick, [centre(mode)])).toBe(0); // the mirrored mode switch
+    expect(stickAt(stick, { x: 300, y: 140 })).toBe(-1);
   });
 
-  it('standard stick still reads only the lower left quarter', () => {
+  it('standard stick: a move finger 44 px right of the centre', () => {
     const stick = layoutTouchButtons(1, 'stick');
-    expect(stickMove(stick, [{ x: 300, y: 200 }])).toBe(0);
-    expect(stickMove(stick, [{ x: 100, y: 200 }])).toBeGreaterThan(0); // 6 + 50 = 56 is the centre, 44 px right of it: (0.88 - 0.2) / 0.8 = 0.85
-    expect(stickMove(stick, [{ x: 100, y: 200 }])).toBeCloseTo(0.85, 5);
+    expect(stickAt(stick, { x: 100, y: 200 })).toBeCloseTo(0.85, 5); // 6 + 50 = 56 is the centre, 44 px right of it: (0.88 - 0.2) / 0.8 = 0.85
   });
 });
 
@@ -386,22 +371,215 @@ describe('GDD-CTL-03 safe-area insets', () => {
     expect(find(layoutTouchButtons(2, 'stick', false, 'mirrored', INSETS), 'stick')).toEqual(box('stick', 387, 209, 84, 40));
   });
 
-  it('GDD-CTL-03 the slide stick steers from the moved track and reads the whole lower quarter of its side', () => {
+  it('GDD-CTL-03 the slide stick steers from the moved track', () => {
     const stick = layoutTouchButtons(2, 'stick', false, 'standard', INSETS); // track middle x 59, half-track 42
-    expect(stickMove(stick, [{ x: 59, y: 229 }])).toBe(0);
-    expect(stickMove(stick, [{ x: 80, y: 229 }])).toBeCloseTo(0.375, 5); // (21 / 42 - 0.2) / 0.8
-    expect(stickMove(stick, [{ x: 2, y: 260 }])).toBe(-1); // the inset strip, left of the track
-    expect(stickMove(stick, [{ x: 37, y: 185 }])).toBe(0); // on the moved mode switch
-    expect(stickMove(stick, [{ x: 10, y: 210 }])).toBe(-1); // where the mode switch was, not on it now
+    expect(stickAt(stick, { x: 59, y: 229 })).toBe(0);
+    expect(stickAt(stick, { x: 80, y: 229 })).toBeCloseTo(0.375, 5); // (21 / 42 - 0.2) / 0.8
+    expect(stickAt(stick, { x: 2, y: 260 })).toBe(-1); // the inset strip, left of the track
     const mirrored = layoutTouchButtons(2, 'stick', false, 'mirrored', INSETS); // track middle x 429
-    expect(stickMove(mirrored, [{ x: 429, y: 229 }])).toBe(0);
-    expect(stickMove(mirrored, [{ x: 300, y: 200 }])).toBe(-1);
-    expect(stickMove(mirrored, [{ x: 100, y: 200 }])).toBe(0); // the other quarter
+    expect(stickAt(mirrored, { x: 429, y: 229 })).toBe(0);
+    expect(stickAt(mirrored, { x: 300, y: 200 })).toBe(-1);
+  });
+
+  it('GDD-CTL-03 the touch zones reach over the inset strips, and a finger claims a moved button where it is now', () => {
+    const stick = layoutTouchButtons(2, 'stick', false, 'standard', INSETS);
+    expect(claimFinger(stick, { x: 2, y: 260 })).toBe('move'); // the inset strip, left of the track
+    expect(claimFinger(stick, { x: 37, y: 185 })).toBe('mode'); // on the moved mode switch
+    expect(claimFinger(stick, { x: 10, y: 210 })).toBe('move'); // where the mode switch was, not on it now
   });
 
   it('GDD-CTL-03 a finger presses a moved button where it is, not where it was', () => {
     const buttons = layoutTouchButtons(2, 'buttons', false, 'standard', INSETS);
     expect([...pressedButtons(buttons, [{ x: 446, y: 256 }])]).toEqual([]);
     expect([...pressedButtons(buttons, [{ x: 446, y: 220 }])]).toEqual(['jump']);
+  });
+});
+
+// GDD-CTL-03 "Touch zones". At 2 CSS px per game px: left 6..46, right 50..90 and claw 374..414 on y 224..264, jump 418..474 on y 208..264,
+// the mode switch 6..46 on y 180..220, pause 450..474 on y 6..30; Fuego, while shown, 374..414 on y 180..220; the stick's track 6..90.
+const K2 = layoutTouchButtons(2);
+const K2_FUEGO = layoutTouchButtons(2, 'buttons', true);
+const K2_STICK = layoutTouchButtons(2, 'stick');
+const K2_MIRRORED = layoutTouchButtons(2, 'buttons', false, 'mirrored');
+const claim = (buttons: TouchButton[], x: number, y: number) => claimFinger(buttons, { x, y });
+const pressedBy = (buttons: TouchButton[], ...fingers: ClaimedFinger[]) => touchState(buttons, fingers).pressed;
+
+describe('GDD-CTL-03 touch zones: what a finger claims where it goes down', () => {
+  it('a finger on a drawn box claims that button', () => {
+    expect(claim(K2, 20, 240)).toBe('move');
+    expect(claim(K2, 70, 240)).toBe('move');
+    expect(claim(K2, 440, 240)).toBe('jump');
+    expect(claim(K2, 390, 240)).toBe('claw');
+    expect(claim(K2_FUEGO, 390, 200)).toBe('fuego');
+    expect(claim(K2_STICK, 48, 240)).toBe('move');
+  });
+
+  it('the pause button and the mode switch claim only themselves', () => {
+    expect(claim(K2, 460, 15)).toBe('pause');
+    expect(claim(K2, 20, 200)).toBe('mode');
+  });
+
+  it('the bar left of the picture and the strip under the buttons belong to the move control', () => {
+    expect(claim(K2, -30, 240)).toBe('move');
+    expect(claim(K2, 20, 268)).toBe('move');
+    expect(claim(K2, 20, 300)).toBe('move');
+  });
+
+  it('the gap between Left and Right belongs to the move control', () => {
+    expect(claim(K2, 48, 244)).toBe('move');
+  });
+
+  it('the zones start 90 px from the top', () => {
+    expect(claim(K2, 200, 89)).toBe('none');
+    expect(claim(K2, 200, 90)).toBe('move');
+    expect(claim(K2, 300, 89)).toBe('none');
+    expect(claim(K2, 300, 90)).not.toBe('none');
+  });
+
+  it("the picture's middle parts the move zone from the action zone", () => {
+    expect(claim(K2, 239, 200)).toBe('move');
+    expect(claim(K2, 240, 200)).toBe('claw'); // claw 136.1 px away, jump 178.2
+  });
+
+  it('the nearest of Jump and Claw wins on the action side', () => {
+    expect(claim(K2, 446, 190)).toBe('jump'); // jump 18 px away, claw 46.7
+    expect(claim(K2, 300, 240)).toBe('claw'); // claw 74, jump 118
+    expect(claim(K2, 520, 300)).toBe('jump'); // the right bar, below the picture: jump 58.4, claw 111.9
+  });
+
+  it('Jump wins a tie with Claw', () => {
+    expect(claim(K2, 416, 240)).toBe('jump'); // 2 px from each
+    expect(claim(K2, 415, 240)).toBe('claw');
+    expect(claim(K2, 417, 240)).toBe('jump');
+  });
+
+  it('Fuego is nearest only while it is shown', () => {
+    expect(claim(K2_FUEGO, 430, 150)).toBe('fuego'); // fuego 34 px away, jump 58, claw 75.7
+    expect(claim(K2, 430, 150)).toBe('jump');
+  });
+
+  it('Claw wins a tie with Fuego', () => {
+    expect(claim(K2_FUEGO, 300, 222)).toBe('claw'); // 2 px under Fuego and 2 px over Claw, 74 px left of both
+    expect(claim(K2_FUEGO, 300, 221)).toBe('fuego');
+  });
+
+  it('a drawn box above the top line still claims its button', () => {
+    const big = layoutTouchButtons(0.5, 'buttons', true); // every button 96 px: fuego 278..374 on y 68..164, pause 378..474 on y 6..102
+    expect(claim(big, 300, 80)).toBe('fuego');
+    expect(claim(big, 400, 95)).toBe('pause');
+  });
+
+  it('boxes raised above the top line by a bottom inset still claim their buttons', () => {
+    // raised 150: left 6..46, right 50..90 and claw 374..414 on y 74..114, jump 418..474 on y 58..114, the mode switch on y 30..70
+    const raised = layoutTouchButtons(2, 'buttons', false, 'standard', { left: 0, right: 0, top: 0, bottom: 150 });
+    expect(claim(raised, 20, 80)).toBe('move');
+    expect(claim(raised, 70, 80)).toBe('move');
+    expect(claim(raised, 390, 80)).toBe('claw');
+    expect(claim(raised, 440, 70)).toBe('jump');
+    expect(claim(raised, 240, 80)).toBe('none'); // between Right and Claw, above the line
+  });
+
+  it('mirrored: the move zone is right of the middle and the action zone left of it', () => {
+    // jump 6..62, claw 66..106, left 390..430, right 434..474, the mode switch 434..474
+    expect(claim(K2_MIRRORED, 300, 200)).toBe('move');
+    expect(claim(K2_MIRRORED, 600, 240)).toBe('move');
+    expect(claim(K2_MIRRORED, 240, 200)).toBe('move');
+    expect(claim(K2_MIRRORED, 239, 200)).toBe('claw');
+    expect(claim(K2_MIRRORED, 200, 240)).toBe('claw');
+    expect(claim(K2_MIRRORED, -20, 240)).toBe('jump');
+  });
+
+  it('with no action button in the layout the action side claims nothing', () => {
+    expect(claimFinger([find(K2, 'left'), find(K2, 'right')], { x: 300, y: 200 })).toBe('none');
+  });
+});
+
+describe('GDD-CTL-03 touch zones: what the claimed fingers press', () => {
+  it('a finger keeps its button wherever it slides', () => {
+    expect(pressedBy(K2, { claim: 'jump', x: 100, y: 20 })).toEqual(new Set(['jump']));
+    expect(pressedBy(K2, { claim: 'claw', x: 446, y: 240 })).toEqual(new Set(['claw'])); // now on Jump's box
+  });
+
+  it('the move control, with the arrow buttons: left of the line is Left, on it or right of it Right', () => {
+    // the line: (46 + 50) / 2 = 48
+    expect(pressedBy(K2, moveAt(47))).toEqual(new Set(['left']));
+    expect(pressedBy(K2, moveAt(48))).toEqual(new Set(['right']));
+    expect(pressedBy(K2, moveAt(-30))).toEqual(new Set(['left']));
+    expect(pressedBy(K2, moveAt(470))).toEqual(new Set(['right'])); // slid across the whole screen
+  });
+
+  it('two move fingers, one each side of the line, cancel out', () => {
+    const { pressed } = touchState(K2, [moveAt(20), moveAt(70)]);
+    expect(pressed).toEqual(new Set(['left', 'right']));
+    expect(touchInput(pressed).move).toBe(0);
+  });
+
+  it('mirrored: the line lies between the mirrored Left and Right boxes', () => {
+    // the line: (430 + 434) / 2 = 432
+    expect(pressedBy(K2_MIRRORED, moveAt(431))).toEqual(new Set(['left']));
+    expect(pressedBy(K2_MIRRORED, moveAt(432))).toEqual(new Set(['right']));
+    expect(pressedBy(K2_MIRRORED, moveAt(600))).toEqual(new Set(['right']));
+  });
+
+  it('a finger that claimed Fuego presses nothing once the button is gone', () => {
+    const finger: ClaimedFinger = { claim: 'fuego', x: 394, y: 200 };
+    expect(pressedBy(K2, finger)).toEqual(new Set([]));
+    expect(pressedBy(K2_FUEGO, finger)).toEqual(new Set(['fuego']));
+  });
+
+  it('a finger that claimed nothing, the pause button or the mode switch is no game input', () => {
+    expect(pressedBy(K2, { claim: 'none', x: 20, y: 240 })).toEqual(new Set([]));
+    const none = { move: 0, jumpHeld: false, claw: false, fuego: false, left: false, right: false };
+    for (const id of ['pause', 'mode'] as const) {
+      const { pressed, stick } = touchState(K2, [{ claim: id, x: 20, y: 240 }]);
+      expect([...pressed]).toEqual([id]);
+      expect(touchInput(pressed, stick)).toEqual(none);
+    }
+  });
+
+  it("the slide stick steers by the move finger's distance from the track's centre, wherever it is", () => {
+    // the track 6..90: centre 48, half-track 42
+    expect(stickAt(K2_STICK, { x: 48, y: 240 })).toBe(0);
+    expect(stickAt(K2_STICK, { x: 56.4, y: 240 })).toBe(0); // d 0.2, the dead zone's edge
+    expect(stickAt(K2_STICK, { x: 69, y: 240 })).toBeCloseTo(0.375, 10); // d 0.5: (0.5 - 0.2) / 0.8
+    expect(stickAt(K2_STICK, { x: 90, y: 240 })).toBe(1);
+    expect(stickAt(K2_STICK, { x: -200, y: 240 })).toBe(-1);
+    expect(stickAt(K2_STICK, { x: 27, y: 240 })).toBeCloseTo(-0.375, 10);
+    expect(stickAt(K2_STICK, { x: 69, y: 20 })).toBeCloseTo(0.375, 10); // its height changes nothing
+  });
+
+  it('with two move fingers on the stick the first one steers', () => {
+    expect(stickAt(K2_STICK, { x: 90, y: 240 }, { x: 6, y: 240 })).toBe(1);
+    expect(stickAt(K2_STICK, { x: 6, y: 240 }, { x: 90, y: 240 })).toBe(-1);
+  });
+
+  it('in stick mode a jump finger does not steer, and in button mode there is no stick', () => {
+    const jumping = touchState(K2_STICK, [{ claim: 'jump', x: 90, y: 240 }]);
+    expect(jumping.stick).toBe(0);
+    expect([...jumping.pressed]).toEqual(['jump']);
+    expect(touchState(K2, [moveAt(90)]).stick).toBe(0);
+  });
+
+  it("mirrored stick: steers from the mirrored track's centre", () => {
+    const mirrored = layoutTouchButtons(2, 'stick', false, 'mirrored'); // the track 390..474: centre 432
+    expect(stickAt(mirrored, { x: 432, y: 240 })).toBe(0);
+    expect(stickAt(mirrored, { x: 474, y: 240 })).toBe(1);
+    expect(stickAt(mirrored, { x: 390, y: 240 })).toBe(-1);
+  });
+});
+
+describe("GDD-CTL-03 touch zones: a finger's place on the page", () => {
+  it('pagePoint turns a place on the page into game px, also outside the picture', () => {
+    // An 844 x 390 phone: the picture 693.33 CSS px wide, with a 75 px bar each side.
+    const phone = { left: 75, top: 0, width: 693.33, height: 390 };
+    expect(pagePoint(phone, 75, 0)).toEqual({ x: 0, y: 0 });
+    const corner = pagePoint(phone, 768.33, 390);
+    expect(corner.x).toBeCloseTo(480, 3);
+    expect(corner.y).toBeCloseTo(270, 3);
+    const bar = pagePoint(phone, 0, 195);
+    expect(bar.x).toBeCloseTo(-51.92, 2); // -75 / 693.33 * 480
+    expect(bar.y).toBeCloseTo(135, 10);
+    // Not 16:9, so a y scaled by the width would read -37.5.
+    expect(pagePoint({ left: 0, top: 100, width: 360, height: 240 }, 180, 50)).toEqual({ x: 240, y: -56.25 });
   });
 });

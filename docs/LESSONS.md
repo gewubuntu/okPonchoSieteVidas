@@ -1592,3 +1592,13 @@ Retired IDs: L-046
 - **Rule:** when a hook or check gains a new input or event that writes state an older rule reads (a note, a marker file, a counter), each older rule gets a test that sends the new input alone, with that rule's precondition missing, and still sees its denial, and a mutant that lets the new input write unconditionally. The new input changes only what its own rule needs (here the mark, never the version).
 - **Recurrence:** 1
 - **Promoted:** no
+
+## L-129 A playtest whose dev server did not start was counted as a caught mutant
+
+- **Date:** 2026-12-08
+- **Area:** tests, harness, playtest
+- **What went wrong:** in the touch zones' build (GDD-CTL-03) the `implementer` ran its playtest mutants one after another with `scripts/mutate.mjs`. A run started right after another found that one's dev server still closing: Vite refused to start beside it ("Found another Vite dev process for this project"), Playwright ended with "Process from config.webServer was not able to start", and no test ran. On the unmutated code the runner refused such a run, at random; on a mutant it reported RED, so mutant 28 (a guard that another rule covers, which survives) first read as caught. The implementer saw it, and then checked its playtest mutants with a script of its own, which `harness-feature` step 7 forbids. The main session reproduced the start failure and ran every mutant again with the runner.
+- **Root cause:** the runner took any red run as the mutant caught (as in L-103): it reads how many tests a run reports only to refuse more than one, and a run that reports none, because its servers never started, passed as the named test's kill. Nothing waited for the last run's dev server to be gone, and no earlier feature had run this many playtest mutants back to back.
+- **Rule:** a red run counts as a kill only if the mutant's test ran: the runner reads a playtest run whose servers did not start as NO SERVER, runs it again after a growing wait, up to five runs in all, and counts it as not caught if none starts; a baseline that never starts is refused. A mutant the runner cannot run is fixed in the runner, never checked with a script of one's own.
+- **Recurrence:** 1
+- **Promoted:** Guard: `scripts/run-limited.mjs` (`verdict`'s 'no server' and `runRetrying`, used by `scripts/mutate.mjs` for the baseline and for each mutant, tested in `scripts/run-limited.test.mjs` with eight mutants of its own)

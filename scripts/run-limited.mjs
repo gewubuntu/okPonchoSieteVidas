@@ -48,8 +48,9 @@ export function runLimited(command, { cwd, env, seconds }, start = spawn) {
 /**
  * What a mutant's test run says about the mutant: 'not started' (the command could not be run, or the shell could not run
  * or find it: its exit status 126 or 127), 'stopped' (the limit ended
- * it), 'no test' (the filter matched no test: Playwright exits 1 on "No tests found", Vitest on a missing file), 'caught'
- * (the test went red) or 'survived'. Only 'caught' counts as a kill (L-034: each mutant names the one test that must kill it).
+ * it), 'no test' (the filter matched no test: Playwright exits 1 on "No tests found", Vitest on a missing file), 'no server'
+ * (Playwright could not start a server the playtests need, so no test ran, L-129), 'caught' (the test went red) or 'survived'.
+ * Only 'caught' counts as a kill (L-034: each mutant names the one test that must kill it).
  */
 export function verdict(run) {
   if (!run.started || run.status === 126 || run.status === 127) return 'not started';
@@ -57,7 +58,24 @@ export function verdict(run) {
   // At the start of a line, as the two tools print it (colour codes aside), in a run that reports no test run: a failing test that
   // only quotes the words is a failing test, and a test that prints them at the start of a line of its own output still ran.
   if (/^(Error: No tests found|No test files found)/m.test(run.output.replace(/\x1b\[[0-9;]*m/g, '')) && !((testsRun(run.output) ?? 0) > 0)) return 'no test';
+  // L-129: Playwright's own line, at the start of a line, in a run that reports no test run: the dev server or the game server the
+  // playtests need did not start (as beside the last run's dev server, still closing), so the red is no test's.
+  if (/^Error: Process from config\.webServer was not able to start/m.test(run.output.replace(/\x1b\[[0-9;]*m/g, '')) && !((testsRun(run.output) ?? 0) > 0)) return 'no server';
   return run.status !== 0 ? 'caught' : 'survived';
+}
+
+/**
+ * Runs a test command as `runLimited` does, and again after a wait, up to `tries` runs in all, while the run says 'no server' (`verdict`):
+ * a playtest run started right after another finds that one's dev server still closing, and Vite refuses to start beside it (L-129).
+ * The wait grows by `waitMs` each time. `run` and `wait` are `runLimited` and a timer unless given, for the tests.
+ */
+export async function runRetrying(command, options, { tries = 5, waitMs = 2000, run = runLimited, wait = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
+  let result = await run(command, options);
+  for (let n = 1; n < tries && verdict(result) === 'no server'; n++) {
+    await wait(waitMs * n);
+    result = await run(command, options);
+  }
+  return result;
 }
 
 /**
@@ -135,6 +153,7 @@ export function commandProblem(command) {
 export function baselineProblem(run) {
   const said = verdict(run);
   if (said === 'not started' || said === 'stopped' || said === 'no test') return said;
+  if (said === 'no server') return 'could not start the servers its playtest needs';
   if (run.status !== 0) return 'fails on the unmutated code';
   const ran = testsRun(run.output);
   if (ran === null) return null;
