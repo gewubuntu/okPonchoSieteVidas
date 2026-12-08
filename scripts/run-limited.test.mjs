@@ -177,7 +177,9 @@ describe('run-limited (L-064)', () => {
     expect(verdict(run({}))).toBe('no server');
     expect(mutantVerdict(run({}))).toBe('no server');
     expect(baselineProblem(run({}))).toBe('could not start the servers its playtest needs');
+    // Playwright colours the line when told to; the codes are no part of it, also where one starts the line itself.
     expect(verdict(run({ output: `\x1b[31m${NO_SERVER}\x1b[39m` }))).toBe('no server');
+    expect(verdict(run({ output: '\x1b[31mError: Process from config.webServer was not able to start. Exit code: 1\x1b[39m\n' }))).toBe('no server');
     // A test that only quotes the line, or prints it in a run that ran a test, went red itself.
     expect(verdict(run({ output: "  expect(log).toBe('Error: Process from config.webServer was not able to start')\n" }))).toBe('caught');
     expect(verdict(run({ output: 'Running 1 test using 1 worker\nError: Process from config.webServer was not able to start. Exit code: 1\n  1 failed\n' }))).toBe('caught');
