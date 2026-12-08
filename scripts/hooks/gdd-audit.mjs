@@ -1,17 +1,24 @@
 #!/usr/bin/env node
-// PreToolUse hook for Agent and for Bash (see .claude/settings.json), the automated guard for L-097 (user, 2026-11-29: "yes, build the
+// PreToolUse hook for Agent, SendMessage and Bash (see .claude/settings.json), the automated guard for L-097 and L-094 (user, 2026-11-29: "yes, build the
 // hook for L-097"). A sentence that says a thing is built, named or decided was six times written into the GDD unchecked, the last time
 // because the local GDD audit of `harness-gdd-update` step 6 was not launched before the commit.
-//   - Launching the `pr-reviewer` with a prompt that begins "local GDD audit" notes the GDD's version in `.gdd-audit.json` (git ignores it).
+//   - Launching the `pr-reviewer` with a prompt that begins "local GDD audit" notes the GDD's version, and a mark of its text, in
+//     `.gdd-audit.json` (git ignores it).
 //   - A `git commit` while `docs/GDD.md` differs from HEAD in its `Version:` line, a `Status:` line or a changelog line is denied
-//     unless that note names the GDD's version as it now stands.
-// One audit per GDD version: a PR has one version (the gate's `gdd-one-version`), so fixing the audit's findings needs no second audit,
-// and a later commit of the same PR is the `pr-reviewer`'s to read after its push. The hook cannot tell whether the audit's findings
+//     unless that note names the GDD's version as it now stands, and its text as it now stands.
+// The note also holds a mark of the GDD's text as it stood at the launch (L-094; user, 2026-12-07: "Yes, build it (Recommended)", to "the
+// hook compares the audit's launch with the last change to docs/GDD.md and refuses a stale one"): a sentence rewritten after the audit
+// was committed unread, as a review of an older head does not cover new commits (L-043). So such a commit is also denied when the GDD's
+// text is no longer the text the last audit was launched on: the audit is launched again, or the same auditor is continued with a
+// `SendMessage` whose message begins "local GDD audit" (a continued auditor reads the diff again; the hook cannot see who receives the
+// message, and in Antigravity only a new launch is noted). Such a message only moves the mark of a version whose audit was launched:
+// with no note, or one for another version, it notes nothing, so the launch L-097 asks for cannot be skipped by it. The hook cannot tell whether the audit's findings
 // were fixed; it keeps the step from being forgotten (it is no guard against a command written to get round it). Only `git commit` is read: a merge, a rebase or a cherry-pick brings commits made
 // elsewhere. Not covered: a commit made in another checkout with `git -C <dir> commit` is read against this checkout's GDD, not that
 // one's; and what `makesCommit` names as not read (a word made by expansion, an alias, a script that commits). It never fails: any problem prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -87,6 +94,9 @@ export function makesCommit(text) {
 // A line the diff adds or removes that is the version, a section's status or a changelog entry.
 const AUDITED_LINE = /^[+-](?:Version: |Status: |- \*\*\d+\.\d+\.\d+\*\* )/m;
 
+// The words an audit's prompt, or a message that continues one, begins with, in any case.
+const AUDIT_WORDS = /^\s*local GDD audit\b/i;
+
 // The agents that can run the audit: `pr-reviewer`, and the fallback agents (`general-purpose` in Claude Code, `self` in Antigravity).
 const AUDITORS = new Set(['pr-reviewer', 'general-purpose', 'self']);
 
@@ -95,8 +105,19 @@ const AUDITORS = new Set(['pr-reviewer', 'general-purpose', 'self']);
  * they stand in place of a PR number. A review prompt that only mentions them further on is no audit.
  */
 export function isAuditLaunch(input) {
-  return subagentLaunches(input).some((s) => AUDITORS.has(s.type) && /^\s*local GDD audit\b/i.test(String(s.prompt ?? '')));
+  return subagentLaunches(input).some((s) => AUDITORS.has(s.type) && AUDIT_WORDS.test(String(s.prompt ?? '')));
 }
+
+/**
+ * Whether the tool call continues an auditor (L-094): Claude Code's `SendMessage` with a message that begins with the same words. The
+ * hook cannot see which agent receives it; it is a guard against forgetting the second audit, not against getting round it.
+ */
+export function isAuditResume(input) {
+  return input?.tool_name === 'SendMessage' && AUDIT_WORDS.test(String(input.tool_input?.message ?? ''));
+}
+
+/** A mark of the GDD's text, the same for the same text: what the audit was launched on, and what a commit holds. Null for no text. */
+export const gddMark = (gdd) => (typeof gdd === 'string' ? createHash('sha256').update(gdd).digest('hex') : null);
 
 /** The GDD's version from its text (`Version: 0.13.15`), or null. */
 export const versionOf = (gdd) => /^Version: (\d+\.\d+\.\d+)\s*$/m.exec(String(gdd ?? ''))?.[1] ?? null;
@@ -106,12 +127,20 @@ export const changesAudited = (diff) => AUDITED_LINE.test(String(diff ?? ''));
 
 /**
  * The reason to deny a shell command, or null. `diff` is `git diff HEAD -- docs/GDD.md`, `version` the working tree's GDD version and
- * `audited` the version the note names (null: no note).
+ * `audited` the version the note names (null: no note); `mark` is the mark of the GDD's text now and `auditedMark` the one the note
+ * holds (null: a note written before the mark was kept).
  */
-export function auditProblem(command, diff, version, audited) {
+export function auditProblem(command, diff, version, audited, mark, auditedMark) {
   if (typeof command !== 'string' || !makesCommit(commandText(command))) return null;
   if (!changesAudited(diff)) return null;
-  if (version !== null && version === audited) return null;
+  if (version !== null && version === audited) {
+    if (mark === auditedMark) return null;
+    return (
+      `L-094: docs/GDD.md was edited after the last local GDD audit of GDD ${version} was launched, so that audit did not read the text this commit holds. ` +
+      'Launch it again, or continue the same auditor with a SendMessage whose message begins "local GDD audit" and names the sentences changed since (in Antigravity, launch it again); fix what it finds and have it read those fixes too, then commit. ' +
+      'If this command only names a commit and makes none (a search, a comment), run it without the word. None of this command ran: re-run every part of it.'
+    );
+  }
   return (
     `L-097: this commit changes a status line, the version or the changelog of docs/GDD.md, and no local GDD audit has been launched for GDD ${version ?? '(no version found)'}` +
     (audited ? ` (the last one was for ${audited})` : '') +
@@ -125,6 +154,26 @@ export function notedVersion(note) {
   try {
     const version = JSON.parse(note ?? 'null')?.version;
     return typeof version === 'string' ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a tool call notes the audit of the GDD as it stands: a launch does, and a message that continues an auditor does only when
+ * the note already names this version, so that it moves the mark and never stands in for the launch (L-097). `audited` is the version
+ * the note names.
+ */
+export function notesAudit(input, version, audited) {
+  if (version === null) return false;
+  return isAuditLaunch(input) || (isAuditResume(input) && audited === version);
+}
+
+/** The mark of the GDD's text a note holds, or null: no note, one that does not read, or one written before the mark was kept. */
+export function notedMark(note) {
+  try {
+    const gdd = JSON.parse(note ?? 'null')?.gdd;
+    return typeof gdd === 'string' ? gdd : null;
   } catch {
     return null;
   }
@@ -149,16 +198,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const here = hookCwd(input);
       const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
       const root = top.status === 0 && top.stdout.trim() !== '' ? top.stdout.trim() : here;
-      const version = versionOf(read(join(root, 'docs/GDD.md')));
+      const gdd = read(join(root, 'docs/GDD.md'));
+      const version = versionOf(gdd);
+      const note = read(join(root, NOTE));
       let reason = null;
-      if (isAuditLaunch(input)) {
-        if (version !== null) writeFileSync(join(root, NOTE), `${JSON.stringify({ version })}\n`);
+      if (isAuditLaunch(input) || isAuditResume(input)) {
+        if (notesAudit(input, version, notedVersion(note))) writeFileSync(join(root, NOTE), `${JSON.stringify({ version, gdd: gddMark(gdd) })}\n`);
       } else {
         const cmd = shellCommand(input);
         if (cmd !== null) {
           const diff = spawnSync('git', ['diff', 'HEAD', '--', 'docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-          const audited = notedVersion(read(join(root, NOTE)));
-          reason = auditProblem(cmd, diff, version, audited);
+          reason = auditProblem(cmd, diff, version, notedVersion(note), gddMark(gdd), notedMark(note));
         }
       }
       const out = preToolOutput(input, reason ? 'deny' : null, reason);
