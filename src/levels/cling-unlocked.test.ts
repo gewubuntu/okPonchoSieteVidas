@@ -2,33 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { spawn, step, type PlayerState } from '../sim/movement';
 import { parseTiles } from '../sim/tilemap';
+import { listed, namesTest } from '../../scripts/test-names.mjs';
 import cling from '../../vitest.cling.config';
 import { CLING_OFF_TESTS, GLIDE_OFF_TESTS, unlockedFor } from './glide-unlocked.setup';
-
-/** A text as a pattern that matches only itself. */
-const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * Where a source writes the name `part` at or after `at`, or -1: in single quotes (an apostrophe escaped), in double quotes, or as a
- * template whose `${}` parts stand for any text, as a test made in a loop is written (2-3's `rebound ${after}`).
- */
-const writtenAt = (s: string, part: string, at: number): number => {
-  const plain = [`'${part.replaceAll("'", "\\'")}'`, `"${part}"`].map((q) => s.indexOf(q, at)).filter((i) => i >= 0);
-  if (plain.length > 0) return Math.min(...plain);
-  for (const m of s.matchAll(/`([^`\n]*\$\{[^`\n]*)`/g)) {
-    if (m.index < at) continue;
-    if (new RegExp(`^${m[1]!.split(/\$\{[^}]*\}/).map(escape).join('.+')}$`).test(part)) return m.index;
-  }
-  return -1;
-};
 
 // A shaft two tiles wide and open below: `step` is the run's own, so in the cling run it is given both abilities.
 const SHAFT = parseTiles(['#..#', '#..#', '#..#', '#..#', '#..#', '#..#']);
 const falling = (x: number): PlayerState => ({ ...spawn(x, 40), grounded: false, vy: 100, coyote: 0 });
-
-/** Whether a path matches one of the patterns of a test config's list (`**` any folders, `*` any text within one). */
-const listed = (patterns: readonly string[], path: string): boolean =>
-  patterns.some((p) => new RegExp(`^${p.split('**').map((part) => part.split('*').map(escape).join('[^/]*')).join('.*')}$`).test(path));
 
 // GDD-PRG-01: the cling run (`npm run test:cling`) plays the level tests of Worlds 0 to 3 with the wall cling on, as in every level once
 // 3-4 is cleared. Which abilities a test is given there is a rule of its own (`unlockedFor`), tested here in every run; its list of
@@ -82,34 +62,20 @@ describe('GDD-PRG-01 the cling-unlocked run', () => {
       'level3-3.vulture.test.ts',
     ]);
     expect(played.length).toBe(all.length - 4);
-    expect(listed(['src/levels/level1-*.test.ts'], 'src/levels/level1-2.test.ts')).toBe(true);
-    expect(listed(['src/levels/level1-*.test.ts'], 'src/levels/x/level1-2.test.ts')).toBe(false);
-    expect(listed(['**/node_modules/**'], 'a/node_modules/b/c.ts')).toBe(true);
-    expect(listed(['src/levels/level1-*.test.ts'], 'src/levels/level2-1.test.ts')).toBe(false);
-  });
-
-  it('GDD-PRG-01 the names are found as the sources write them, and a name no source writes is not', () => {
-    const src = "describe('A', () => {\n  it('one', f);\n  it(\"it's two\", f);\n  it('it\\'s three', f);\n  it(`four ${n} times`, f);\n});\n";
-    for (const name of ['one', "it's two", "it's three", 'four 2 times']) expect(writtenAt(src, name, 0), name).toBeGreaterThan(0);
-    expect(writtenAt(src, 'five', 0)).toBe(-1);
-    expect(writtenAt(src, 'four  times', 0)).toBe(-1);
-    expect(writtenAt(src, 'on', 0)).toBe(-1);
-    // From `at` on: a describe's name before its test's, not after it.
-    expect(writtenAt(src, 'A', writtenAt(src, 'one', 0))).toBe(-1);
-    expect(writtenAt(src, 'four 2 times', src.length - 5)).toBe(-1);
   });
 
   it('GDD-PRG-01 opts out only tests that exist, each with a reason, and none that the glide run opts out already', () => {
     expect(sources.length).toBeGreaterThan(0);
     expect(CLING_OFF_TESTS.size).toBeGreaterThan(0);
     for (const [name, reason] of CLING_OFF_TESTS) {
-      const parts = name.split(' > ');
-      // All in one file, each part after the one before it, as a describe's name comes before its tests'.
-      const inOrder = (s: string) => parts.reduce((at, part) => (at < 0 ? -1 : writtenAt(s, part, at)), 0) >= 0;
-      expect(sources.some(inOrder), name).toBe(true);
+      // All in one file, each part after the one before it (`scripts/test-names.mjs`, with its own tests).
+      expect(sources.some((source) => namesTest(source, name)), name).toBe(true);
       expect(reason.length).toBeGreaterThan(0);
       expect(GLIDE_OFF_TESTS.has(name), name).toBe(false);
     }
+    // The search does fail: a name no test has, and a listed name with its end changed, are found in no file the run plays.
+    expect(sources.some((source) => namesTest(source, 'no such suite > no such test'))).toBe(false);
+    for (const name of CLING_OFF_TESTS.keys()) expect(sources.some((source) => namesTest(source, `${name}ing`)), name).toBe(false);
   });
 
   it.runIf(process.env['PONCHO_CLING_UNLOCKED'] === '1')('GDD-PRG-01 switches the wall cling and the glide on in a test whose level gives neither', () => {
