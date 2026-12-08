@@ -1,5 +1,5 @@
-// GDD-CTL-03: where the touch buttons go and what a set of fingers presses. Pure data, no Phaser, so it can be unit
-// tested. The scene draws the buttons and feeds in where the fingers are.
+// GDD-CTL-03: where the touch buttons go, what a finger claims where it goes down and what a set of fingers presses. Pure data, no
+// Phaser, so it can be unit tested. The scene draws the buttons and feeds in where the fingers are.
 import { BASE_HEIGHT, BASE_WIDTH, TOUCH } from '../config/tuning';
 import type { PlayerInput } from '../sim/movement';
 import type { TouchLayout } from '../sim/settings';
@@ -96,24 +96,88 @@ export function touchInput(pressed: ReadonlySet<TouchButtonId>, stick = 0): Play
   return { move: Math.max(-1, Math.min(1, move)), jumpHeld: pressed.has('jump'), claw: pressed.has('claw'), fuego: pressed.has('fuego'), left: pressed.has('left') || stick < 0, right: pressed.has('right') || stick > 0 };
 }
 
+/** GDD-CTL-03 "Touch zones": what a finger presses, settled where it goes down. The move control is the Left and Right buttons or the stick. */
+export type FingerClaim = 'move' | 'jump' | 'claw' | 'fuego' | 'mode' | 'pause' | 'none';
+
+/** A finger with what it claimed where it went down, and where it is now (game px from the picture's top-left corner). */
+export interface ClaimedFinger {
+  readonly claim: FingerClaim;
+  readonly x: number;
+  readonly y: number;
+}
+
+const isMove = (id: TouchButtonId) => id === 'left' || id === 'right' || id === 'stick';
+
 /**
- * The slide stick: a finger anywhere in the lower quarter of the screen on the stick's side (the lower left one in the standard layout, the
- * lower right one in the mirrored layout, told by which half of the screen the track's middle is in; outside the mode switch) steers by how far
- * left or right of the track's centre it is. Inside the dead zone nothing happens, beyond it speed grows to full at the
- * track's edge and stays full past it (analog speed, GDD-MOV-01). With no finger there it is 0.
+ * GDD-CTL-03 "Touch zones": what a finger that goes down at `at` (game px, outside the picture on a bar) presses until it lifts, by the
+ * first of these that fits: the pause button, the mode switch, a button's drawn box (Left, Right and the stick's track are the move control),
+ * nothing above the zones' top line, the move control on the move side of the picture's middle (the half the move control is in), and on
+ * the other side the nearest of Jump, Claw and Fuego by the distance to its box, Jump before Claw before Fuego when two are as near.
  */
-export function stickMove(buttons: readonly TouchButton[], fingers: readonly { x: number; y: number }[]): number {
+export function claimFinger(buttons: readonly TouchButton[], at: { x: number; y: number }): FingerClaim {
+  const box = (id: TouchButtonId) => buttons.find((b) => b.id === id);
+  const pause = box('pause');
+  if (pause && inside(pause, at)) return 'pause';
+  const mode = box('mode');
+  if (mode && inside(mode, at)) return 'mode';
+  for (const b of buttons) {
+    if (!inside(b, at)) continue;
+    if (isMove(b.id)) return 'move';
+    if (b.id === 'jump' || b.id === 'claw' || b.id === 'fuego') return b.id;
+  }
+  if (at.y < TOUCH.zoneTop) return 'none';
+  const move = buttons.filter((b) => isMove(b.id));
+  const moveMiddle = (Math.min(...move.map((b) => b.x)) + Math.max(...move.map((b) => b.x + b.w))) / 2;
+  const onMoveSide = moveMiddle < BASE_WIDTH / 2 ? at.x < BASE_WIDTH / 2 : at.x >= BASE_WIDTH / 2;
+  if (onMoveSide) return 'move';
+  let nearest: FingerClaim = 'none';
+  let best = Infinity;
+  for (const id of ['jump', 'claw', 'fuego'] as const) {
+    const b = box(id);
+    if (!b) continue;
+    const dx = Math.max(b.x - at.x, 0, at.x - (b.x + b.w));
+    const dy = Math.max(b.y - at.y, 0, at.y - (b.y + b.h));
+    const d = Math.hypot(dx, dy);
+    // Strictly nearer: the one compared first wins a tie.
+    if (d < best) {
+      nearest = id;
+      best = d;
+    }
+  }
+  return nearest;
+}
+
+/**
+ * GDD-CTL-03 "Touch zones": what the fingers press, oldest first, each by its claim, never by where it is now except on the move control.
+ * With the arrow buttons a move finger presses Left left of the line midway between the two boxes and Right on it or right of it, by where
+ * it is now; with the slide stick the first move finger steers by how far left or right of the track's centre it is: nothing inside the
+ * dead zone, then speed grows to full at the track's edge and stays full past it (analog speed, GDD-MOV-01). A claimed button that is not
+ * in the layout (Fuego once gone) presses nothing.
+ */
+export function touchState(buttons: readonly TouchButton[], fingers: readonly ClaimedFinger[]): { pressed: Set<TouchButtonId>; stick: number } {
+  const pressed = new Set<TouchButtonId>();
+  const left = buttons.find((b) => b.id === 'left');
+  const right = buttons.find((b) => b.id === 'right');
+  for (const f of fingers) {
+    if (f.claim === 'none') continue;
+    if (f.claim === 'move') {
+      if (left && right) pressed.add(f.x < (left.x + left.w + right.x) / 2 ? 'left' : 'right');
+      continue;
+    }
+    const id = f.claim;
+    if (buttons.some((b) => b.id === id)) pressed.add(id);
+  }
   const track = buttons.find((b) => b.id === 'stick');
-  const mode = buttons.find((b) => b.id === 'mode');
-  if (!track) return 0;
-  const zoneLeft = track.x + track.w / 2 < BASE_WIDTH / 2 ? 0 : BASE_WIDTH / 2;
-  const finger = fingers.find(
-    (f) => f.x >= zoneLeft && f.x < zoneLeft + BASE_WIDTH / 2 && f.y >= BASE_HEIGHT / 2 && !(mode && inside(mode, f)),
-  );
-  if (!finger) return 0;
-  const d = Math.max(-1, Math.min(1, (finger.x - (track.x + track.w / 2)) / (track.w / 2)));
+  const steer = fingers.find((f) => f.claim === 'move');
+  if (!track || !steer) return { pressed, stick: 0 };
+  const d = Math.max(-1, Math.min(1, (steer.x - (track.x + track.w / 2)) / (track.w / 2)));
   const out = (Math.abs(d) - TOUCH.stickDeadZone) / (1 - TOUCH.stickDeadZone);
-  return out > 0 ? Math.sign(d) * out : 0;
+  return { pressed, stick: out > 0 ? Math.sign(d) * out : 0 };
+}
+
+/** GDD-CTL-03: a place on the page (CSS px) in game px from the picture's top-left corner, outside 0..480 / 0..270 on a bar. */
+export function pagePoint(canvas: { left: number; top: number; width: number; height: number }, clientX: number, clientY: number): { x: number; y: number } {
+  return { x: ((clientX - canvas.left) / canvas.width) * BASE_WIDTH, y: ((clientY - canvas.top) / canvas.height) * BASE_HEIGHT };
 }
 
 const inside = (b: TouchButton, f: { x: number; y: number }) => f.x >= b.x && f.x < b.x + b.w && f.y >= b.y && f.y < b.y + b.h;

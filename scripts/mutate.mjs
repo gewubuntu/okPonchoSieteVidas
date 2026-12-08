@@ -8,7 +8,9 @@
 // mutants.json: { "test": "<shell command>", "timeout"?: <seconds>, "mutants": [{ "name": "...", "file": "src/...", "from": "...", "to": "...", "test"?: "..." }] }
 // A mutant's test is stopped after `timeout` seconds (300 unless given), with its process group (scripts/run-limited.mjs):
 // a mutant that makes a loop endless would hang the whole run (L-064). A stopped mutant is not caught: bound the loop and
-// run it again. Nor is a mutant whose red run reports more than one test (RAN MORE, `mutantVerdict` in scripts/run-limited.mjs):
+// run it again. A playtest run that could not start its servers, as beside the dev server of the run before, still closing, is run
+// again after a wait, up to five runs in all, and is no kill if none of them starts (NO SERVER, `runRetrying` in scripts/run-limited.mjs,
+// L-129). Nor is a mutant whose red run reports more than one test (RAN MORE, `mutantVerdict` in scripts/run-limited.mjs):
 // it made the filter match others than the one test it names, as by renaming tests or building them from its data (L-026).
 // A mutant's own `test` replaces the file's, so each mutant can run against the one test that must kill it (L-026). Each command
 // must be one of four forms, with no other part of the shell (`commandProblem` in scripts/run-limited.mjs): `npx vitest run
@@ -30,7 +32,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { breaksSyntax, occurrences } from './mutant-suggest.mjs';
-import { baselineProblem, commandProblem, mutantVerdict, runLimited, testsRun } from './run-limited.mjs';
+import { baselineProblem, commandProblem, mutantVerdict, runRetrying, testsRun } from './run-limited.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MARKER = join(ROOT, '.mutating.json');
@@ -100,7 +102,7 @@ for (const m of mutants) {
   }
   // On the unmutated code, once for each command: every file is as it was, the last mutant put back.
   if (!baselines.has(m.test ?? test)) {
-    const problem = commandProblem(m.test ?? test) ?? baselineProblem(await runLimited(m.test ?? test, { cwd: ROOT, env: process.env, seconds: timeout }));
+    const problem = commandProblem(m.test ?? test) ?? baselineProblem(await runRetrying(m.test ?? test, { cwd: ROOT, env: process.env, seconds: timeout }));
     baselines.set(m.test ?? test, problem);
     console.log(problem === null ? `BASELINE ok: ${m.test ?? test}` : `BASELINE ${problem}: ${m.test ?? test}`);
   }
@@ -114,10 +116,10 @@ for (const m of mutants) {
     writeFileSync(path, mutated);
     // PONCHO_MUTATING tells scripts/check.mjs not to fail on this run's own marker: a test that runs the gate as a child process
     // would otherwise go red on the marker alone, a kill the mutant did not make.
-    const r = await runLimited(m.test ?? test, { cwd: ROOT, env: { ...process.env, PONCHO_MUTATING: '1' }, seconds: timeout });
+    const r = await runRetrying(m.test ?? test, { cwd: ROOT, env: { ...process.env, PONCHO_MUTATING: '1' }, seconds: timeout });
     const says = mutantVerdict(r);
     if (says !== 'caught') survived++;
-    const shown = { 'not started': 'NOT RUN (the test command could not be started)', stopped: `STOPPED after ${timeout} s (an endless loop? bound it and run again)`, 'no test': 'NO TEST (the filter matched none)', 'ran more': `RAN MORE (red, but it reports ${testsRun(r.output)} tests on the mutant, not the one it names: not counted)`, caught: 'RED  ', survived: 'GREEN (survived)' };
+    const shown = { 'not started': 'NOT RUN (the test command could not be started)', stopped: `STOPPED after ${timeout} s (an endless loop? bound it and run again)`, 'no test': 'NO TEST (the filter matched none)', 'no server': 'NO SERVER (the servers the playtest needs did not start, five times over: not counted, L-129)', 'ran more': `RAN MORE (red, but it reports ${testsRun(r.output)} tests on the mutant, not the one it names: not counted)`, caught: 'RED  ', survived: 'GREEN (survived)' };
     console.log(`${shown[says]} ${m.name}`);
   } finally {
     restore();

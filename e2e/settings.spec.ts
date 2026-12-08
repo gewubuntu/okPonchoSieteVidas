@@ -498,8 +498,7 @@ test('GDD-UI-02 a finger pressed on the settings screen is held back after the r
   await tapPauseSettings(page);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  // On the Button opacity row's left half, inside the lower left quarter the slide stick reads (x < 240, y >= 135 on the phone's rows;
-  // the Effects row, which this test used before the fifth row, lies above it).
+  // On the Button opacity row's left half, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03).
   const row = await settingsRow(page, 'buttonOpacity');
   expect(row.y).toBeGreaterThanOrEqual(135);
   await touchAt(page, cdp, 'touchStart', [{ x: 150, y: row.y + row.h / 2, id: 1 }]);
@@ -556,7 +555,7 @@ test('GDD-UI-02 on touch, a tap on the title\'s Settings row opens settings and 
   await openGame(page);
   const before = (await api(page, () => window.__PONCHO__!.touch())).mode;
   const row = (await api(page, () => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'settings')!;
-  // The row lies in the lower left quarter the slide stick reads (x 160 to 240, y above 135).
+  // The row lies in the move zone the slide stick reads (x 160 to 240 of it, y above 90, GDD-CTL-03).
   expect(row.y).toBeGreaterThan(135);
   await tapVirtual(page, row.x + row.w / 2, row.y + row.h / 2);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
@@ -589,7 +588,7 @@ test('GDD-UI-02 on touch in slide-stick mode, a finger held on the title\'s Sett
   expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('stick');
   const row = (await api(page, () => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'settings')!;
   const cdp = await page.context().newCDPSession(page);
-  // Inside the lower left quarter the stick reads (x < 240, y >= 135), at the far left of the Settings row, off the track's centre.
+  // Inside the move zone the stick reads (x < 240, y >= 90, GDD-CTL-03), at the far left of the Settings row, off the track's centre.
   await touchAt(page, cdp, 'touchStart', [{ x: row.x + 4, y: row.y + row.h / 2, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   await page.waitForTimeout(300);
@@ -669,7 +668,7 @@ test('GDD-CTL-03 mirrored: the jump button on the left jumps and the left/right 
   await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
 });
 
-test('GDD-CTL-03 mirrored slide stick steers from the lower right quarter, and a finger in the lower left does not', async ({ page, isMobile }) => {
+test('GDD-CTL-03 mirrored slide stick steers from its track on the right, and a finger left of the middle, in the action zone, does not steer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedMirrored(page);
   await page.addInitScript(() => localStorage.setItem('poncho.touchMode', 'stick'));
@@ -687,7 +686,7 @@ test('GDD-CTL-03 mirrored slide stick steers from the lower right quarter, and a
   expect((await touchState(page)).stick).toBeGreaterThan(0);
   await touchAt(page, cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.state().vx === 0);
-  // A finger in the lower left quarter, on no button, steers nothing.
+  // A finger left of the middle, on no button, is in the action zone (GDD-CTL-03 "Touch zones"): it claims Claw, whose box starts 4 px under it, and steers nothing.
   const spot = { x: 100, y: 220 };
   for (const b of touch.buttons) expect(spot.x >= b.x && spot.x < b.x + b.w && spot.y >= b.y && spot.y < b.y + b.h, `(100, 220) is on ${b.id}`).toBe(false);
   const x1 = (await api(page, () => window.__PONCHO__!.state())).x;
@@ -696,10 +695,11 @@ test('GDD-CTL-03 mirrored slide stick steers from the lower right quarter, and a
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x1);
   expect((await touchState(page)).stick).toBe(0);
+  expect((await touchState(page)).claims).toEqual(['claw']);
   await touchAt(page, cdp, 'touchEnd', []);
 });
 
-test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the lower right quarter, steers nothing after Back and the resume', async ({ page, isMobile }) => {
+test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the mirrored move zone, steers nothing after Back and the resume', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedMirrored(page);
   await page.addInitScript(() => localStorage.setItem('poncho.touchMode', 'stick'));
@@ -711,7 +711,7 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the lower right q
   await tapPauseSettings(page);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  // On the Layout row's right half, inside the lower right quarter the mirrored slide stick reads (x >= 240, y >= 135), far left of the
+  // On the Layout row's right half, inside the move zone the mirrored slide stick reads (x >= 240, y >= 90, GDD-CTL-03), far left of the
   // track's centre, so a stick that read it would steer left at full speed. Mirrored is the last step: the right half moves nothing.
   const row = await settingsRow(page, 'layout');
   const finger = { x: row.x + row.w * 0.75, y: row.y + row.h / 2 };
@@ -730,6 +730,7 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the lower right q
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x0); // 20 steps with the finger down, none moved him
   expect((await touchState(page)).stick).toBe(0);
+  expect((await touchState(page)).claims).toEqual(['move', 'pause']); // the held finger is a move finger, held back since the pause
   await touchAt(page, cdp, 'touchEnd', []);
 });
 

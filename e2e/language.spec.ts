@@ -347,9 +347,9 @@ test('GDD-UI-02 a finger held on the Language row moves the language once and st
   await tapVirtual(page, settingsItem.x + settingsItem.w / 2, settingsItem.y + settingsItem.h / 2);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  // On the Language row's left half, inside the lower left quarter the slide stick reads (x < 240, y >= 135 on the phone's rows).
+  // On the Language row's left half, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03).
   const row = await languageRow(page);
-  expect(row.y + row.h / 2).toBeGreaterThanOrEqual(135); // the finger's height: with six rows the row's top (130) is above the quarter, its middle (147) in it
+  expect(row.y + row.h / 2).toBeGreaterThanOrEqual(135); // the finger's height, the row's middle (147); the zones start at 90, and 135 was the old lower quarter's line, which still holds
   await touchAt(page, cdp, 'touchStart', [{ x: 150, y: row.y + row.h / 2, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'es'); // de to es: a tap on the row
   for (let i = 0; i < 10; i++) await frames(page);
