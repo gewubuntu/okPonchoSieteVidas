@@ -8,6 +8,7 @@ import { dashedRect } from './dashed';
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
 import { canvasInsets, NO_INSETS, readSafeRect, sameInsets, type Insets } from './safeArea';
+import { isDrawn, type TouchDrawn } from './touchDrawn';
 import { touchAlpha } from './touchOpacity';
 import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, touchInput, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode } from './touchLayout';
 
@@ -21,6 +22,8 @@ export interface TouchDebug {
   buttons: readonly TouchButton[];
   /** Buttons drawn as pressed, read from what was drawn. */
   pressed: readonly TouchButtonId[];
+  /** GDD-CTL-03 "In the menus": the buttons the last `draw()` drew, in layout order; a menu leaves some out, so it can be shorter than `buttons`. */
+  drawn: readonly TouchButtonId[];
   /** Whether the left thumb zone holds buttons or the slide stick, and the stick's last analog move (-1 to 1). */
   mode: TouchMode;
   stick: number;
@@ -54,6 +57,9 @@ export class TouchControls {
   private buttons: TouchButton[] = [];
   private pressed = new Set<TouchButtonId>();
   private drawnPressed: TouchButtonId[] = [];
+  /** GDD-CTL-03 "In the menus": what the scene says is drawn this frame (none until it first says), and the ids the last `draw()` drew. */
+  private drawn: TouchDrawn = { pause: false, controls: 'none' };
+  private drawnIds: TouchButtonId[] = [];
   /** GDD-CTL-03: the Movement row's step, buttons or the slide stick; the scene sets it from the settings every frame. */
   private mode: TouchMode = 'buttons';
   private stick = 0;
@@ -75,7 +81,7 @@ export class TouchControls {
   private readonly fuegoLatch = new InputLatch();
   /** GDD-PWR-03: whether the Fuego button is shown, which is only while Poncho is in the Fuego state. */
   private fuego = false;
-  /** Hidden on the title screen (GDD-UI-02). */
+  /** On the title screen the buttons press nothing (GDD-UI-02). */
   private hidden = false;
   /** GDD-CTL-03 "Touch zones": the fingers on the game's page, from the browser's pointer events, each with what it claimed where it went down. */
   private readonly fingers = new Fingers<FingerClaim>();
@@ -85,8 +91,11 @@ export class TouchControls {
 
   constructor(private readonly scene: Phaser.Scene) {
     this.enabled = scene.sys.game.device.input.touch;
-    this.gfx = scene.add.graphics().setScrollFactor(0).setDepth(10).setVisible(this.enabled);
-    this.highlightGfx = scene.add.graphics().setScrollFactor(0).setDepth(10.5).setVisible(this.enabled);
+    // GDD-CTL-03 "In the menus": above the settings screen opened from the title (depth 11), where the preview is drawn, and so above
+    // the HUD (10) as well; the tip's outline just above the buttons. Hidden until the scene first says what is drawn (`setDrawn`).
+    // The outline's Graphics is never hidden (L-025): `highlight()` clears it every frame and draws only round live buttons.
+    this.gfx = scene.add.graphics().setScrollFactor(0).setDepth(11.5).setVisible(this.shown());
+    this.highlightGfx = scene.add.graphics().setScrollFactor(0).setDepth(11.6);
     if (!this.enabled) return;
     this.relayout();
     // Buttons keep their size on the player's screen, so lay them out again when the canvas is resized.
@@ -212,21 +221,43 @@ export class TouchControls {
     this.relayout();
   }
 
-  /** Hides the buttons on the title screen (GDD-UI-02). */
+  /**
+   * On the title screen the buttons press nothing, their zones included (GDD-UI-02). What is drawn there comes from `setDrawn`: nothing,
+   * or the preview on the title's settings screen (GDD-CTL-03 "In the menus").
+   */
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
-    this.gfx.setVisible(this.enabled && !hidden);
-    this.highlightGfx.setVisible(this.enabled && !hidden);
+  }
+
+  /**
+   * GDD-CTL-03 "In the menus": what is drawn this frame, the pause button and the move and action buttons (live, an idle preview or
+   * not at all); the buttons are drawn again when it changes. Shown while anything is drawn. Nothing changes when it is the same.
+   */
+  setDrawn(drawn: TouchDrawn): void {
+    if (drawn.pause === this.drawn.pause && drawn.controls === this.drawn.controls) return;
+    this.drawn = drawn;
+    this.gfx.setVisible(this.shown());
+    this.draw();
+  }
+
+  /** Whether the buttons' drawings are shown: while the pause button or the move and action buttons are drawn. */
+  private shown(): boolean {
+    // No touch clause (L-025): without touch no button is laid out and no outline drawn, so a shown Graphics shows nothing, and
+    // `debug().visible` is false there.
+    return this.drawn.pause || this.drawn.controls !== 'none';
   }
 
   /**
    * GDD-UI-05: outlines `button` with the tip's dashed line, `grow` (0 to 1) of the way to its widest, at `alpha`. 'move' is the left
-   * and right buttons together, or the slide stick's track. Nothing without touch, for null or while the tip is faded out.
+   * and right buttons together, or the slide stick's track. Nothing without touch, for null, while the tip is faded out or while the
+   * buttons are not live (GDD-CTL-03 "In the menus": not drawn, or drawn as the settings screen's preview).
    */
   highlight(button: TouchButtonId | 'move' | null, grow: number, alpha: number): void {
     this.highlightGfx.clear();
     this.highlighted = null;
-    if (!this.enabled || button === null || alpha <= 0) return;
+    // No clause for no touch or for null (L-025): without touch no button is laid out, and no box has a null id, so `boxes` is empty
+    // below. Nor for a faded-out tip: the scene asks for an outline only while the tip is shown, at an alpha above 0 (`drawTip`).
+    if (this.drawn.controls !== 'live') return;
     const boxes = this.buttons.filter((b) => (button === 'move' ? b.id === 'left' || b.id === 'right' || b.id === 'stick' : b.id === button));
     if (boxes.length === 0) return;
     const grown = TIPS.marginPx + grow * TIPS.growPx;
@@ -257,7 +288,7 @@ export class TouchControls {
   }
 
   debug(): TouchDebug {
-    return { visible: this.enabled && this.gfx.visible, buttons: this.buttons, pressed: this.drawnPressed, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.styleAlphas, highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, shiftY: this.shiftY() };
+    return { visible: this.enabled && this.gfx.visible, buttons: this.buttons, pressed: this.drawnPressed, drawn: this.drawnIds, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.styleAlphas, highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, shiftY: this.shiftY() };
   }
 
   /** The camera's y scroll moves a drawing by minus the scroll times its scroll factor. */
@@ -329,10 +360,16 @@ export class TouchControls {
   private draw(): void {
     this.gfx.clear();
     this.drawnPressed = [];
+    this.drawnIds = [];
     this.drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
     this.styleAlphas = [];
     for (const b of this.buttons) {
-      const down = this.pressed.has(b.id);
+      // GDD-CTL-03 "In the menus": a menu leaves the move and action buttons out, or the pause button on the title.
+      if (!isDrawn(b.id, this.drawn)) continue;
+      this.drawnIds.push(b.id);
+      // The preview is drawn idle, whatever a finger presses: a tap on a settings row lies in a touch zone. The pause button is drawn
+      // as before, pressed while a finger holds it (the one that paused, still down).
+      const down = this.pressed.has(b.id) && (b.id === 'pause' || this.drawn.controls === 'live');
       if (down) this.drawnPressed.push(b.id);
       this.fill(0x1b2036, this.a(down ? 0.7 : 0.45)).fillRect(b.x, b.y, b.w, b.h);
       const outline = this.a(down ? PRESSED_ALPHA : IDLE_ALPHA);
@@ -353,16 +390,18 @@ export class TouchControls {
     }
   }
 
-  /** Placeholder: a groove with the two directions as small triangles and a thumb where the finger steers. */
+  /** Placeholder: a groove with the two directions as small triangles and a thumb where the finger steers (in the middle, idle, in the preview). */
   private drawStick(b: TouchButton): void {
     const cy = b.y + b.h / 2;
     const r = b.h * 0.18;
-    const live = this.stick !== 0;
+    // GDD-CTL-03 "In the menus": the preview is drawn idle, so a finger steering the stick moves and lights its thumb only in play.
+    const stick = this.drawn.controls === 'live' ? this.stick : 0;
+    const live = stick !== 0;
     this.fill(0xfff3dc, this.a(IDLE_ALPHA + 0.1));
     this.gfx.fillTriangle(b.x + 6, cy, b.x + 6 + r, cy - r, b.x + 6 + r, cy + r);
     this.gfx.fillTriangle(b.x + b.w - 6, cy, b.x + b.w - 6 - r, cy - r, b.x + b.w - 6 - r, cy + r);
     const travel = b.w / 2 - b.h * 0.3;
-    const thumbX = b.x + b.w / 2 + this.stick * travel;
+    const thumbX = b.x + b.w / 2 + stick * travel;
     this.fill(live ? 0xe8a33d : 0xfff3dc, this.a(live ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
     this.gfx.fillCircle(thumbX, cy, b.h * 0.3);
   }

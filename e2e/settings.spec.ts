@@ -263,17 +263,22 @@ test('GDD-CTL-03 Button opacity scales the slide stick and the Fuego button too'
     return ids.includes('stick') && ids.includes('fuego');
   });
   await openFromPause(page);
-  const medium = (await api(page, () => window.__PONCHO__!.touch())).styleAlphas;
+  for (const want of ['effects', 'language', 'buttonOpacity'] as const) {
+    await press(page, 'ArrowDown');
+    await page.waitForFunction((r) => window.__PONCHO__!.settingsDrawn().chosen === r, want);
+  }
+  // Read on the Button opacity row, where the move and action buttons are drawn as a preview; on Master volume only the pause button is
+  // (GDD-CTL-03 "In the menus").
+  const preview = await api(page, () => window.__PONCHO__!.touch());
+  expect(preview.drawn).toEqual(expect.arrayContaining(['claw', 'fuego', 'jump', 'pause', 'stick']));
+  expect(preview.drawn).toHaveLength(5);
+  const medium = preview.styleAlphas;
   expect(medium.length).toBeGreaterThan(0);
   const scaled = async (factor: number) => {
     const drawn = (await api(page, () => window.__PONCHO__!.touch())).styleAlphas;
     expect(drawn).toHaveLength(medium.length);
     drawn.forEach((a, i) => expect(a).toBeCloseTo(Math.min(1, medium[i]! * factor), 10));
   };
-  for (const want of ['effects', 'language', 'buttonOpacity'] as const) {
-    await press(page, 'ArrowDown');
-    await page.waitForFunction((r) => window.__PONCHO__!.settingsDrawn().chosen === r, want);
-  }
   await press(page, 'ArrowRight');
   await opacityIs(page, 'High', 'high');
   await scaled(1.5);

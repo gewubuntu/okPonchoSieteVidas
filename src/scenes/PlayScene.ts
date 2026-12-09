@@ -177,6 +177,7 @@ import { BOSS_NAMES, bossBar } from '../ui/bossBar';
 import { bossFrame, bossFrameInfo, bossPipBoxes, bossPose, type BossLook } from '../ui/bossPose';
 import { activeTip, highlightBox, initialDevice, NO_TIP, pulse, stepTipFade, tipsDone as nextTipsDone, tipText, type Device, type TipFade } from '../ui/tips';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
+import { touchDrawn } from '../ui/touchDrawn';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
@@ -1598,7 +1599,8 @@ export class PlayScene extends Phaser.Scene {
     this.pauseScreen = this.add.container(0, 0, [dim, this.pauseTitle, this.pausePrompt, this.pauseItems.resume, this.pauseItems.settings, this.pauseItems.quit, this.pauseMarker]).setScrollFactor(0).setDepth(9.5).setVisible(false);
 
     // GDD-UI-02: the settings screen, opened from the pause menu (under the HUD and the touch buttons, like the pause screen) or
-    // from the title menu (over everything, like the title screen). It replaces the menu it was opened from.
+    // from the title menu (over everything, like the title screen, but the touch buttons' preview, GDD-CTL-03). It replaces the menu it
+    // was opened from.
     this.settingsVeil = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.75).setOrigin(0);
     this.settingsTitle = this.add.text(BASE_WIDTH / 2, SETTINGS_MENU.titleY, 'Settings', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
     this.settingsPrompt = this.add.text(BASE_WIDTH / 2, 146, '', { fontFamily: 'monospace', fontSize: '12px', color: '#9ba3c4' }).setOrigin(0.5);
@@ -3421,6 +3423,10 @@ export class PlayScene extends Phaser.Scene {
     this.touch.setLayout(this.settings.layout);
     // GDD-CTL-03, GDD-UI-02: with the left and right buttons or the slide stick, as the Movement in use from this frame says.
     this.touch.setMovement(this.settings.movement);
+    // GDD-CTL-03 "In the menus": what of the touch buttons is drawn, from this frame's title, pause and results menu (all applied
+    // above, the quit to title too), before `drawTip()` asks for a tip's outline, which is drawn only round live buttons (L-033).
+    // `resultsShown` alone: the results menu is opened at the clear's first step, a second before it shows.
+    this.touch.setDrawn(touchDrawn(this.title, this.pauseState, resultsShown(this.run)));
     this.drawGameOver();
     this.drawClear();
     this.drawTip();
@@ -3811,7 +3817,7 @@ export class PlayScene extends Phaser.Scene {
    */
   private drawTitle(): void {
     this.titleScreen.setVisible(this.title.shown && this.title.settings === null && this.title.player === null);
-    // The touch buttons come back on the frame the title goes, not one frame later.
+    // The touch buttons press again from the frame the title goes, not one frame later; what of them is drawn comes from `setDrawn`.
     this.touch.setHidden(this.title.shown);
     const prompt = titlePrompt(this.title.portrait, TEXT[this.settings.language].sideways);
     if (this.titlePromptText.text !== prompt.text) this.titlePromptText.setText(prompt.text).setFontSize(prompt.size);
