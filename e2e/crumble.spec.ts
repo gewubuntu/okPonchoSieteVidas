@@ -10,8 +10,8 @@ const phases = (page: Page) => api(page, () => window.__PONCHO__!.crumbles().map
 test('GDD-WLD-05 a crumbling tile warns when stood on, then drops Poncho, and comes back after a lost life', async ({ page }) => {
   await boot(page);
   expect(await phases(page)).toEqual(['idle', 'idle', 'idle']);
-  // World 1 keeps the sandy placeholder (GDD-ART-06: the rock ledge is World 3's dress only).
-  expect((await api(page, () => window.__PONCHO__!.crumbles())).map((c) => c.look)).toEqual(['placeholder', 'placeholder', 'placeholder']);
+  // World 1 uses the PR 2 desert crumble sprite (GDD-ART-06: the rock ledge is World 3's dress only).
+  expect((await api(page, () => window.__PONCHO__!.crumbles())).map((c) => c.look)).toEqual(['crumble', 'crumble', 'crumble']);
   await page.evaluate(() => window.__PONCHO__!.teleport(408, 150)); // lands on the middle tile (from below the Tlacuache's ledge, whose underside is y = 112)
   await page.waitForFunction(() => window.__PONCHO__!.crumbles()[1]!.phase === 'warning');
   expect(await phases(page)).toEqual(['idle', 'warning', 'idle']);
