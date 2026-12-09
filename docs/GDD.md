@@ -718,7 +718,7 @@ Status: Proposed
 
 ### GDD-WLD-05 Hazards and interactables
 
-Status: Proposed (that a crumbled ledge comes back in World 3 is Decided, user, 2026-11-10: "Come back after 2 s"; built; that World 4's river is its pit and that swimming stays World 5's is Decided, user, 2026-12-06; not built)
+Status: Proposed (that a crumbled ledge comes back in World 3 is Decided, user, 2026-11-10: "Come back after 2 s"; built; that World 4's river is its pit and that swimming stays World 5's is Decided, user, 2026-12-06; not built; that spikes adapt per world and fragile walls are cracked wooden/adobe barrier slats with diagonal bracing are Decided, user, 2026-12-09; built)
 
 Core set: spikes (cactus, obsidian), pits, crumbling platforms (0.5 s warning), springs (bounce 480 px/s), moving platforms, moving blocks, fragile walls (claw-breakable), ofrendas (checkpoints), doors and keys. Each world adds one signature hazard (GDD-WLD-02).
 
