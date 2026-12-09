@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { gateProblem, messageFile, messageFileProblem } from './gate-pipe.mjs';
@@ -166,15 +169,21 @@ describe('L-085 a commit after the gate with a message file that is not there', 
     expect(messageFileProblem('node scripts/check.mjs && git commit -F', none, '/repo')).toBeNull();
   });
 
-  it('leaves a git pointed at another folder alone: -C, --git-dir, --work-tree', () => {
+  it('leaves a git pointed at another folder alone: -C, --git-dir, --work-tree, and no other option', () => {
     for (const opt of ['-C ../other', '--git-dir=../other/.git', '--work-tree ../other']) {
       expect(messageFileProblem(`node scripts/check.mjs && git ${opt} commit -F msg.txt`, none, '/repo'), opt).toBeNull();
     }
+    // `-c key=value` sets a config value and points nowhere; a `-C` inside a value is no option.
+    for (const opt of ['-c core.editor=true', '-c user.name=A-C', '--no-pager']) {
+      expect(messageFileProblem(`node scripts/check.mjs && git ${opt} commit -F msg.txt`, none, '/repo'), opt).toMatch(/^L-085: /);
+    }
   });
 
-  it('leaves a commit after a cd or a pushd alone, and judges one before it', () => {
+  it('leaves a relative name after a cd or a pushd alone, and judges an absolute one there and a relative one before it', () => {
     expect(messageFileProblem('cd server && node ../scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toBeNull();
     expect(messageFileProblem('pushd server && node ../scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('cd /repo && node scripts/check.mjs > log 2>&1 && git commit -q -F /tmp/s/msg.txt', none, '/repo')).toMatch(/^L-085: .*\/tmp\/s\/msg\.txt/);
+    expect(messageFileProblem('cd /repo && node scripts/check.mjs && git commit -F /tmp/s/msg.txt', (p) => p === '/tmp/s/msg.txt', '/repo')).toBeNull();
     expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt && cd server', none, '/repo')).toMatch(/^L-085: /);
     expect(messageFileProblem('echo cd && node scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
   });
@@ -193,6 +202,8 @@ describe('L-085 a commit after the gate with a message file that is not there', 
   it('counts as the gate its path or the npm alias, nothing else', () => {
     expect(messageFileProblem('echo check && git commit -F msg.txt', none, '/repo')).toBeNull();
     expect(messageFileProblem('npm test && git commit -F msg.txt', none, '/repo')).toBeNull();
+    // The gate's file named in the commit's own command is no run of it before the commit.
+    expect(messageFileProblem('git commit -F msg.txt -- scripts/check.mjs', none, '/repo')).toBeNull();
     expect(messageFileProblem('npm run check && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
     expect(messageFileProblem('node ./scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
   });
@@ -210,5 +221,23 @@ describe('L-085 a commit after the gate with a message file that is not there', 
     const shown = JSON.parse(out.stdout).hookSpecificOutput;
     expect(shown.permissionDecision).toBe('deny');
     expect(shown.permissionDecisionReason).toMatch(/^L-085: .*\/no-such-folder-poncho\/msg\.txt, which does not exist.* None of this command ran: /);
+  });
+
+  it('is read by the hook under the working directory its input names', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'poncho-gate-pipe-'));
+    try {
+      writeFileSync(join(dir, 'msg.txt'), 'feat: x\n');
+      const run = (cwd) =>
+        spawnSync(process.execPath, [fileURLToPath(new URL('./gate-pipe.mjs', import.meta.url))], {
+          input: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command: 'node scripts/check.mjs && git commit -F msg.txt' } }),
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+        });
+      // The file is in `dir` and not in the folder the test runs in: only the input's `cwd` finds it.
+      expect(run(dir).stdout).toBe('');
+      expect(JSON.parse(run(join(dir, 'none')).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

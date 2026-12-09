@@ -53,7 +53,7 @@ export function messageFile(cmd) {
  * runs the whole gate and then fails at the commit; it happened when the command that wrote the file was denied by a hook and only its gate
  * and commit were run again. The command is read as the shell's words (`shellWords`), one simple command at a time, so a `-F` inside a
  * quoted message or a here-document is text. Let through, since the hook cannot tell: a file named by an earlier word of the command (it
- * writes it), `-` (the message comes from stdin), a name the shell expands, and a commit after a `cd` or `pushd`.
+ * writes it), `-` (the message comes from stdin), a name the shell expands, and a relative name after a `cd` or `pushd`.
  */
 export function messageFileProblem(command, exists = existsSync, cwd = process.cwd()) {
   if (typeof command !== 'string') return null;
@@ -66,8 +66,10 @@ export function messageFileProblem(command, exists = existsSync, cwd = process.c
       cmd.push(word);
       continue;
     }
-    const file = gate && !moved ? messageFile(cmd) : null;
-    if (file !== null && file !== '-' && !EXPANDED.test(file) && !seen.includes(file) && !exists(isAbsolute(file) ? file : join(cwd, file))) {
+    const file = gate ? messageFile(cmd) : null;
+    // After a `cd` only an absolute name can be judged: a relative one is read under a folder this hook does not follow.
+    const judged = file !== null && file !== '-' && !EXPANDED.test(file) && !seen.includes(file) && !(moved && !isAbsolute(file));
+    if (judged && !exists(isAbsolute(file) ? file : join(cwd, file))) {
       return `L-085: this command runs the gate and then commits with the message file ${file}, which does not exist, so the commit would fail after the whole gate. Write the file first (if an earlier command that wrote it was denied, none of that command ran), then run this again.`;
     }
     gate ||= runsGate(cmd);
