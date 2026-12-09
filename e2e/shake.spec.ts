@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SETTINGS_ROWS } from '../src/sim/settings';
 import { bossPipBoxes } from '../src/ui/bossPose';
 import { artSetFor, LOOKS } from '../src/ui/scenery/looks';
 import { boot, pixelsAt, stepToBossMode, stepToEstrellaTear } from './helpers';
@@ -143,7 +144,8 @@ test('GDD-BOS-01 shake: set to Off mid-shake, the world is drawn still from that
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'settings');
   await key('Enter', 13);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
-  for (const row of ['effects', 'language', 'buttonOpacity', 'layout', 'shake']) {
+  // The rows in the game's own order, so a row added before Screen shake does not stop the walk (L-082, recurrence 2: the Movement row did).
+  for (const row of SETTINGS_ROWS.slice(1, SETTINGS_ROWS.indexOf('shake') + 1)) {
     await key('ArrowDown', 40);
     await page.waitForFunction((r) => window.__PONCHO__!.settingsDrawn().chosen === r, row);
   }

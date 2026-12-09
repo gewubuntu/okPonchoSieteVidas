@@ -7,7 +7,8 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { commandText, WORD } from './command-text.mjs';
+import { commandText } from './command-text.mjs';
+import { shellWords } from './gdd-audit.mjs';
 import { hookCwd, preToolOutput, shellCommand } from './hook-io.mjs';
 
 // A run of the gate, by path or by its npm alias; a mention in `echo`, `grep` or `sed` is not a run.
@@ -18,27 +19,61 @@ const COMMIT = /\bgit(?:\s+-[cC]\s+[^\s-]\S*|\s+--?[^\s-][^\s=]*(?:=\S*)?)*\s+(?
 // A push, with options before it as for COMMIT (L-078).
 const PUSH = /\bgit(?:\s+-[cC]\s+[^\s-]\S*|\s+--?[^\s-][^\s=]*(?:=\S*)?)*\s+push(?![\w-])/;
 
-// L-085: the file a commit reads its message from (`-F <file>`, `--file <file>`, `--file=<file>`), within the commit's own command.
-const MESSAGE_FILE = new RegExp(String.raw`^[^;&|\n]*?\s(?:-F\s+|--file(?:=|\s+))(${WORD})`);
+// L-085: the git commands that make a commit, as words (COMMIT above, for the message file's check).
+const COMMITS = new Set(['commit', 'cherry-pick', 'merge', 'revert', 'am', 'rebase']);
+// An option before the subcommand that points git at another folder, where this hook cannot say which file is meant.
+const ELSEWHERE = /^(?:-C|--git-dir|--work-tree)/;
+// A file name the shell expands before git reads it (`$MSG`, `~/msg`, a command in backticks, a glob): not read here.
+const EXPANDED = /[$~`*?]/;
+
+/** Whether the words of one simple command run the gate, by its path or by its npm alias. */
+const runsGate = (cmd) => cmd.some((w) => w.endsWith('scripts/check.mjs')) || (cmd.includes('npm') && cmd.includes('check'));
+
+/**
+ * The file one simple command's commit reads its message from (`-F <file>`, `--file <file>`, `--file=<file>` after `git` and a
+ * subcommand that commits), or null: no such commit, no such option, or a git pointed at another folder.
+ */
+export function messageFile(cmd) {
+  let stage = 0; // 0 before `git`, 1 after it, 2 after the subcommand that commits
+  for (let i = 0; i < cmd.length; i += 1) {
+    const w = cmd[i];
+    if (stage === 0) {
+      if (w === 'git' || w.endsWith('/git')) stage = 1;
+    } else if (stage === 1) {
+      if (ELSEWHERE.test(w)) return null;
+      if (COMMITS.has(w)) stage = 2;
+    } else if (w === '-F' || w === '--file') return cmd[i + 1] ?? null;
+    else if (w.startsWith('--file=')) return w.slice('--file='.length);
+  }
+  return null;
+}
 
 /**
  * L-085: the reason to deny a command that runs the gate and then commits with a message file that is not there, or null. Such a command
  * runs the whole gate and then fails at the commit; it happened when the command that wrote the file was denied by a hook and only its gate
- * and commit were run again. A file the command names before the commit (it writes it) and `-` (the message comes from stdin) are fine.
+ * and commit were run again. The command is read as the shell's words (`shellWords`), one simple command at a time, so a `-F` inside a
+ * quoted message or a here-document is text. Let through, since the hook cannot tell: a file named by an earlier word of the command (it
+ * writes it), `-` (the message comes from stdin), a name the shell expands, and a commit after a `cd` or `pushd`.
  */
 export function messageFileProblem(command, exists = existsSync, cwd = process.cwd()) {
   if (typeof command !== 'string') return null;
-  const text = commandText(command);
-  for (const commit of text.matchAll(COMMIT)) {
-    const before = text.slice(0, commit.index);
-    if ([...before.matchAll(GATE)].length === 0) continue;
-    const word = MESSAGE_FILE.exec(text.slice(commit.index))?.[1];
-    if (word === undefined) continue;
-    const file = word.replace(/^(['"])(.*)\1$/, '$2');
-    if (file === '-' || before.includes(file)) continue;
-    if (!exists(isAbsolute(file) ? file : join(cwd, file))) {
+  let gate = false; // an earlier simple command ran the gate
+  let moved = false; // an earlier simple command changed the folder
+  const seen = []; // the words of the earlier simple commands
+  let cmd = [];
+  for (const word of [...shellWords(commandText(command)), null]) {
+    if (word !== null) {
+      cmd.push(word);
+      continue;
+    }
+    const file = gate && !moved ? messageFile(cmd) : null;
+    if (file !== null && file !== '-' && !EXPANDED.test(file) && !seen.includes(file) && !exists(isAbsolute(file) ? file : join(cwd, file))) {
       return `L-085: this command runs the gate and then commits with the message file ${file}, which does not exist, so the commit would fail after the whole gate. Write the file first (if an earlier command that wrote it was denied, none of that command ran), then run this again.`;
     }
+    gate ||= runsGate(cmd);
+    moved ||= cmd[0] === 'cd' || cmd[0] === 'pushd';
+    seen.push(...cmd);
+    cmd = [];
   }
   return null;
 }
