@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAP_OFF, type PauseEvent } from './pause';
-import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, settingsEvent, sfxVolume, type ButtonOpacity, type Language, type ScreenShake, type Settings, type SettingsRow, type TouchLayout } from './settings';
+import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, settingsEvent, sfxVolume, type ButtonOpacity, type Language, type ScreenShake, type Settings, type SettingsRow, type TouchLayout, type TouchMovement } from './settings';
 
 /** The result of one event on the open settings screen, which does not leave it. */
 const on = (row: SettingsRow, settings: Settings, event: PauseEvent) => {
@@ -8,12 +8,12 @@ const on = (row: SettingsRow, settings: Settings, event: PauseEvent) => {
   if (result === 'back') throw new Error(`${JSON.stringify(event)} left`);
   return result;
 };
-const at = (master: number, effects: number): Settings => ({ master, effects, language: 'en', buttonOpacity: 'medium', layout: 'standard', shake: 'on' });
-const speaking = (language: Language, master = 10, effects = 10): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout: 'standard', shake: 'on' });
-const glowing = (buttonOpacity: ButtonOpacity, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity, layout: 'standard', shake: 'on' });
-const laid = (layout: TouchLayout, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout, shake: 'on' });
+const at = (master: number, effects: number): Settings => ({ master, effects, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
+const speaking = (language: Language, master = 10, effects = 10): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
+const glowing = (buttonOpacity: ButtonOpacity, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity, layout: 'standard', movement: 'buttons', shake: 'on' });
+const laid = (layout: TouchLayout, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout, movement: 'buttons', shake: 'on' });
 
-const shaking = (shake: ScreenShake, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout: 'standard', shake });
+const shaking = (shake: ScreenShake, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake });
 
 describe('GDD-UI-02 settings screen', () => {
   it('Up and Down choose the row above or below, with no wrap-around', () => {
@@ -21,11 +21,13 @@ describe('GDD-UI-02 settings screen', () => {
     expect(on('effects', DEFAULT_SETTINGS, 'menuDown').row).toBe('language');
     expect(on('language', DEFAULT_SETTINGS, 'menuDown').row).toBe('buttonOpacity');
     expect(on('buttonOpacity', DEFAULT_SETTINGS, 'menuDown').row).toBe('layout');
-    expect(on('layout', DEFAULT_SETTINGS, 'menuDown').row).toBe('shake');
+    expect(on('layout', DEFAULT_SETTINGS, 'menuDown').row).toBe('movement');
+    expect(on('movement', DEFAULT_SETTINGS, 'menuDown').row).toBe('shake');
     expect(on('shake', DEFAULT_SETTINGS, 'menuDown').row).toBe('back');
     expect(on('back', DEFAULT_SETTINGS, 'menuDown').row).toBe('back');
     expect(on('back', DEFAULT_SETTINGS, 'menuUp').row).toBe('shake');
-    expect(on('shake', DEFAULT_SETTINGS, 'menuUp').row).toBe('layout');
+    expect(on('shake', DEFAULT_SETTINGS, 'menuUp').row).toBe('movement');
+    expect(on('movement', DEFAULT_SETTINGS, 'menuUp').row).toBe('layout');
     expect(on('layout', DEFAULT_SETTINGS, 'menuUp').row).toBe('buttonOpacity');
     expect(on('buttonOpacity', DEFAULT_SETTINGS, 'menuUp').row).toBe('language');
     expect(on('language', DEFAULT_SETTINGS, 'menuUp').row).toBe('effects');
@@ -109,11 +111,12 @@ describe('GDD-CTL-02 gamepad start on the settings screen', () => {
 });
 
 describe('GDD-UI-02 language row', () => {
-  it('Down from effects chooses language, Down again Button opacity, Layout, Screen shake then back, Up from back chooses Screen shake', () => {
+  it('Down from effects chooses language, Down again Button opacity, Layout, Movement, Screen shake then back, Up from back chooses Screen shake', () => {
     expect(on('effects', DEFAULT_SETTINGS, 'menuDown').row).toBe('language');
     expect(on('language', DEFAULT_SETTINGS, 'menuDown').row).toBe('buttonOpacity');
     expect(on('buttonOpacity', DEFAULT_SETTINGS, 'menuDown').row).toBe('layout');
-    expect(on('layout', DEFAULT_SETTINGS, 'menuDown').row).toBe('shake');
+    expect(on('layout', DEFAULT_SETTINGS, 'menuDown').row).toBe('movement');
+    expect(on('movement', DEFAULT_SETTINGS, 'menuDown').row).toBe('shake');
     expect(on('shake', DEFAULT_SETTINGS, 'menuDown').row).toBe('back');
     expect(on('back', DEFAULT_SETTINGS, 'menuUp').row).toBe('shake');
   });
@@ -242,24 +245,20 @@ describe('GDD-UI-02 Layout row', () => {
     expect(settingsEvent('layout', laid('mirrored', 4, 6, 'es'), 'pick')).toEqual({ row: 'layout', settings: laid('mirrored', 4, 6, 'es') });
   });
 
-  it('Down from Button opacity chooses Layout, and Down again Screen shake', () => {
+  it('Down from Button opacity chooses Layout, and Down again Movement', () => {
     const first = on('buttonOpacity', DEFAULT_SETTINGS, 'menuDown');
     expect(first.row).toBe('layout');
-    expect(on(first.row, first.settings, 'menuDown').row).toBe('shake');
+    expect(on(first.row, first.settings, 'menuDown').row).toBe('movement');
   });
 
   it('a change of Layout leaves every other setting alone', () => {
-    expect(on('layout', { master: 4, effects: 6, language: 'de', buttonOpacity: 'high', layout: 'standard', shake: 'on' }, 'menuRight')).toEqual({ row: 'layout', settings: { master: 4, effects: 6, language: 'de', buttonOpacity: 'high', layout: 'mirrored', shake: 'on' } });
+    expect(on('layout', { master: 4, effects: 6, language: 'de', buttonOpacity: 'high', layout: 'standard', movement: 'buttons', shake: 'on' }, 'menuRight')).toEqual({ row: 'layout', settings: { master: 4, effects: 6, language: 'de', buttonOpacity: 'high', layout: 'mirrored', movement: 'buttons', shake: 'on' } });
     expect(on('master', laid('mirrored', 5, 5), 'menuRight').settings).toEqual(laid('mirrored', 6, 5));
     expect(on('buttonOpacity', laid('mirrored'), 'menuLeft').settings).toEqual({ ...laid('mirrored'), buttonOpacity: 'low' });
   });
 });
 
 describe('GDD-UI-02 Screen shake row', () => {
-  it('GDD-UI-02 the settings rows are Master volume, Effects volume, Language, Button opacity, Layout, Screen shake and Back', () => {
-    expect(SETTINGS_ROWS).toEqual(['master', 'effects', 'language', 'buttonOpacity', 'layout', 'shake', 'back']);
-  });
-
   it('GDD-UI-02 Screen shake defaults to On', () => {
     expect(DEFAULT_SETTINGS.shake).toBe('on');
   });
@@ -287,23 +286,62 @@ describe('GDD-UI-02 Screen shake row', () => {
     expect(settingsEvent('shake', shaking('on'), 'pick')).toEqual({ row: 'shake', settings: shaking('on') });
   });
 
-  it('GDD-UI-02 Down from Layout chooses Screen shake, and Down from Screen shake chooses Back', () => {
-    const first = on('layout', DEFAULT_SETTINGS, 'menuDown');
+  it('GDD-UI-02 Down from Movement chooses Screen shake, and Down from Screen shake chooses Back', () => {
+    const first = on('movement', DEFAULT_SETTINGS, 'menuDown');
     expect(first.row).toBe('shake');
     expect(on(first.row, first.settings, 'menuDown').row).toBe('back');
     expect(on('back', DEFAULT_SETTINGS, 'menuUp').row).toBe('shake');
-    expect(on('shake', DEFAULT_SETTINGS, 'menuUp').row).toBe('layout');
+    expect(on('shake', DEFAULT_SETTINGS, 'menuUp').row).toBe('movement');
   });
 
   it('GDD-UI-02 a change of Screen shake leaves every other setting alone, and they leave it alone', () => {
     expect(on('shake', shaking('on', 4, 6, 'de'), 'menuRight').settings).toEqual(shaking('off', 4, 6, 'de'));
     expect(on('master', shaking('off', 5, 5), 'menuRight').settings).toEqual(shaking('off', 6, 5));
     expect(on('layout', shaking('off'), 'menuRight').settings).toEqual({ ...shaking('off'), layout: 'mirrored' });
+    expect(on('movement', shaking('off'), 'menuRight').settings).toEqual({ ...shaking('off'), movement: 'stick' });
   });
 
   it('GDD-UI-02 a tap with no side, on an arrow, chooses the row without changing anything, Back too', () => {
     expect(settingsEvent('master', shaking('off'), { ...TAP_OFF, settings: { row: 'shake', side: null } })).toEqual({ row: 'shake', settings: shaking('off') });
     expect(settingsEvent('master', DEFAULT_SETTINGS, { ...TAP_OFF, settings: { row: 'back', side: null } })).toEqual({ row: 'back', settings: DEFAULT_SETTINGS });
+  });
+});
+
+const moving = (movement: TouchMovement, master = 10, effects = 10, language: Language = 'en'): Settings => ({ master, effects, language, buttonOpacity: 'medium', layout: 'mirrored', movement, shake: 'off' });
+
+describe('GDD-UI-02 Movement row', () => {
+  it('GDD-UI-02 Movement: the rows are Master volume, Effects volume, Language, Button opacity, Layout, Movement, Screen shake and Back', () => {
+    expect(SETTINGS_ROWS).toEqual(['master', 'effects', 'language', 'buttonOpacity', 'layout', 'movement', 'shake', 'back']);
+    expect(on('layout', DEFAULT_SETTINGS, 'menuDown').row).toBe('movement');
+    expect(on('movement', DEFAULT_SETTINGS, 'menuDown').row).toBe('shake');
+    expect(on('shake', DEFAULT_SETTINGS, 'menuUp').row).toBe('movement');
+  });
+
+  it('GDD-UI-02 Movement: Right goes from Buttons to Stick, Left back, and neither end wraps', () => {
+    let state = on('movement', moving('buttons', 4, 6, 'de'), 'menuRight');
+    expect(state).toEqual({ row: 'movement', settings: moving('stick', 4, 6, 'de') });
+    state = on('movement', state.settings, 'menuRight');
+    expect(state).toEqual({ row: 'movement', settings: moving('stick', 4, 6, 'de') });
+    state = on('movement', state.settings, 'menuLeft');
+    expect(state).toEqual({ row: 'movement', settings: moving('buttons', 4, 6, 'de') });
+    state = on('movement', state.settings, 'menuLeft');
+    expect(state).toEqual({ row: 'movement', settings: moving('buttons', 4, 6, 'de') });
+  });
+
+  it("GDD-UI-02 Movement: a tap on the row's right half chooses Stick and on its left half Buttons, and chooses the row", () => {
+    expect(settingsEvent('master', moving('buttons'), { ...TAP_OFF, settings: { row: 'movement', side: 'right' } })).toEqual({ row: 'movement', settings: moving('stick') });
+    expect(settingsEvent('back', moving('stick'), { ...TAP_OFF, settings: { row: 'movement', side: 'left' } })).toEqual({ row: 'movement', settings: moving('buttons') });
+    expect(settingsEvent('layout', moving('stick'), { ...TAP_OFF, settings: { row: 'movement', side: 'right' } })).toEqual({ row: 'movement', settings: moving('stick') });
+    expect(settingsEvent('shake', moving('buttons'), { ...TAP_OFF, settings: { row: 'movement', side: 'left' } })).toEqual({ row: 'movement', settings: moving('buttons') });
+  });
+
+  it('GDD-UI-02 Movement: Enter, Space or Z on the row changes nothing', () => {
+    expect(settingsEvent('movement', moving('stick', 4, 6, 'es'), 'pick')).toEqual({ row: 'movement', settings: moving('stick', 4, 6, 'es') });
+    expect(settingsEvent('movement', moving('buttons'), 'pick')).toEqual({ row: 'movement', settings: moving('buttons') });
+  });
+
+  it('GDD-UI-02 Movement: the default is Buttons', () => {
+    expect(DEFAULT_SETTINGS.movement).toBe('buttons');
   });
 });
 

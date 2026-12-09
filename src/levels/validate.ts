@@ -21,7 +21,7 @@ import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
 import { cameraLimitsAt, followCamera } from '../ui/camera';
-import { layoutTouchButtons } from '../ui/touchLayout';
+import { layoutTouchButtons, switchCorner } from '../ui/touchLayout';
 import type { LevelEntry } from './index';
 
 export interface Gap {
@@ -331,7 +331,9 @@ function groundsAt(level: Level, x: number, floorY: number): number[] {
  * rail's ground under its middle, as `armadilloProblems` has it) on that screen may not overlap any button `layoutTouchButtons` gives, in the
  * standard and the mirrored layout, in the buttons and the stick touch mode, the Fuego button shown; boxes that only share an edge do not
  * overlap. The stick mode adds only the stick to the buttons mode's set (its other buttons are in the same places), so each other button is
- * reported once, from the buttons mode: one problem per ground, button, layout and mode. The buttons are at a scale where none grows (the
+ * reported once, from the buttons mode: one problem per ground, button, layout and mode. The corner above the move control (`switchCorner`),
+ * where the mode switch was drawn until 0.14.10, is kept clear like a button though no button is drawn there (GDD-ENM-04, Open Question 70 (i)),
+ * in both layouts, and is the same in both modes, so it is checked in the buttons mode's pass only. The buttons are at a scale where none grows (the
  * pause button, the smallest, reaches `TOUCH.minCssPx`). The safe-area insets are not checked: on some phones they move the buttons inward
  * and up. A column with no ground in reach, a pit or past the level's edge, has nobody standing in it.
  */
@@ -348,13 +350,17 @@ function buttonProblems(level: Level, at: string, rail: Rail, floorY: number): s
   for (const feet of groundsAt(level, x, floorY)) {
     if (Math.abs(feet - floorY) > CACOMIXTLE.sightY) continue;
     const cartY = bottom - CART.height - Math.min(limits.bottom, Math.max(limits.top, feet - CAMERA.upFeet));
+    const overlap = (b: { x: number; y: number; w: number; h: number }): [number, number] => [Math.min(cartX + CART.width, b.x + b.w) - Math.max(cartX, b.x), Math.min(cartY + CART.height, b.y + b.h) - Math.max(cartY, b.y)];
     for (const layout of ['standard', 'mirrored'] as const) {
       for (const mode of ['buttons', 'stick'] as const) {
         for (const b of layoutTouchButtons(scale, mode, true, layout)) {
           if (mode === 'stick' && b.id !== 'stick') continue;
-          const [w, h] = [Math.min(cartX + CART.width, b.x + b.w) - Math.max(cartX, b.x), Math.min(cartY + CART.height, b.y + b.h) - Math.max(cartY, b.y)];
+          const [w, h] = overlap(b);
           if (w > 0 && h > 0) problems.push(`${at} has its cart's box ${w} x ${h} px over the phone's ${b.id} button (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${feet}`);
         }
+        if (mode === 'stick') continue;
+        const [w, h] = overlap(switchCorner(scale, layout));
+        if (w > 0 && h > 0) problems.push(`${at} has its cart's box ${w} x ${h} px over the corner above the phone's move control (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${feet}`);
       }
     }
   }
@@ -371,7 +377,7 @@ function buttonProblems(level: Level, at: string, rail: Rail, floorY: number): s
  * or more than sightY plus a jump from it, so a jump cannot hide him nor wake it early, and so is every one-way platform over those columns (a
  * moving one by the range of its distance over its path); `Enemy.sightException`, the GDD sentence that names
  * the exception, skips (f) alone and is never empty. (h) (GDD-UI-04, user, 2026-11-15: "Layout rule"; 2026-11-17: "Every button"): the cart's
- * box at its start is clear of every touch button, in both layouts and both touch modes, when he first sees it: see `buttonProblems`.
+ * box at its start is clear of every touch button, in both layouts and both touch modes, and of the corner above the move control, when he first sees it: see `buttonProblems`.
  */
 function cacomixtleProblems(level: Level): string[] {
   const problems: string[] = [];

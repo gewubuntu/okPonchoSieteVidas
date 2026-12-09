@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt } from './helpers';
+import { boot, openGame, pixelsAt, seedSettings } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -626,11 +626,10 @@ async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchE
   const k = box.width / 480;
   await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? points.map((p) => ({ id: p.id, x: box.x + p.x * k, y: box.y + p.y * k })) : [] });
 }
-/** Switches the left thumb zone to the slide stick with a tap on the mode switch. */
-async function stickMode(page: Page, cdp: CDPSession): Promise<void> {
-  const sw = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'mode')!;
-  await touchAt(page, cdp, 'touchStart', [{ x: sw.x + sw.w / 2, y: sw.y + sw.h / 2, id: 9 }]);
-  await touchAt(page, cdp, 'touchEnd', []);
+/** Starts the sandbox with the slide stick: the Movement row at Stick, saved before the page loads (GDD-UI-02, GDD-CTL-03). */
+async function startedWithStick(page: Page): Promise<void> {
+  await seedSettings(page, { movement: 'stick' });
+  await started(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
 }
 // On the "R" of Resume, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03), far right of the track's centre.
@@ -639,9 +638,8 @@ const ponchoX = async (page: Page) => (await api(page, () => window.__PONCHO__!.
 
 test('GDD-UI-02 in slide-stick mode, the finger that resumes on the Resume row does not steer until lifted', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await started(page);
+  await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
-  await stickMode(page, cdp);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
   const x = await ponchoX(page);
@@ -661,9 +659,8 @@ test('GDD-UI-02 in slide-stick mode, the finger that resumes on the Resume row d
 
 test('GDD-UI-02 in slide-stick mode, a finger steering since before the pause steers on after the resume', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await started(page);
+  await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
-  await stickMode(page, cdp);
   const x = await ponchoX(page);
   await touchAt(page, cdp, 'touchStart', [{ x: 100, y: 240, id: 1 }]); // right of the track's centre
   await page.waitForFunction((x0) => window.__PONCHO__!.state().x > x0 + 2, x);
@@ -678,9 +675,8 @@ test('GDD-UI-02 in slide-stick mode, a finger steering since before the pause st
 
 test('GDD-UI-02 in slide-stick mode, a finger held through quitting and the start of the level does not steer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await started(page);
+  await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
-  await stickMode(page, cdp);
   await touchAt(page, cdp, 'touchStart', [{ x: 100, y: 240, id: 1 }]); // steering before the pause
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
@@ -828,9 +824,8 @@ test('GDD-UI-02 a Right key held through quitting and the start of the level doe
 
 test('GDD-UI-02 a held-back finger lifted and put down again inside one frame steers: it is a new finger (L-006)', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await started(page);
+  await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
-  await stickMode(page, cdp);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
   const x = await ponchoX(page);

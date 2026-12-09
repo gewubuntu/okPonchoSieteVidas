@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { gateProblem } from './gate-pipe.mjs';
+import { gateProblem, messageFile, messageFileProblem } from './gate-pipe.mjs';
 
 describe('L-012 gate-pipe hook', () => {
   it('lets the gate and a commit joined by && through', () => {
@@ -11,8 +14,6 @@ describe('L-012 gate-pipe hook', () => {
 
   it('denies a pipe between the gate and the commit', () => {
     expect(gateProblem('node scripts/check.mjs | tail -1 && git commit -m x')).toMatch(/L-012/);
-    // L-085: the denial says that no part of the command ran, so a retry keeps its edits.
-    expect(gateProblem('node scripts/check.mjs | tail -1 && git commit -m x')).toMatch(/None of this command ran/);
     expect(gateProblem('node scripts/check.mjs 2>&1 | tail -1 && git commit -m x')).toMatch(/L-012/);
   });
 
@@ -96,5 +97,169 @@ describe('L-012 gate-pipe hook', () => {
       });
     expect(JSON.parse(runAgy('node scripts/check.mjs | tail -1 && git commit -m x').stdout)).toMatchObject({ decision: 'deny' });
     expect(JSON.parse(runAgy('node scripts/check.mjs && git commit -m x').stdout)).toEqual({ decision: 'allow' });
+  });
+});
+
+describe('L-085 a commit after the gate with a message file that is not there', () => {
+  const none = () => false;
+
+  it('is denied for -F, --file and --file= when the file does not exist', () => {
+    for (const flag of ['-F msg.txt', '--file msg.txt', '--file=msg.txt', '-q -F msg.txt']) {
+      expect(messageFileProblem(`node scripts/check.mjs > log 2>&1 && git commit ${flag}`, none, '/repo')).toMatch(/^L-085: .*message file msg\.txt, which does not exist/);
+    }
+    expect(messageFileProblem('npm run check && git merge --no-ff -F msg.txt topic', none, '/repo')).toMatch(/^L-085: /);
+  });
+
+  it('is let through when the file exists', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt', () => true, '/repo')).toBeNull();
+  });
+
+  it('is let through when the command names the file before the commit, as one that writes it does', () => {
+    expect(messageFileProblem("cat > msg.txt <<'EOF'\nfeat: x\nEOF\nnode scripts/check.mjs && git commit -F msg.txt", none, '/repo')).toBeNull();
+  });
+
+  it('is let through when the message comes from stdin', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F - <<EOF\nfeat: x\nEOF', none, '/repo')).toBeNull();
+  });
+
+  it('is let through without a run of the gate before it: a commit that fails at once costs nothing', () => {
+    expect(messageFileProblem('git commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('git commit -F msg.txt && node scripts/check.mjs', none, '/repo')).toBeNull();
+  });
+
+  it('reads the flag in the commit\'s own command only, not in one chained after it', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -m x && grep -F nope docs/GDD.md', none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && git commit -m x; grep -F nope docs/GDD.md', none, '/repo')).toBeNull();
+  });
+
+  it('reads a relative file under the working directory and an absolute one as given', () => {
+    const only = (path) => (p) => p === path;
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt', only('/repo/msg.txt'), '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt', only('/repo/msg.txt'), '/other')).toMatch(/^L-085: /);
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F /tmp/s/msg.txt', only('/tmp/s/msg.txt'), '/repo')).toBeNull();
+  });
+
+  it('reads a quoted name without its quotes', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F "my msg.txt"', (p) => p === '/repo/my msg.txt', '/repo')).toBeNull();
+    expect(messageFileProblem("node scripts/check.mjs && git commit -F 'my msg.txt'", (p) => p === '/repo/my msg.txt', '/repo')).toBeNull();
+  });
+
+  it('takes a -F inside a quoted message, a quoted mention and a here-document as text (L-008)', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -m "fix: read -F msg.txt in the hook"', none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && echo "then git commit -F msg.txt"', none, '/repo')).toBeNull();
+    expect(messageFileProblem("node scripts/check.mjs && git commit -F - <<'EOF'\nfix: git commit -F msg.txt was denied\nEOF", none, '/repo')).toBeNull();
+  });
+
+  it('ends the commit\'s own command at |, a new line, && and ;', () => {
+    for (const sep of [' | ', '\n', ' && ', '; ']) {
+      expect(messageFileProblem(`node scripts/check.mjs && git commit -m x${sep}grep -F nope docs/GDD.md`, none, '/repo'), sep).toBeNull();
+    }
+  });
+
+  it('judges every commit of the command, not only the first', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git commit -m x && git commit --amend -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+  });
+
+  it('reads the flag only after git and a subcommand that commits', () => {
+    expect(messageFileProblem('node scripts/check.mjs && git grep -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && svn commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && legit commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && /usr/bin/git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+    for (const sub of ['commit', 'cherry-pick', 'merge', 'revert', 'am', 'rebase']) expect(messageFile(['git', sub, '-F', 'm']), sub).toBe('m');
+    expect(messageFile(['git', 'commit', '-F'])).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F', none, '/repo')).toBeNull();
+  });
+
+  it('leaves a git pointed at another folder alone: -C, --git-dir, --work-tree, and no other option', () => {
+    for (const opt of ['-C ../other', '--git-dir=../other/.git', '--work-tree ../other']) {
+      expect(messageFileProblem(`node scripts/check.mjs && git ${opt} commit -F msg.txt`, none, '/repo'), opt).toBeNull();
+    }
+    // After the subcommand `-C` is the commit's own option (the message of another commit), not git's folder.
+    expect(messageFileProblem('node scripts/check.mjs && git commit -C HEAD -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+    // `-c key=value` sets a config value and points nowhere; a `-C` inside a value is no option.
+    for (const opt of ['-c core.editor=true', '-c user.name=A-C', '--no-pager']) {
+      expect(messageFileProblem(`node scripts/check.mjs && git ${opt} commit -F msg.txt`, none, '/repo'), opt).toMatch(/^L-085: /);
+    }
+  });
+
+  it('leaves a relative name after a cd or a pushd alone, and judges an absolute one there and a relative one before it', () => {
+    expect(messageFileProblem('cd server && node ../scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('pushd server && node ../scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toBeNull();
+    expect(messageFileProblem('cd /repo && node scripts/check.mjs > log 2>&1 && git commit -q -F /tmp/s/msg.txt', none, '/repo')).toMatch(/^L-085: .*\/tmp\/s\/msg\.txt/);
+    expect(messageFileProblem('cd /repo && node scripts/check.mjs && git commit -F /tmp/s/msg.txt', (p) => p === '/tmp/s/msg.txt', '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt && cd server', none, '/repo')).toMatch(/^L-085: /);
+    expect(messageFileProblem('echo cd && node scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+    expect(messageFileProblem('echo pushd && node scripts/check.mjs && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+  });
+
+  it('leaves a name the shell expands alone: a variable, a home folder, a command in backticks, a glob', () => {
+    for (const name of ['"$MSG"', '~/msg.txt', '`mktemp`', 'msg*.txt', 'msg?.txt']) {
+      expect(messageFileProblem(`node scripts/check.mjs && git commit -F ${name}`, none, '/repo'), name).toBeNull();
+    }
+  });
+
+  it('takes a file as written by the command only when an earlier word is its whole name', () => {
+    expect(messageFileProblem('node scripts/check.mjs > msg.txt.log && git commit -F msg.txt', none, '/repo')).toMatch(/^L-085: /);
+    expect(messageFileProblem('node scripts/check.mjs && git commit -F msg.txt && echo done > msg.txt', none, '/repo')).toMatch(/^L-085: /);
+  });
+
+  it('counts as the gate node with its path, or the npm alias', () => {
+    for (const gate of ['node scripts/check.mjs', 'node ./scripts/check.mjs', 'node /repo/scripts/check.mjs', 'CI=1 node scripts/check.mjs > log 2>&1', '/usr/bin/node scripts/check.mjs', 'npm run check', 'npm run-script check']) {
+      expect(messageFileProblem(`${gate} && git commit -F msg.txt`, none, '/repo'), gate).toMatch(/^L-085: /);
+    }
+  });
+
+  it('counts nothing else as the gate: another check script, an npm script named like it, a command that names its file', () => {
+    const others = [
+      'echo check', // the alias's word without npm
+      'npm test', // npm without the alias
+      'node scripts/server-log-check.mjs', // another script whose name ends in check.mjs
+      'node tools/myscripts/check.mjs', // another folder whose name ends in scripts
+      'npm run server:check', // npm scripts whose names hold the word
+      'npm run switch:check',
+      'npm run typecheck',
+      'pnpm check', // another tool whose name ends in npm
+      'git add scripts/check.mjs', // the gate's file named, not run
+      'cat scripts/check.mjs',
+      'nodemon scripts/check.mjs', // another tool whose name begins with node
+      'ts-node scripts/check.mjs', // another tool whose name ends in node
+    ];
+    for (const other of others) expect(messageFileProblem(`${other} && git commit -F msg.txt`, none, '/repo'), other).toBeNull();
+    // The gate's file named in the commit's own command is no run of it before the commit.
+    expect(messageFileProblem('git commit -F msg.txt -- scripts/check.mjs', none, '/repo')).toBeNull();
+    expect(messageFileProblem('git commit -F msg.txt -- node scripts/check.mjs', none, '/repo')).toBeNull();
+  });
+
+  it('takes no command and a command with no commit as fine', () => {
+    expect(messageFileProblem(null, none, '/repo')).toBeNull();
+    expect(messageFileProblem('node scripts/check.mjs', none, '/repo')).toBeNull();
+  });
+
+  it('is denied by the hook itself, with the sentence that none of the command ran', () => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('./gate-pipe.mjs', import.meta.url))], {
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'node scripts/check.mjs && git commit -F /no-such-folder-poncho/msg.txt' } }),
+      encoding: 'utf8',
+    });
+    const shown = JSON.parse(out.stdout).hookSpecificOutput;
+    expect(shown.permissionDecision).toBe('deny');
+    expect(shown.permissionDecisionReason).toMatch(/^L-085: .*\/no-such-folder-poncho\/msg\.txt, which does not exist.* None of this command ran: /);
+  });
+
+  it('is read by the hook under the working directory its input names', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'poncho-gate-pipe-'));
+    try {
+      writeFileSync(join(dir, 'msg.txt'), 'feat: x\n');
+      const run = (cwd) =>
+        spawnSync(process.execPath, [fileURLToPath(new URL('./gate-pipe.mjs', import.meta.url))], {
+          input: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command: 'node scripts/check.mjs && git commit -F msg.txt' } }),
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+        });
+      // The file is in `dir` and not in the folder the test runs in: only the input's `cwd` finds it.
+      expect(run(dir).stdout).toBe('');
+      expect(JSON.parse(run(join(dir, 'none')).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

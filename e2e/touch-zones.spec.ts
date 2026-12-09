@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame } from './helpers';
+import { boot, openGame, seedSettings } from './helpers';
 
 // GDD-CTL-03 "Touch zones": a drawn button is a hint, and the zone around it is the button. Fingers are held with real touch events
 // through the browser (CDP), so they stay down across frames (L-032). Time is counted in simulation steps (L-042).
@@ -13,7 +13,7 @@ async function steps(page: Page, n: number): Promise<void> {
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() >= t0, t + n);
 }
 
-type Id = 'left' | 'right' | 'jump' | 'claw' | 'stick' | 'mode' | 'pause';
+type Id = 'left' | 'right' | 'jump' | 'claw' | 'stick' | 'pause';
 /** Where things are on the page: the canvas's box, game px to CSS px, and each button's box in game px. */
 async function page2(page: Page) {
   const box = (await page.locator('canvas').boundingBox())!;
@@ -357,11 +357,9 @@ test('GDD-CTL-03 touch zones: a finger that goes down in a zone while paused res
 
 test('GDD-CTL-03 touch zones: in stick mode a finger on the bar steers at full speed', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
-  const sw = (await page2(page)).centre('mode');
-  await touch(cdp, 'touchStart', [{ ...sw, id: 9 }]);
-  await touch(cdp, 'touchEnd');
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   await onOpenGround(page);
   const { box, centre } = await page2(page);
@@ -373,39 +371,20 @@ test('GDD-CTL-03 touch zones: in stick mode a finger on the bar steers at full s
   await touch(cdp, 'touchEnd');
 });
 
-test('GDD-CTL-03 touch zones: a tap on the mode switch while paused changes nothing after the resume', async ({ page, isMobile }) => {
+test('GDD-CTL-03 touch zones: a finger where the mode switch was runs Poncho left', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await boot(page);
-  const sw = (await page2(page)).centre('mode');
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('buttons');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
-  // A tap on a bar is a finger for the touch controls only: the pause reads taps on the picture, and stays.
-  const { box } = await page2(page);
-  expect(box.x).toBeGreaterThan(0);
-  await page.touchscreen.tap(box.x / 2, sw.y);
-  for (let i = 0; i < 5; i++) await frames(page);
-  expect(await api(page, () => window.__PONCHO__!.playerPause().paused)).toBe(true);
-  await page.touchscreen.tap(sw.x, sw.y); // on the picture, off the menu's rows: it resumes
-  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  await steps(page, 5);
-  expect((await api(page, () => window.__PONCHO__!.touch())).mode).toBe('buttons');
-});
-
-test('GDD-CTL-03 touch zones: a tap on the mode switch after a pause flips the mode once', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'touch device only');
-  await boot(page);
-  const sw = (await page2(page)).centre('mode');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  await page.touchscreen.tap(sw.x, sw.y);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  // Laid out once for the flip, and not again: the mode stays.
-  const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
-  await steps(page, 10);
-  const after = await api(page, () => window.__PONCHO__!.touch());
-  expect(after.mode).toBe('stick');
-  expect(after.layouts).toBe(layouts);
+  await onOpenGround(page);
+  const cdp = await page.context().newCDPSession(page);
+  const { b, css } = await page2(page);
+  // The middle of the box the mode switch had until 0.14.10: as large as Left, a gap of 4 px above it (GDD-CTL-03). It is in the move zone now.
+  const left = b('left');
+  const at = css(left.x + left.w / 2, left.y - 4 - left.h / 2);
+  const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
+  await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
+  await claimsAre(page, ['move']);
+  await pressedIs(page, ['left']);
+  await page.waitForFunction((x) => window.__PONCHO__!.state().x < x - 8, x0); // held for several frames, he runs left
+  await touch(cdp, 'touchEnd');
+  await pressedIs(page, []);
 });

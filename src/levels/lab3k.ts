@@ -2,7 +2,7 @@
 // ofrendas and no exit (GDD-TEC-04). 66 x 17 tiles, the roof's rock over rows 0 to 3 (it hides the test levels' title and dev lines and the backdrop's top edge), the floor's top at row 11 (y = 176), 7 rows of air
 // between them, and the glide on. The floor is that high so that every cart's box, at rest on it, is clear of the phone's buttons where its
 // ringtail first sees him (GDD-ENM-04 (h)): the camera never moves in a level 17 rows tall, and the box is at y 160 to 176 on the screen, 4 px
-// over the mirrored mode switch's top (180).
+// over the top (180) of the mirrored corner above the move control (where the mode switch was).
 // Two pieces, left to right, and a closet for an Alacrán at the right end:
 // - Ka: a level rail rolling left on the floor from column 34 (the cart's back edge on its start, 17 tiles to a buffer at column 17), its
 //   Cacomixtle waiting in the cart at the right end, so it sees him from x = 328 (200 px ahead of its middle, x = 528). The sight stretch is

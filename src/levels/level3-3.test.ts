@@ -147,13 +147,13 @@ describe('GDD-WLD-18 level 3-3 layout', () => {
     expect(35 + 4).toBeGreaterThan(world.height - 1);
     // GDD-UI-04, GDD-ENM-04 (h): bridge B's bottom is 5 rows down, the fewest that pass. Its floor line is (30 + 1) * 16 = 496 and the camera's
     // bottom limit at column 165 is 496 - 2 - 270 = 224; his feet on a plank at 400 want 400 - 162 = 238, clamped to 224, and K2's cart's box
-    // (its bottom on the rail's ground, 400) is on screen at 160 to 176, 4 px clear of the mirrored mode switch (180 to 220). With the bottom
-    // 4 rows down (row 29) the limit is 480 - 2 - 270 = 208, the box at 176 to 192, 12 px into the switch.
+    // (its bottom on the rail's ground, 400) is on screen at 160 to 176, 4 px clear of the mirrored corner above the move control (where the mode
+    // switch was, 180 to 220). With the bottom 4 rows down (row 29) the limit is 480 - 2 - 270 = 208, the box at 176 to 192, 12 px into the corner.
     expect(cameraLimitsAt(L, mid(165)).bottom).toBe(224);
     const at29: Level = { ...L, bottoms: L.bottoms!.map((b) => (b.fromCol === 160 ? { ...b, row: 29 } : b)) };
     expect(cameraLimitsAt(at29, mid(165)).bottom).toBe(208);
     expect(validateLevel(entry(at29))).toEqual([
-      "cacomixtle at 2848,392 has its cart's box 32 x 12 px over the phone's mode button (mirrored layout, buttons mode) where it first sees him, standing at column 165, y 400",
+      "cacomixtle at 2848,392 has its cart's box 32 x 12 px over the corner above the phone's move control (mirrored layout, buttons mode) where it first sees him, standing at column 165, y 400",
     ]);
     // Bridge A's bottom (141 to 152) keeps its own limit: the camera's limits are read from the column he is in alone.
     expect(cameraLimitsAt(L, mid(150)).bottom).toBe(208);
@@ -290,7 +290,8 @@ describe('GDD-WLD-18 level 3-3 its things', () => {
     expect(L.enemies.filter((e) => e.sightException !== undefined)).toEqual([]);
     // K1 from P1, after the rise: R2's ground under the cart's middle is 432 (row 27), the cart's floor 424, its box 416 to 432. The sight's
     // edge is 216 px ahead of the rail's start: x = 944 - 216 = 728, column 45, on P1. His feet at 416 put the camera at 416 - 162 = 254
-    // (under column 45's bottom limit, 592 - 2 - 270 = 320), so the box is on screen at 162 to 178, 2 px over the mirrored mode switch (180).
+    // (under column 45's bottom limit, 592 - 2 - 270 = 320), so the box is on screen at 162 to 178, 2 px over the mirrored corner above the move
+    // control (where the mode switch was, 180).
     const r2 = railOf('R2');
     const edge = r2.x + r2.dir * (CART.width / 2 + CACOMIXTLE.sightX);
     expect([railGround(r2, CART.width / 2), L.enemies[0]!.y, edge, cameraLimitsAt(L, edge).bottom]).toEqual([432, 424, 728, 320]);

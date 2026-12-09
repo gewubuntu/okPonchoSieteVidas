@@ -4,14 +4,22 @@ import { SETTINGS_ROWS } from '../sim/settings';
 import { layoutSettingsMenu } from './settingsMenu';
 import { arrowTapTarget, rowsThatFit, scrollArrowAt, scrollArrows, scrollFirst, shownSettingsRows } from './settingsScroll';
 
-const COUNT = 7;
+const COUNT = 8;
 
 describe('GDD-UI-02 the settings list scrolls', () => {
-  it('GDD-UI-02 with 28 px rows all seven fit and nothing scrolls', () => {
-    // floor((270 - 62) / 28) = floor(208 / 28) = 7
+  it('GDD-UI-02 Scrolling: with 28 px rows seven of the eight show, and choosing Back scrolls by one row', () => {
+    // floor((270 - 62) / 28) = floor(208 / 28) = 7: 62 + 7 x 28 = 258 fits, 62 + 8 x 28 = 286 does not.
     expect(rowsThatFit(28)).toBe(7);
-    for (let chosen = 0; chosen < COUNT; chosen++) expect(scrollFirst(chosen, 0, 7, COUNT)).toBe(0);
-    expect(scrollArrows(layoutSettingsMenu(2), 0, 7, 2)).toEqual([]);
+    const all = layoutSettingsMenu(2);
+    const top = shownSettingsRows(all, 0, 7);
+    expect(top.map((r) => r.item)).toEqual(['master', 'effects', 'language', 'buttonOpacity', 'layout', 'movement', 'shake']);
+    expect(top[6]!.y + top[6]!.h).toBe(258);
+    expect(scrollArrows(all, 0, 7, 2).map((a) => a.dir)).toEqual(['below']);
+    // Back is the eighth row: the list moves up by 8 - 7 = 1 row.
+    const first = scrollFirst(SETTINGS_ROWS.indexOf('back'), 0, 7, COUNT);
+    expect(first).toBe(1);
+    expect(shownSettingsRows(all, first, 7).map((r) => r.item)).toEqual(['effects', 'language', 'buttonOpacity', 'layout', 'movement', 'shake', 'back']);
+    expect(scrollArrows(all, first, 7, 2).map((a) => a.dir)).toEqual(['above']);
   });
 
   it('GDD-UI-02 with 34 px rows six fit', () => {
@@ -20,12 +28,18 @@ describe('GDD-UI-02 the settings list scrolls', () => {
     expect(rowsThatFit(48)).toBe(4);
   });
 
-  it('GDD-UI-02 choosing Back, the seventh row, with six shown scrolls the list one row: Effects volume to Back shown', () => {
+  it('GDD-UI-02 Scrolling: with 34 px rows six of the eight show, and choosing Back scrolls by two rows', () => {
+    // A landscape phone, 844 x 390 CSS px: 62 + 6 x 34 = 266 fits, 62 + 7 x 34 = 300 does not.
+    const all = layoutSettingsMenu(390 / 270);
+    expect(rowsThatFit(all[0]!.h)).toBe(6);
+    const top = shownSettingsRows(all, 0, 6);
+    expect(top[5]!.y + top[5]!.h).toBe(266);
+    // Back is the eighth row: the list moves up by 8 - 6 = 2 rows.
     const first = scrollFirst(SETTINGS_ROWS.indexOf('back'), 0, 6, COUNT);
-    expect(first).toBe(1);
-    const rows = shownSettingsRows(layoutSettingsMenu(390 / 270), first, 6);
-    expect(rows.map((r) => r.item)).toEqual(['effects', 'language', 'buttonOpacity', 'layout', 'shake', 'back']);
-    // The rows keep the places they have at the top: Effects volume where Master volume is.
+    expect(first).toBe(2);
+    const rows = shownSettingsRows(all, first, 6);
+    expect(rows.map((r) => r.item)).toEqual(['language', 'buttonOpacity', 'layout', 'movement', 'shake', 'back']);
+    // The rows keep the places they have at the top: Language where Master volume is.
     expect(rows.map((r) => [r.y, r.h])).toEqual([[62, 34], [96, 34], [130, 34], [164, 34], [198, 34], [232, 34]]);
   });
 
@@ -48,8 +62,9 @@ describe('GDD-UI-02 the settings list scrolls', () => {
   it('GDD-UI-02 the down arrow shows only while rows are hidden below, the up arrow only while rows are hidden above', () => {
     const rows = layoutSettingsMenu(390 / 270);
     expect(scrollArrows(rows, 0, 6, 390 / 270).map((a) => a.dir)).toEqual(['below']);
-    expect(scrollArrows(rows, 1, 6, 390 / 270).map((a) => a.dir)).toEqual(['above']);
-    // Four shown of seven: in the middle both are drawn.
+    expect(scrollArrows(rows, 2, 6, 390 / 270).map((a) => a.dir)).toEqual(['above']);
+    expect(scrollArrows(rows, 1, 6, 390 / 270).map((a) => a.dir)).toEqual(['above', 'below']);
+    // Four shown of eight: in the middle both are drawn.
     expect(scrollArrows(layoutSettingsMenu(1), 1, 4, 1).map((a) => a.dir)).toEqual(['above', 'below']);
   });
 
@@ -89,11 +104,12 @@ describe('GDD-UI-02 the settings list scrolls', () => {
   });
 
   it('GDD-UI-02 a tap on the down arrow moves the list one row and chooses the row that comes into view, and the same for the up arrow', () => {
-    // Six shown from the top: Back comes into view.
-    expect(arrowTapTarget('below', 0, 6, COUNT)).toEqual({ row: 'back', first: 1 });
+    // Six shown from the top: Screen shake comes into view, and one more Back.
+    expect(arrowTapTarget('below', 0, 6, COUNT)).toEqual({ row: 'shake', first: 1 });
+    expect(arrowTapTarget('below', 1, 6, COUNT)).toEqual({ row: 'back', first: 2 });
     // Four shown: first 0 shows rows 0-3, one down shows 1-4 and row 4 (Layout) comes into view.
     expect(arrowTapTarget('below', 0, 4, COUNT)).toEqual({ row: 'layout', first: 1 });
-    expect(arrowTapTarget('below', 2, 4, COUNT)).toEqual({ row: 'back', first: 3 });
+    expect(arrowTapTarget('below', 2, 4, COUNT)).toEqual({ row: 'shake', first: 3 });
     // Up: the list shows 2-5 and one up shows 1-4, row 1 (Effects volume) comes into view.
     expect(arrowTapTarget('above', 2, 4, COUNT)).toEqual({ row: 'effects', first: 1 });
     expect(arrowTapTarget('above', 1, 6, COUNT)).toEqual({ row: 'master', first: 0 });
@@ -109,7 +125,7 @@ describe('GDD-UI-02 the settings list scrolls', () => {
     // Scrolled by one: the first shown row is drawn where the first row is, y 62 to 96, and is Effects volume, not Master volume.
     expect(rows[0]).toMatchObject({ item: 'effects', y: 62 });
     expect(rows.find((r) => 70 >= r.y && 70 < r.y + r.h)!.item).toBe('effects');
-    expect(rows.find((r) => 250 >= r.y && 250 < r.y + r.h)!.item).toBe('back');
+    expect(rows.find((r) => 250 >= r.y && 250 < r.y + r.h)!.item).toBe('shake');
   });
 
   it('GDD-UI-02 hidden rows are not shown, so they cannot be tapped', () => {
@@ -120,8 +136,9 @@ describe('GDD-UI-02 the settings list scrolls', () => {
   });
 
   it('GDD-UI-02 a list that no longer fits, a window that grew, is brought back into range before the chosen row is kept', () => {
-    // First 3 with four shown, then the window grows and seven fit: the list is at the top.
-    expect(scrollFirst(6, 3, 7, COUNT)).toBe(0);
-    expect(scrollFirst(6, 3, 6, COUNT)).toBe(1);
+    // First 3 with four shown, then the window grows and all eight fit: the list is at the top.
+    expect(scrollFirst(6, 3, 8, COUNT)).toBe(0);
+    expect(scrollFirst(6, 3, 7, COUNT)).toBe(1);
+    expect(scrollFirst(6, 3, 6, COUNT)).toBe(2);
   });
 });
