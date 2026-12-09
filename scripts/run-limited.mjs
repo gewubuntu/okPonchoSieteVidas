@@ -136,7 +136,7 @@ export function testsRun(output) {
 // mistake.
 const NAME = "'[^']*'";
 const FORMS = [
-  new RegExp(`^npx vitest run( -c vitest\\.(abilities|glide|sight)\\.config\\.ts)? [\\w./-]+\\.test\\.(ts|mjs) -t ${NAME}$`),
+  new RegExp(`^npx vitest run( -c vitest\\.(abilities|glide|cling|sight)\\.config\\.ts)? [\\w./-]+\\.test\\.(ts|mjs) -t ${NAME}$`),
   new RegExp(`^npx playwright test [\\w./-]+\\.spec\\.ts -g ${NAME} --project [\\w-]+$`),
   /^npm run server:check$/,
   /^node scripts\/[\w-]+\.mjs( [\w./=:@-]+)*$/,
@@ -146,7 +146,7 @@ const FORMS = [
 export function commandProblem(command) {
   return FORMS.some((form) => form.test(command))
     ? null
-    : "is none of the forms a mutant's test is written in: npx vitest run [-c vitest.<abilities|glide|sight>.config.ts] <file> -t '<name>', npx playwright test <spec> -g '<name>' --project <project>, npm run server:check, or node scripts/<check>.mjs with plain arguments";
+    : "is none of the forms a mutant's test is written in: npx vitest run [-c vitest.<abilities|glide|cling|sight>.config.ts] <file> -t '<name>', npx playwright test <spec> -g '<name>' --project <project>, npm run server:check, or node scripts/<check>.mjs with plain arguments";
 }
 
 /**

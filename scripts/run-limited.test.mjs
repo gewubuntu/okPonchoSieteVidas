@@ -295,6 +295,7 @@ describe('a mutant\'s test runs the one test that must kill it (L-026)', () => {
       'npm run server:check',
       "npx vitest run -c vitest.abilities.config.ts src/sim/movement.test.ts -t 'x'",
       "npx vitest run -c vitest.glide.config.ts src/levels/level1-1.test.ts -t 'x'",
+      "npx vitest run -c vitest.cling.config.ts src/levels/level3-1.test.ts -t 'x'",
       "npx vitest run -c vitest.sight.config.ts src/levels/sight.test.ts -t 'x'",
     ]) expect(commandProblem(command), command).toBeNull();
     for (const command of [
