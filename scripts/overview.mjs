@@ -12,9 +12,11 @@ if (!dir) {
   console.error('usage: node scripts/overview.mjs docs/screenshots/<slug>');
   process.exit(2);
 }
+// Numbers in a name sort by value, so a tenth shot comes after the ninth, not after the first (L-130).
+const byNumber = new Intl.Collator('en', { numeric: true });
 const files = readdirSync(dir)
   .filter((f) => f.endsWith('.png') && f !== 'overview.png')
-  .sort();
+  .sort(byNumber.compare);
 if (files.length === 0) {
   console.error(`no screenshots in ${dir}`);
   process.exit(1);

@@ -1616,3 +1616,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-08, PR #165, found by the pr-reviewer):** the guard read only the one line Playwright printed in the run I had seen ("was not able to start"). Playwright has three more for a server that did not come up ("exited early", "Timed out waiting ... from config.webServer", "... is already used", the same race where the config reuses no server, as in CI), and each still read as a caught mutant. I wrote the pattern from one output and did not read the tool's source for its siblings. `verdict` now reads all four, each with a test line and a mutant.
 - **Recurrence:** 2
 - **Promoted:** Guard: `scripts/run-limited.mjs` (`verdict`'s 'no server', which reads each of Playwright's four lines for a server that did not come up, and `runRetrying`, used by `scripts/mutate.mjs` for the baseline and for each mutant, tested in `scripts/run-limited.test.mjs` with a mutant for each line and each bound)
+
+## L-130 The overview sheet put the tenth screenshot second
+
+- **Date:** 2026-12-09
+- **Area:** harness
+- **What went wrong:** the menus' screenshots (GDD-CTL-03, PR #169) were the first folder with ten shots, numbered `menus-1` to `menus-10`. `scripts/overview.mjs` sorted the names as plain text, so the sheet in the PR description showed `menus-10-results` second, between play and the pause menu. I looked at the sheet before committing and did not see the order was off; the `pr-reviewer` found it after the push.
+- **Root cause:** the script's order came from a plain `sort()`, which compares digits as characters; nothing had needed more than nine shots in one folder before.
+- **Rule:** the overview sheet orders numbers in file names by their value (`Intl.Collator` with `numeric`), so shots are numbered 1, 2, ... 10 without padding.
+- **Recurrence:** 1
+- **Promoted:** scripts/overview.mjs (the sort)
