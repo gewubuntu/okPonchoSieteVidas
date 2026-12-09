@@ -26,8 +26,14 @@ const ELSEWHERE = /^(?:-C|--git-dir|--work-tree)/;
 // A file name the shell expands before git reads it (`$MSG`, `~/msg`, a command in backticks, a glob): not read here.
 const EXPANDED = /[$~`*?]/;
 
-/** Whether the words of one simple command run the gate, by its path or by its npm alias. */
-const runsGate = (cmd) => cmd.some((w) => w.endsWith('scripts/check.mjs')) || (cmd.includes('npm') && cmd.includes('check'));
+/**
+ * Whether the words of one simple command run the gate: `node` with the gate's path as a word (`scripts/check.mjs`, or a longer path
+ * that ends in `/scripts/check.mjs`), or `npm` with the word `check`, its alias. Another script whose name ends in `check.mjs`, an npm
+ * script whose name holds `check` (`server:check`, `typecheck`) and a command that only names the gate's file (`git add`) run no gate.
+ */
+const runsGate = (cmd) =>
+  (cmd.includes('node') && cmd.some((w) => w === 'scripts/check.mjs' || w.endsWith('/scripts/check.mjs'))) ||
+  (cmd.includes('npm') && cmd.includes('check'));
 
 /**
  * The file one simple command's commit reads its message from (`-F <file>`, `--file <file>`, `--file=<file>` after `git` and a
