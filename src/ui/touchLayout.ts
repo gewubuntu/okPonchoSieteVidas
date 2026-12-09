@@ -173,7 +173,7 @@ export function touchState(buttons: readonly TouchButton[], fingers: readonly Cl
 }
 
 /**
- * GDD-ENM-04, for the level validator only: the box the mode switch had above the move control until 0.14.9 (GDD-CTL-03), which the validator
+ * GDD-ENM-04, for the level validator only: the box the mode switch had above the move control until 0.14.10 (GDD-CTL-03), which the validator
  * still keeps clear like a button, in both layouts, until the buttons are laid out anew (Open Question 70 (i)). As large as a move button,
  * `TOUCH.gap` above the move control's top, at the left margin, or at its mirror image across the screen's middle in the mirrored layout. No
  * safe-area insets: the validator counts none.

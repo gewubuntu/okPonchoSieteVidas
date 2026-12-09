@@ -332,7 +332,7 @@ function groundsAt(level: Level, x: number, floorY: number): number[] {
  * standard and the mirrored layout, in the buttons and the stick touch mode, the Fuego button shown; boxes that only share an edge do not
  * overlap. The stick mode adds only the stick to the buttons mode's set (its other buttons are in the same places), so each other button is
  * reported once, from the buttons mode: one problem per ground, button, layout and mode. The corner above the move control (`switchCorner`),
- * where the mode switch was drawn until 0.14.9, is kept clear like a button though no button is drawn there (GDD-ENM-04, Open Question 70 (i)),
+ * where the mode switch was drawn until 0.14.10, is kept clear like a button though no button is drawn there (GDD-ENM-04, Open Question 70 (i)),
  * in both layouts, and is the same in both modes, so it is checked in the buttons mode's pass only. The buttons are at a scale where none grows (the
  * pause button, the smallest, reaches `TOUCH.minCssPx`). The safe-area insets are not checked: on some phones they move the buttons inward
  * and up. A column with no ground in reach, a pit or past the level's edge, has nobody standing in it.

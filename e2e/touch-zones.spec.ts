@@ -377,7 +377,7 @@ test('GDD-CTL-03 touch zones: a finger where the mode switch was runs Poncho lef
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { b, css } = await page2(page);
-  // The middle of the box the mode switch had until 0.14.9: as large as Left, a gap of 4 px above it (GDD-CTL-03). It is in the move zone now.
+  // The middle of the box the mode switch had until 0.14.10: as large as Left, a gap of 4 px above it (GDD-CTL-03). It is in the move zone now.
   const left = b('left');
   const at = css(left.x + left.w / 2, left.y - 4 - left.h / 2);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
