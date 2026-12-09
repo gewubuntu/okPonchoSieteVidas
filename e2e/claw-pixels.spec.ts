@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PONCHO_ART } from '../src/config/tuning';
 import { ponchoFrame } from '../src/ui/ponchoLooks';
-import { boot, pixelsAt, readSheet, spotsIn } from './helpers';
+import { boot, nearHex, pixelsAt, readSheet, spotsIn } from './helpers';
 
 // What the player sees, read from a real screenshot, for the claw (GDD-CMB-02) and the fragile wall (GDD-WLD-05). The
 // simulation is stepped by hand while the game is paused, and the picture is left to the game's own frame loop.
@@ -14,7 +14,7 @@ const same = (a: Colour, b: Colour) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g)
 /** The desert backdrop's colours that can show where a tile was taken away (GDD-ART-06): the mountains, the far desert's sand and the sky, within 12 per channel. */
 const BACKDROP = ['#8E6A96', '#A65B5B', '#4D5A9C', '#3A4580', '#E8B87A', '#D19A5E', '#E39A48', '#EDB15A', '#F4C66E', '#F9DA8E'];
 const backdrop = (c: Colour) => BACKDROP.some((h) => [1, 3, 5].every((i, k) => Math.abs([c.r, c.g, c.b][k]! - parseInt(h.slice(i, i + 2), 16)) <= 12));
-const pink = (c: Colour) => c.r > 190 && c.g < 120 && c.b > 100; // the papel picado, 224 80 138
+const cedar = (c: Colour) => nearHex(c, '#A86434', 28); // PR 2 cedar crate fragile wall slat
 
 /** Poncho in the empty sky at (300, 100), so nothing else is drawn near him. */
 const inSky = async (page: Page) => {
@@ -96,14 +96,14 @@ test('GDD-WLD-05 a broken fragile tile disappears from the picture, and the othe
     window.__PONCHO__!.step(2);
   });
   await frames(page);
-  // The wall is column 27 (x 432 to 448), rows 10 to 13. A point on the pink, left of the cut-out diamond, in each row.
-  const rows = [10, 11, 12, 13].map((r) => ({ x: 435, y: r * 16 + 8 }));
-  expect((await pixelsAt(page, rows)).map(pink)).toEqual([true, true, true, true]);
+  // The wall is column 27 (x 432 to 448), rows 10 to 13. A point on the cedar slat in each row.
+  const rows = [10, 11, 12, 13].map((r) => ({ x: 435, y: r * 16 + 7 }));
+  expect((await pixelsAt(page, rows)).map(cedar)).toEqual([true, true, true, true]);
   await page.evaluate((c) => window.__PONCHO__!.step(1, c), claw);
   await page.evaluate(() => window.__PONCHO__!.step(5));
   await frames(page);
   const after = await pixelsAt(page, rows);
-  expect(after.map(pink)).toEqual([true, true, false, false]); // the 32 px claw broke the bottom two tiles
+  expect(after.map(cedar)).toEqual([true, true, false, false]); // the 32 px claw broke the bottom two tiles
   expect(backdrop(after[2]!), JSON.stringify(after[2])).toBe(true); // where they were, the backdrop shows
   expect(backdrop(after[3]!), JSON.stringify(after[3])).toBe(true);
 });

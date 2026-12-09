@@ -518,7 +518,7 @@ function checkKeyDownHandlers() {
 // time limit aside) says why real time is fine there in an `// L-042:` comment on its line (a frame to draw, a browser event to
 // land). The waits written before this check are counted per file below; a count may only go down.
 const REALTIME_WAITS = {
-  'e2e/block.spec.ts': 1, 'e2e/boot.spec.ts': 2, 'e2e/collision.spec.ts': 2, 'e2e/gameover.spec.ts': 1, 'e2e/gamepad.spec.ts': 16,
+  'e2e/boot.spec.ts': 2, 'e2e/collision.spec.ts': 2, 'e2e/gameover.spec.ts': 1, 'e2e/gamepad.spec.ts': 16,
   'e2e/hud.spec.ts': 4, 'e2e/language.spec.ts': 2, 'e2e/ofrenda.spec.ts': 3, 'e2e/pause.spec.ts': 8, 'e2e/pit.spec.ts': 3,
   'e2e/settings.spec.ts': 9, 'e2e/sfx.spec.ts': 1, 'e2e/sprite.spec.ts': 4, 'e2e/subframe.spec.ts': 9, 'e2e/title.spec.ts': 10,
   'e2e/touch.spec.ts': 1, 'e2e/shots/pit.spec.ts': 2, 'e2e/shots/title.spec.ts': 2,
