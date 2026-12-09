@@ -204,7 +204,7 @@ describe('L-085 a commit after the gate with a message file that is not there', 
   });
 
   it('counts as the gate node with its path, or the npm alias', () => {
-    for (const gate of ['node scripts/check.mjs', 'node ./scripts/check.mjs', 'node /repo/scripts/check.mjs', 'CI=1 node scripts/check.mjs > log 2>&1', 'npm run check', 'npm run-script check']) {
+    for (const gate of ['node scripts/check.mjs', 'node ./scripts/check.mjs', 'node /repo/scripts/check.mjs', 'CI=1 node scripts/check.mjs > log 2>&1', '/usr/bin/node scripts/check.mjs', 'npm run check', 'npm run-script check']) {
       expect(messageFileProblem(`${gate} && git commit -F msg.txt`, none, '/repo'), gate).toMatch(/^L-085: /);
     }
   });
@@ -222,6 +222,7 @@ describe('L-085 a commit after the gate with a message file that is not there', 
       'git add scripts/check.mjs', // the gate's file named, not run
       'cat scripts/check.mjs',
       'nodemon scripts/check.mjs', // another tool whose name begins with node
+      'ts-node scripts/check.mjs', // another tool whose name ends in node
     ];
     for (const other of others) expect(messageFileProblem(`${other} && git commit -F msg.txt`, none, '/repo'), other).toBeNull();
     // The gate's file named in the commit's own command is no run of it before the commit.

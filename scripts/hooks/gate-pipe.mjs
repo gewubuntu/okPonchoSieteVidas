@@ -27,12 +27,12 @@ const ELSEWHERE = /^(?:-C|--git-dir|--work-tree)/;
 const EXPANDED = /[$~`*?]/;
 
 /**
- * Whether the words of one simple command run the gate: `node` with the gate's path as a word (`scripts/check.mjs`, or a longer path
+ * Whether the words of one simple command run the gate: `node` (or a path to it, `/usr/bin/node`) with the gate's path as a word (`scripts/check.mjs`, or a longer path
  * that ends in `/scripts/check.mjs`), or `npm` with the word `check`, its alias. Another script whose name ends in `check.mjs`, an npm
  * script whose name holds `check` (`server:check`, `typecheck`) and a command that only names the gate's file (`git add`) run no gate.
  */
 const runsGate = (cmd) =>
-  (cmd.includes('node') && cmd.some((w) => w === 'scripts/check.mjs' || w.endsWith('/scripts/check.mjs'))) ||
+  (cmd.some((w) => w === 'node' || w.endsWith('/node')) && cmd.some((w) => w === 'scripts/check.mjs' || w.endsWith('/scripts/check.mjs'))) ||
   (cmd.includes('npm') && cmd.includes('check'));
 
 /**
