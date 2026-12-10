@@ -64,12 +64,14 @@ const CRUMBLES: readonly Crumble[] = [
 const SPRINGS: readonly Spring[] = [77, 88, 137].map((col) => ({ col, row: 14 }));
 
 /**
- * GDD-PWR-05: two piñatas 48 px above the floor: at column 30, whose taco turns at the block at column 33 and comes back, and at column
- * 65, over the Tlacuache's pen, two columns right of the pen's left wall.
+ * GDD-PWR-05: two normal piñatas 48 px above the floor: at column 30, whose taco turns at the block at column 33 and comes back, and at column
+ * 65, over the Tlacuache's pen, two columns right of the pen's left wall. The third is the special one (GDD-PWR-04, below).
  */
 const PINATAS: readonly Pinata[] = [
   { col: 30, row: 10 },
   { col: 65, row: 10 },
+  // GDD-PWR-04: the special piñata, left of the secret veladora ledge: only a player who climbs there and turns back takes it.
+  { col: 73, row: 5, special: true },
 ];
 
 /**

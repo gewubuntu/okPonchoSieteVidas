@@ -182,6 +182,7 @@ describe('GDD-WLD-08 level 1-2', () => {
     expect(LEVEL_1_2.pinatas).toEqual([
       { col: 30, row: 10 },
       { col: 65, row: 10 },
+      { col: 73, row: 5, special: true },
     ]);
     expect(LEVEL_1_2.veladora).toEqual({ col: 75, row: 6 });
     for (const empty of ['tacos', 'platforms', 'doors', 'keys', 'fragiles'] as const) expect(LEVEL_1_2[empty], empty).toEqual([]);
@@ -224,7 +225,7 @@ describe('GDD-WLD-08 level 1-2', () => {
     expect(has(8, 13, 0, 12), 'over the first dune').toBe(true);
     expect(has(17, 22, 0, 11), 'over the first hill').toBe(true);
     for (const [c0, c1] of [[26, 27], [118, 120], [169, 171]] as const) expect(has(c0, c1, 0, 13), `over the gap at ${c0}`).toBe(true);
-    for (const p of LEVEL_1_2.pinatas) expect(hilos.some((h) => Math.abs(h.col - p.col) <= 2 && Math.abs(h.row - p.row) <= 2), `beside the piñata at ${p.col}`).toBe(true);
+    for (const p of LEVEL_1_2.pinatas.filter((q) => !q.special)) expect(hilos.some((h) => Math.abs(h.col - p.col) <= 2 && Math.abs(h.row - p.row) <= 2), `beside the piñata at ${p.col}`).toBe(true);
     expect(has(39, 40, 0, 12), 'over the spiked dip').toBe(true);
     expect(has(52, 55, 9, 10), 'on the walkway').toBe(true);
     expect(has(105, 110, 9, 10), 'on the bridge').toBe(true);
@@ -454,11 +455,23 @@ describe('GDD-WLD-08 playing 1-2', () => {
     run = stepRun(run, STILL, QUIET);
     run = stepRun(run, { move: 0, jumpHeld: false, claw: true }, QUIET);
     run = go(QUIET, run, 10, STILL).run;
-    expect(run.pinatasOpen).toEqual([false, true]);
+    expect(run.pinatasOpen).toEqual([false, true, false]);
     expect(run.items.map((i) => i.kind)).toEqual(['chile']);
     expect(run.power).toBe('taco');
     run = go(QUIET, run, 30, { move: 1, jumpHeld: true }).run;
     expect(run.power).toBe('fuego');
+  });
+
+  it('GDD-PWR-04 1-2 with no abilities, a claw to the left from the veladora ledge opens the special piñata and a held jump to the left takes the Chile Fantasma', () => {
+    let run = standing(LEVEL_1_2, 1208, 112);
+    run = { ...run, player: { ...run.player, facing: -1 } };
+    run = stepRun(run, STILL, LEVEL_1_2);
+    run = stepRun(run, { move: 0, jumpHeld: false, claw: true }, LEVEL_1_2);
+    run = go(LEVEL_1_2, run, 10, STILL).run;
+    expect(run.pinatasOpen).toEqual([false, false, true]);
+    expect(run.fantasma).toBe(0);
+    run = go(LEVEL_1_2, run, 60, { move: -1, jumpHeld: true }, (r) => r.fantasma > 0).run;
+    expect(run.fantasma).toBeGreaterThan(0);
   });
 
   it('GDD-PWR-03 1-2 in Fuego, fireballs spat from the top of the left pen wall defeat the pen Tlacuache', () => {
@@ -634,7 +647,7 @@ describe('GDD-WLD-08 playing 1-2', () => {
     run = stepRun(run, STILL, QUIET);
     run = stepRun(run, { move: 0, jumpHeld: false, claw: true }, QUIET);
     run = go(QUIET, run, 10, STILL).run;
-    expect(run.pinatasOpen).toEqual([false, true]);
+    expect(run.pinatasOpen).toEqual([false, true, false]);
     expect(run.items.map((i) => i.kind)).toEqual(['taco']);
     run = go(QUIET, run, 120, STILL, (r) => r.items[0]?.y === 224).run;
     expect(run.items[0]!.y).toBe(224);
