@@ -1501,9 +1501,10 @@ Retired IDs: L-046
 - **Area:** playtest
 - **What went wrong:** In PR #148 (`e2e/player.spec.ts`), `GDD-UI-06 Wallet and signing-in labels follow the Language row` chained three Settings round-trips, four Player screen opens, sign-in, sign-out, and a deferred sign-in in one test and exceeded Playwright's 30 s timeout 4/4 times in the `pr-reviewer`'s checkout (`32.3 s` in suite, `3/3` in `--repeat-each=3`, passing in `36.0 s` with `--timeout 90000`). Earlier in the same PR, a 3-boot sign-in/sign-out test also hit 30 s under `--repeat-each=5`.
 - **Root cause:** each Phaser 4 headless WebGL boot (~5 s) and sequential keyboard/wait menu round-trip (~5–8 s) adds up fast on 2-vCPU software WebGL, and `--repeat-each=3` had only been run on the split reload tests, not on the new Language test.
-- **Rule:** split new Playwright playtests so each stays around 10–20 s on headless SwiftShader (at most one reload or two menu round-trips per test), and run `--repeat-each=3` on every new or edited playtest in the PR before pushing.
-- **Recurrence:** 1
-- **Promoted:** no. Guard: none (playtest duration depends on runner CPU; verified by `--repeat-each=3` before push).
+- **Rule:** split new Playwright playtests so each stays around 10–20 s on headless SwiftShader (at most one reload or two menu round-trips per test), and run `--repeat-each=3` on every new or edited playtest in the PR before pushing; a playtest a CI log (of the PR or of `main`) shows over 20 s is split too, whatever its local time.
+- **Recurrence 2 (2026-12-10, PR #169, found by CI):** `e2e/settings.spec.ts` "on a landscape phone a tap on the down arrow scrolls one row and chooses Screen shake" held a held-finger scroll, four arrow taps, a row tap, Back and a second opening of Settings. It took 9 to 13 s locally and on a quick CI run, 28.9 s on main's slower run and 30.2 and 30.3 s, over the limit, on both runs of this PR's head. It kept to the rule's "two menu round-trips", and `--repeat-each=3` passes locally, so neither part of the rule could see that it ran at the limit on a slow runner. Split in two (5 s and 7 s locally).
+- **Recurrence:** 2
+- **Promoted:** .claude/skills/harness-playtest (Run: a playtest that takes over 20 s in a CI log, of this PR or of main, is split, whatever the local time). Guard: none (playtest duration depends on runner CPU: a local `--repeat-each=3` run checks a new test before the push, and CI's logs show the times on its runners).
 
 ## L-119 A plan for new effects broke the art rules and the one-tuning-file rule it never read
 
@@ -1616,3 +1617,13 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-12-08, PR #165, found by the pr-reviewer):** the guard read only the one line Playwright printed in the run I had seen ("was not able to start"). Playwright has three more for a server that did not come up ("exited early", "Timed out waiting ... from config.webServer", "... is already used", the same race where the config reuses no server, as in CI), and each still read as a caught mutant. I wrote the pattern from one output and did not read the tool's source for its siblings. `verdict` now reads all four, each with a test line and a mutant.
 - **Recurrence:** 2
 - **Promoted:** Guard: `scripts/run-limited.mjs` (`verdict`'s 'no server', which reads each of Playwright's four lines for a server that did not come up, and `runRetrying`, used by `scripts/mutate.mjs` for the baseline and for each mutant, tested in `scripts/run-limited.test.mjs` with a mutant for each line and each bound)
+
+## L-130 The overview sheet put the tenth screenshot second
+
+- **Date:** 2026-12-09
+- **Area:** harness
+- **What went wrong:** the menus' screenshots (GDD-CTL-03, PR #169) were the first folder with ten shots, numbered `menus-1` to `menus-10`. `scripts/overview.mjs` sorted the names as plain text, so the sheet in the PR description showed `menus-10-results` second, between play and the pause menu. I looked at the sheet before committing and did not see the order was off; the `pr-reviewer` found it after the push.
+- **Root cause:** the script's order came from a plain `sort()`, which compares digits as characters; nothing had needed more than nine shots in one folder before.
+- **Rule:** the overview sheet orders numbers in file names by their value (`Intl.Collator` with `numeric`), so shots are numbered 1, 2, ... 10 without padding.
+- **Recurrence:** 1
+- **Promoted:** scripts/overview.mjs (the sort)
