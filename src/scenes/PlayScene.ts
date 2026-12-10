@@ -64,6 +64,14 @@ import veladoraPropPng from '../../assets/sprites/props/veladora.png';
 import ofrendaPropPng from '../../assets/sprites/props/ofrenda.png';
 import pinataPropPng from '../../assets/sprites/props/pinata.png';
 import exitPropPng from '../../assets/sprites/props/exit.png';
+import spikePropPng from '../../assets/sprites/props/spike.png';
+import springPropPng from '../../assets/sprites/props/spring.png';
+import platformPropPng from '../../assets/sprites/props/platform.png';
+import crusherPropPng from '../../assets/sprites/props/crusher.png';
+import doorPropPng from '../../assets/sprites/props/door.png';
+import keyPropPng from '../../assets/sprites/props/key.png';
+import fragilePropPng from '../../assets/sprites/props/fragile.png';
+import crumblePropPng from '../../assets/sprites/props/crumble.png';
 import ofrendaOgg from '../../assets/audio/sfx/ofrenda.ogg';
 import ofrendaMp3 from '../../assets/audio/sfx/ofrenda.mp3';
 import jumpOgg from '../../assets/audio/sfx/jump.ogg';
@@ -162,7 +170,33 @@ import { effectiveHeld, InputLatch } from '../ui/inputLatch';
 import { crackFrame, crackLine, updateCracks, type Crack } from '../ui/lifeCrack';
 import { lastLifePulse, updatePulseStart } from '../ui/lastLife';
 import { HILO_HUD, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from '../ui/hiloCounter';
-import { EXIT_LOOKS, HILO_LOOKS, OFRENDA_LOOKS, PINATA_LOOKS, VELADORA_LOOKS, exitFrame, hiloFrame, hiloHudFrame, ofrendaFrame, pinataFrame, veladoraFrame } from '../ui/propPose';
+import {
+  CRUMBLE_LOOKS,
+  CRUSHER_LOOKS,
+  DOOR_LOOKS,
+  EXIT_LOOKS,
+  FRAGILE_LOOKS,
+  HILO_LOOKS,
+  KEY_LOOKS,
+  OFRENDA_LOOKS,
+  PINATA_LOOKS,
+  PLATFORM_LOOKS,
+  SPIKE_LOOKS,
+  SPRING_LOOKS,
+  VELADORA_LOOKS,
+  crusherTileFrame,
+  doorTileFrame,
+  exitFrame,
+  hiloFrame,
+  hiloHudFrame,
+  keyFrame,
+  keyHudFrame,
+  ofrendaFrame,
+  pinataFrame,
+  platformTileFrame,
+  spikeFrame,
+  veladoraFrame,
+} from '../ui/propPose';
 import { drawnLife, layoutLives, LIVES_HUD, type TrianglePoints } from '../ui/livesLayout';
 import { gamePoint } from '../ui/gamePoint';
 import { ITEM_FRAMES } from '../ui/ponchoFrames';
@@ -535,7 +569,7 @@ export interface PonchoDebug {
    * tile's left edge in game px (its column's edge, 1 px either side while it shakes in its warning); `frame`, 0 at rest and 1 in its pale
    * flash; `visible`, false once it is gone. Read after the frame that drew the state (a step's state is drawn in the frame after it).
    */
-  crumbles(): { col: number; row: number; phase: string; steps: number; look: 'ledge' | 'placeholder'; x: number; frame: number; visible: boolean }[];
+  crumbles(): { col: number; row: number; phase: string; steps: number; look: 'ledge' | 'crumble'; x: number; frame: number; visible: boolean }[];
   /**
    * GDD-WLD-10, GDD-WLD-11: the awnings, cordeles and rollos as drawn (each awning's sag and lift in px and whether it is drawn torn apart;
    * each rollo's bundle frame, null once strung, and its line tiles), and from the run: Poncho's held rebounds in a row, the torn awnings
@@ -584,6 +618,21 @@ export interface PonchoDebug {
     ofrendas: { frame: number; look: string; x: number; y: number }[];
     pinatas: { frame: number; look: string; x: number; y: number }[];
     exit: { frame: number; look: string; x: number; y: number } | null;
+  };
+  /**
+   * GDD-ART-01, GDD-WLD-05: all eight PR 2 shared gameplay prop sprite sheets as drawn (frames, look names, visibility, positions),
+   * read straight from the Phaser Image objects (L-010).
+   */
+  props2(): {
+    spikes: { frame: number; look: string; x: number; y: number; visible: boolean }[];
+    springs: { frame: number; look: string; x: number; y: number; visible: boolean }[];
+    platforms: { frame: number; look: string; x: number; y: number; visible: boolean }[][];
+    blocks: { frame: number; look: string; x: number; y: number; visible: boolean }[][];
+    doors: { frame: number; look: string; x: number; y: number; visible: boolean }[][];
+    keys: { frame: number; look: string; x: number; y: number; visible: boolean }[];
+    hudKeys: { frame: number; look: string; x: number; y: number; visible: boolean }[];
+    fragiles: { frame: number; look: string; x: number; y: number; visible: boolean }[];
+    crumbles: { texture: string; frame: number; look: string; x: number; y: number; visible: boolean }[];
   };
   itemsDrawn(): { x: number; y: number; kind: string; frameAt: { x: number; y: number } }[];
   /** Keys Poncho carries, the keys still drawn on the floor, the doors drawn open, and the key icons on the HUD (GDD-WLD-05). Read from what was drawn. */
@@ -891,10 +940,10 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-LIFE-04: the scale the last triangle was drawn at, or null, and the step its pulse started on. */
   private pulseDrawn: number | null = null;
   private pulseStart: number | null = null;
-  private platformGfx!: Phaser.GameObjects.Graphics;
+  private platformImages: Phaser.GameObjects.Image[][] = [];
   /** GDD-WLD-10, GDD-WLD-11: the awnings, cordeles and rollos, in a level that has any. */
   private market: MarketThings | null = null;
-  private blockGfx!: Phaser.GameObjects.Graphics;
+  private blockImages: Phaser.GameObjects.Image[][] = [];
   /**
    * GDD-WLD-15, GDD-ART-06: the railway's images (`railLook`, made once: rails do not move), each cart's back layer behind Poncho and its
    * front layer in front of him, and the carts on the step before.
@@ -921,12 +970,12 @@ export class PlayScene extends Phaser.Scene {
   private hoistSlingImages: Phaser.GameObjects.Image[] = [];
   /** GDD-ENM-04: the pose each cart was last drawn at (`cartPose`, between steps as drawn), which a Cacomixtle riding it is drawn on. */
   private cartPoses: (CartPose | undefined)[] = [];
-  private crumbleGfx!: Phaser.GameObjects.Graphics;
+  private crumbleImages: Phaser.GameObjects.Image[] | null = null;
   private crumblesKey = '';
-  /** GDD-WLD-05, GDD-ART-06: in a Sierra level the rock ledge's image for each crumbling tile, else null (the placeholder is drawn). */
+  /** GDD-WLD-05, GDD-ART-06: in a Sierra level the rock ledge's image for each crumbling tile, else null (PR 2 crumble sprite is drawn). */
   private ledgeImages: Phaser.GameObjects.Image[] | null = null;
   /** How each crumbling tile was last drawn (`PonchoDebug.crumbles`). */
-  private crumblesDrawn: { look: 'ledge' | 'placeholder'; x: number; frame: number; visible: boolean }[] = [];
+  private crumblesDrawn: { look: 'ledge' | 'crumble'; x: number; frame: number; visible: boolean }[] = [];
   /** GDD-PWR-02, GDD-ART-04: the level's taco pickups, one image each, and what Poncho holds, the claw swipe and the effect at his mouth. */
   private tacoImages: Phaser.GameObjects.Image[] = [];
   /** GDD-PWR-04: the four copies of his body that make the glow's outline, just under it, and the pool of images for what floats round him. */
@@ -946,15 +995,16 @@ export class PlayScene extends Phaser.Scene {
   private hiloHudKey = '';
   private hiloIconX = 0;
   private tacosPainted = 0;
-  private doorsPaintedShut: boolean[] = [];
-  private keysPainted = 0;
+  /** GDD-WLD-05: one sprite per spike and per spring in the level. */
+  private spikeImages: Phaser.GameObjects.Image[] = [];
+  private springImages: Phaser.GameObjects.Image[] = [];
   /** GDD-PWR-05: one sprite per piñata in the level. */
   private pinataImages: Phaser.GameObjects.Image[] = [];
   /** GDD-PWR-02, GDD-PWR-03: the tacos and chiles out of the piñatas, a pool of images reused frame to frame. */
   private itemImages: Phaser.GameObjects.Image[] = [];
-  private doorGfx!: Phaser.GameObjects.Graphics;
-  private keyGfx!: Phaser.GameObjects.Graphics;
-  private doorsKey = '';
+  private doorImages: Phaser.GameObjects.Image[][] = [];
+  private keyImages: Phaser.GameObjects.Image[] = [];
+  private hudKeyImages: Phaser.GameObjects.Image[] = [];
   private hudKeyCount = 0;
   private itemsDrawn: { x: number; y: number; kind: string; frameAt: { x: number; y: number } }[] = [];
   private hudPower: Power = 'base';
@@ -1135,9 +1185,8 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-CTL-02: the gamepads, read once per frame at the top of `update`. */
   private readonly pad = new GamepadReader();
   private keys!: Record<'left' | 'right' | 'jump' | 'claw' | 'fuego', Phaser.Input.Keyboard.Key[]>;
-  private fragileGfx!: Phaser.GameObjects.Graphics;
+  private fragileImages: Phaser.GameObjects.Image[] = [];
   private fragilesKey = '';
-  private fragilesPainted = 0;
   /** L-006: key presses latched from raw key events, so a tap shorter than a frame still reaches a step. */
   private readonly jumpLatch = new InputLatch();
   /** GDD-LIFE-05: the Siete vidas gastadas screen and its prompt line. */
@@ -1244,12 +1293,20 @@ export class PlayScene extends Phaser.Scene {
     // are small): the pickups, what he holds, the claw swipe and the effects, their frames in drawing px, two to a game px.
     this.load.spritesheet('poncho', ponchoPng, { frameWidth: SPRITE_FRAME * ART_SCALE, frameHeight: SPRITE_FRAME * ART_SCALE });
     for (const sheet of ITEM_SHEETS) this.load.spritesheet(`poncho-${sheet}`, ITEM_PNGS[sheet], { frameWidth: (ITEM_FRAMES[sheet].w / 2) * ART_SCALE, frameHeight: (ITEM_FRAMES[sheet].h / 2) * ART_SCALE });
-    // GDD-ART-01: the five shared gameplay prop sheets (always loaded; ~11 KB total).
+    // GDD-ART-01: the shared gameplay prop sheets (PR 1 + PR 2; always loaded).
     this.load.spritesheet('props-hilo', hiloPropPng, { frameWidth: PROPS_ART.hilo.frame.w * ART_SCALE, frameHeight: PROPS_ART.hilo.frame.h * ART_SCALE });
     this.load.spritesheet('props-veladora', veladoraPropPng, { frameWidth: PROPS_ART.veladora.frame.w * ART_SCALE, frameHeight: PROPS_ART.veladora.frame.h * ART_SCALE });
     this.load.spritesheet('props-ofrenda', ofrendaPropPng, { frameWidth: PROPS_ART.ofrenda.frame.w * ART_SCALE, frameHeight: PROPS_ART.ofrenda.frame.h * ART_SCALE });
     this.load.spritesheet('props-pinata', pinataPropPng, { frameWidth: PROPS_ART.pinata.frame.w * ART_SCALE, frameHeight: PROPS_ART.pinata.frame.h * ART_SCALE });
     this.load.spritesheet('props-exit', exitPropPng, { frameWidth: PROPS_ART.exit.frame.w * ART_SCALE, frameHeight: PROPS_ART.exit.frame.h * ART_SCALE });
+    this.load.spritesheet('props-spike', spikePropPng, { frameWidth: PROPS_ART.spike.frame.w * ART_SCALE, frameHeight: PROPS_ART.spike.frame.h * ART_SCALE });
+    this.load.spritesheet('props-spring', springPropPng, { frameWidth: PROPS_ART.spring.frame.w * ART_SCALE, frameHeight: PROPS_ART.spring.frame.h * ART_SCALE });
+    this.load.spritesheet('props-platform', platformPropPng, { frameWidth: PROPS_ART.platform.frame.w * ART_SCALE, frameHeight: PROPS_ART.platform.frame.h * ART_SCALE });
+    this.load.spritesheet('props-crusher', crusherPropPng, { frameWidth: PROPS_ART.crusher.frame.w * ART_SCALE, frameHeight: PROPS_ART.crusher.frame.h * ART_SCALE });
+    this.load.spritesheet('props-door', doorPropPng, { frameWidth: PROPS_ART.door.frame.w * ART_SCALE, frameHeight: PROPS_ART.door.frame.h * ART_SCALE });
+    this.load.spritesheet('props-key', keyPropPng, { frameWidth: PROPS_ART.key.frame.w * ART_SCALE, frameHeight: PROPS_ART.key.frame.h * ART_SCALE });
+    this.load.spritesheet('props-fragile', fragilePropPng, { frameWidth: PROPS_ART.fragile.frame.w * ART_SCALE, frameHeight: PROPS_ART.fragile.frame.h * ART_SCALE });
+    this.load.spritesheet('props-crumble', crumblePropPng, { frameWidth: PROPS_ART.crumble.frame.w * ART_SCALE, frameHeight: PROPS_ART.crumble.frame.h * ART_SCALE });
     // GDD-ART-06: the backdrop, the decor and the ground sheet of the level's world, and of no other.
     this.scenery.preload(this.load);
     // GDD-BOS-02: Don Zopilote's sheet (BOSS_ART.columns frames across, 35 in all), his cactus fruit (falling, lying) and the arena's rock.
@@ -1475,23 +1532,49 @@ export class PlayScene extends Phaser.Scene {
     }
     this.pinataImages = this.level.pinatas.map((p) => this.add.image(p.col * TILE + TILE / 2, p.row * TILE + TILE / 2, 'props-pinata', 0).setScale(1 / ART_SCALE).setDepth(1));
     this.drawPinatas();
-    this.doorGfx = this.add.graphics().setDepth(1);
-    this.keyGfx = this.add.graphics().setDepth(2);
+    this.doorImages = this.level.doors.map((d) =>
+      Array.from({ length: d.height }, (_, r) =>
+        this.add.image(d.col * TILE, (d.row + r) * TILE, 'props-door', doorTileFrame(r, d.height)).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1),
+      ),
+    );
+    this.keyImages = this.level.keys.map((k) =>
+      this.add.image(k.col * TILE + TILE / 2, k.row * TILE + TILE / 2, 'props-key', 0).setOrigin(0.5, 0.5).setScale(1 / ART_SCALE).setDepth(2),
+    );
     this.drawDoorsAndKeys();
-    this.fragileGfx = this.add.graphics().setDepth(1);
+    this.fragileImages = this.level.fragiles.map((f) =>
+      this.add.image(f.col * TILE, f.row * TILE, 'props-fragile', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1),
+    );
     this.drawFragiles();
-    this.platformGfx = this.add.graphics().setDepth(1);
+    this.platformImages = this.level.platforms.map((p) => {
+      const cols = p.w / TILE;
+      return Array.from({ length: cols }, (_, c) =>
+        this.add.image(0, 0, 'props-platform', platformTileFrame(c, cols)).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1),
+      );
+    });
+    this.renderPlatforms(1);
     this.market = hasMarketThings(this.level) ? new MarketThings(this, this.level) : null;
-    this.blockGfx = this.add.graphics().setDepth(1);
+    this.blockImages = (this.level.blocks ?? []).map((b) => {
+      const cols = b.w / TILE;
+      const rows = b.h / TILE;
+      const tiles: Phaser.GameObjects.Image[] = [];
+      for (let r = 0; r < rows; r++) {
+        const frame = crusherTileFrame(r, rows);
+        for (let c = 0; c < cols; c++) {
+          tiles.push(this.add.image(0, 0, 'props-crusher', frame).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1));
+        }
+      }
+      return tiles;
+    });
+    this.renderBlocks(1);
     this.drawRails();
     // GDD-WLD-15: each cart's back layer behind Poncho (depth 3), its front layer in front of him.
     const rails = this.level.rails ?? [];
     this.cartBackImages = rails.map(() => this.add.image(0, 0, textureKey('sierra', 'vagoneta'), 0).setScale(1 / ART_SCALE).setDepth(2.5).setVisible(false));
     this.cartFrontImages = rails.map(() => this.add.image(0, 0, textureKey('sierra', 'vagoneta'), CART_LOOKS.length).setScale(1 / ART_SCALE).setDepth(3.2).setVisible(false));
     this.cartLast = rails.map(() => 'rolling0');
-    this.crumbleGfx = this.add.graphics().setDepth(1);
-    // GDD-ART-06: at the placeholder's depth.
+    // GDD-ART-06: Sierra uses rock ledges; Worlds 0-2 and sandbox use the PR 2 desert crumble sprite.
     this.ledgeImages = this.drawsLedges() ? this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
+    this.crumbleImages = this.drawsLedges() ? null : this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, 'props-crumble', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1));
     this.drawCrumbles();
 
     // GDD-LIFE-05: the Siete vidas gastadas screen, over the level and under the HUD and the touch buttons (so Jump stays
@@ -1899,6 +1982,7 @@ export class PlayScene extends Phaser.Scene {
           this.drawPinatas();
           this.drawItems();
           this.drawDoorsAndKeys();
+          this.drawFragiles();
           this.renderPlatforms(1);
           this.market?.draw(this.run);
           this.renderBlocks(1);
@@ -2077,11 +2161,25 @@ export class PlayScene extends Phaser.Scene {
             exit: this.exitImage ? { frame: exitFrameNow, look: EXIT_LOOKS[exitFrameNow]!, x: this.exitImage.x, y: this.exitImage.y } : null,
           };
         },
+        props2: () => {
+          const crumbleImgs = this.ledgeImages ?? this.crumbleImages ?? [];
+          return {
+            spikes: this.spikeImages.map((img) => ({ frame: Number(img.frame.name), look: SPIKE_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            springs: this.springImages.map((img) => ({ frame: Number(img.frame.name), look: SPRING_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            platforms: this.platformImages.map((tiles) => tiles.map((img) => ({ frame: Number(img.frame.name), look: PLATFORM_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible }))),
+            blocks: this.blockImages.map((tiles) => tiles.map((img) => ({ frame: Number(img.frame.name), look: CRUSHER_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible }))),
+            doors: this.doorImages.map((tiles) => tiles.map((img) => ({ frame: Number(img.frame.name), look: DOOR_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible }))),
+            keys: this.keyImages.map((img) => ({ frame: Number(img.frame.name), look: KEY_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            hudKeys: this.hudKeyImages.map((img) => ({ frame: Number(img.frame.name), look: KEY_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            fragiles: this.fragileImages.map((img) => ({ frame: Number(img.frame.name), look: FRAGILE_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            crumbles: crumbleImgs.map((img) => ({ texture: img.texture.key, frame: Number(img.frame.name), look: CRUMBLE_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+          };
+        },
         itemsDrawn: () => this.itemsDrawn,
         keysHeld: () => this.run.keysHeld,
-        keysDrawn: () => this.keysPainted,
-        doorsDrawn: () => this.doorsPaintedShut.map((shut) => !shut),
-        hudKeys: () => this.hudKeyCount,
+        keysDrawn: () => this.keyImages.filter((img) => img.visible).length,
+        doorsDrawn: () => this.doorImages.map((tiles) => tiles.every((img) => !img.visible)),
+        hudKeys: () => this.hudKeyImages.filter((img) => img.visible).length,
         claw: () => this.run.claw.phase,
         swings: () => this.swings,
         hitStop: () => ({ left: this.hold, held: this.heldTicks }),
@@ -2090,7 +2188,7 @@ export class PlayScene extends Phaser.Scene {
         backdropShifts: () => this.scenery.backdropShifts(),
         clawDrawn: () => this.clawPainted,
         swipeDrawn: () => (this.swipeImage.visible ? { look: ITEM_LOOKS.swipe[Number(this.swipeImage.frame.name)]!, x: this.swipeImage.x, y: this.swipeImage.y, flipX: this.swipeImage.flipX } : null),
-        fragilesDrawn: () => this.fragilesPainted,
+        fragilesDrawn: () => this.fragileImages.filter((img) => img.visible).length,
         sfx: () => this.sfxLog,
         touch: () => this.touch.debug(),
         sfxLoaded: () => SFX_KEYS.every((key) => this.cache.audio.exists(key)),
@@ -2139,7 +2237,6 @@ export class PlayScene extends Phaser.Scene {
    */
   private drawCrumbles(): void {
     this.crumblesKey = this.run.crumbles.map((c) => `${c.phase}${c.steps}`).join();
-    this.crumbleGfx.clear();
     this.crumblesDrawn = [];
     this.level.crumbles.forEach((c, i) => {
       const look = crumbleLook(this.run.crumbles[i]!);
@@ -2151,9 +2248,9 @@ export class PlayScene extends Phaser.Scene {
         this.crumblesDrawn.push({ look: 'ledge', x: ledge.x, frame: Number(ledge.frame.name), visible: ledge.visible });
         return;
       }
-      this.crumblesDrawn.push({ look: 'placeholder', x, frame: look.frame, visible: look.visible });
-      if (!look.visible) return;
-      this.paintSandyTile(this.crumbleGfx, x, y, look.frame);
+      const img = this.crumbleImages![i]!;
+      img.setPosition(x, y).setFrame(look.frame).setVisible(look.visible);
+      this.crumblesDrawn.push({ look: 'crumble', x: img.x, frame: Number(img.frame.name), visible: img.visible });
     });
   }
 
@@ -2302,34 +2399,32 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * Placeholder moving platforms (GDD-WLD-05): a teal slab, 8 px thick, with a darker underside and a pale top edge so it
-   * reads as a floor you can stand on and not as a tile. Drawn between the last two steps, like Poncho, so he does not
-   * slide on it.
+   * Moving platforms (GDD-WLD-05, GDD-ART-01): carved teal wood beam tiles (`left`, `mid`, `right`), 8 px thick.
+   * Drawn between the last two steps, like Poncho, so he does not slide on it.
    */
   private renderPlatforms(alpha: number): void {
-    this.platformGfx.clear();
-    for (const p of this.level.platforms) {
+    this.level.platforms.forEach((p, i) => {
       const at = platformAt(p, Math.max(0, this.run.platformTick - 1 + alpha));
-      this.platformGfx.fillStyle(0x3f8f8a, 1).fillRect(at.x, at.y, at.w, 8);
-      this.platformGfx.fillStyle(0x2a5f5c, 1).fillRect(at.x, at.y + 5, at.w, 3);
-      this.platformGfx.fillStyle(0xd7f2ee, 1).fillRect(at.x, at.y, at.w, 1);
-    }
+      this.platformImages[i]!.forEach((img, c) => img.setPosition(at.x + c * TILE, at.y));
+    });
   }
 
   /**
-   * Placeholder moving blocks (GDD-WLD-05): grey stone with a pale top edge, a darker bottom and right edge and a dark 2 px stud
-   * in each corner. Drawn between the last two steps, like Poncho, so he does not slide on it.
+   * Moving blocks (GDD-WLD-05, GDD-ART-01): carved Aztec stone monolith tiles (`single`, `top`, `mid`, `bottom`).
+   * Drawn between the last two steps, like Poncho, so he does not slide on it.
    */
   private renderBlocks(alpha: number): void {
-    this.blockGfx.clear();
-    for (const b of this.level.blocks ?? []) {
+    (this.level.blocks ?? []).forEach((b, i) => {
       const at = blockAt(b, Math.max(0, this.run.platformTick - 1 + alpha));
-      this.blockGfx.fillStyle(0x8a8a8a, 1).fillRect(at.x, at.y, at.w, at.h);
-      this.blockGfx.fillStyle(0xc4c4c4, 1).fillRect(at.x, at.y, at.w, 1);
-      this.blockGfx.fillStyle(0x5e5e5e, 1).fillRect(at.x, at.y + at.h - 1, at.w, 1).fillRect(at.x + at.w - 1, at.y, 1, at.h);
-      this.blockGfx.fillStyle(0x3a3a3a, 1);
-      for (const [sx, sy] of [[1, 1], [at.w - 3, 1], [1, at.h - 3], [at.w - 3, at.h - 3]] as const) this.blockGfx.fillRect(at.x + sx, at.y + sy, 2, 2);
-    }
+      const cols = b.w / TILE;
+      const rows = b.h / TILE;
+      const tiles = this.blockImages[i]!;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          tiles[r * cols + c]!.setPosition(at.x + c * TILE, at.y + r * TILE);
+        }
+      }
+    });
   }
 
   /**
@@ -2704,59 +2799,25 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Placeholder fragile wall (GDD-WLD-05): papel picado, a pink paper tile with cut-out diamonds and a scalloped pale top
-   * edge, so it reads as thin paper and not as a solid block. Broken tiles are not drawn.
-   */
+  /** Fragile walls (GDD-WLD-05, GDD-ART-01): cracked wooden cedar crate sprites; broken tiles are hidden. */
   private drawFragiles(): void {
     this.fragilesKey = this.run.fragilesBroken.join();
-    this.fragileGfx.clear();
-    this.fragilesPainted = 0;
-    this.level.fragiles.forEach((f, i) => {
-      if (this.run.fragilesBroken[i]) return;
-      this.fragilesPainted++;
-      const x = f.col * TILE;
-      const y = f.row * TILE;
-      this.fragileGfx.fillStyle(0xe0508a, 1).fillRect(x, y, TILE, TILE);
-      this.fragileGfx.fillStyle(0x1b2036, 1).fillTriangle(x + 8, y + 3, x + 12, y + 8, x + 8, y + 13).fillTriangle(x + 8, y + 3, x + 4, y + 8, x + 8, y + 13);
-      this.fragileGfx.fillStyle(0xfff3dc, 1).fillRect(x, y, 3, 2).fillRect(x + 6, y, 4, 2).fillRect(x + 13, y, 3, 2);
-      this.fragileGfx.lineStyle(1, 0x7a2a4a, 1).strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+    this.fragileImages.forEach((img, i) => {
+      img.setVisible(!this.run.fragilesBroken[i]);
     });
-  }
-
-  /** A small golden key: a ring for the head, a shaft and two teeth. `size` is the height in px. */
-  private paintKey(g: Phaser.GameObjects.Graphics, cx: number, cy: number, size: number): void {
-    const u = size / 12;
-    g.fillStyle(0xf2c230, 1).fillCircle(cx, cy - 3 * u, 3 * u).fillRect(cx - 0.75 * u, cy - u, 1.5 * u, 6 * u).fillRect(cx, cy + 3 * u, 2.5 * u, 1.2 * u).fillRect(cx, cy + 5 * u, 2 * u, 1.2 * u);
-    g.fillStyle(0x1b2036, 1).fillCircle(cx, cy - 3 * u, 1.2 * u);
-    g.lineStyle(1, 0x6b4e0a, 1).strokeCircle(cx, cy - 3 * u, 3 * u);
   }
 
   /**
-   * Placeholder doors and keys (GDD-WLD-05): a shut door is a wooden plank wall with an iron band and a keyhole, so it reads
-   * as a door and not as a tile; once open it is not drawn. A key lying on the floor is the golden key, until picked up.
+   * Doors and keys (GDD-WLD-05, GDD-ART-01): studded mahogany doors hidden when open, and bobbing gold skeleton keys
+   * animating by the run's clock until picked up.
    */
   private drawDoorsAndKeys(): void {
-    this.doorsKey = `${this.run.doorsOpen.join()}|${this.run.keysTaken.join()}`;
-    this.doorGfx.clear();
-    this.doorsPaintedShut = this.level.doors.map(() => false);
-    this.level.doors.forEach((d, i) => {
-      if (this.run.doorsOpen[i]) return;
-      this.doorsPaintedShut[i] = true;
-      const x = d.col * TILE;
-      const y = d.row * TILE;
-      const h = d.height * TILE;
-      this.doorGfx.fillStyle(0x8b5a2b, 1).fillRect(x, y, TILE, h);
-      this.doorGfx.lineStyle(1, 0x4a2f14, 1).strokeRect(x + 0.5, y + 0.5, TILE - 1, h - 1).lineBetween(x + TILE / 2, y, x + TILE / 2, y + h);
-      this.doorGfx.fillStyle(0x3a3f4f, 1).fillRect(x, y + 4, TILE, 2).fillRect(x, y + h - 6, TILE, 2);
-      this.doorGfx.fillStyle(0xf2c230, 1).fillCircle(x + TILE / 2, y + h / 2, 2).fillRect(x + TILE / 2 - 0.5, y + h / 2, 1, 4);
+    this.doorImages.forEach((tiles, i) => {
+      const visible = !this.run.doorsOpen[i];
+      for (const img of tiles) img.setVisible(visible);
     });
-    this.keyGfx.clear();
-    this.keysPainted = 0;
-    this.level.keys.forEach((k, i) => {
-      if (this.run.keysTaken[i]) return;
-      this.keysPainted++;
-      this.paintKey(this.keyGfx, k.col * TILE + TILE / 2, k.row * TILE + TILE / 2, 12);
+    this.keyImages.forEach((img, i) => {
+      img.setVisible(!this.run.keysTaken[i]).setFrame(keyFrame(i, this.run.clock));
     });
   }
 
@@ -2776,30 +2837,19 @@ export class PlayScene extends Phaser.Scene {
     this.itemsDrawn = this.run.items.map((it, i) => ({ x: it.x, y: it.y, kind: it.kind, frameAt: { x: this.itemImages[i]!.x, y: this.itemImages[i]!.y } }));
   }
 
-  /** Placeholder spring art (GDD-WLD-05): a red block with a pale zigzag coil and a bar on top, to read as springy and not as floor. */
+  /** Springs (GDD-WLD-05, GDD-ART-01): crimson-and-cream feria bounce pad sprites. */
   private drawSprings(): void {
-    const g = this.add.graphics().setDepth(1);
-    for (const sp of this.level.springs) {
-      const x = sp.col * TILE;
-      const y = sp.row * TILE;
-      g.fillStyle(0xb8453a, 1).fillRect(x, y, TILE, TILE);
-      g.lineStyle(1, 0x5e1f1a, 1).strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-      g.fillStyle(0xfff3dc, 1).fillRect(x + 1, y + 1, TILE - 2, 3);
-      g.lineStyle(1, 0xfff3dc, 1).lineBetween(x + 3, y + 6, x + 13, y + 8).lineBetween(x + 13, y + 8, x + 3, y + 10).lineBetween(x + 3, y + 10, x + 13, y + 12);
-    }
+    this.springImages = this.level.springs.map((sp) =>
+      this.add.image(sp.col * TILE, sp.row * TILE, 'props-spring', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1),
+    );
   }
 
-  /** Placeholder spike art: two light points per tile with a dark outline, inside the lower half that hurts (GDD-WLD-05, GDD-UI-03 high-contrast hazards). */
+  /** Spikes (GDD-WLD-05, GDD-ART-06): world-adapted spike sprites inside the lower half that hurts. */
   private drawSpikes(): void {
-    const g = this.add.graphics().setDepth(2);
-    for (const s of this.level.spikes) {
-      const x = s.col * TILE;
-      const bottom = (s.row + 1) * TILE;
-      for (const px of [x, x + TILE / 2]) {
-        g.fillStyle(0xe5e8f2, 1).fillTriangle(px + 0.5, bottom, px + TILE / 2 - 0.5, bottom, px + TILE / 4, bottom - SPIKE.height);
-        g.lineStyle(1, 0x12162a, 1).strokeTriangle(px + 0.5, bottom, px + TILE / 2 - 0.5, bottom, px + TILE / 4, bottom - SPIKE.height);
-      }
-    }
+    const frame = spikeFrame(artSetFor(this.entry.world));
+    this.spikeImages = this.level.spikes.map((s) =>
+      this.add.image(s.col * TILE, (s.row + 1) * TILE - SPIKE.height, 'props-spike', frame).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(2),
+    );
   }
 
   /**
@@ -2889,9 +2939,14 @@ export class PlayScene extends Phaser.Scene {
     this.hudPower = this.run.power;
     this.hudPowerImage.setVisible(this.run.power !== 'base').setFrame(itemFrame('held', this.run.power === 'fuego' ? 'chileHeld' : 'tacoFood'));
     this.hudPowerImage.setPosition(LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 6, LIVES_HUD.top + 5);
-    // GDD-WLD-05: one small key per key Poncho carries, after the power-up icon.
+    // GDD-WLD-05, GDD-UI-01: one small skeleton key sprite per key Poncho carries, after the power-up icon.
     this.hudKeyCount = this.run.keysHeld;
-    for (let i = 0; i < this.run.keysHeld; i++) this.paintKey(this.hud, LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 34 + i * 9, LIVES_HUD.top + 5, 12);
+    while (this.hudKeyImages.length < this.run.keysHeld) {
+      this.hudKeyImages.push(this.add.image(0, 0, 'props-key', keyHudFrame()).setScrollFactor(0).setDepth(10).setScale(1 / ART_SCALE));
+    }
+    this.hudKeyImages.forEach((img, i) => {
+      img.setPosition(LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 34 + i * 9, LIVES_HUD.top + 5).setVisible(i < this.run.keysHeld);
+    });
     // GDD-LIFE-04: with one life left, its triangle pulses, counted from the step the lives dropped to one.
     this.pulseStart = updatePulseStart(this.pulseStart, this.run.lives.lives, this.ticks);
     this.pulseDrawn = lastLifePulse(this.run.lives.lives, this.ticks - (this.pulseStart ?? 0));
@@ -3383,7 +3438,7 @@ export class PlayScene extends Phaser.Scene {
     if (stepped) this.consumeLatches();
     // Redraw when the lives change, and on every step while a triangle is cracking.
     if (this.run.lives.lives !== this.drawnLives || this.cracks.length > 0 || this.pulseDrawn !== null || this.run.power !== this.hudPower || this.run.keysHeld !== this.hudKeyCount) this.drawHud();
-    if (`${this.run.doorsOpen.join()}|${this.run.keysTaken.join()}` !== this.doorsKey) this.drawDoorsAndKeys();
+    this.drawDoorsAndKeys();
     this.drawTacos();
     this.drawHilos();
     this.drawHiloCounter();

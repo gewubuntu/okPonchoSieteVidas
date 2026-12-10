@@ -62,3 +62,51 @@ export function exitFrame(set: ArtSet, clock: number): number {
   const worldIndex = EXIT_WORLDS.indexOf(set);
   return worldIndex * PROPS_ART.exit.phases + (Math.floor(clock / PROPS_ART.exit.phaseSteps) % PROPS_ART.exit.phases);
 }
+
+export const SPIKE_WORLDS: readonly ArtSet[] = EXIT_WORLDS;
+export const SPIKE_LOOKS = ['desierto', 'mercado', 'sierra'] as const;
+export const SPRING_LOOKS = ['spring0'] as const;
+export const PLATFORM_LOOKS = ['left', 'mid', 'right'] as const;
+export const CRUSHER_LOOKS = ['single', 'top', 'mid', 'bottom'] as const;
+export const DOOR_LOOKS = ['top', 'mid', 'lock', 'bottom'] as const;
+export const KEY_LOOKS = ['key0', 'key1', 'key2'] as const;
+export const FRAGILE_LOOKS = ['fragile0'] as const;
+export const CRUMBLE_LOOKS = ['rest', 'flash'] as const;
+
+/** GDD-WLD-05, GDD-ART-06: world-adapted spike frame (`desierto`, `mercado`, `sierra`). */
+export function spikeFrame(set: ArtSet): number {
+  return SPIKE_WORLDS.indexOf(set);
+}
+
+/** GDD-WLD-05: left cap (0), tiling middle (1), and right cap (2) for moving platforms. */
+export function platformTileFrame(colIndex: number, tileCount: number): number {
+  if (colIndex === 0 && tileCount > 1) return 0;
+  if (colIndex === tileCount - 1 && tileCount > 1) return 2;
+  return 1;
+}
+
+/** GDD-WLD-05: single (0) for 1-tile tall crushers, else top (1), mid (2), bottom (3). */
+export function crusherTileFrame(rowIndex: number, rowCount: number): number {
+  if (rowCount === 1) return 0;
+  if (rowIndex === 0) return 1;
+  if (rowIndex === rowCount - 1) return 3;
+  return 2;
+}
+
+/** GDD-WLD-05: lock plate (2) on the middle/upper-middle tile, else top (0), bottom (3), mid (1). */
+export function doorTileFrame(rowIndex: number, rowCount: number): number {
+  if (rowIndex === Math.floor((rowCount - 1) / 2)) return 2;
+  if (rowIndex === 0) return 0;
+  if (rowIndex === rowCount - 1) return 3;
+  return 1;
+}
+
+/** GDD-WLD-05: 3-frame skeleton key bob/glint with per-key stagger. */
+export function keyFrame(index: number, clock: number): number {
+  return Math.floor((clock + index * PROPS_ART.key.staggerSteps) / PROPS_ART.key.phaseSteps) % PROPS_ART.key.phases;
+}
+
+/** GDD-UI-01: static skeleton key frame (`key0`) for the HUD. */
+export function keyHudFrame(): number {
+  return 0;
+}

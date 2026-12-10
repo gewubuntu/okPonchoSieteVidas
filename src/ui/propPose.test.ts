@@ -1,15 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CRUMBLE_LOOKS,
+  CRUSHER_LOOKS,
+  DOOR_LOOKS,
   EXIT_LOOKS,
+  FRAGILE_LOOKS,
   HILO_LOOKS,
+  KEY_LOOKS,
   OFRENDA_LOOKS,
   PINATA_LOOKS,
+  PLATFORM_LOOKS,
+  SPIKE_LOOKS,
+  SPIKE_WORLDS,
+  SPRING_LOOKS,
   VELADORA_LOOKS,
+  crusherTileFrame,
+  doorTileFrame,
   exitFrame,
   hiloFrame,
   hiloHudFrame,
+  keyFrame,
+  keyHudFrame,
   ofrendaFrame,
   pinataFrame,
+  platformTileFrame,
+  spikeFrame,
   veladoraFrame,
 } from './propPose';
 
@@ -102,6 +117,51 @@ describe('GDD-ART-01, GDD-WLD-04, GDD-LIFE-03, GDD-WLD-05, GDD-PWR-05, GDD-WLD-0
     expect(exitFrame('sierra', 36)).toBe(6);
   });
 
+  it('GDD-WLD-05, GDD-ART-06 spikeFrame picks the world-adapted spike frame', () => {
+    expect(SPIKE_WORLDS).toEqual(['desierto', 'mercado', 'sierra']);
+    expect(spikeFrame('desierto')).toBe(0);
+    expect(spikeFrame('mercado')).toBe(1);
+    expect(spikeFrame('sierra')).toBe(2);
+  });
+
+  it('GDD-WLD-05 platformTileFrame picks left, mid and right caps for widths 1 to 4', () => {
+    expect([platformTileFrame(0, 1)]).toEqual([1]);
+    expect([platformTileFrame(0, 2), platformTileFrame(1, 2)]).toEqual([0, 2]);
+    expect([platformTileFrame(0, 3), platformTileFrame(1, 3), platformTileFrame(2, 3)]).toEqual([0, 1, 2]);
+    expect([platformTileFrame(0, 4), platformTileFrame(1, 4), platformTileFrame(2, 4), platformTileFrame(3, 4)]).toEqual([0, 1, 1, 2]);
+  });
+
+  it('GDD-WLD-05 crusherTileFrame picks single, top, mid and bottom frames for heights 1 to 3', () => {
+    expect([crusherTileFrame(0, 1)]).toEqual([0]);
+    expect([crusherTileFrame(0, 2), crusherTileFrame(1, 2)]).toEqual([1, 3]);
+    expect([crusherTileFrame(0, 3), crusherTileFrame(1, 3), crusherTileFrame(2, 3)]).toEqual([1, 2, 3]);
+  });
+
+  it('GDD-WLD-05 doorTileFrame picks top, mid, lock and bottom frames for heights 1 to 4', () => {
+    expect([doorTileFrame(0, 1)]).toEqual([2]);
+    expect([doorTileFrame(0, 2), doorTileFrame(1, 2)]).toEqual([2, 3]);
+    expect([doorTileFrame(0, 3), doorTileFrame(1, 3), doorTileFrame(2, 3)]).toEqual([0, 2, 3]);
+    expect([doorTileFrame(0, 4), doorTileFrame(1, 4), doorTileFrame(2, 4), doorTileFrame(3, 4)]).toEqual([0, 2, 1, 3]);
+  });
+
+  it('GDD-WLD-05 keyFrame cycles 3 animation phases with stagger and wraps', () => {
+    expect(keyFrame(0, 0)).toBe(0);
+    expect(keyFrame(0, 13)).toBe(0);
+    expect(keyFrame(0, 14)).toBe(1);
+    expect(keyFrame(0, 27)).toBe(1);
+    expect(keyFrame(0, 28)).toBe(2);
+    expect(keyFrame(0, 42)).toBe(0);
+    // Stagger = 4 steps per index: index 1 advances to phase 1 at clock 10 (10 + 4 = 14)
+    expect(keyFrame(1, 9)).toBe(0);
+    expect(keyFrame(1, 10)).toBe(1);
+    expect(keyFrame(2, 6)).toBe(1);
+  });
+
+  it('GDD-UI-01 keyHudFrame picks the static key0 frame', () => {
+    expect(keyHudFrame()).toBe(0);
+    expect(KEY_LOOKS[keyHudFrame()]).toBe('key0');
+  });
+
   it('GDD-ART-01 prop look tables list every frame in sheet order', () => {
     expect(HILO_LOOKS).toEqual([
       'red0', 'red1', 'red2',
@@ -118,5 +178,13 @@ describe('GDD-ART-01, GDD-WLD-04, GDD-LIFE-03, GDD-WLD-05, GDD-PWR-05, GDD-WLD-0
       'mercado0', 'mercado1', 'mercado2',
       'sierra0', 'sierra1', 'sierra2',
     ]);
+    expect(SPIKE_LOOKS).toEqual(['desierto', 'mercado', 'sierra']);
+    expect(SPRING_LOOKS).toEqual(['spring0']);
+    expect(PLATFORM_LOOKS).toEqual(['left', 'mid', 'right']);
+    expect(CRUSHER_LOOKS).toEqual(['single', 'top', 'mid', 'bottom']);
+    expect(DOOR_LOOKS).toEqual(['top', 'mid', 'lock', 'bottom']);
+    expect(KEY_LOOKS).toEqual(['key0', 'key1', 'key2']);
+    expect(FRAGILE_LOOKS).toEqual(['fragile0']);
+    expect(CRUMBLE_LOOKS).toEqual(['rest', 'flash']);
   });
 });

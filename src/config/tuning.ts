@@ -234,6 +234,44 @@ export const PROPS_ART = {
     worlds: 3,
     reach: { left: 6.5, right: 6.5, above: 11.5, below: 0 },
   },
+  // GDD-WLD-05, GDD-ART-06: PR 2 traps & blocks (Option A: Artesanía Viva); every prop sits strictly inside its GDD box.
+  spike: {
+    frame: { w: 16, h: 8 },
+    worlds: 3,
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  spring: {
+    frame: { w: 16, h: 16 },
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  platform: {
+    frame: { w: 16, h: 8 },
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  crusher: {
+    frame: { w: 16, h: 16 },
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  door: {
+    frame: { w: 16, h: 16 },
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  key: {
+    frame: { w: 12, h: 12 },
+    phaseSteps: 14,
+    staggerSteps: 4,
+    phases: 3,
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  fragile: {
+    frame: { w: 16, h: 16 },
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
+  crumble: {
+    frame: { w: 16, h: 16 },
+    frames: 2,
+    reach: { left: 0, right: 0, above: 0, below: 0 },
+  },
 } as const;
 
 /**
