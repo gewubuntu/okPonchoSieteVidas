@@ -26,8 +26,12 @@ export const HILO_HUD = {
 /** "collected/total", e.g. "12/20". */
 export const hiloCounterText = (taken: number, total: number): string => `${taken}/${total}`;
 
-/** Where the counter's right edge is: against the pause button when there is one, else against the screen's edge. */
-export const hiloCounterRight = (pause: { x: number } | undefined): number => (pause ? pause.x - HILO_HUD.pauseGap : BASE_WIDTH - HILO_HUD.margin);
+/**
+ * Where the counter's right edge is: against the pause button when there is one and it is on the picture, else against the picture's edge
+ * (GDD-UI-01: on a wide phone the pause button sits on the bar, and the counter stays on the picture).
+ */
+export const hiloCounterRight = (pause: { x: number } | undefined): number =>
+  pause ? Math.min(BASE_WIDTH - HILO_HUD.margin, pause.x - HILO_HUD.pauseGap) : BASE_WIDTH - HILO_HUD.margin;
 
 /** The text stroke that draws an outline `px` wide outside each glyph: a stroke lies half outside the glyph's edge. */
 export const hiloStroke = (px: number): number => 2 * px;

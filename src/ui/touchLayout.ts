@@ -1,18 +1,22 @@
 // GDD-CTL-03: where the touch buttons go, what a finger claims where it goes down and what a set of fingers presses. Pure data, no
 // Phaser, so it can be unit tested. The scene draws the buttons and feeds in where the fingers are.
-import { BASE_HEIGHT, BASE_WIDTH, TOUCH } from '../config/tuning';
+import { BASE_HEIGHT, BASE_WIDTH, TOUCH, TOUCH_ROUND } from '../config/tuning';
 import type { PlayerInput } from '../sim/movement';
 import type { TouchLayout, TouchMovement } from '../sim/settings';
-import { NO_INSETS, type Insets } from './safeArea';
+import type { Box } from './safeArea';
 
 export type TouchButtonId = 'left' | 'right' | 'jump' | 'claw' | 'fuego' | 'stick' | 'pause';
 
 /** The left thumb zone is either two buttons or one slide stick (GDD-CTL-03, the player's choice on the settings screen's Movement row). */
 export type TouchMode = TouchMovement;
 
-/** A button's rectangle in game pixels. */
+/**
+ * A button's rectangle in game pixels, and the shape drawn in it (GDD-CTL-03): a circle fills its box (`w === h`), a pill is the slide stick's
+ * track, rounded with a radius of `h / 2`, and a square is the pause button, or a button of the old layout (`legacyTouchButtons`).
+ */
 export interface TouchButton {
   readonly id: TouchButtonId;
+  readonly shape: 'circle' | 'pill' | 'square';
   readonly x: number;
   readonly y: number;
   readonly w: number;
@@ -20,21 +24,71 @@ export interface TouchButton {
 }
 
 /**
- * Jump bottom-right with the claw button beside it (and the Fuego button above that, while in Fuego), the pause button top-right, and the left
- * thumb zone, which holds either the left and right buttons or one slide stick as wide as both. `cssPerVirtualPx` is how big one game pixel is on the player's screen: a button is
- * never smaller than TOUCH.minCssPx there, so on a small screen it grows (GDD-CTL-03). In the mirrored layout (GDD-CTL-03, GDD-UI-02) every
- * button but the pause button is at its mirror image across the screen's vertical middle, so jump is bottom-left and the move buttons or the
- * stick bottom-right, with the left button still left of the right button (they trade mirrored places); the pause button stays top-right.
- * Last, each button moves in by the safe-area insets (GDD-CTL-03): sideways by the inset of the half of the screen its middle is in, the pause
- * button down by the top inset and every other button up by the bottom inset. Sizes and gaps stay; with no insets nothing moves.
+ * GDD-CTL-03: the screen the buttons are laid out on. `k` is CSS px per game px; `left`, `right`, `top` and `bottom` are the safe area's edges
+ * in game px from the picture's top-left corner (on a wide phone `left` is below 0 and `right` above 480: the bars beside the picture).
  */
-export function layoutTouchButtons(
-  cssPerVirtualPx: number,
-  mode: TouchMode = 'buttons',
-  fuego = false,
-  layout: TouchLayout = 'standard',
-  insets: Insets = NO_INSETS,
-): TouchButton[] {
+export interface TouchScreen {
+  readonly k: number;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** GDD-CTL-03: the `TouchScreen` of a safe area and a canvas, both in viewport CSS px. Not rounded: the buttons keep their size on the page. */
+export function touchScreen(safe: Box, canvas: Box & { width: number }): TouchScreen {
+  const k = canvas.width / BASE_WIDTH;
+  return { k, left: (safe.left - canvas.left) / k, right: (safe.right - canvas.left) / k, top: (safe.top - canvas.top) / k, bottom: (safe.bottom - canvas.top) / k };
+}
+
+/** Whether two screens are the same on every number. */
+export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b.k && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
+
+/**
+ * GDD-CTL-03 "The second step": round buttons anchored to the safe area's edges, so on a wide phone they sit on the black bars beside the
+ * picture. A low arc on the action side: Jump at its edge, Claw beside it barely higher, and Fuego beside Claw while in Fuego (GDD-PWR-03);
+ * the move side holds either the Left and Right buttons or one pill, the slide stick, across the two places; the pause button is a square at
+ * the top-right (GDD-UI-02). Sizes and places are `TOUCH_ROUND`, in CSS px, so a button is the same size on every screen. In the standard
+ * layout the move side is the left edge and the action side the right edge; mirrored (GDD-CTL-03, GDD-UI-02) swaps them, with Left still
+ * left of Right (the one nearer the right edge is Right), and the pause button stays top-right.
+ */
+export function layoutTouchButtons(screen: TouchScreen, mode: TouchMode = 'buttons', fuego = false, layout: TouchLayout = 'standard'): TouchButton[] {
+  const c = 1 / screen.k; // game px per CSS px
+  const rowY = screen.bottom - TOUCH_ROUND.rowAbove * c;
+  const standard = layout === 'standard';
+  const moveEdge = standard ? screen.left : screen.right;
+  const actionEdge = standard ? screen.right : screen.left;
+  const dir = standard ? 1 : -1; // from the move side's edge inward
+  const circle = (id: TouchButtonId, d: number, centreX: number, centreY: number): TouchButton => ({ id, shape: 'circle', x: centreX - (d * c) / 2, y: centreY - (d * c) / 2, w: d * c, h: d * c });
+  // The pair's places, the one nearer its edge first; the standard layout puts Left there, the mirrored one Right.
+  const near = moveEdge + dir * TOUCH_ROUND.left.from * c;
+  const far = moveEdge + dir * TOUCH_ROUND.right.from * c;
+  const move: TouchButton[] =
+    mode === 'stick'
+      ? [{ id: 'stick', shape: 'pill', x: Math.min(near, far) - (TOUCH_ROUND.left.d * c) / 2, y: rowY - (TOUCH_ROUND.left.d * c) / 2, w: Math.abs(far - near) + TOUCH_ROUND.left.d * c, h: TOUCH_ROUND.left.d * c }]
+      : [circle('left', TOUCH_ROUND.left.d, standard ? near : far, rowY), circle('right', TOUCH_ROUND.right.d, standard ? far : near, rowY)];
+  const at = (from: number) => actionEdge - dir * from * c;
+  const pause = TOUCH_ROUND.pause.size * c;
+  return [
+    ...move,
+    circle('claw', TOUCH_ROUND.claw.d, at(TOUCH_ROUND.claw.from), rowY - TOUCH_ROUND.claw.up * c),
+    // GDD-PWR-03: the Fuego button is there only while Poncho is in the Fuego state, beside the claw button.
+    ...(fuego ? [circle('fuego', TOUCH_ROUND.fuego.d, at(TOUCH_ROUND.fuego.from), rowY - TOUCH_ROUND.fuego.up * c)] : []),
+    circle('jump', TOUCH_ROUND.jump.d, at(TOUCH_ROUND.jump.from), rowY),
+    // GDD-UI-02: the pause button, top-right, opposite the lives on the HUD.
+    { id: 'pause', shape: 'square', x: screen.right - TOUCH_ROUND.pause.side * c - pause, y: screen.top + TOUCH_ROUND.pause.top * c, w: pause, h: pause },
+  ];
+}
+
+/**
+ * The buttons as they were before the round layout, which the level validator keeps checking until its rules move to the new places
+ * (GDD-ENM-04, GDD-UI-04, GDD-WLD-03; Open Question 70 (i)), the next pull request. Jump bottom-right with the claw button beside it (and the
+ * Fuego button above that, while in Fuego), the pause button top-right, and the left thumb zone, which holds either the left and right buttons
+ * or one slide stick as wide as both. `cssPerVirtualPx` is how big one game pixel is on the player's screen: a button is never smaller than
+ * TOUCH.minCssPx there, so on a small screen it grows. In the mirrored layout every button but the pause button is at its mirror image across
+ * the screen's vertical middle, with the left button still left of the right button. Every box is a square, as it was drawn; no safe-area insets.
+ */
+export function legacyTouchButtons(cssPerVirtualPx: number, mode: TouchMode = 'buttons', fuego = false, layout: TouchLayout = 'standard'): TouchButton[] {
   const min = Math.ceil(TOUCH.minCssPx / cssPerVirtualPx);
   const size = Math.max(TOUCH.size, min);
   const jump = Math.max(TOUCH.jumpSize, min);
@@ -43,28 +97,22 @@ export function layoutTouchButtons(
   const y = bottom - size;
   const left: TouchButton[] =
     mode === 'stick'
-      ? [{ id: 'stick', x: TOUCH.margin, y, w: 2 * size + TOUCH.gap, h: size }]
+      ? [{ id: 'stick', shape: 'square', x: TOUCH.margin, y, w: 2 * size + TOUCH.gap, h: size }]
       : [
-          { id: 'left', x: TOUCH.margin, y, w: size, h: size },
-          { id: 'right', x: TOUCH.margin + size + TOUCH.gap, y, w: size, h: size },
+          { id: 'left', shape: 'square', x: TOUCH.margin, y, w: size, h: size },
+          { id: 'right', shape: 'square', x: TOUCH.margin + size + TOUCH.gap, y, w: size, h: size },
         ];
-  const claw: TouchButton = { id: 'claw', x: BASE_WIDTH - TOUCH.margin - jump - TOUCH.gap - size, y: bottom - size, w: size, h: size };
+  const claw: TouchButton = { id: 'claw', shape: 'square', x: BASE_WIDTH - TOUCH.margin - jump - TOUCH.gap - size, y: bottom - size, w: size, h: size };
   const standard: TouchButton[] = [
     ...left,
     claw,
     // GDD-PWR-03: the Fuego button is there only while Poncho is in the Fuego state, above the claw button.
-    ...(fuego ? [{ id: 'fuego' as const, x: claw.x, y: claw.y - TOUCH.gap - size, w: size, h: size }] : []),
-    { id: 'jump', x: BASE_WIDTH - TOUCH.margin - jump, y: bottom - jump, w: jump, h: jump },
+    ...(fuego ? [{ id: 'fuego' as const, shape: 'square' as const, x: claw.x, y: claw.y - TOUCH.gap - size, w: size, h: size }] : []),
+    { id: 'jump', shape: 'square', x: BASE_WIDTH - TOUCH.margin - jump, y: bottom - jump, w: jump, h: jump },
     // GDD-UI-02: the pause button, top-right, opposite the lives on the HUD.
-    { id: 'pause', x: BASE_WIDTH - TOUCH.margin - pause, y: TOUCH.margin, w: pause, h: pause },
+    { id: 'pause', shape: 'square', x: BASE_WIDTH - TOUCH.margin - pause, y: TOUCH.margin, w: pause, h: pause },
   ];
-  const placed = layout === 'standard' ? standard : mirror(standard);
-  return placed.map((b) => ({
-    ...b,
-    x: b.x + (b.x + b.w / 2 < BASE_WIDTH / 2 ? insets.left : -insets.right),
-    // By id, not by the middle: on a very small screen the grown Fuego button has its middle in the upper half.
-    y: b.y + (b.id === 'pause' ? insets.top : -insets.bottom),
-  }));
+  return layout === 'standard' ? standard : mirror(standard);
 }
 
 /**
@@ -109,9 +157,9 @@ const isMove = (id: TouchButtonId) => id === 'left' || id === 'right' || id === 
 
 /**
  * GDD-CTL-03 "Touch zones": what a finger that goes down at `at` (game px, outside the picture on a bar) presses until it lifts, by the
- * first of these that fits: the pause button, a button's drawn box (Left, Right and the stick's track are the move control),
+ * first of these that fits: the pause button, a button's drawn shape (Left, Right and the stick's track are the move control),
  * nothing above the zones' top line, the move control on the move side of the picture's middle (the half the move control is in), and on
- * the other side the nearest of Jump, Claw and Fuego by the distance to its box, Jump before Claw before Fuego when two are as near.
+ * the other side the nearest of Jump, Claw and Fuego by the distance to its circle's edge, Jump before Claw before Fuego when two are as near.
  */
 export function claimFinger(buttons: readonly TouchButton[], at: { x: number; y: number }): FingerClaim {
   const box = (id: TouchButtonId) => buttons.find((b) => b.id === id);
@@ -132,9 +180,7 @@ export function claimFinger(buttons: readonly TouchButton[], at: { x: number; y:
   for (const id of ['jump', 'claw', 'fuego'] as const) {
     const b = box(id);
     if (!b) continue;
-    const dx = Math.max(b.x - at.x, 0, at.x - (b.x + b.w));
-    const dy = Math.max(b.y - at.y, 0, at.y - (b.y + b.h));
-    const d = Math.hypot(dx, dy);
+    const d = edgeDistance(b, at);
     // Strictly nearer: the one compared first wins a tie.
     if (d < best) {
       nearest = id;
@@ -189,4 +235,19 @@ export function pagePoint(canvas: { left: number; top: number; width: number; he
   return { x: ((clientX - canvas.left) / canvas.width) * BASE_WIDTH, y: ((clientY - canvas.top) / canvas.height) * BASE_HEIGHT };
 }
 
-const inside = (b: TouchButton, f: { x: number; y: number }) => f.x >= b.x && f.x < b.x + b.w && f.y >= b.y && f.y < b.y + b.h;
+/** Whether a place is on a button's drawn shape: inside the circle, within `h / 2` of the pill's centre line, or in the square (left and top edge in, right and bottom edge out). */
+function inside(b: TouchButton, f: { x: number; y: number }): boolean {
+  if (b.shape === 'circle') return Math.hypot(f.x - (b.x + b.w / 2), f.y - (b.y + b.h / 2)) < b.w / 2;
+  if (b.shape === 'pill') {
+    const end = b.h / 2; // the centre line runs from one end's centre to the other's
+    const x = Math.max(b.x + end, Math.min(b.x + b.w - end, f.x));
+    return Math.hypot(f.x - x, f.y - (b.y + b.h / 2)) < end;
+  }
+  return f.x >= b.x && f.x < b.x + b.w && f.y >= b.y && f.y < b.y + b.h;
+}
+
+/** How far a place is from a button: from the circle's edge, or from the box of a square (the legacy buttons); 0 on it. */
+function edgeDistance(b: TouchButton, f: { x: number; y: number }): number {
+  if (b.shape === 'circle') return Math.max(0, Math.hypot(f.x - (b.x + b.w / 2), f.y - (b.y + b.h / 2)) - b.w / 2);
+  return Math.hypot(Math.max(b.x - f.x, 0, f.x - (b.x + b.w)), Math.max(b.y - f.y, 0, f.y - (b.y + b.h)));
+}

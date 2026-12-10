@@ -1628,3 +1628,13 @@ Retired IDs: L-046
 - **Rule:** the overview sheet orders numbers in file names by their value (`Intl.Collator` with `numeric`), so shots are numbered 1, 2, ... 10 without padding.
 - **Recurrence:** 1
 - **Promoted:** scripts/overview.mjs (the sort)
+
+## L-131 A button moved onto the bars beside the picture was still read only from the canvas
+
+- **Date:** 2026-12-10
+- **Area:** input, ui
+- **What went wrong:** the round touch layout (GDD-CTL-03, "The second step") put the pause button 12 CSS px from the safe area's right edge, which on an 844 x 390 phone lies on the bar right of the picture. Phase A's plan moved the button and its tests, and phase B1's plan moved its drawing onto a page layer, but `PlayScene` read a tap on the pause button in Phaser's `this.input.on('pointerdown')`, which sees only pointers that go down on the canvas: a tap on the button there would never have paused. I found it reading the scene while B1 was being built, and added it to that phase; the phase-A baseline run then showed 17 playtests failing on it.
+- **Root cause:** the plans listed who reads the buttons' places (the zones, the validator, the hilo counter) but not who reads taps at those places and where that reader listens; the window listener of `TouchControls` sees the whole page, Phaser's input only the canvas, and nothing had lain outside the canvas before.
+- **Rule:** when a plan moves a tap target or drawing off the canvas (onto the bars, the page), list every reader of a tap at its place with the element it listens on, move each that must see it to a window listener, and plan a playtest that taps it there (on the bar) by `page.touchscreen.tap`.
+- **Recurrence:** 1
+- **Promoted:** `.claude/skills/harness-feature/rules/input.md` (Touch areas)

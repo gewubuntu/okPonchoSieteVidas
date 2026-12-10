@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt, red, seedSettings, start } from './helpers';
+import { boot, buttonCss, openGame, pixelsAt, red, seedSettings, start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -336,7 +336,6 @@ const seedMirrored = (page: Page) =>
     ([key]) => localStorage.setItem(key!, JSON.stringify({ version: 1, settings: { master: 10, effects: 10, language: 'en', buttonOpacity: 'medium', layout: 'mirrored' }, progress: { tutorialPlayed: false } })),
     [SAVE_KEY],
   );
-const MARGIN = 6; // TOUCH.margin: a button's distance from the screen's edge (GDD-CTL-03)
 
 test('GDD-UI-02 Layout: Right and Left step it, it is saved, and the touch buttons move', async ({ page, isMobile }) => {
   await started(page);
@@ -346,8 +345,8 @@ test('GDD-UI-02 Layout: Right and Left step it, it is saved, and the touch butto
   const sfxBefore = (await api(page, () => window.__PONCHO__!.sfx())).length;
   const standard = (await touchState(page)).buttons;
   if (isMobile) {
-    const jump = standard.find((b) => b.id === 'jump')!;
-    expect(jump.x + jump.w).toBe(480 - MARGIN);
+    // GDD-CTL-03: Jump is 92 CSS px across and its centre 64 in from the safe area's right edge: its right edge is 18 in, at 844 - 18 on this phone.
+    expect((await buttonCss(page, 'jump')).right).toBeCloseTo(826, 1);
   }
   await press(page, 'ArrowRight');
   await layoutIs(page, 'Mirrored', 'mirrored');
@@ -355,7 +354,7 @@ test('GDD-UI-02 Layout: Right and Left step it, it is saved, and the touch butto
   if (isMobile) {
     // The buttons drawn over the settings screen have moved as the step was picked; pause has not.
     const mirrored = (await touchState(page)).buttons;
-    expect(mirrored.find((b) => b.id === 'jump')!.x).toBe(MARGIN);
+    expect((await buttonCss(page, 'jump')).left).toBeCloseTo(18, 1); // 64 in from the left edge, less its radius of 46
     expect(mirrored.find((b) => b.id === 'pause')).toEqual(standard.find((b) => b.id === 'pause'));
   } else {
     // A device without touch has no touch buttons, in either layout (GDD-CTL-03: they show only on devices that report touch).
@@ -371,8 +370,7 @@ test('GDD-UI-02 Layout: Right and Left step it, it is saved, and the touch butto
   await layoutIs(page, 'Standard', 'standard');
   expect(await savedSettings(page)).toMatchObject({ layout: 'standard' });
   if (isMobile) {
-    const jump = await buttonOf(page, 'jump');
-    expect(jump.x + jump.w).toBe(480 - MARGIN);
+    expect((await buttonCss(page, 'jump')).right).toBeCloseTo(826, 1); // back at the right edge
   }
   await press(page, 'ArrowLeft');
   await frames(page);
@@ -659,9 +657,8 @@ test('GDD-CTL-03 mirrored: the jump button on the left jumps and the left/right 
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
   const right = await buttonOf(page, 'right');
-  const jump = await buttonOf(page, 'jump');
   expect((await touchState(page)).layout).toBe('mirrored');
-  expect(jump.x).toBe(MARGIN); // bottom-left
+  expect((await buttonCss(page, 'jump')).left).toBeCloseTo(18, 1); // bottom-left
   expect(right.x).toBeGreaterThan(240); // bottom-right
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
   await touchAt(page, cdp, 'touchStart', [{ x: right.x + right.w / 2, y: right.y + right.h / 2, id: 1 }]);

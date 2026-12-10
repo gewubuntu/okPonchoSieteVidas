@@ -114,7 +114,7 @@ test('GDD-CTL-03 the Claw button has its three claw marks drawn', async ({ page,
   const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === 'claw')!;
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
-  const r = b.w * 0.28;
+  const r = b.w * 0.24; // GDD-CTL-03: the three marks are 0.7 r apart, level with the button's middle (the round Claw button's drawing)
   const marks = await pixelsAt(page, [-0.7, 0, 0.7].map((k) => ({ x: cx + k * r, y: cy })));
   const between = await pixelsAt(page, [-0.35, 0.35].map((k) => ({ x: cx + k * r, y: cy })));
   const markAverage = marks.reduce((s, c) => s + light(c), 0) / 3;

@@ -107,7 +107,9 @@ test('GDD-CTL-03 touch: the buttons kept clear of the safe-area insets', async (
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded && window.__PONCHO__!.touch().insets.bottom === 15);
   await markInsets(page, iphone);
   const jump = (await touch()).buttons.find((b) => b.id === 'jump')!;
-  expect(jump.y + jump.h).toBe(249); // 270 - 6 - 15
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  // GDD-CTL-03: Jump's centre is 74 CSS px above the safe area's bottom edge (390 - 21) and its radius 46: its bottom is at 369 - 74 + 46 = 341.
+  expect(canvas.y + (jump.y + jump.h) * (canvas.width / 480)).toBeCloseTo(341, 1);
   expect((await touch()).insets.bottom).toBe(15);
   await shot(page, info, 'touch-safe-area-1-iphone');
 
@@ -119,7 +121,9 @@ test('GDD-CTL-03 touch: the buttons kept clear of the safe-area insets', async (
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded && window.__PONCHO__!.touch().insets.left === 24);
   await markInsets(page, { left: 40 });
   const left = (await touch()).buttons.find((b) => b.id === 'left')!;
-  expect(left.x).toBe(30); // 6 + 24
+  const box = (await page.locator('canvas').boundingBox())!;
+  // The centre of Left is 58 CSS px in from the safe area's left edge, which a 40 px cutout puts at 40: 98 from the screen's edge.
+  expect(box.x + (left.x + left.w / 2) * (box.width / 480)).toBeCloseTo(98, 1);
   expect((await touch()).insets.left).toBe(24);
   await shot(page, info, 'touch-safe-area-2-cutout-left');
 });

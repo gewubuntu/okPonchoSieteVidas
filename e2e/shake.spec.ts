@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { SETTINGS_ROWS } from '../src/sim/settings';
 import { bossPipBoxes } from '../src/ui/bossPose';
 import { artSetFor, LOOKS } from '../src/ui/scenery/looks';
-import { boot, pixelsAt, stepToBossMode, stepToEstrellaTear } from './helpers';
+import { boot, drawnGap, pixelsAt, stepToBossMode, stepToEstrellaTear } from './helpers';
 
 // GDD-BOS-01: the screen shake, the camera's y offset on screen. The stepped tests pause the game and step it in the page (L-042) and read
 // the camera's scroll and the shake together after each step (L-033, L-073); one test runs the real loop through a hit-stop (L-021). What
@@ -99,13 +99,14 @@ test('GDD-BOS-01 shake: the touch buttons stay where they are during a shake', a
   await dive(page);
   // The buttons float over a world that shakes behind them, so the picture under them differs; what is asked is whether the camera moves
   // their drawing: read with the camera's scroll, on the same drawn state (L-033).
-  const buttons = await api(page, () => window.__PONCHO__!.touch().buttons);
-  expect(await api(page, () => window.__PONCHO__!.touch().shiftY)).toBe(0);
+  const before = await api(page, () => window.__PONCHO__!.touch());
+  expect(before.drawnBoxes.length).toBeGreaterThan(0);
+  expect(drawnGap(before)).toBeLessThan(0.01);
   await stick(page);
   const now = await api(page, () => ({ scrollY: window.__PONCHO__!.cameraScrollY(), touch: window.__PONCHO__!.touch() }));
   expect(now.scrollY).toBe(-2);
-  expect(now.touch.shiftY).toBe(0);
-  expect(now.touch.buttons).toEqual(buttons);
+  expect(drawnGap(now.touch)).toBeLessThan(0.01);
+  expect(now.touch.buttons).toEqual(before.buttons);
 });
 
 test('GDD-BOS-01 shake: with Screen shake Off nothing shakes', async ({ page }) => {

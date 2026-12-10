@@ -8,7 +8,7 @@ import { LAB_3T_DROP, LAB_3T_HIGH_BOTTOM, LAB_3T_HIGH_PIT, LAB_3T_LOWEST, LAB_3T
 import { railLength } from '../src/sim/cart';
 import { gaps } from '../src/levels/validate';
 import { LOOKS } from '../src/ui/scenery/looks';
-import { boot, pixelsAt, red } from './helpers';
+import { boot, drawnGap, pixelsAt, red } from './helpers';
 
 // GDD-UI-04: the camera follows up and down in lab-3t (`?level=lab-3t`, 40 rows: its y goes from 0 to 368), and never in a one-screen level.
 // Where things are comes from `src/levels/lab3t.ts` (L-062). Time is counted in steps (L-042): paused and stepped in the page, or read per
@@ -177,9 +177,14 @@ test('GDD-UI-04 the HUD and the touch buttons do not move when the camera does',
   const after = await page.evaluate(() => ({ scrollY: window.__PONCHO__!.camera().scrollY, touch: window.__PONCHO__!.touch(), hilos: window.__PONCHO__!.hudHilos() }));
   expect(after.scrollY - before.scrollY).toBeGreaterThan(50);
   expect(after.hilos).toEqual(before.hilos);
-  expect(after.touch.shiftY).toBe(0);
+  // The buttons are drawn on a layer over the page, which the camera does not move: each drawn body is where it was laid out, before and after.
   expect(after.touch.buttons).toEqual(before.touch.buttons);
-  if (isMobile) expect(after.touch.visible).toBe(true);
+  if (isMobile) {
+    expect(after.touch.visible).toBe(true);
+    expect(after.touch.drawnBoxes.length).toBeGreaterThan(0);
+    expect(drawnGap(before.touch)).toBeLessThan(0.01);
+    expect(drawnGap(after.touch)).toBeLessThan(0.01);
+  }
   // The triangle is drawn where it was: its fill is the same red.
   const [fillAfter] = await pixelsAt(page, [fill]);
   expect(fillAfter).toEqual(fillBefore);

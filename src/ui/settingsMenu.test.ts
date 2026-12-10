@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_MENU } from '../config/tuning';
-import type { Insets } from './safeArea';
+import type { Box } from './safeArea';
 import { languageValueX, layoutSettingsMenu, settingsTapAt, volumeBars } from './settingsMenu';
-import { layoutTouchButtons } from './touchLayout';
+import { WIDE, WIDE_NOTCH, screenOf } from './touchFixtures';
+import { layoutTouchButtons, type TouchScreen } from './touchLayout';
 
 describe('GDD-UI-02 settings rows', () => {
   it('GDD-UI-02 the settings screen has eight rows of 28 px from 62 px down, Movement the sixth', () => {
@@ -130,30 +131,77 @@ describe('GDD-UI-02 the settings title makes room for the sixth row', () => {
   });
 });
 
-/** Whether a touch button, in any mode and with or without Fuego, lies over a settings row (opened from the pause menu, both are drawn). */
-const meet = (css: number, layout: 'standard' | 'mirrored', side: Partial<Insets>): boolean => {
-  const insets = { left: 0, right: 0, top: 0, bottom: 0, ...side };
-  const rows = layoutSettingsMenu(css);
-  return (['buttons', 'stick'] as const).some((mode) =>
-    [false, true].some((fuego) =>
-      layoutTouchButtons(css, mode, fuego, layout, insets).some((b) => rows.some((r) => !(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y))),
-    ),
-  );
+/** The rows the settings screen is drawn with on a screen, and the buttons of a layout and mode (Fuego shown) that lie over each of them. */
+const meetings = (screen: TouchScreen, layout: 'standard' | 'mirrored', mode: 'buttons' | 'stick'): Record<string, string[]> => {
+  const rows = layoutSettingsMenu(screen.k);
+  const out: Record<string, string[]> = {};
+  for (const b of layoutTouchButtons(screen, mode, true, layout)) {
+    const over = rows.filter((r) => !(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y)).map((r) => r.item);
+    if (over.length > 0) out[b.id] = over;
+  }
+  return out;
 };
 
-describe('GDD-CTL-03 the settings rows and the touch buttons with safe-area insets', () => {
-  it('GDD-CTL-03 a side inset brings a button over the rows from 5 px on the claw side and from 21 px on the move side', () => {
-    // A landscape phone (390 CSS px tall), a 16:9 one (800 x 450) and a large screen: none of them grows the buttons.
-    for (const css of [390 / 270, 800 / 480, 2]) {
-      for (const layout of ['standard', 'mirrored'] as const) {
-        const [claw, move] = layout === 'standard' ? (['right', 'left'] as const) : (['left', 'right'] as const);
-        expect(meet(css, layout, {}), `${css} ${layout} no insets`).toBe(false);
-        expect(meet(css, layout, { [claw]: 4 }), `${css} ${layout} claw side 4`).toBe(false);
-        expect(meet(css, layout, { [claw]: 5 }), `${css} ${layout} claw side 5`).toBe(true);
-        expect(meet(css, layout, { [move]: 20 }), `${css} ${layout} move side 20`).toBe(false);
-        expect(meet(css, layout, { [move]: 21 }), `${css} ${layout} move side 21`).toBe(true);
-        expect(meet(css, layout, { bottom: 15 }), `${css} ${layout} bottom 15`).toBe(false);
+/** Whether the named button of the standard layout, in the buttons mode, lies over a settings row on a 960 x 540 screen with these insets. */
+const meets = (id: string, inset: Partial<Box>): boolean => id in meetings(screenOf(960, 540, inset), 'standard', 'buttons');
+
+describe('GDD-CTL-03 the settings rows and the round touch buttons', () => {
+  // The buttons are drawn above the rows only in the preview (GDD-CTL-03 "In the menus"); these are the figures for it. The main session
+  // puts them in the GDD. Rows are x 110..370; the buttons are measured on 16:9 canvases limited by their height, k = height / 270.
+
+  it('GDD-CTL-03 on a plain 16:9 phone (640 x 360, k 4/3) Right, Claw and Fuego meet the rows, the stick too; Jump and Left do not', () => {
+    const screen = screenOf(640, 360);
+    expect(meetings(screen, 'standard', 'buttons')).toEqual({
+      right: ['buttonOpacity', 'layout', 'movement'],
+      claw: ['buttonOpacity', 'layout'],
+      fuego: ['buttonOpacity', 'layout'],
+    });
+    expect(meetings(screen, 'standard', 'stick')).toEqual({
+      stick: ['buttonOpacity', 'layout', 'movement'],
+      claw: ['buttonOpacity', 'layout'],
+      fuego: ['buttonOpacity', 'layout'],
+    });
+    // Mirrored, Left takes Right's place on the rows' side, and Claw and Fuego stay on theirs.
+    expect(meetings(screen, 'mirrored', 'buttons')).toEqual({
+      left: ['buttonOpacity', 'layout', 'movement'],
+      claw: ['buttonOpacity', 'layout'],
+      fuego: ['buttonOpacity', 'layout'],
+    });
+  });
+
+  it('GDD-CTL-03 Fuego clears the rows from a bar of 268 / k - 110 game px: 158 CSS px at k 1, 121.33 at 4/3, 109.11 at 13/9, 84.67 at 5/3, 48 at 2', () => {
+    // Fuego's outer edge is 268 CSS px from the safe edge, the rows' edge is at x 370: the last button to leave the rows. Each side bar, less its
+    // side inset (the buttons are placed from the safe area's edge), must be at least that wide.
+    const cleared = (height: number, bar: number) => {
+      const screen = screenOf((height * 16) / 9 + 2 * bar, height);
+      return (['standard', 'mirrored'] as const).every((layout) => (['buttons', 'stick'] as const).every((mode) => Object.keys(meetings(screen, layout, mode)).length === 0));
+    };
+    for (const [height, bar] of [[270, 158], [360, 121.3333], [390, 109.1111], [450, 84.6667], [540, 48]] as const) {
+      expect(cleared(height, bar - 0.01), `height ${height}, bar ${bar} - 0.01`).toBe(false);
+      expect(cleared(height, bar + 0.01), `height ${height}, bar ${bar} + 0.01`).toBe(true);
+    }
+    // The 844 x 390 phone, bars of 75.33 CSS px, does not clear them: only Fuego meets the Button opacity, Layout and Movement rows.
+    expect(cleared(390, 75.3333)).toBe(false);
+    expect(Object.keys(meetings(WIDE, 'standard', 'buttons'))).toEqual(['fuego']);
+    expect(meetings(WIDE, 'standard', 'buttons').fuego).toEqual(['buttonOpacity', 'layout', 'movement']);
+  });
+
+  it('GDD-CTL-03 on the 844 x 390 phone with 47 px side insets Claw and Fuego meet the Button opacity and Layout rows, in every layout and mode', () => {
+    // The buttons are placed from the safe area's edges, so a side inset brings them in by its depth even where the bar is wider than it.
+    for (const layout of ['standard', 'mirrored'] as const) {
+      for (const mode of ['buttons', 'stick'] as const) {
+        expect(meetings(WIDE_NOTCH, layout, mode), `${layout} ${mode}`).toEqual({ claw: ['buttonOpacity', 'layout'], fuego: ['buttonOpacity', 'layout'] });
       }
     }
+  });
+
+  it('GDD-CTL-03 on a 960 x 540 screen (k 2) a side inset brings Right over the rows from 36 CSS px on the move side and Claw from 28 on the action side', () => {
+    expect(meets('right', {})).toBe(false);
+    expect(meets('right', { left: 35.99 })).toBe(false);
+    expect(meets('right', { left: 36.01 })).toBe(true);
+    expect(meets('claw', {})).toBe(false);
+    expect(meets('claw', { right: 27.99 })).toBe(false);
+    expect(meets('claw', { right: 28.01 })).toBe(true);
+    expect(meets('jump', { right: 40 })).toBe(false);
   });
 });

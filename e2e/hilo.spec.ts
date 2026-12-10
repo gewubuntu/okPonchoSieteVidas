@@ -3,7 +3,7 @@ import { TILE } from '../src/config/tuning';
 import { LEVEL_3_1, LEVEL_3_1_GROUND } from '../src/levels/level3-1';
 import { kindOf } from '../src/sim/enemy';
 import { HILO_HUD } from '../src/ui/hiloCounter';
-import { boot, clearOfButtons, nearHex, pixelsAt, start } from './helpers';
+import { boot, clearOfButtons, hideButtons, nearHex, pixelsAt, start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
@@ -53,10 +53,10 @@ test('GDD-LIFE-02 a lost life keeps collected hilos', async ({ page }) => {
 test('GDD-WLD-04 a hilo is drawn in its colour and gone once collected', async ({ page }) => {
   await atFirst(page);
   // The first hilo is red (#D23F42, [210, 63, 66]) and sits on the far desert's sand (the strip's checker of #E8B87A and #D19A5E, GDD-ART-06) once gone.
-  // Its middle drawing pixel (12, 12) is pure base thread colour on all 3 phases; the touch buttons are not over it (L-018).
+  // Its middle drawing pixel (12, 12) is pure base thread colour on all 3 phases. The phone's Right button lies over it (GDD-CTL-03), so the
+  // picture is read with the buttons' layer hidden (L-018).
   const spot = { x: 72, y: 216 };
-  const buttons = (await api(page, () => window.__PONCHO__!.touch())).buttons;
-  expect(buttons.some((b) => spot.x >= b.x && spot.x <= b.x + b.w && spot.y >= b.y && spot.y <= b.y + b.h)).toBe(false);
+  await hideButtons(page);
   await frames(page);
   const [before] = await pixelsAt(page, [spot]);
   expect(near(before!, [210, 63, 66])).toBeLessThan(Math.min(near(before!, [232, 184, 122]), near(before!, [209, 154, 94])));
@@ -77,7 +77,8 @@ test('GDD-UI-01 the counter is top-right, left of the pause button on touch', as
   if (isMobile) {
     const pause = touch.buttons.find((b) => b.id === 'pause')!;
     expect(touch.visible).toBe(true);
-    expect(hud.right).toBe(pause.x - 6);
+    // The pause button is on the bar beside the picture (GDD-CTL-03), so the counter stops at the picture's edge, 480 - 8: the nearer of the two.
+    expect(hud.right).toBe(Math.min(472, pause.x - 6));
   } else {
     expect(hud.right).toBe(472);
   }
@@ -198,3 +199,23 @@ test('GDD-UI-01 the hilo counter is drawn with a dark outline, its digits where 
   expect(ring.px.flat().some((c) => nearHex(c, '#070509', 24)), JSON.stringify(ring.px)).toBe(true);
 });
 
+
+test('GDD-UI-01 the hilo counter moves with the pause button in the frame the screen changes', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  // 844 x 390: the pause button is on the bar, so the counter ends at the picture's edge less its margin (L-033).
+  expect((await api(page, () => window.__PONCHO__!.hudHilos())).right).toBe(480 - HILO_HUD.margin);
+  const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
+  // 640 x 360 is 16:9: no bars, the pause button 12 CSS px in from the right edge, at 435 game px, over the picture.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const first = await page.waitForFunction((n) => {
+    const t = window.__PONCHO__!.touch();
+    if (t.layouts <= n) return null;
+    return { right: window.__PONCHO__!.hudHilos().right, pause: t.buttons.find((b) => b.id === 'pause')!.x };
+  }, layouts);
+  const read = (await first.jsonValue())!;
+  expect(read.pause).toBeCloseTo(435, 5);
+  expect(read.right).toBe(Math.min(480 - HILO_HUD.margin, read.pause - HILO_HUD.pauseGap));
+  expect(read.right).toBeCloseTo(429, 5);
+});

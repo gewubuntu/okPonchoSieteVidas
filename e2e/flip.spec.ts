@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PONCHO_LOOKS } from '../src/ui/ponchoLooks';
-import { boot, clearOfButtons, nearHex, pixelsAt, readSheet, spotsIn, stepUntil } from './helpers';
+import { boot, hideButtons, nearHex, pixelsAt, readSheet, spotsIn, stepUntil } from './helpers';
 
 const FLOOR = 224; // the sandbox floor, and the level start is at x = 56
 // GDD-ART-04: the turn is drawn by the flip's frames (flip0 to flip7, 45 degrees apart), not by turning the body, so `look` says how far he has turned.
@@ -81,9 +81,11 @@ test('GDD-MOV-05 the drawn body really turns: his poncho is where it should be u
   await step(page, 27 + 10); // wait 11: upside down, about 188 degrees
   const p0 = await pose(page);
   expect(p0.look).toBe('flip4');
-  // Spots clear of the phone's touch buttons (L-018): where flip4 is blue and the standing frame clear, and the other way round.
-  const turned = await clearOfButtons(page, FLIP4_BLUE.map((s) => onScreen(p0, s)));
-  const upright = await clearOfButtons(page, IDLE_BLUE.map((s) => onScreen(p0, s)));
+  // The phone's round buttons lie over where he starts (GDD-CTL-03), so the picture is read with their layer hidden (L-018): where flip4 is
+  // blue and the standing frame clear, and the other way round.
+  await hideButtons(page);
+  const turned = FLIP4_BLUE.map((s) => onScreen(p0, s));
+  const upright = IDLE_BLUE.map((s) => onScreen(p0, s));
   expect(turned.length).toBeGreaterThan(0);
   expect(upright.length).toBeGreaterThan(0);
   const [mark] = await pixelsAt(page, [turned[0]!]);
@@ -95,7 +97,7 @@ test('GDD-MOV-05 the drawn body really turns: his poncho is where it should be u
   await step(page, 1);
   await step(page, 120); // out of the blink, fully opaque
   const p = await pose(page);
-  const [standing] = await pixelsAt(page, (await clearOfButtons(page, IDLE_BLUE.map((s) => onScreen(p, s)))).slice(0, 1));
+  const [standing] = await pixelsAt(page, IDLE_BLUE.map((s) => onScreen(p, s)).slice(0, 1));
   expect(blue(standing!)).toBe(true);
 });
 

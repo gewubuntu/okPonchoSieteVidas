@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, seedSettings } from './helpers';
+import { boot, buttonCss, drawnGap, openGame, pixelsAt, resultsRowCentre, seedSettings, tapAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
@@ -28,8 +28,8 @@ test('GDD-CTL-03 every touch button is at least 48 CSS px on screen', async ({ p
   await boot(page);
   for (const id of ['left', 'right', 'jump', 'claw', 'pause'] as const) {
     const b = await buttonAt(page, id);
-    expect(b.widthCss).toBeGreaterThanOrEqual(48);
-    expect(b.heightCss).toBeGreaterThanOrEqual(48);
+    expect(b.widthCss).toBeGreaterThanOrEqual(47.99); // 48 to the float's last digit
+    expect(b.heightCss).toBeGreaterThanOrEqual(47.99);
   }
 });
 
@@ -123,8 +123,8 @@ test('GDD-CTL-03 the buttons are laid out again, and stay at least 48 CSS px, wh
   await page.waitForFunction((w) => window.__PONCHO__!.touch().buttons.find((b) => b.id === 'left')!.w > w, before);
   for (const id of ['left', 'right', 'jump', 'claw', 'pause'] as const) {
     const b = await buttonAt(page, id);
-    expect(b.widthCss).toBeGreaterThanOrEqual(48);
-    expect(b.heightCss).toBeGreaterThanOrEqual(48);
+    expect(b.widthCss).toBeGreaterThanOrEqual(47.99); // 48 to the float's last digit
+    expect(b.heightCss).toBeGreaterThanOrEqual(47.99);
   }
 });
 
@@ -182,6 +182,22 @@ test('GDD-CTL-03 sliding the finger right of the stick centre runs right, slower
 const insetsTo = (cdp: CDPSession, insets: { left?: number; right?: number; top?: number; bottom?: number }) =>
   cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
 const touchState = (page: Page) => api(page, () => window.__PONCHO__!.touch());
+/** The buttons are placed from the safe area's edges in CSS px (`TOUCH_ROUND`, GDD-CTL-03): this button's centre and size on the page, in CSS px, to a tenth. */
+async function expectButton(page: Page, id: 'left' | 'right' | 'jump' | 'claw' | 'pause', x: number, y: number, size: number): Promise<void> {
+  const b = await buttonAt(page, id);
+  expect([id, b.x, b.y, b.widthCss, b.heightCss].map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v))).toEqual([id, x, y, size, size]);
+}
+/** Waits until these buttons' centres are at these places on the page (CSS px, within 0.05), all read on the same frame (L-033). */
+const waitCentres = (page: Page, want: Record<string, readonly [number, number]>) =>
+  page.waitForFunction((places) => {
+    const c = document.querySelector('canvas')!.getBoundingClientRect();
+    const k = c.width / 480;
+    const t = window.__PONCHO__!.touch();
+    return Object.entries(places).every(([id, [x, y]]) => {
+      const b = t.buttons.find((box) => box.id === id);
+      return b !== undefined && Math.abs(c.left + (b.x + b.w / 2) * k - x) < 0.05 && Math.abs(c.top + (b.y + b.h / 2) * k - y) < 0.05;
+    });
+  }, want);
 /** Waits for this many more simulation steps (L-042). */
 async function framesLater(page: Page, n: number): Promise<void> {
   const t0 = await api(page, () => window.__PONCHO__!.ticks());
@@ -195,12 +211,14 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   const errors = await boot(page);
   const touch = await touchState(page);
   expect(touch.insets).toEqual({ left: 0, right: 0, top: 0, bottom: 15 });
-  const at = (id: string) => touch.buttons.find((b) => b.id === id);
-  expect(at('jump')).toMatchObject({ x: 418, y: 193, w: 56, h: 56 });
-  expect(at('left')).toMatchObject({ x: 6, y: 209, w: 40, h: 40 });
-  expect(at('right')).toMatchObject({ x: 50, y: 209, w: 40, h: 40 });
-  expect(at('claw')).toMatchObject({ x: 374, y: 209, w: 40, h: 40 });
-  expect(at('pause')).toMatchObject({ x: 440, y: 6, w: 34, h: 34 });
+  // The safe area is 47 to 797 across and 0 to 369 down (844 x 390): the buttons are placed from its edges, not the screen's, in CSS px.
+  // Jump is 64 in from the right edge and 74 up from the bottom edge, Claw 157 in and 8 higher, Left and Right 58 and 146 in from the left
+  // edge (all from `TOUCH_ROUND`), and the pause button 12 in from the right edge and 10 down from the top.
+  await expectButton(page, 'jump', 733, 295, 92);
+  await expectButton(page, 'claw', 640, 287, 70);
+  await expectButton(page, 'left', 105, 295, 76);
+  await expectButton(page, 'right', 193, 295, 76);
+  await expectButton(page, 'pause', 761, 34, 48);
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground, as the two-finger test
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const jump = await buttonAt(page, 'jump');
@@ -209,8 +227,8 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   await fingers(cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   await page.waitForFunction(() => !window.__PONCHO__!.state().jumpWasHeld); // a step has seen the release (L-022)
-  // Game (446, 256) is inside where the jump button was and below where it is now, in the inset strip: the touch zones reach over it
-  // (GDD-CTL-03 "Touch zones"), and Jump is the nearest button there, so it presses Jump.
+  // Game (446, 256) is below Jump's circle, in the inset strip: the touch zones reach over it (GDD-CTL-03 "Touch zones"), and Jump is the
+  // nearest button there, so it presses Jump.
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
   await fingers(cdp, 'touchStart', [{ x: box.x + 446 * k, y: box.y + 256 * k, id: 2 }]);
@@ -225,14 +243,14 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
   await page.setViewportSize({ width: 800, height: 450 }); // a 16:9 screen: no bars, 800 / 480 CSS px per game px
   const cdp = await page.context().newCDPSession(page);
   await boot(page);
-  const box = (id: string) => api(page, () => window.__PONCHO__!.touch()).then((t) => t.buttons.find((b) => b.id === id)!);
+
+  // 800 x 450 and no insets: Left and Right 58 and 146 in from the left edge, Jump 64 and Claw 157 in from the right, the row 74 up from the bottom.
+  await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
 
   await insetsTo(cdp, { left: 40 }); // 24 game px
-  await page.waitForFunction(() => {
-    const t = window.__PONCHO__!.touch();
-    return t.insets.left === 24 && t.buttons.find((b) => b.id === 'left')!.x === 30;
-  });
-  expect([(await box('right')).x, (await box('claw')).x, (await box('jump')).x]).toEqual([74, 374, 418]);
+  // A 40 px inset on the left moves the pair in by 40 CSS px, and nothing on the right.
+  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.left === 24);
+  await waitCentres(page, { left: [98, 376], right: [186, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
 
   await insetsTo(cdp, { right: 40 });
   // L-033: from the first frame the moved buttons show, the hilo counter already ends 6 px left of the moved pause button (GDD-UI-01).
@@ -241,33 +259,27 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
     if (t.insets.right !== 24) return null;
     return { counter: window.__PONCHO__!.hudHilos().right, pause: t.buttons.find((b) => b.id === 'pause')!.x };
   });
-  expect(await first.jsonValue()).toEqual({ counter: 415, pause: 421 });
+  const placed = (await first.jsonValue())!;
+  expect(placed.pause).toBeCloseTo(420, 5); // 760 - 12 - 48 = 700 CSS px
+  expect(placed.counter).toBeCloseTo(414, 5);
   await page.waitForFunction(() => {
     const t = window.__PONCHO__!.touch();
-    return t.insets.right === 24 && t.insets.left === 0 && t.buttons.find((b) => b.id === 'left')!.x === 6;
+    return t.insets.right === 24 && t.insets.left === 0;
   });
-  expect([(await box('jump')).x, (await box('claw')).x, (await box('pause')).x]).toEqual([394, 350, 421]);
-  expect((await api(page, () => window.__PONCHO__!.hudHilos())).right).toBe(415); // 6 left of the pause button (GDD-UI-01)
+  // The action side comes in by 40 CSS px, the pair is back at the edge.
+  await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [603, 368], jump: [696, 376], pause: [724, 34] });
+  expect((await api(page, () => window.__PONCHO__!.hudHilos())).right).toBeCloseTo(414, 5); // 6 left of the pause button (GDD-UI-01)
 
   await insetsTo(cdp, { top: 30 }); // 18 game px
-  await page.waitForFunction(() => {
-    const p = window.__PONCHO__!.touch().buttons.find((b) => b.id === 'pause')!;
-    return p.y === 24 && p.x === 445;
-  });
-  const pause = await box('pause');
-  const canvas = (await page.locator('canvas').boundingBox())!;
-  const k = canvas.width / 480;
-  await page.touchscreen.tap(canvas.x + (pause.x + pause.w / 2) * k, canvas.y + (pause.y + pause.h / 2) * k);
+  await waitCentres(page, { pause: [764, 64], jump: [736, 376] });
+  const pause = await buttonAt(page, 'pause');
+  await page.touchscreen.tap(pause.x, pause.y);
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
-  await page.touchscreen.tap(canvas.x + (pause.x + pause.w / 2) * k, canvas.y + (pause.y + pause.h / 2) * k); // and it resumes
+  await page.touchscreen.tap(pause.x, pause.y); // and it resumes
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
 
   await insetsTo(cdp, {});
-  await page.waitForFunction(() => {
-    const b = window.__PONCHO__!.touch().buttons;
-    const at = (id: string) => b.find((x) => x.id === id)!;
-    return at('jump').x === 418 && at('jump').y === 208 && at('left').x === 6 && at('left').y === 224 && at('pause').x === 445 && at('pause').y === 6;
-  });
+  await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
 });
 
 test('GDD-CTL-03 safe area: the buttons are laid out again only when the insets change, by one probe', async ({ page, isMobile }) => {
@@ -296,4 +308,186 @@ test('GDD-CTL-03 safe area: a desktop draws no touch buttons whatever the insets
   const touch = await touchState(page);
   expect(touch.buttons).toEqual([]);
   expect(touch.visible).toBe(false);
+});
+
+// GDD-CTL-03: the buttons are drawn on an SVG layer over the page, made with the controls and removed with the scene.
+test('GDD-CTL-03 one button layer on the page after the next level and after a quit to the title', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  const layers = () => api(page, () => document.querySelectorAll('svg.touch-buttons').length);
+  await boot(page, '/');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  expect(await layers()).toBe(1);
+  // The level's exit: the results menu, and a tap on its Next level row starts 1-1 in a fresh scene (the old one is destroyed, not shut down).
+  await page.evaluate(() => window.__PONCHO__!.teleport(1400, 224));
+  await waitForResults(page);
+  const next = await resultsRowCentre(page, 'next');
+  await page.touchscreen.tap(next.x, next.y);
+  await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.phase() === 'playing' && !window.__PONCHO__!.titleDrawn().shown);
+  expect(await layers()).toBe(1);
+  // The pause menu's Quit to title row, by taps: the title shows, with no layer left over.
+  const pause = await buttonAt(page, 'pause');
+  await page.touchscreen.tap(pause.x, pause.y);
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  const quit = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((r) => r.item === 'quit')!;
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480;
+  await page.touchscreen.tap(box.x + (quit.x + quit.w / 2) * k, box.y + (quit.y + quit.h / 2) * k);
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  expect(await layers()).toBe(1);
+});
+
+test('GDD-CTL-03 the button layer is hidden on the title screen and shown in play', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await openGame(page);
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  expect(await api(page, () => window.__PONCHO__!.touch().visible)).toBe(false);
+  expect(await api(page, () => document.querySelector<SVGElement>('svg.touch-buttons')!.style.display)).toBe('none');
+  await tapAt(page, 240, 60, true); // off the menu rows: starts the level
+  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
+  expect(await api(page, () => window.__PONCHO__!.touch().visible)).toBe(true);
+  expect(await api(page, () => document.querySelector<SVGElement>('svg.touch-buttons')!.style.display)).toBe('');
+  // The layer takes no pointer events (a finger on it reaches the canvas or the page below), is hidden from assistive technology, and holds
+  // the buttons' group, with one group for each button drawn, and the tip's.
+  const layer = await api(page, () => {
+    const svg = document.querySelector('svg.touch-buttons')!;
+    return {
+      pointer: getComputedStyle(svg).pointerEvents,
+      aria: svg.getAttribute('aria-hidden'),
+      position: getComputedStyle(svg).position,
+      zIndex: getComputedStyle(svg).zIndex,
+      groups: [...svg.children].map((g) => g.getAttribute('data-layer')),
+      drawn: [...svg.querySelectorAll('[data-layer="buttons"] > g')].map((g) => g.getAttribute('data-id')),
+    };
+  });
+  expect(layer).toEqual({ pointer: 'none', aria: 'true', position: 'fixed', zIndex: '1', groups: ['buttons', 'tip'], drawn: ['left', 'right', 'claw', 'jump', 'pause'] });
+});
+
+test('GDD-CTL-03 the buttons are drawn where they were laid out on a screen with bars above and below the picture', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
+  await page.setViewportSize({ width: 800, height: 600 }); // a 4:3 screen: the picture is 800 x 450 with 75 CSS px of bar above and below
+  await page.waitForFunction((n) => window.__PONCHO__!.touch().layouts > n, layouts);
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  expect([canvas.x, canvas.y, canvas.width, canvas.height]).toEqual([0, 75, 800, 450]);
+  const touch = await api(page, () => window.__PONCHO__!.touch());
+  expect(touch.drawnBoxes.map((b) => b.id)).toEqual(['left', 'right', 'claw', 'jump', 'pause']);
+  expect(drawnGap(touch)).toBeLessThan(0.01);
+  // On the page: the row 74 up from the bottom of the 600 px viewport, 526, on the bar below the picture's bottom edge (525).
+  expect((await buttonAt(page, 'jump')).y).toBeCloseTo(526, 1);
+});
+
+// ---- GDD-CTL-03 "The second step": the round buttons on the bars beside the picture ----
+
+/** A point on the page (CSS px) as the game px the pixel and tap helpers take (from the canvas's top-left corner). */
+async function cssToGame(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480;
+  return { x: (x - box.x) / k, y: (y - box.y) / k };
+}
+
+test('GDD-CTL-03 on a wide phone Jump is drawn on the bar right of the picture', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  // The canvas's rectangle and Jump's circle, read together (the picture's edges are not whole CSS px).
+  const { canvas } = await api(page, () => {
+    const c = document.querySelector('canvas')!.getBoundingClientRect();
+    return { canvas: { left: c.left, right: c.right } };
+  });
+  const jump = await buttonCss(page, 'jump');
+  const cx = (jump.left + jump.right) / 2;
+  const cy = (jump.top + jump.bottom) / 2;
+  // 844 x 390: the picture is 693.33 wide, put 75 in from the left (its margin is a whole number of CSS px) so it ends at 768.33, and Jump's circle (r 46) is centred 64 in from the right edge, 74 up from the bottom.
+  expect([canvas.left, canvas.right]).toEqual([expect.closeTo(75, 1), expect.closeTo(768.33, 1)]);
+  expect([cx, cy]).toEqual([expect.closeTo(780, 1), expect.closeTo(316, 1)]);
+  expect(cx).toBeGreaterThan(canvas.right);
+  // The up triangle's centroid is a third of its radius (92 * 0.22 = 20.24) under the centre, well inside the icon (L-017); (cx, 150) is bar no button covers.
+  const icon = await cssToGame(page, cx, cy + 20.24 / 3);
+  const bar = await cssToGame(page, cx, 150);
+  const [lit, plain] = await pixelsAt(page, [icon, bar]);
+  // The cream icon at alpha 0.6 is lighter than the bar on every channel, which is the page's background (#1b2036).
+  expect(lit!.r - plain!.r).toBeGreaterThanOrEqual(40);
+  expect(lit!.g - plain!.g).toBeGreaterThanOrEqual(40);
+  expect(lit!.b - plain!.b).toBeGreaterThanOrEqual(40);
+  for (const [i, v] of [plain!.r, plain!.g, plain!.b].entries()) expect(Math.abs(v - [0x1b, 0x20, 0x36][i]!)).toBeLessThanOrEqual(3);
+});
+
+test('GDD-CTL-03 a finger held on the bar inside the Jump circle presses Jump and Poncho jumps', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground, as the two-finger test
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const cdp = await page.context().newCDPSession(page);
+  // The steps from the frame that first reads the press to the frame that first sees him off the ground, counted on every frame in the page,
+  // however long the finger takes to arrive (L-042).
+  const watch = page.evaluate(
+    () =>
+      new Promise<{ steps: number; pressed: readonly string[] }>((done) => {
+        const p = window.__PONCHO__!;
+        let from = -1;
+        const frame = () => {
+          if (from < 0 && p.touch().pressed.includes('jump')) from = p.ticks();
+          if (from >= 0 && !p.state().grounded) done({ steps: p.ticks() - from, pressed: p.touch().pressed });
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+  // CSS (800, 316) is 20 from Jump's centre (780, 316), inside its radius of 46, and right of the picture's edge (768.33): on the bar.
+  await fingers(cdp, 'touchStart', [{ x: 800, y: 316, id: 1 }]);
+  const jumped = await watch;
+  expect(jumped.pressed).toContain('jump');
+  expect(jumped.steps).toBeLessThanOrEqual(10);
+  await fingers(cdp, 'touchEnd', []);
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  await page.waitForFunction(() => !window.__PONCHO__!.state().jumpWasHeld); // a step has seen the release (L-022)
+  // Game (446, 256) is below Jump's circle, in the inset strip: the touch zones reach over it (GDD-CTL-03 "Touch zones"), and Jump is the
+});
+
+test('GDD-CTL-03 a finger held on the left bar inside the Left circle presses Left and Poncho moves left', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const cdp = await page.context().newCDPSession(page);
+  const before = await api(page, () => ({ x: window.__PONCHO__!.state().x, ticks: window.__PONCHO__!.ticks() }));
+  // Left's circle is centred at (58, 316) with r 38: (24, 316) is 34 away, inside it, and left of the picture's edge (75): on the bar.
+  await fingers(cdp, 'touchStart', [{ x: 24, y: 316, id: 1 }]);
+  const moved = await page.waitForFunction((b) => {
+    const p = window.__PONCHO__!;
+    return p.ticks() >= b.ticks + 20 ? { x: p.state().x, pressed: p.touch().pressed } : null;
+  }, before);
+  const after = (await moved.jsonValue())!;
+  expect(after.pressed).toContain('left');
+  expect(after.x).toBeLessThan(before.x);
+  await fingers(cdp, 'touchEnd', []);
+  await page.waitForFunction(() => window.__PONCHO__!.state().vx === 0);
+});
+
+test('GDD-CTL-03 the mirrored layout draws Jump on the left bar', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  // By taps, as a player does: the pause button, the pause menu's Settings row, then the Layout row (the left half chooses it, the right half steps it).
+  const tapGame = async (x: number, y: number) => {
+    const box = (await page.locator('canvas').boundingBox())!;
+    const k = box.width / 480;
+    await page.touchscreen.tap(box.x + x * k, box.y + y * k);
+  };
+  const pause = await buttonAt(page, 'pause');
+  await page.touchscreen.tap(pause.x, pause.y);
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  const row = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((r) => r.item === 'settings')!;
+  await tapGame(row.x + row.w / 2, row.y + row.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  const layout = (await api(page, () => window.__PONCHO__!.settingsMenu())).find((r) => r.item === 'layout')!;
+  await tapGame(layout.x + layout.w * 0.75, layout.y + layout.h / 2);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().rows.find((r) => r.item === 'layout')?.value === 'Mirrored' && window.__PONCHO__!.touch().layout === 'mirrored');
+  // Jump's centre is 64 in from the left edge, (64, 316), left of the picture's left edge (75).
+  const jump = await buttonCss(page, 'jump');
+  const canvasLeft = await api(page, () => document.querySelector('canvas')!.getBoundingClientRect().left);
+  expect([(jump.left + jump.right) / 2, (jump.top + jump.bottom) / 2]).toEqual([expect.closeTo(64, 1), expect.closeTo(316, 1)]);
+  expect(canvasLeft).toBeCloseTo(75, 1);
+  expect((jump.left + jump.right) / 2).toBeLessThan(canvasLeft);
 });

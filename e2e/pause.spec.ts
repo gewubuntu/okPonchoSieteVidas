@@ -18,6 +18,13 @@ async function tapButton(page: Page, id: string): Promise<void> {
   const k = box.width / 480;
   await page.touchscreen.tap(box.x + (b.x + b.w / 2) * k, box.y + (b.y + b.h / 2) * k);
 }
+/** A touch button's middle on the page and the canvas's right edge, in CSS px. */
+async function tapPlace(page: Page, id: string): Promise<{ x: number; y: number; canvasRight: number }> {
+  const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === id)!;
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480;
+  return { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k, canvasRight: box.x + box.width };
+}
 const started = async (page: Page) => {
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
@@ -183,9 +190,11 @@ test('GDD-UI-02 a jump pressed while paused, held through the resume, does not j
 test('GDD-UI-02 the touch pause button pauses; it, or a tap anywhere, resumes', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await started(page);
-  const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === 'pause')!;
-  expect(b.x + b.w).toBe(480 - 6);
-  expect(b.y).toBe(6);
+  // GDD-CTL-03: the pause button is 48 CSS px, 12 in from the safe area's right edge and 10 below its top: on this phone (844 x 390) its box
+  // runs from 784 to 832 across and from 10 to 58 down, on the bar right of the picture.
+  const at = await tapPlace(page, 'pause');
+  expect(at.x).toBeCloseTo(808, 1);
+  expect(at.y).toBeCloseTo(34, 1);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
   const drawn = await api(page, () => window.__PONCHO__!.pauseDrawn());
@@ -200,8 +209,49 @@ test('GDD-UI-02 the touch pause button pauses; it, or a tap anywhere, resumes', 
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
 });
 
+test('GDD-UI-02 a tap on the pause button on the bar beside the picture pauses, and a second tap there resumes', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await started(page);
+  // The pause button's middle, in CSS px, and the canvas's right edge: on the 844 x 390 phone the button is on the bar (GDD-CTL-03).
+  const at = await tapPlace(page, 'pause');
+  expect(at.x).toBeGreaterThan(at.canvasRight + 8);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
+  await frames(page);
+  await frames(page);
+  expect(await paused(page)).toBe(true); // read once: not toggled back
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  await frames(page);
+  await frames(page);
+  expect(await paused(page)).toBe(false);
+});
+
+test('GDD-UI-02 one tap on the pause button over the picture toggles the pause once, not twice', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await started(page);
+  // 640 x 360 is 16:9: no bars, so the pause button lies on the canvas, where Phaser reads the tap too.
+  const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.waitForFunction((n) => window.__PONCHO__!.touch().layouts > n, layouts);
+  const at = await tapPlace(page, 'pause');
+  expect(at.x).toBeLessThan(at.canvasRight);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
+  await frames(page);
+  await frames(page);
+  expect(await paused(page)).toBe(true); // one tap, one toggle: paused, and still
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  await frames(page);
+  await frames(page);
+  expect(await paused(page)).toBe(false);
+});
+
 test('GDD-UI-02 the tap that resumes on the Jump button does not jump', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  // A 16:9 screen (no bars): Jump's place is on the picture, where a tap resumes (on the 844 x 390 phone it lies on the bar beside it).
+  await page.setViewportSize({ width: 800, height: 450 });
   await started(page);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
