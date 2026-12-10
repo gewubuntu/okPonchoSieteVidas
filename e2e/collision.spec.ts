@@ -13,7 +13,13 @@ test('GDD-MOV-06 a wall stops Poncho and he stands against its face', async ({ p
   test.skip(isMobile, 'keyboard test; touch controls arrive with GDD-CTL-03');
   await boot(page);
   await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(1800);
+  // Held until he has run from the spawn (x = 56) and stands still, a lasting state while the key is held, so a slow runner only waits
+  // longer (L-042). The sandbox's locked door at x = 128 stops him for the one step it opens with the key he holds, so the wait starts
+  // past it; past x = 170 he has gone through the wall, and the assertions below fail at once.
+  await page.waitForFunction(() => {
+    const p = window.__PONCHO__!.state();
+    return (p.x > 140 && p.vx === 0) || p.x > 170;
+  });
   await page.keyboard.up('ArrowRight');
   const s = await state(page);
   // The 2-tile wall starts at x = 160, and the body is 12 px wide, so the centre stops at 154.
@@ -35,9 +41,9 @@ test('GDD-MOV-06 Poncho bumps his head on the underside of a platform', async ({
   await page.evaluate(() => window.__PONCHO__!.teleport(100, 224)); // under the platform, whose underside is y = 176
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   await page.keyboard.down('Space');
-  await page.waitForTimeout(450);
+  // Held through the whole jump, until it has landed and recorded its rise, which lasts until the next jump (L-042).
+  await page.waitForFunction(() => window.__PONCHO__!.peakRise() > 0);
   await page.keyboard.up('Space');
-  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   // The head (32 px above the feet) stops at 176, so the feet reach y = 208, which is a rise of 16 px.
   const peak = await page.evaluate(() => window.__PONCHO__!.peakRise());
   expect(peak).toBeGreaterThan(15);
