@@ -1502,8 +1502,9 @@ Retired IDs: L-046
 - **What went wrong:** In PR #148 (`e2e/player.spec.ts`), `GDD-UI-06 Wallet and signing-in labels follow the Language row` chained three Settings round-trips, four Player screen opens, sign-in, sign-out, and a deferred sign-in in one test and exceeded Playwright's 30 s timeout 4/4 times in the `pr-reviewer`'s checkout (`32.3 s` in suite, `3/3` in `--repeat-each=3`, passing in `36.0 s` with `--timeout 90000`). Earlier in the same PR, a 3-boot sign-in/sign-out test also hit 30 s under `--repeat-each=5`.
 - **Root cause:** each Phaser 4 headless WebGL boot (~5 s) and sequential keyboard/wait menu round-trip (~5–8 s) adds up fast on 2-vCPU software WebGL, and `--repeat-each=3` had only been run on the split reload tests, not on the new Language test.
 - **Rule:** split new Playwright playtests so each stays around 10–20 s on headless SwiftShader (at most one reload or two menu round-trips per test), and run `--repeat-each=3` on every new or edited playtest in the PR before pushing.
-- **Recurrence:** 1
-- **Promoted:** no. Guard: none (playtest duration depends on runner CPU; verified by `--repeat-each=3` before push).
+- **Recurrence 2 (2026-12-10, PR #169, found by CI):** `e2e/settings.spec.ts` "on a landscape phone a tap on the down arrow scrolls one row and chooses Screen shake" held a held-finger scroll, four arrow taps, a row tap, Back and a second opening of Settings. It took 9 to 13 s locally and on a quick CI run, 28.9 s on main's slower run and 30.2 and 30.3 s, over the limit, on both runs of this PR's head. It kept to the rule's "two menu round-trips", and `--repeat-each=3` passes locally, so neither part of the rule could see that it ran at the limit on a slow runner. Split in two (5 s and 7 s locally).
+- **Recurrence:** 2
+- **Promoted:** .claude/skills/harness-playtest (Run: a playtest that takes over 20 s in a CI log, of this PR or of main, is split, whatever the local time). Guard: none (playtest duration depends on runner CPU; verified by `--repeat-each=3` before push).
 
 ## L-119 A plan for new effects broke the art rules and the one-tuning-file rule it never read
 

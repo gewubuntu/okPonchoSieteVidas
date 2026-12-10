@@ -993,6 +993,18 @@ test('GDD-UI-02 on a landscape phone a tap on the down arrow scrolls one row and
   for (let i = 0; i < 3; i++) await frames(page);
   expect(await api(page, () => window.__PONCHO__!.playerPause())).toMatchObject({ paused: true, settings: 'shake' });
   expect(await scrollOf(page)).toMatchObject({ first: 1 });
+});
+
+// Split from the test above so each stays well inside the 30 s limit on a slow runner (L-118): this one starts scrolled by a tap.
+test('GDD-UI-02 on a landscape phone a scrolled list is tapped where it is shown, scrolls back up, and opens again at its top', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a landscape phone');
+  await started(page);
+  await tapButton(page, 'pause');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  await tapPauseSettings(page);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  await tapArrow(page, 'below');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'shake' && window.__PONCHO__!.settingsScroll().first === 1);
   // A tap on a row shown is matched at its shown place: the first row drawn (y 62) is Effects volume now, not Master volume.
   await tapHalf(page, 'effects', 'left');
   await page.waitForFunction(() => window.__PONCHO__!.settings().effects === 9);
