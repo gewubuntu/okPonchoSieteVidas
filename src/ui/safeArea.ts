@@ -11,7 +11,7 @@ export interface Insets {
 }
 
 /** Four edges in CSS px, as a `DOMRect` has them. */
-interface Box {
+export interface Box {
   readonly left: number;
   readonly right: number;
   readonly top: number;

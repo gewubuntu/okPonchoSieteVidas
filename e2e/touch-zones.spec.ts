@@ -364,7 +364,9 @@ test('GDD-CTL-03 touch zones: in stick mode a finger on the bar steers at full s
   await onOpenGround(page);
   const { box, centre } = await page2(page);
   const track = centre('stick');
-  await touch(cdp, 'touchStart', [{ x: box.x / 2, y: track.y, id: 1 }]);
+  // On the bar, 10 CSS px from the screen's edge: left of the track, which starts 20 in (GDD-CTL-03).
+  expect(box.x).toBeGreaterThan(10);
+  await touch(cdp, 'touchStart', [{ x: 10, y: track.y, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick === -1 && window.__PONCHO__!.state().vx < 0);
   await touch(cdp, 'touchMove', [{ ...track, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0);

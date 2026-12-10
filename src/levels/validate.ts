@@ -21,7 +21,7 @@ import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
 import { cameraLimitsAt, followCamera } from '../ui/camera';
-import { layoutTouchButtons, switchCorner } from '../ui/touchLayout';
+import { legacyTouchButtons, switchCorner } from '../ui/touchLayout';
 import type { LevelEntry } from './index';
 
 export interface Gap {
@@ -328,7 +328,7 @@ function groundsAt(level: Level, x: number, floorY: number): number[] {
  * ones that can wake it. He walks towards it, so the camera holds him on the dead zone's edge on the cart's side (`followCamera` from a scroll
  * far on the cart's side: facing right when the rail rolls left), and up and down at its worst at rest, his feet on the line `CAMERA.upFeet`
  * (60% of the screen) within the limits of his column (`cameraLimitsAt`). The cart's box (`CART.width` x `CART.height`, its bottom on the
- * rail's ground under its middle, as `armadilloProblems` has it) on that screen may not overlap any button `layoutTouchButtons` gives, in the
+ * rail's ground under its middle, as `armadilloProblems` has it) on that screen may not overlap any button `legacyTouchButtons` gives (the buttons as they were before the round layout, GDD-CTL-03, until these rules move to the new places), in the
  * standard and the mirrored layout, in the buttons and the stick touch mode, the Fuego button shown; boxes that only share an edge do not
  * overlap. The stick mode adds only the stick to the buttons mode's set (its other buttons are in the same places), so each other button is
  * reported once, from the buttons mode: one problem per ground, button, layout and mode. The corner above the move control (`switchCorner`),
@@ -353,7 +353,7 @@ function buttonProblems(level: Level, at: string, rail: Rail, floorY: number): s
     const overlap = (b: { x: number; y: number; w: number; h: number }): [number, number] => [Math.min(cartX + CART.width, b.x + b.w) - Math.max(cartX, b.x), Math.min(cartY + CART.height, b.y + b.h) - Math.max(cartY, b.y)];
     for (const layout of ['standard', 'mirrored'] as const) {
       for (const mode of ['buttons', 'stick'] as const) {
-        for (const b of layoutTouchButtons(scale, mode, true, layout)) {
+        for (const b of legacyTouchButtons(scale, mode, true, layout)) {
           if (mode === 'stick' && b.id !== 'stick') continue;
           const [w, h] = overlap(b);
           if (w > 0 && h > 0) problems.push(`${at} has its cart's box ${w} x ${h} px over the phone's ${b.id} button (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${feet}`);

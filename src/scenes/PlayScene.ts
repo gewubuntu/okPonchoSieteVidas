@@ -1656,6 +1656,9 @@ export class PlayScene extends Phaser.Scene {
 
     // GDD-CTL-03: on-screen buttons on touch devices, merged with the keyboard below.
     this.touch = new TouchControls(this);
+    this.touch.setPauseTap(() => {
+      this.pauseEvents.push('button');
+    });
 
     // GDD-UI-01: the hilo counter in the top right, left of the touch pause button where there is one.
     this.hiloIcon = this.add.image(0, 0, 'props-hilo', hiloHudFrame()).setScale(1 / ART_SCALE).setScrollFactor(0).setDepth(10);
@@ -1754,10 +1757,9 @@ export class PlayScene extends Phaser.Scene {
       // The canvas is ART_SCALE times the game pixels the layouts are in (GDD-ART-01).
       const at = gamePoint(p);
       if (p.wasTouch) this.device = 'touch'; // GDD-UI-05: a finger, not a mouse click
-      if (this.touch.isPauseButton(at.x, at.y)) {
-        this.pauseEvents.push('button');
-        return;
-      }
+      // GDD-UI-02: a tap on the pause button is told to the scene by the touch controls' own listener (`setPauseTap`), which also sees a
+      // tap on a bar beside the picture, so it is not read again here, nor as a tap on a menu at that place.
+      if (this.touch.isPauseButton(at.x, at.y)) return;
       const k = this.scale.displaySize.width / BASE_WIDTH;
       // GDD-UI-02: the settings list as drawn last: an arrow's tap box first, else the rows shown at their shown places.
       const all = layoutSettingsMenu(k);

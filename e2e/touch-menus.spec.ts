@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { SETTINGS_ROWS, type SettingsRow } from '../src/sim/settings';
-import { boot, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
+import { boot, buttonCss, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
 
 // GDD-CTL-03 "In the menus": while a menu is open the move and action touch buttons are not drawn and the pause button stays; the settings
 // screen draws them as an idle preview while a row that changes them is chosen. Only the phone draws touch buttons. Fingers are held with
@@ -17,7 +17,6 @@ async function steps(page: Page, n: number): Promise<void> {
 
 /** The buttons of the sandbox on the phone in play, sorted: the move and action buttons and the pause button (no Fuego in Base). */
 const FIVE = ['claw', 'jump', 'left', 'pause', 'right'];
-const MARGIN = 6; // TOUCH.margin: a button's distance from the screen's edge (GDD-CTL-03)
 /** A list of button ids in a fixed order, to compare with no regard to the layout's. */
 const sorted = (ids: readonly string[]): string[] => {
   const out = [...ids];
@@ -239,7 +238,7 @@ test('GDD-CTL-03 in the menus: the settings screen previews the buttons on its t
   await page.waitForFunction(() => window.__PONCHO__!.touch().layout === 'mirrored');
   const mirrored = await api(page, () => window.__PONCHO__!.touch());
   expect(sorted(mirrored.drawn)).toEqual(FIVE);
-  expect(mirrored.buttons.find((b) => b.id === 'jump')!.x).toBe(MARGIN);
+  expect((await buttonCss(page, 'jump')).left).toBeCloseTo(18, 1); // 64 in from the left edge, less its radius of 46 (GDD-CTL-03)
   expect(mirrored.buttons.find((b) => b.id === 'jump')).not.toEqual(standard.find((b) => b.id === 'jump'));
   expect(mirrored.buttons.find((b) => b.id === 'pause')).toEqual(standard.find((b) => b.id === 'pause'));
   // Movement: drawn, with the slide stick in the buttons' place once it is Stick.
@@ -329,11 +328,13 @@ test("GDD-CTL-03 in the menus: the title's settings screen previews the buttons 
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.settingsDrawn().chosen === 'master');
   expect(await api(page, () => window.__PONCHO__!.settingsDrawn())).toMatchObject({ from: 'title' });
   expect(await api(page, () => window.__PONCHO__!.touch())).toMatchObject({ visible: false, drawn: [] });
-  // Two points of Jump's box, clear of its 1 px outline (L-017): inside its triangle, a little under its middle, and on its fill left of the triangle.
+  // Two points of Right's circle, which lies on the picture, where the screen's veil is (Jump is on the bar beside it), clear of its 1 px outline
+  // (L-017): inside its triangle (pointing right, r = 0.22 of the diameter), a little left of its middle, and on its fill left of the triangle.
   const jump = b('jump');
-  const r = jump.w * 0.25;
-  const icon = { x: jump.x + jump.w / 2, y: jump.y + jump.h / 2 + r * 0.3 };
-  const fill = { x: jump.x + jump.w * 0.12, y: jump.y + jump.h / 2 };
+  const right = b('right');
+  const r = right.w * 0.22;
+  const icon = { x: right.x + right.w / 2 - r * 0.4, y: right.y + right.h / 2 };
+  const fill = { x: right.x + right.w / 2 - r * 1.6, y: right.y + right.h / 2 };
   const [iconOff, fillOff] = await pixelsAt(page, [icon, fill]);
   await chooseRow(page, 'buttonOpacity');
   const shown = await api(page, () => window.__PONCHO__!.touch());
@@ -341,7 +342,7 @@ test("GDD-CTL-03 in the menus: the title's settings screen previews the buttons 
   expect(sorted(shown.drawn)).toEqual(['claw', 'jump', 'left', 'right']);
   await frames(page);
   const [iconOn, fillOn] = await pixelsAt(page, [icon, fill]);
-  // Above the screen's dark veil the pale triangle is far brighter than the veil it covers; under the veil (depth 10) it would show through dimmed.
+  // Above the screen's dark veil the pale triangle is far brighter than the veil it covers; under the veil it would show through dimmed.
   expect(sum(iconOn!) - sum(iconOff!)).toBeGreaterThan(200);
   expect(fillOn).not.toEqual(fillOff);
   // A finger held on Jump's box presses nothing and starts nothing: the title's settings screen stays, no step runs.
@@ -439,8 +440,9 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   const cdp = await page.context().newCDPSession(page);
   const { box, centre } = await geometry(page);
   expect(box.x).toBeGreaterThan(0); // there is a bar left of the picture
-  // On the bar left of the picture, level with the track: the move zone, far left of the track's centre (full speed left), off every row and arrow.
-  const at = { x: box.x / 2, y: centre('stick').y };
+  // On the bar left of the picture, level with the track and left of its end (the track starts 20 CSS px in): the move zone, far left of the
+  // track's centre (full speed left), off every row and arrow.
+  const at = { x: 10, y: centre('stick').y };
   await openFromPause(page);
   await chooseRow(page, 'movement');
   const idle = await (

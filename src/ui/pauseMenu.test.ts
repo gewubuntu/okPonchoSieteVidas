@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_INSETS } from './safeArea';
+import { SCREENS, screenOf } from './touchFixtures';
 import { layoutTouchButtons } from './touchLayout';
 import { layoutPauseMenu, layoutResultsMenu, layoutTitleMenu, pauseMenuItemAt, resultsMenuItemAt, titleMenuItemAt } from './pauseMenu';
 
@@ -37,20 +37,18 @@ describe('GDD-UI-02 pause menu rows', () => {
     expect(pauseMenuItemAt(rows, 200, 135)).toBeNull();
   });
 
-  it('the rows never overlap a touch button or the pause button, and stay below "Paused" and inside the screen', () => {
-    for (const css of [1.1, 1.2, 1.44, 1.6, 2, 3]) {
-      const rows = layoutPauseMenu(css);
-      for (const insets of [NO_INSETS, { left: 20, right: 20, top: 0, bottom: 15 }]) {
-        for (const layout of ['standard', 'mirrored'] as const) {
-          for (const mode of ['buttons', 'stick'] as const) {
-            for (const fuego of [false, true]) {
-              for (const b of layoutTouchButtons(css, mode, fuego, layout, insets)) {
-                for (const r of rows) {
-                  const apart = r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y;
-                  expect(apart, `css ${css} ${mode} fuego ${fuego} ${layout} insets ${JSON.stringify(insets)}: ${r.item} row against ${b.id}`).toBe(true);
-                }
-              }
-            }
+  it('the rows never overlap the pause button, and stay below "Paused" and inside the screen', () => {
+    // GDD-CTL-03 "In the menus": the move and action buttons are not drawn under the pause menu and press nothing while it is up, so the
+    // pause button is the one that can meet a row.
+    const screens = [...SCREENS, ...[1.1, 1.2, 1.44, 1.6, 2, 3].map((css) => [`16:9 at ${css}`, screenOf(css * 480, css * 270)] as const)];
+    for (const [name, screen] of screens) {
+      const rows = layoutPauseMenu(screen.k);
+      for (const layout of ['standard', 'mirrored'] as const) {
+        for (const mode of ['buttons', 'stick'] as const) {
+          const pause = layoutTouchButtons(screen, mode, true, layout).find((b) => b.id === 'pause')!;
+          for (const r of rows) {
+            const apart = r.x + r.w <= pause.x || pause.x + pause.w <= r.x || r.y + r.h <= pause.y || pause.y + pause.h <= r.y;
+            expect(apart, `${name} ${mode} ${layout}: ${r.item} row against the pause button`).toBe(true);
           }
         }
       }

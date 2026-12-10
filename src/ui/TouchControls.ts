@@ -1,21 +1,18 @@
 // GDD-CTL-03: the on-screen buttons, drawn and read each frame. Layout and hit testing are pure and live in
-// touchLayout.ts; this file only talks to Phaser. Shown only on devices that report touch.
+// touchLayout.ts, the drawing's markup in touchSvg.ts; this file only talks to Phaser and the page. The buttons are drawn on an SVG layer
+// laid over the whole page, so one can sit on a bar beside the picture. Shown only on devices that report touch.
 import Phaser from 'phaser';
-import { BASE_WIDTH, TIPS } from '../config/tuning';
+import { BASE_HEIGHT, BASE_WIDTH } from '../config/tuning';
 import type { PlayerInput } from '../sim/movement';
 import type { ButtonOpacity, TouchLayout, TouchMovement } from '../sim/settings';
-import { dashedRect } from './dashed';
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
-import { canvasInsets, NO_INSETS, readSafeRect, sameInsets, type Insets } from './safeArea';
-import { isDrawn, type TouchDrawn } from './touchDrawn';
-import { touchAlpha } from './touchOpacity';
-import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, touchInput, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode } from './touchLayout';
+import { canvasInsets, NO_INSETS, readSafeRect, type Insets } from './safeArea';
+import type { TouchDrawn } from './touchDrawn';
+import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, sameScreen, touchInput, touchScreen, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode, type TouchScreen } from './touchLayout';
+import { buttonsSvg, tipSvg } from './touchSvg';
 
-const IDLE_ALPHA = 0.35;
-const PRESSED_ALPHA = 0.75;
-/** Phaser's Graphics command for a line style (`Commands.LINE_STYLE` in Phaser's graphics module, not exported in its types). */
-const LINE_STYLE = 6;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export interface TouchDebug {
   visible: boolean;
@@ -36,23 +33,50 @@ export interface TouchDebug {
   alphas: { idleOutline: number; pressedOutline: number };
   /** GDD-CTL-03: the Layout in use: 'mirrored' puts every button but pause at its mirror image. */
   layout: TouchLayout;
-  /** Every alpha the last `draw()` gave a fill or line style, in order, so a playtest can compare them across the steps. */
+  /** Every `fill-opacity` and then `stroke-opacity` of every element in the buttons' layer, in document order, as drawn, so a playtest can compare them across the steps. */
   styleAlphas: readonly number[];
-  /** GDD-UI-05: the alpha of a tutorial tip's dashed outline as drawn, 0 while none is; the Button opacity does not change it. */
+  /** GDD-UI-05: the `stroke-opacity` of a tutorial tip's dashed outline in the layer, 0 while there is none; the Button opacity does not change it. */
   highlightAlpha: number;
   /** GDD-CTL-03: how far the safe area reaches into the canvas on each side, in game px, as the buttons were last laid out. */
   insets: Insets;
   /** How many times the buttons have been laid out since the controls were made; it stays the same on frames where nothing that places them changed. */
   layouts: number;
-  /** GDD-BOS-01: how far, in game px, the camera's scroll moves the drawn buttons and the tip outline on screen (the largest of the two); 0 while they stay where they are laid out, as in a screen shake. */
-  shiftY: number;
+  /** GDD-CTL-03: each drawn button's body as the page shows it (its bounding rectangle), turned back into game px from the canvas's top-left corner, in drawing order; none while the layer is hidden or without touch. */
+  drawnBoxes: readonly { id: TouchButtonId; x: number; y: number; w: number; h: number }[];
+}
+
+/** The layer the buttons are drawn on, laid over the whole page (nothing else on the page is positioned, so it sits above the canvas). */
+interface Layer {
+  readonly svg: SVGSVGElement;
+  readonly buttons: SVGGElement;
+  readonly tip: SVGGElement;
+}
+
+/**
+ * GDD-CTL-03 "In the menus": a layer over the whole page, above the canvas and so above every screen the game draws, the settings screen
+ * opened from the title included, where the preview is drawn; the tip's outline in its own group above the buttons. It takes no pointer
+ * events, so a finger on it reaches the canvas or the page below. Hidden until the scene first says what is drawn (`setDrawn`).
+ */
+function makeLayer(): Layer {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'touch-buttons');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;display:none');
+  const group = (name: string) => {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('data-layer', name);
+    svg.appendChild(g);
+    return g;
+  };
+  return { svg, buttons: group('buttons'), tip: group('tip') };
 }
 
 export class TouchControls {
   private readonly enabled: boolean;
-  private readonly gfx: Phaser.GameObjects.Graphics;
-  /** GDD-UI-05: the dashed outline a tutorial tip draws round a button, just above the buttons, and what it is round. */
-  private readonly highlightGfx: Phaser.GameObjects.Graphics;
+  /** The SVG layer over the page: on the page from the controls' making to the scene's end with touch, never put on it without. */
+  private readonly layer = makeLayer();
+  /** GDD-UI-05: what a tutorial tip's dashed outline is round, and the markup in the layer's tip group. */
+  private tipMarkup = '';
   private highlighted: TouchButtonId | 'move' | null = null;
   private buttons: TouchButton[] = [];
   private pressed = new Set<TouchButtonId>();
@@ -68,9 +92,12 @@ export class TouchControls {
   private drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
   /** GDD-CTL-03: the Layout, standard or mirrored. */
   private layout: TouchLayout = 'standard';
-  private styleAlphas: number[] = [];
+  /** GDD-CTL-03: the canvas's top-left corner on the page (viewport CSS px), where the layer's drawing starts from. */
+  private origin = { left: 0, top: 0 };
   /** GDD-CTL-03: the safe-area insets the buttons were last laid out with, and how many layouts there have been. */
   private insets: Insets = NO_INSETS;
+  /** GDD-CTL-03: the screen (scale and safe-area edges in game px) the buttons were last laid out on. */
+  private screen: TouchScreen = { k: 1, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT };
   private layouts = 0;
   /** L-006: a tap on Jump or Claw that is over before the next poll still counts for one step. Left and right too: a tap of
    * either ends the Siete vidas gastadas screen (GDD-LIFE-05). */
@@ -88,15 +115,13 @@ export class TouchControls {
   /** GDD-UI-02: the fingers down when the pause began, which keep pressing after it, and the fingers that press nothing until they lift. */
   private downAtPause = new Set<string>();
   private readonly heldBack = new Set<string>();
+  /** GDD-UI-02: what the scene does when a finger goes down on the pause button, wherever on the page (the canvas or a bar beside it). */
+  private pauseTap: () => void = () => {};
 
   constructor(private readonly scene: Phaser.Scene) {
     this.enabled = scene.sys.game.device.input.touch;
-    // GDD-CTL-03 "In the menus": above the settings screen opened from the title (depth 11), where the preview is drawn, and so above
-    // the HUD (10) as well; the tip's outline just above the buttons. Hidden until the scene first says what is drawn (`setDrawn`).
-    // The outline's Graphics is never hidden (L-025): `highlight()` clears it every frame and draws only round live buttons.
-    this.gfx = scene.add.graphics().setScrollFactor(0).setDepth(11.5).setVisible(this.shown());
-    this.highlightGfx = scene.add.graphics().setScrollFactor(0).setDepth(11.6);
     if (!this.enabled) return;
+    document.body.appendChild(this.layer.svg);
     this.relayout();
     // Buttons keep their size on the player's screen, so lay them out again when the canvas is resized.
     const onResize = () => this.relayout();
@@ -118,6 +143,8 @@ export class TouchControls {
       // No guard while the buttons are hidden (L-025): `read()` returns nothing then, and the title's close holds back every finger down
       // and drops its latched taps (`holdBack`), so a finger that went down on the title presses nothing.
       const claim = claimFinger(this.buttons, p);
+      // GDD-UI-02: the pause button may lie on a bar, where Phaser sees no pointer, so the scene is told here, first, for any pointer.
+      if (claim === 'pause') this.pauseTap();
       this.fingers.down(e.pointerId, claim, p.x, p.y);
       // L-006: a tap that is over before the next read still counts for one step, for the button its place gave it. Left and right
       // too: a tap of either ends the Siete vidas gastadas screen (GDD-LIFE-05).
@@ -146,6 +173,7 @@ export class TouchControls {
       window.removeEventListener('pointermove', onMove, capture);
       window.removeEventListener('pointerup', onUp, capture);
       window.removeEventListener('pointercancel', onUp, capture);
+      this.layer.svg.remove();
     };
     // A scene removed for the next level is destroyed without a shutdown (GDD-UI-02), so both events unhook it.
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, unhook);
@@ -236,14 +264,12 @@ export class TouchControls {
   setDrawn(drawn: TouchDrawn): void {
     if (drawn.pause === this.drawn.pause && drawn.controls === this.drawn.controls) return;
     this.drawn = drawn;
-    this.gfx.setVisible(this.shown());
+    this.layer.svg.style.display = this.shown() ? '' : 'none';
     this.draw();
   }
 
   /** Whether the buttons' drawings are shown: while the pause button or the move and action buttons are drawn. */
   private shown(): boolean {
-    // No touch clause (L-025): without touch no button is laid out and no outline drawn, so a shown Graphics shows nothing, and
-    // `debug().visible` is false there.
     return this.drawn.pause || this.drawn.controls !== 'none';
   }
 
@@ -253,33 +279,15 @@ export class TouchControls {
    * buttons are not live (GDD-CTL-03 "In the menus": not drawn, or drawn as the settings screen's preview).
    */
   highlight(button: TouchButtonId | 'move' | null, grow: number, alpha: number): void {
-    this.highlightGfx.clear();
-    this.highlighted = null;
-    // No clause for no touch or for null (L-025): without touch no button is laid out, and no box has a null id, so `boxes` is empty
-    // below. Nor for a faded-out tip: the scene asks for an outline only while the tip is shown, at an alpha above 0 (`drawTip`).
-    if (this.drawn.controls !== 'live') return;
-    const boxes = this.buttons.filter((b) => (button === 'move' ? b.id === 'left' || b.id === 'right' || b.id === 'stick' : b.id === button));
-    if (boxes.length === 0) return;
-    const grown = TIPS.marginPx + grow * TIPS.growPx;
-    const x0 = Math.min(...boxes.map((b) => b.x)) - grown;
-    const y0 = Math.min(...boxes.map((b) => b.y)) - grown;
-    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + grown;
-    const y1 = Math.max(...boxes.map((b) => b.y + b.h)) + grown;
-    // GDD-CTL-03: the tip's outline keeps the tip's own alpha, whatever the Button opacity.
-    this.highlightGfx.lineStyle(1, 0xfff3dc, alpha);
-    dashedRect(this.highlightGfx, x0, y0, x1 - x0, y1 - y0);
-    this.highlighted = button;
-  }
-
-  /**
-   * The alpha of the tip outline's line style as Phaser holds it, 0 with no outline: after `clear()` the first command in the
-   * Graphics buffer is that `lineStyle` (LINE_STYLE, width, colour, alpha), so this reads what was drawn, not what was meant.
-   */
-  private drawnHighlightAlpha(): number {
-    const buffer: unknown = Reflect.get(this.highlightGfx, 'commandBuffer');
-    if (this.highlighted === null || !Array.isArray(buffer) || buffer[0] !== LINE_STYLE) return 0;
-    const alpha: unknown = buffer[3];
-    return typeof alpha === 'number' ? alpha : 0;
+    // No clause for null or a faded-out tip (L-025): `tipSvg` draws nothing for null, and the scene asks for an outline only while the tip is
+    // shown, at an alpha above 0 (`drawTip`).
+    const markup = tipSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, button, grow, alpha });
+    this.highlighted = markup === '' ? null : button;
+    // Called every frame: the layer is written only when the outline changed.
+    if (markup !== this.tipMarkup) {
+      this.tipMarkup = markup;
+      this.layer.tip.innerHTML = markup;
+    }
   }
 
   /** Whether a point (in game px) is on the pause button (GDD-UI-02). Always false without touch. */
@@ -288,13 +296,32 @@ export class TouchControls {
   }
 
   debug(): TouchDebug {
-    return { visible: this.enabled && this.gfx.visible, buttons: this.buttons, pressed: this.drawnPressed, drawn: this.drawnIds, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.styleAlphas, highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, shiftY: this.shiftY() };
+    return { visible: this.enabled && this.layer.svg.style.display !== 'none', buttons: this.buttons, pressed: this.drawnPressed, drawn: this.drawnIds, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.drawnStyleAlphas(), highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, drawnBoxes: this.drawnBoxes() };
   }
 
-  /** The camera's y scroll moves a drawing by minus the scroll times its scroll factor. */
-  private shiftY(): number {
-    const scrollY = this.scene.cameras.main.scrollY;
-    return Math.max(...[this.gfx, this.highlightGfx].map((g) => Math.abs(-scrollY * g.scrollFactorY)));
+  /** Every `fill-opacity`, then `stroke-opacity`, of each element in the buttons' group, in document order, as the layer holds them. */
+  private drawnStyleAlphas(): number[] {
+    const out: number[] = [];
+    for (const el of this.layer.buttons.querySelectorAll('*')) {
+      for (const name of ['fill-opacity', 'stroke-opacity']) if (el.hasAttribute(name)) out.push(Number(el.getAttribute(name)));
+    }
+    return out;
+  }
+
+  /** The `stroke-opacity` of the tip's outline as the layer holds it, 0 with no outline. */
+  private drawnHighlightAlpha(): number {
+    return Number(this.layer.tip.querySelector('[data-tip]')?.getAttribute('stroke-opacity') ?? 0);
+  }
+
+  /** Each drawn button's body as the page shows it, in game px from the canvas's top-left corner. */
+  private drawnBoxes(): { id: TouchButtonId; x: number; y: number; w: number; h: number }[] {
+    // No clause for a hidden layer or for no touch (L-025): nothing is drawn then, so there is no id to read.
+    const canvas = this.scene.game.canvas.getBoundingClientRect();
+    const k = canvas.width / BASE_WIDTH;
+    return this.drawnIds.map((id) => {
+      const rect = this.layer.buttons.querySelector(`g[data-id="${id}"] [data-body]`)!.getBoundingClientRect();
+      return { id, x: (rect.left - canvas.left) / k, y: (rect.top - canvas.top) / k, w: rect.width / k, h: rect.height / k };
+    });
   }
 
   /** GDD-CTL-03: the Button opacity step; the buttons are drawn again when it changes. */
@@ -323,114 +350,39 @@ export class TouchControls {
     return this.insets;
   }
 
+  /** GDD-UI-02: what the scene does when a finger goes down on the pause button, on the picture or on a bar beside it. */
+  setPauseTap(tap: () => void): void {
+    this.pauseTap = tap;
+  }
+
   /**
-   * GDD-CTL-03: reads the safe-area insets and lays the buttons out again when they changed. Called every frame. Nothing without touch.
+   * GDD-CTL-03: reads the safe area and the canvas and lays the buttons out again when the screen they are laid out on changed. Called every
+   * frame, so it makes the one read of the page's probe. Nothing without touch. The insets change only with the screen: both are worked out
+   * from the same safe rectangle and canvas.
    */
   updateSafeArea(): void {
     if (!this.enabled) return;
-    const insets = canvasInsets(readSafeRect(), this.scene.game.canvas.getBoundingClientRect());
-    if (sameInsets(insets, this.insets)) return;
-    this.insets = insets;
+    if (sameScreen(touchScreen(readSafeRect(), this.scene.game.canvas.getBoundingClientRect()), this.screen)) return;
     this.relayout();
   }
 
   private relayout(): void {
-    this.buttons = layoutTouchButtons(this.scene.scale.displaySize.width / BASE_WIDTH, this.mode, this.fuego, this.layout, this.insets);
+    const safe = readSafeRect();
+    const canvas = this.scene.game.canvas.getBoundingClientRect();
+    this.screen = touchScreen(safe, canvas);
+    this.origin = { left: canvas.left, top: canvas.top };
+    this.insets = canvasInsets(safe, canvas);
+    this.buttons = layoutTouchButtons(this.screen, this.mode, this.fuego, this.layout);
     this.layouts++;
     this.draw();
   }
 
-  /** The buttons' fill and line styles, each alpha logged for `debug().styleAlphas`. */
-  private fill(color: number, alpha: number): Phaser.GameObjects.Graphics {
-    this.styleAlphas.push(alpha);
-    return this.gfx.fillStyle(color, alpha);
-  }
-
-  private line(width: number, color: number, alpha: number): Phaser.GameObjects.Graphics {
-    this.styleAlphas.push(alpha);
-    return this.gfx.lineStyle(width, color, alpha);
-  }
-
-  /** GDD-CTL-03: an alpha of the look as it was, scaled by the Button opacity step. */
-  private a(base: number): number {
-    return touchAlpha(base, this.opacity);
-  }
-
-  /** Placeholder look: a triangle in a frame, pointing the way the button moves (the poncho motif, GDD-ART-02). */
+  /** The buttons' markup written into the layer, as `buttonsSvg` draws them, and what it says it drew. */
   private draw(): void {
-    this.gfx.clear();
-    this.drawnPressed = [];
-    this.drawnIds = [];
-    this.drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
-    this.styleAlphas = [];
-    for (const b of this.buttons) {
-      // GDD-CTL-03 "In the menus": a menu leaves the move and action buttons out, or the pause button on the title.
-      if (!isDrawn(b.id, this.drawn)) continue;
-      this.drawnIds.push(b.id);
-      // The preview is drawn idle, whatever a finger presses: a tap on a settings row lies in a touch zone. The pause button is drawn
-      // as before, pressed while a finger holds it (the one that paused, still down).
-      const down = this.pressed.has(b.id) && (b.id === 'pause' || this.drawn.controls === 'live');
-      if (down) this.drawnPressed.push(b.id);
-      this.fill(0x1b2036, this.a(down ? 0.7 : 0.45)).fillRect(b.x, b.y, b.w, b.h);
-      const outline = this.a(down ? PRESSED_ALPHA : IDLE_ALPHA);
-      if (down) this.drawnAlphas.pressedOutline = outline;
-      else this.drawnAlphas.idleOutline = outline;
-      this.line(1, 0xfff3dc, outline).strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      const r = b.w * 0.25;
-      this.fill(down ? 0xe8a33d : 0xfff3dc, this.a(down ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
-      if (b.id === 'left') this.gfx.fillTriangle(cx - r, cy, cx + r, cy - r, cx + r, cy + r);
-      else if (b.id === 'right') this.gfx.fillTriangle(cx + r, cy, cx - r, cy - r, cx - r, cy + r);
-      else if (b.id === 'stick') this.drawStick(b);
-      else if (b.id === 'claw') this.drawClawIcon(b, down);
-      else if (b.id === 'fuego') this.drawFuegoIcon(b, down);
-      else if (b.id === 'pause') this.drawPauseIcon(b, down);
-      else this.gfx.fillTriangle(cx, cy - r, cx - r, cy + r, cx + r, cy + r);
-    }
-  }
-
-  /** Placeholder: a groove with the two directions as small triangles and a thumb where the finger steers (in the middle, idle, in the preview). */
-  private drawStick(b: TouchButton): void {
-    const cy = b.y + b.h / 2;
-    const r = b.h * 0.18;
-    // GDD-CTL-03 "In the menus": the preview is drawn idle, so a finger steering the stick moves and lights its thumb only in play.
-    const stick = this.drawn.controls === 'live' ? this.stick : 0;
-    const live = stick !== 0;
-    this.fill(0xfff3dc, this.a(IDLE_ALPHA + 0.1));
-    this.gfx.fillTriangle(b.x + 6, cy, b.x + 6 + r, cy - r, b.x + 6 + r, cy + r);
-    this.gfx.fillTriangle(b.x + b.w - 6, cy, b.x + b.w - 6 - r, cy - r, b.x + b.w - 6 - r, cy + r);
-    const travel = b.w / 2 - b.h * 0.3;
-    const thumbX = b.x + b.w / 2 + stick * travel;
-    this.fill(live ? 0xe8a33d : 0xfff3dc, this.a(live ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
-    this.gfx.fillCircle(thumbX, cy, b.h * 0.3);
-  }
-
-  /** Placeholder: a flame, a drop with a point, in orange. */
-  private drawFuegoIcon(b: TouchButton, down: boolean): void {
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
-    const r = b.w * 0.26;
-    this.fill(down ? 0xfff3dc : 0xe8602d, this.a(down ? PRESSED_ALPHA : IDLE_ALPHA + 0.35));
-    this.gfx.fillCircle(cx, cy + r * 0.3, r * 0.8).fillTriangle(cx - r * 0.7, cy, cx + r * 0.7, cy, cx + r * 0.1, cy - r * 1.4);
-  }
-
-  /** Placeholder: two upright bars, the usual pause sign. */
-  private drawPauseIcon(b: TouchButton, down: boolean): void {
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
-    const h = b.h * 0.44;
-    const w = Math.max(2, Math.round(b.w * 0.12));
-    this.fill(down ? 0xe8a33d : 0xfff3dc, this.a(down ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
-    this.gfx.fillRect(cx - w * 1.5, cy - h / 2, w, h).fillRect(cx + w * 0.5, cy - h / 2, w, h);
-  }
-
-  /** Placeholder: three slanted claw marks, the same as the swipe. */
-  private drawClawIcon(b: TouchButton, down: boolean): void {
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
-    const r = b.w * 0.28;
-    this.line(2, down ? 0xe8a33d : 0xfff3dc, this.a(down ? PRESSED_ALPHA : IDLE_ALPHA + 0.25));
-    for (const dx of [-r * 0.7, 0, r * 0.7]) this.gfx.lineBetween(cx + dx - r * 0.4, cy - r, cx + dx + r * 0.4, cy + r);
+    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, opacity: this.opacity });
+    this.layer.buttons.innerHTML = out.markup;
+    this.drawnIds = out.drawnIds;
+    this.drawnPressed = out.drawnPressed;
+    this.drawnAlphas = out.alphas;
   }
 }

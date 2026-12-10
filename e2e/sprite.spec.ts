@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt } from './helpers';
+import { boot, hideButtons, openGame, pixelsAt } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 /** Waits for Poncho to stand on the floor after the title screen. */
@@ -101,6 +101,7 @@ test('GDD-ART-02 his sprite is drawn on screen', async ({ page }) => {
   await settled(page);
   await page.waitForTimeout(100);
   const s = await api(page, () => window.__PONCHO__!.state());
+  await hideButtons(page); // the phone's round buttons lie over where he starts (GDD-CTL-03): the picture is read without them (L-018)
   const [poncho] = await pixelsAt(page, [{ x: s.x + BLUE_AT.right, y: s.y - BLUE_AT.above }]);
   expect(near(poncho!, BLUE), JSON.stringify(poncho)).toBe(true);
 });

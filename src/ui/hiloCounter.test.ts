@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { HILO_COLOURS, HILO_HUD, hiloColour, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from './hiloCounter';
 import { LIVES_HUD } from './livesLayout';
+import { SIXTEEN, WIDE } from './touchFixtures';
+import { layoutTouchButtons } from './touchLayout';
 
 describe('GDD-UI-01 hilo counter', () => {
   it('reads collected/total', () => {
@@ -12,6 +14,16 @@ describe('GDD-UI-01 hilo counter', () => {
     expect(hiloCounterRight(undefined)).toBe(472);
     expect(hiloCounterRight({ x: 446 })).toBe(440);
     expect(HILO_HUD.top).toBe(8);
+  });
+
+  it('GDD-UI-01 the counter stays on the picture when the pause button sits on the bar', () => {
+    const wide = layoutTouchButtons(WIDE).find((b) => b.id === 'pause')!;
+    const sixteen = layoutTouchButtons(SIXTEEN).find((b) => b.id === 'pause')!;
+    expect(wide.x).toBeCloseTo(490.62, 2); // past the picture's right edge, on the bar
+    expect(sixteen.x).toBeCloseTo(435, 6); // on the picture
+    expect(hiloCounterRight(wide)).toBe(480 - HILO_HUD.margin);
+    expect(hiloCounterRight(sixteen)).toBeCloseTo(429, 6); // 435 - 6
+    expect(hiloCounterRight(undefined)).toBe(480 - HILO_HUD.margin);
   });
 
   it('takes the serape colours in turn: red, yellow, green, blue, pink, then red again', () => {

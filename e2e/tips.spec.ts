@@ -31,6 +31,19 @@ test('GDD-CTL-03 at Low Button opacity the tip outline round the touch buttons k
   expect(touch.highlightAlpha).toBe(1); // the outline is not
 });
 
+test('GDD-CTL-03 the tip outline on the button layer is written again only when it changes', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the desktop draws no touch buttons');
+  await start(page, isMobile);
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move');
+  // Paused, the tip's pulse stands still, so the outline's markup is the same on every frame: the element stays the one drawn first.
+  await api(page, () => window.__PONCHO__!.pause(true));
+  await frames(page, 3);
+  expect(await api(page, () => document.querySelectorAll('svg.touch-buttons [data-layer="tip"] > [data-tip]').length)).toBe(1);
+  await api(page, () => document.querySelector('svg.touch-buttons [data-tip]')!.setAttribute('data-seen', ''));
+  await frames(page, 4);
+  expect(await api(page, () => document.querySelector('svg.touch-buttons [data-tip]')!.hasAttribute('data-seen'))).toBe(true);
+});
+
 test('GDD-UI-05 the first tip shows at the start in the words of the device', async ({ page, isMobile }) => {
   await start(page, isMobile);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);

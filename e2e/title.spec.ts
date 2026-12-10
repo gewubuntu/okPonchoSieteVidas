@@ -169,6 +169,8 @@ test('GDD-UI-02 the jump that starts the level, held, does not jump until presse
 
 test("GDD-UI-02 the tap that starts the level on the Jump button's place does not jump", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  // A 16:9 screen (no bars): Jump's place is on the picture, where a tap starts the level (on the 844 x 390 phone it lies on the bar beside it).
+  await page.setViewportSize({ width: 800, height: 450 });
   await openGame(page);
   await tapButton(page, 'jump');
   await titleHidden(page);

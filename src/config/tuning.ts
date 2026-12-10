@@ -330,6 +330,21 @@ export const TOUCH = {
   vibrateMs: 50,
 } as const;
 
+/** GDD-CTL-03 "The second step": the round buttons, in CSS px from the safe area's edges (Medium size; approved on the screenshots, user, 2026-12-10). */
+export const TOUCH_ROUND = {
+  /** The bottom row's centre line, above the safe area's bottom edge. */
+  rowAbove: 74,
+  /** Diameter and centre's distance from the side's safe edge: the move pair from the move side's edge, the rest from the action side's. */
+  left: { d: 76, from: 58 },
+  right: { d: 76, from: 146 },
+  jump: { d: 92, from: 64 },
+  /** `up`: how much higher than the row's centre line the centre is. */
+  claw: { d: 70, from: 157, up: 8 },
+  fuego: { d: 64, from: 236, up: 10 },
+  /** The pause button: a square of `size`, `side` from the safe area's right edge and `top` below its top edge. */
+  pause: { size: 48, side: 12, top: 10 },
+} as const;
+
 /** GDD-CTL-02: the gamepad's left stick. */
 export const GAMEPAD = {
   /** The share of the stick's push that does nothing (the slide stick's is the same, `TOUCH.stickDeadZone`). */

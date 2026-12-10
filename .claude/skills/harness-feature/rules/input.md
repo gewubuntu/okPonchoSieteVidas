@@ -19,3 +19,4 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 - A new tap target on screen (a menu row, a button) is checked against the area each touch control reads, not only the box it draws: the move control and Jump, Claw and Fuego read touch zones that cover the lower two thirds of the screen and the bars beside the picture (GDD-CTL-03, "Touch zones"), not their boxes.
 - List which controls read a finger there and plan a held-touch playtest (CDP, several frames) on the overlap.
+- A tap target or button that moves off the canvas (onto the bars beside the picture) is read only by listeners on the window, not by Phaser's `this.input`, which sees the canvas alone: list every reader of a tap at its place with the element it listens on, and plan a playtest that taps it there (L-131).
