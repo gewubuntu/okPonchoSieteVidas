@@ -26,6 +26,10 @@ export const GLIDE_OFF_TESTS: ReadonlyMap<string, string> = new Map([
     'holds jump 30 steps for a hop onto the piñata; with the glide he has not taken the chile by then',
   ],
   [
+    'GDD-WLD-08 playing 1-2 > GDD-PWR-04 1-2 with no abilities, a claw to the left from the veladora ledge opens the special piñata and a held jump to the left takes the Chile Fantasma',
+    'holds jump to the left to take the pepper with no abilities; with the glide he floats past it and has not taken it',
+  ],
+  [
     'GDD-WLD-09 playing 1-3 > GDD-WLD-09 1-3 in Taco a claw from the right end of the 2-tile wall opens the piñata, and a hop onto it takes the chile',
     'holds jump 30 steps for a hop onto the piñata; with the glide he has not taken the chile by then',
   ],
