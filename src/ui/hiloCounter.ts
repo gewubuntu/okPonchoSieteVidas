@@ -38,6 +38,6 @@ export const hiloStroke = (px: number): number => 2 * px;
 
 /**
  * Where the counter's text object goes (its origin is its top right) so that its glyphs' right edge is at `right` and their top at
- * `HILO_HUD.top`, drawn with a stroke `stroke` px thick: Phaser pads the text's box by the stroke, half of it on each side of the glyphs.
+ * `HILO_HUD.top` plus the safe area's top inset `top`, drawn with a stroke `stroke` px thick: Phaser pads the text's box by the stroke, half of it on each side of the glyphs.
  */
-export const hiloTextPlace = (right: number, stroke: number): { x: number; y: number } => ({ x: right + stroke / 2, y: HILO_HUD.top - stroke / 2 });
+export const hiloTextPlace = (right: number, stroke: number, top = 0): { x: number; y: number } => ({ x: right + stroke / 2, y: HILO_HUD.top + top - stroke / 2 });

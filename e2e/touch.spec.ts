@@ -251,6 +251,8 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
   // A 40 px inset on the left moves the pair in by 40 CSS px, and nothing on the right.
   await page.waitForFunction(() => window.__PONCHO__!.touch().insets.left === 24);
   await waitCentres(page, { left: [98, 376], right: [186, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
+  // GDD-UI-01: the first life triangle's apex moves in by the left inset too (8 + 5 = 13 without one).
+  await page.waitForFunction(() => window.__PONCHO__!.hudOutlines().length > 0 && Math.abs(window.__PONCHO__!.hudOutlines()[0]!.points[0]! - (13 + 24)) < 2);
 
   await insetsTo(cdp, { right: 40 });
   // L-033: from the first frame the moved buttons show, the hilo counter already ends 6 px left of the moved pause button (GDD-UI-01).
@@ -272,6 +274,8 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
 
   await insetsTo(cdp, { top: 30 }); // 18 game px
   await waitCentres(page, { pause: [764, 64], jump: [736, 376] });
+  // GDD-UI-01: the hilo counter's top moves down by the top inset on that frame, its right edge unchanged.
+  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.hudHilos().top - (8 + 18)) < 0.5);
   const pause = await buttonAt(page, 'pause');
   await page.touchscreen.tap(pause.x, pause.y);
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
