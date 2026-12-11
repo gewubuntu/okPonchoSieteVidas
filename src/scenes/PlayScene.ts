@@ -2946,7 +2946,7 @@ export class PlayScene extends Phaser.Scene {
     // and the chile in his paw (chileHeld). Nothing in Base.
     this.hudPower = this.run.power;
     this.hudPowerImage.setVisible(this.run.power !== 'base').setFrame(itemFrame('held', this.run.power === 'fuego' ? 'chileHeld' : 'tacoFood'));
-    const inset = this.touch.safeInsets();
+    const inset = this.touch?.safeInsets() ?? { left: 0, top: 0 }; // the first drawing runs before the touch controls exist
     this.hudInset = { left: inset.left, top: inset.top };
     this.hudPowerImage.setPosition(inset.left + LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 6, inset.top + LIVES_HUD.top + 5);
     // GDD-WLD-05, GDD-UI-01: one small skeleton key sprite per key Poncho carries, after the power-up icon.
