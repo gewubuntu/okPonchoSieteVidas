@@ -197,7 +197,7 @@ import {
   spikeFrame,
   veladoraFrame,
 } from '../ui/propPose';
-import { drawnLife, layoutLives, LIVES_HUD, type TrianglePoints } from '../ui/livesLayout';
+import { drawnLife, layoutLives, LIVES_HUD, NO_HUD_INSET, type HudInset, type TrianglePoints } from '../ui/livesLayout';
 import { gamePoint } from '../ui/gamePoint';
 import { ITEM_FRAMES } from '../ui/ponchoFrames';
 import { ITEM_LOOKS, ITEM_SHEETS, itemFrame, ponchoFrame, ponchoLookAt, type FxLook, type HeldLook, type ItemLook, type ItemSheet, type PonchoLook, type SwipeLook } from '../ui/ponchoLooks';
@@ -993,6 +993,8 @@ export class PlayScene extends Phaser.Scene {
   private hiloText!: Phaser.GameObjects.Text;
   private hiloIcon!: Phaser.GameObjects.Image;
   private hiloHudKey = '';
+  /** GDD-UI-01: the safe-area insets the lives HUD was last drawn with. */
+  private hudInset: HudInset = NO_HUD_INSET;
   private hiloIconX = 0;
   private tacosPainted = 0;
   /** GDD-WLD-05: one sprite per spike and per spring in the level. */
@@ -2718,9 +2720,11 @@ export class PlayScene extends Phaser.Scene {
     const g = this.bossBarGfx.clear();
     this.bossPipsPainted = 0;
     this.bossOutlinesPainted = 0;
+    const top = this.touch.safeInsets().top;
+    this.bossName.setY(BOSS_BAR.nameY + top);
     const bar = bossBar(this.level, this.run);
     if (!bar) return;
-    bossPipBoxes(bar.pips).forEach((p, i) => {
+    bossPipBoxes(bar.pips, top).forEach((p, i) => {
       const filled = i < bar.left;
       if (filled) {
         g.fillStyle(0xb94842, 1).fillRect(p.x, p.y, p.w, p.h);
@@ -2781,14 +2785,16 @@ export class PlayScene extends Phaser.Scene {
     const pause = this.touch.debug().buttons.find((b) => b.id === 'pause');
     const text = hiloCounterText(hilosCollected(this.run.hilosTaken), this.level.hilos?.length ?? 0);
     const right = hiloCounterRight(pause);
-    if (`${text}|${right}` === this.hiloHudKey) return;
-    this.hiloHudKey = `${text}|${right}`;
+    const top = this.touch.safeInsets().top;
+    const key = `${text}|${right}|${top}`;
+    if (key === this.hiloHudKey) return;
+    this.hiloHudKey = key;
     // GDD-UI-01: the text's box is padded by its stroke, so it is placed and measured so that the glyphs keep their place.
     const stroke = this.hiloText.style.strokeThickness;
-    const place = hiloTextPlace(right, stroke);
+    const place = hiloTextPlace(right, stroke, top);
     this.hiloText.setText(text).setPosition(place.x, place.y);
     this.hiloIconX = right - (this.hiloText.width - stroke) - HILO_HUD.iconGap - HILO_HUD.iconSize / 2;
-    this.hiloIcon.setPosition(this.hiloIconX, HILO_HUD.top + (this.hiloText.height - stroke) / 2);
+    this.hiloIcon.setPosition(this.hiloIconX, HILO_HUD.top + top + (this.hiloText.height - stroke) / 2);
   }
 
   /**
@@ -2940,20 +2946,22 @@ export class PlayScene extends Phaser.Scene {
     // and the chile in his paw (chileHeld). Nothing in Base.
     this.hudPower = this.run.power;
     this.hudPowerImage.setVisible(this.run.power !== 'base').setFrame(itemFrame('held', this.run.power === 'fuego' ? 'chileHeld' : 'tacoFood'));
-    this.hudPowerImage.setPosition(LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 6, LIVES_HUD.top + 5);
+    const inset = this.touch?.safeInsets() ?? { left: 0, top: 0 }; // the first drawing runs before the touch controls exist
+    this.hudInset = { left: inset.left, top: inset.top };
+    this.hudPowerImage.setPosition(inset.left + LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 6, inset.top + LIVES_HUD.top + 5);
     // GDD-WLD-05, GDD-UI-01: one small skeleton key sprite per key Poncho carries, after the power-up icon.
     this.hudKeyCount = this.run.keysHeld;
     while (this.hudKeyImages.length < this.run.keysHeld) {
       this.hudKeyImages.push(this.add.image(0, 0, 'props-key', keyHudFrame()).setScrollFactor(0).setDepth(10).setScale(1 / ART_SCALE));
     }
     this.hudKeyImages.forEach((img, i) => {
-      img.setPosition(LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 34 + i * 9, LIVES_HUD.top + 5).setVisible(i < this.run.keysHeld);
+      img.setPosition(inset.left + LIVES_HUD.left + 7 * (LIVES_HUD.width + LIVES_HUD.gap) + 34 + i * 9, inset.top + LIVES_HUD.top + 5).setVisible(i < this.run.keysHeld);
     });
     // GDD-LIFE-04: with one life left, its triangle pulses, counted from the step the lives dropped to one.
     this.pulseStart = updatePulseStart(this.pulseStart, this.run.lives.lives, this.ticks);
     this.pulseDrawn = lastLifePulse(this.run.lives.lives, this.ticks - (this.pulseStart ?? 0));
     this.outlinesDrawn = [];
-    layoutLives(this.run.lives.lives).forEach((triangle, index) => {
+    layoutLives(this.run.lives.lives, undefined, this.hudInset).forEach((triangle, index) => {
       const { points, outline } = drawnLife(triangle, index === 0 ? this.pulseDrawn : null);
       const [x1, y1, x2, y2, x3, y3] = points;
       const { filled } = triangle;
@@ -3439,7 +3447,7 @@ export class PlayScene extends Phaser.Scene {
     // A latched tap is spent once a step has used it; if the frame ran no step it waits for the next one.
     if (stepped) this.consumeLatches();
     // Redraw when the lives change, and on every step while a triangle is cracking.
-    if (this.run.lives.lives !== this.drawnLives || this.cracks.length > 0 || this.pulseDrawn !== null || this.run.power !== this.hudPower || this.run.keysHeld !== this.hudKeyCount) this.drawHud();
+    if (this.run.lives.lives !== this.drawnLives || this.cracks.length > 0 || this.pulseDrawn !== null || this.run.power !== this.hudPower || this.run.keysHeld !== this.hudKeyCount || this.touch.safeInsets().left !== this.hudInset.left || this.touch.safeInsets().top !== this.hudInset.top) this.drawHud();
     this.drawDoorsAndKeys();
     this.drawTacos();
     this.drawHilos();

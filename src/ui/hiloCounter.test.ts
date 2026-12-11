@@ -43,4 +43,10 @@ describe('GDD-UI-01 hilo counter', () => {
     expect(hiloTextPlace(hiloCounterRight({ x: 446 }), hiloStroke(1))).toEqual({ x: 441, y: 7 });
     expect(hiloTextPlace(472, 0)).toEqual({ x: 472, y: 8 });
   });
+
+  it('GDD-UI-01 the text goes down by the top inset, and with none stays where it was', () => {
+    expect(hiloTextPlace(440, 2)).toEqual(hiloTextPlace(440, 2, 0));
+    expect(hiloTextPlace(440, 2, 18).y).toBe(hiloTextPlace(440, 2).y + 18);
+    expect(hiloTextPlace(440, 2, 18).x).toBe(hiloTextPlace(440, 2).x);
+  });
 });
