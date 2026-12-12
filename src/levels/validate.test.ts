@@ -1311,6 +1311,13 @@ describe('GDD-ENM-04 a cacomixtle cart in the round buttons\' band', () => {
     expect(tallH([...strip(30, 43, 4)], 40)).toEqual([onBand('cacomixtle at 784,32', 19.5, 'pause', 36, 64)]);
   });
 
+  it('GDD-ENM-04 phone buttons: a cart top at 44 passes the pause button\'s line, 43 is 0.5 px above it', () => {
+    // As above, the camera clamped at 0. The rail's ground at 60: the box at 44 to 60, under the line 43.5, no problem. At 59 it is 43 to 59:
+    // 43.5 - 43 = 0.5 px above.
+    expect(tallH([...strip(30, 43, 4)], 60)).toEqual([]);
+    expect(tallH([...strip(30, 43, 4)], 59)).toEqual([onBand('cacomixtle at 784,51', 0.5, 'pause', 36, 64)]);
+  });
+
   it('GDD-ENM-04 phone buttons: piñata, door and fragile wall tops are ground, a spring is not', () => {
     // A tile in column 36 at row 27 (top y = 432), 40 px over the cart's floor (472): the camera at 270, the cart's bottom at 210, its box 194
     // to 210: 30 px below the line. A spring there throws him, so he never stands on it.

@@ -512,11 +512,12 @@ describe('GDD-CTL-03 overlapsBox', () => {
 });
 
 /**
- * The boxes the level validator checks (GDD-ENM-04): the old layout's tests, as they were, against `legacyTouchButtons`. Its buttons are
+ * The square buttons before 0.14.13 (GDD-CTL-03), which the level validator checked until 0.14.15 and the claim, zone and finger tests
+ * still use as a fixture: the old layout's tests, as they were, against `legacyTouchButtons`. Its buttons are
  * squares, so `claimFinger` and `pressedButtons` treat them as the boxes they were. The safe-area insets are not an argument of it, so the
  * tests of the insets went with them.
  */
-describe('GDD-ENM-04 legacyTouchButtons, the boxes the level validator checks', () => {
+describe('GDD-ENM-04 legacyTouchButtons, the square buttons kept as a fixture', () => {
   it('GDD-ENM-04 every legacy button is a square', () => {
     for (const mode of MODES) for (const layout of LAYOUTS) for (const b of legacyTouchButtons(PHONE, mode, true, layout)) expect(b.shape, `${mode} ${layout} ${b.id}`).toBe('square');
   });
