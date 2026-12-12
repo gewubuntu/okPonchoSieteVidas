@@ -982,9 +982,10 @@ export const STOMP = { bounce: 260, boostBounce: 410, tolerance: 4 } as const;
 
 /**
  * GDD-TEC-04: what the level validator checks. GDD-WLD-03: a level is `minScreens` to `maxScreens` (for its world: 6 in Worlds 0 and 1, 8 from
- * World 2 on, user, 2026-11-04) screens of BASE_WIDTH wide, has 3 ofrendas,
+ * World 2 on, user, 2026-11-04, World 4 too) screens of BASE_WIDTH wide, has 3 ofrendas,
  * and its gaps never exceed `maxGapTiles` for its world (Worlds 1 and 2 have a limit so far, World 2 a tile more, and the tutorial 0-1, outside the seven worlds, follows World 1: GDD-WLD-01). GDD-ENM-01: no enemy starts
- * closer than 3 tiles to a respawn. GDD-WLD-03: World 3's gaps follow `world3Gap` instead: `base` tiles plus `perDropTile` for each tile the
+ * closer than 3 tiles to a respawn. GDD-WLD-03: World 3's gaps follow `world3Gap` instead, World 3's gap rule, which World 4's levels follow
+ * too (Proposed): `base` tiles plus `perDropTile` for each tile the
  * right bank lies below the left, counting at most `maxDropTiles`; `byRise` with the right bank 1, 2 or 3 tiles higher, and no higher rise
  * over a pit; `perMissingRoofTile` off for each tile of headroom over the left bank under `roofTiles`, never under 1, and a headroom under
  * `minHeadroomLevel` not allowed where the gap does not drop.
@@ -994,7 +995,7 @@ export const LEVEL_RULES = {
   // GDD-WLD-03: 17 to 51 rows tall (one to three screens); a boss level is one screen tall, 17 rows.
   minRows: 17,
   maxRows: 51,
-  maxScreens: { 0: 6, 1: 6, 2: 8, 3: 8 } as Readonly<Record<number, number>>,
+  maxScreens: { 0: 6, 1: 6, 2: 8, 3: 8, 4: 8 } as Readonly<Record<number, number>>,
   ofrendas: 3,
   maxGapTiles: { 0: 3, 1: 3, 2: 4 } as Readonly<Record<number, number>>,
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
@@ -1200,4 +1201,44 @@ export const SIERRA_CUMBRES = {
     { x: 148, y: 96 },
   ],
   footColour: 0x5b7067,
+} as const;
+
+/**
+ * GDD-ART-06: World 4's (Selva) backdrop and decor for 4-1 Las Ruinas, from `scripts/art/selva.mjs`, put together as World 3's: the clouds
+ * scroll at `cloudFactor` of the camera's scroll, the far ruins at `farFactor` and the jade forest and dark ruins of the middle distance at
+ * `midFactor`. The sky's dusky rose, amber and apricot bands are flat colours (`skyBands`), the first two ending `skyEnds` art px from the
+ * top (y 60 and 110) with a dither strip of `stripArt` px; the last is the camera's background. The low sun is an image (`sun.png`) fixed
+ * with the sky, `half` game px either side of its centre at (`x`, `y`), on the left where the light comes from. Each of the three thin
+ * streaks of cloud is an image at `clouds` (game px), on the sky's top band, clear of the lives and the hilo counter. The far band is
+ * `farBandArt` art px tall from game y `farTop`, with the flat foot in `footColour` (abyss) below it; the mid band is `midBandArt` art
+ * px tall from `midTop` (down to the floor's top at 224). `decor` is the ruins' seven kinds (chicozapote, palma, platanillo, helecho,
+ * sillar caído, costilla de Adán, cascajo), their size in game px.
+ */
+export const SELVA = {
+  cloudFactor: 0.1,
+  farFactor: 0.3,
+  midFactor: 0.5,
+  skyBands: [0x936069, 0xde8448, 0xfccc90],
+  skyEnds: [240, 440],
+  stripArt: 2,
+  sun: { x: 80, y: 90, half: 13 },
+  clouds: [
+    { x: 144, y: 28 },
+    { x: 243, y: 48 },
+    { x: 310, y: 20 },
+  ],
+  farTop: 84,
+  farBandArt: 464,
+  midTop: 92,
+  midBandArt: 528,
+  footColour: 0x182427,
+  decor: [
+    { name: 'chicozapote', w: 16, h: 40 },
+    { name: 'palma', w: 16, h: 30 },
+    { name: 'platanillo', w: 12, h: 22 },
+    { name: 'helecho', w: 16, h: 11 },
+    { name: 'sillar', w: 16, h: 8 },
+    { name: 'costilla', w: 14, h: 16 },
+    { name: 'cascajo', w: 12, h: 6 },
+  ],
 } as const;

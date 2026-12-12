@@ -14,7 +14,7 @@ import { decorInView, tileInView, tilesInView, type TileView } from './view';
 
 /** What the debug hooks read of the drawn scenery (`PonchoDebug.backdrop`, `backdropLayout`, `groundFrame`, `plants`, `scenery`). */
 export interface Scenery {
-  /** Loads the images of this world (in World 3, of this place) only, under keys of their own. */
+  /** Loads the images of this world (in Worlds 3 and 4, of this place) only, under keys of their own. */
   preload(load: Phaser.Loader.LoaderPlugin): void;
   /**
    * Draws the backdrop, the decor and the ground tiles of `level`, under everything else in the level, and its rock back walls (GDD-WLD-17,
@@ -41,7 +41,8 @@ export interface Scenery {
   backdropLayout(): { sunX: number | null; sunY: number | null; mountainsY: number; footY: number; desertY: number };
   /**
    * The art set chosen, the texture key of the drawn mid band (`mercado:plaza` in World 2's arena, `sierra:mid-mina` in the mine,
-   * `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in World 3 only, the level's place (`barranca`, `mina`, `cumbres` or `casa`).
+   * `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in Worlds 3 and 4 only, the level's place (`barranca`,
+   * `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4).
    */
   drawn(): { set: ArtSet; midKey: string; place?: Place };
   /** The ground sheet's frame drawn at tile (tx, ty), or null where no ground image is, whether the image is shown or not. */
@@ -57,8 +58,8 @@ export interface Scenery {
 }
 
 /**
- * GDD-ART-06: the scenery of a level of `world`; in a boss level (`bossLevel`) World 2's mid band is the plaza; in World 3 the level's
- * `place` (the canyon when it names none) chooses the backdrop, the ground sheet and the decor sheet.
+ * GDD-ART-06: the scenery of a level of `world`; in a boss level (`bossLevel`) World 2's mid band is the plaza; in Worlds 3 and 4 the
+ * level's `place` (the canyon or the ruins when it names none) chooses the backdrop, the ground sheet and the decor sheet.
  */
 export const sceneryFor = (world: number, bossLevel: boolean, place?: Place): Scenery => new BandScenery(artSetFor(world), placeFor(world, place), bossLevel);
 
@@ -112,7 +113,7 @@ class BandScenery implements Scenery {
 
   preload(load: Phaser.Loader.LoaderPlugin): void {
     // The sky's dither strips, the sun, a picture of each cloud, the far band and the ground sheet, 28 frames of one tile (TILE * ART_SCALE)
-    // each (GDD-MOV-09), the mine's 35 (`groundFrameFor`).
+    // each (GDD-MOV-09), the mine's 35, the Selva's 46 (`groundFrameFor`).
     load.spritesheet(this.key('sky-strips'), this.files.skyStrips, { frameWidth: BASE_WIDTH * ART_SCALE, frameHeight: this.look.stripArt });
     if (this.files.sun !== null) load.image(this.key('sun'), this.files.sun);
     this.files.clouds.forEach((png, i) => load.image(this.key(`cloud-${i}`), png));

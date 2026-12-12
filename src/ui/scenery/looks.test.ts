@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BACKDROP, BACKDROP_ART, PLANTS, SIERRA, SIERRA_MINA, TILE } from '../../config/tuning';
 import { LEVELS } from '../../levels';
 import { cameraLimits } from '../camera';
-import { artSetFor, imageKey, lookFor, LOOKS, midImage, placeFor, riseShift, textureKey, VERTICAL_FACTOR, type BackdropLayer } from './looks';
+import { artSetFor, imageKey, lookFor, LOOKS, midImage, placeFor, riseShift, textureKey, VERTICAL_FACTOR, WORLD_PLACES, type BackdropLayer } from './looks';
 
 /** A PNG's width and height in art px, read from its header. */
 const pngSize = (set: string, file: string): [number, number] => {
@@ -12,9 +12,9 @@ const pngSize = (set: string, file: string): [number, number] => {
 };
 
 describe('GDD-ART-06 a look per world', () => {
-  it('GDD-ART-06 World 3 is drawn in the Sierra look, Worlds 0 and 1 in the desert, World 2 in the Mercado', () => {
-    // Worlds 4 to 7 are not drawn yet: the desert.
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map(artSetFor)).toEqual(['desierto', 'desierto', 'mercado', 'sierra', 'desierto', 'desierto', 'desierto', 'desierto']);
+  it('GDD-ART-06 World 4 is drawn in the Selva, World 3 in the Sierra, World 2 in the Mercado, Worlds 0 and 1 in the desert', () => {
+    // Worlds 5 to 7 are not drawn yet: the desert.
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(artSetFor)).toEqual(['desierto', 'desierto', 'mercado', 'sierra', 'selva', 'desierto', 'desierto', 'desierto']);
   });
 
   it('GDD-ART-06 artset of every level: World 2 levels the Mercado, World 3 labs the Sierra, the rest (the World 1 test levels too) the desert', () => {
@@ -41,6 +41,7 @@ describe('GDD-ART-06 a look per world', () => {
       'lab-3m': 'sierra',
       'lab-3a': 'sierra',
       'lab-3k': 'sierra',
+      'lab-4r': 'selva',
     });
   });
 
@@ -135,6 +136,50 @@ describe('GDD-ART-06 a look per world', () => {
     expect(Math.max(...s.decor.map((d) => d.h))).toBe(40);
   });
 
+  it('GDD-ART-06 selva look: a dusky rose, amber and apricot sky in three bands, a low sun on the left, the shares of World 1, the foot the abyss', () => {
+    const s = LOOKS.selva;
+    expect([s.cloudFactor, s.farFactor, s.midFactor]).toEqual([0.1, 0.3, 0.5]);
+    // #936069 from y 0 to 60, #DE8448 to 110, #FCCC90 below (240 and 440 art px).
+    expect(s.skyBands).toEqual([0x936069, 0xde8448, 0xfccc90]);
+    expect(s.skyEnds).toEqual([240, 440]);
+    expect(s.stripArt).toBe(2);
+    expect(s.sun).toEqual({ x: 80, y: 90, half: 13 });
+    expect(s.footColour).toBe(0x182427);
+    // The far band from y 84 to 200, the mid band from 92 to the floor's top at 224.
+    expect([s.farTop, s.farTop + s.farBandArt / 4]).toEqual([84, 200]);
+    expect([s.midTop, s.midTop + s.midBandArt / 4]).toEqual([92, 224]);
+    // Chicozapote 16 x 40, palma 16 x 30, platanillo 12 x 22, helecho 16 x 11, sillar 16 x 8, costilla 14 x 16, cascajo 12 x 6.
+    expect(s.decor.map((d) => [d.w, d.h])).toEqual([[16, 40], [16, 30], [12, 22], [16, 11], [16, 8], [14, 16], [12, 6]]);
+    expect(s.clouds).toEqual([{ x: 144, y: 28 }, { x: 243, y: 48 }, { x: 310, y: 20 }]);
+  });
+
+  it('GDD-ART-06 selva clouds: three streaks between y 20 and 58, clear of the lives and the hilo counter', () => {
+    const sizes = [0, 1, 2].map((i) => pngSize('selva', `cloud-${i}.png`).map((n) => n / 4));
+    expect(LOOKS.selva.clouds).toHaveLength(3);
+    LOOKS.selva.clouds.forEach(({ x, y }, i) => {
+      const [w, h] = sizes[i]!;
+      expect(y, `cloud ${i}`).toBeGreaterThanOrEqual(20);
+      expect(y + h!, `cloud ${i}`).toBeLessThanOrEqual(58);
+      expect(x, `cloud ${i}`).toBeGreaterThan(100);
+      expect(x + w!, `cloud ${i}`).toBeLessThan(400);
+    });
+  });
+
+  it('GDD-ART-06 selva files are the sizes the scene loads', () => {
+    const s = LOOKS.selva;
+    expect(pngSize('selva', 'sky-strips.png')).toEqual([1920, s.stripArt * s.skyEnds.length]);
+    expect(pngSize('selva', 'sky-strips.png')).toEqual([1920, 4]);
+    expect(pngSize('selva', 'far-ruinas.png')).toEqual([1920, s.farBandArt]);
+    expect(pngSize('selva', 'mid-ruinas.png')).toEqual([1920, s.midBandArt]);
+    // The shared layout's 28 frames and the ruins' 18 after them (`ruinasGroundFrame`).
+    expect(pngSize('selva', 'ground.png')).toEqual([46 * 64, 64]);
+    expect(pngSize('selva', 'decor.png')).toEqual([7 * 16 * 4, 40 * 4]);
+    expect(pngSize('selva', 'sun.png')).toEqual([s.sun!.half * 2 * 4, s.sun!.half * 2 * 4]);
+    expect(pngSize('selva', 'sun.png')).toEqual([104, 104]);
+    expect(Math.max(...s.decor.map((d) => d.w))).toBe(16);
+    expect(Math.max(...s.decor.map((d) => d.h))).toBe(40);
+  });
+
   it('GDD-ART-06 mercado files are the sizes the scene loads', () => {
     const m = LOOKS.mercado;
     expect(pngSize('mercado', 'sky-strips.png')).toEqual([1920, m.stripArt * m.skyEnds.length]);
@@ -149,12 +194,24 @@ describe('GDD-ART-06 a look per world', () => {
   });
 });
 
-describe('GDD-ART-06 a World 3 level chooses its place', () => {
-  it('GDD-ART-06 place of every World 3 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, none outside World 3', () => {
+describe('GDD-ART-06 a World 3 or World 4 level chooses its place', () => {
+  it('GDD-ART-06 place of every World 3 and World 4 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, World 4\'s lab lab-4r the ruinas, none outside Worlds 3 and 4', () => {
     const places = Object.fromEntries(LEVELS.map((e) => [e.id, placeFor(e.world, e.place)]));
-    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina' });
-    // Left out, a World 3 level's place is the barranca; outside World 3 there is none, whatever is asked.
+    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina', 'lab-4r': 'ruinas' });
+    // Each world's places, its first the one a level gets when it names none.
+    expect(WORLD_PLACES).toEqual({ 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'] });
+    // Left out, a World 3 level's place is the barranca and a World 4 level's the ruinas; outside Worlds 3 and 4 there is none, whatever is asked.
     expect([placeFor(3), placeFor(3, 'mina'), placeFor(3, 'casa'), placeFor(3, 'cumbres'), placeFor(2), placeFor(2, 'mina'), placeFor(2, 'casa'), placeFor(2, 'cumbres'), placeFor(1, 'barranca')]).toEqual(['barranca', 'mina', 'casa', 'cumbres', null, null, null, null, null]);
+    expect([placeFor(4), placeFor(4, 'ruinas'), placeFor(5)]).toEqual(['ruinas', 'ruinas', null]);
+  });
+
+  it('GDD-ART-06 the ruins look is the Selva look, with the set\'s own texture keys', () => {
+    expect(lookFor('selva', 'ruinas')).toBe(LOOKS.selva);
+    expect(imageKey('selva', 'ruinas', 'far')).toBe('selva:far');
+    expect(imageKey('selva', 'ruinas', 'ground')).toBe('selva:ground');
+    // The Sierra's canyon keeps its own.
+    expect(imageKey('sierra', 'barranca', 'far')).toBe('sierra:far');
+    expect(imageKey('selva', 'ruinas', 'far')).not.toBe(imageKey('sierra', 'barranca', 'far'));
   });
 
   it('GDD-ART-06 the canyon look is the Sierra look, every other set keeps its own', () => {

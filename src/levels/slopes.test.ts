@@ -140,11 +140,11 @@ describe('GDD-MOV-09 the slopes level', () => {
     expect(Math.max(...xs)).toBeCloseTo(472, 9);
   });
 
-  it('GDD-MOV-09 the levels with sand slopes are 1-2, 1-3, 3-2, 3-3, the slopes level and three of World 3\'s labs; the sandbox has none', () => {
+  it('GDD-MOV-09 the levels with sand slopes are 1-2, 1-3, 3-2, 3-3, the slopes level, three of World 3\'s labs and World 4\'s lab; the sandbox has none', () => {
     const sloped = LEVELS.filter(({ level: { world } }) => {
       for (let ty = 0; ty < world.height; ty++) for (let tx = 0; tx < world.width; tx++) if (world.slopeAt(tx, ty) !== null) return true;
       return false;
     }).map((e) => e.id);
-    expect(sloped).toEqual(['1-2', '1-3', '3-2', '3-3', 'slopes', 'lab-3m', 'lab-3a', 'lab-3k']);
+    expect(sloped).toEqual(['1-2', '1-3', '3-2', '3-3', 'slopes', 'lab-3m', 'lab-3a', 'lab-3k', 'lab-4r']);
   });
 });

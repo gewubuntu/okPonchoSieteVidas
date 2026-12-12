@@ -57,9 +57,18 @@ export function pinataFrame(open: boolean, special: boolean, clock: number, inde
   return base + phase;
 }
 
-/** GDD-WLD-03, GDD-ART-06: 3-frame pennant/decoration cycle per world art set (`desierto`, `mercado`, `sierra`) on the exit portal. */
+/**
+ * GDD-WLD-03: the index of a set's exit and spike frames: its place in `EXIT_WORLDS`, or 0, the desert's, for a set with none of its own
+ * ("any unimplemented world" draws the desert's).
+ */
+const exitWorld = (set: ArtSet): number => Math.max(0, EXIT_WORLDS.indexOf(set));
+
+/**
+ * GDD-WLD-03, GDD-ART-06: 3-frame pennant/decoration cycle per world art set (`desierto`, `mercado`, `sierra`) on the exit portal; a set
+ * with no exit of its own cycles the desert's (`exitWorld`).
+ */
 export function exitFrame(set: ArtSet, clock: number): number {
-  const worldIndex = EXIT_WORLDS.indexOf(set);
+  const worldIndex = exitWorld(set);
   return worldIndex * PROPS_ART.exit.phases + (Math.floor(clock / PROPS_ART.exit.phaseSteps) % PROPS_ART.exit.phases);
 }
 
@@ -73,9 +82,9 @@ export const KEY_LOOKS = ['key0', 'key1', 'key2'] as const;
 export const FRAGILE_LOOKS = ['fragile0'] as const;
 export const CRUMBLE_LOOKS = ['rest', 'flash'] as const;
 
-/** GDD-WLD-05, GDD-ART-06: world-adapted spike frame (`desierto`, `mercado`, `sierra`). */
+/** GDD-WLD-05, GDD-ART-06: world-adapted spike frame (`desierto`, `mercado`, `sierra`); a set with no spikes of its own draws the desert's (`exitWorld`). */
 export function spikeFrame(set: ArtSet): number {
-  return SPIKE_WORLDS.indexOf(set);
+  return exitWorld(set);
 }
 
 /** GDD-WLD-05: left cap (0), tiling middle (1), and right cap (2) for moving platforms. */

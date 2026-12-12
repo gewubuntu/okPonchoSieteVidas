@@ -10,6 +10,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - Every such drive asserts the lives and where he ends, not only the thing it was written for (a stomp, a pickup), and sweeps the take-offs a player can use (the whole stretch before a lip, 0.2 tile apart, from a standstill and at a run), not one or three; the plan words the sweep, never a list of columns.
 - A claim about something he stands on or rides (a lift, a cart's floor, a platform) sweeps where he can stand on it, its ends and middle, and 1 px apart across each seam it shares with other ground, never one place on it (L-075).
 - Against an enemy the stretch runs past where it meets him, not a fixed number of tiles from where it wakes, and each answer the plan's family names is swept, not only the first (L-014).
+- A plan that names a level's data file (`src/levels/level1-2.ts`, a lab, the sandbox, the slopes level) lists under a `## Driven` heading each claim it makes about that level (where he walks, passes under, reaches or lands, what a path costs), each with the test that drives it with `startRun` and `stepRun` on the real level, the lives and where he ends asserted; or "none" when it makes no such claim. A feature's name ("a lintel to walk under", "a doorway") is such a claim. The implementer-launch hook denies a plan without it (`scripts/hooks/before-implementer.mjs`; L-014, recurrence 9: lab-4r's doorway, planned to be walked through, was a cell no walk passed).
 
 ## Run time (L-090, L-079)
 

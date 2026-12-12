@@ -4,7 +4,7 @@ import { LEVEL_0_1 } from '../levels/level0-1';
 import { LAB_3M_FLOOR_ROW, LAB_3M_LEVEL, LAB_3M_LOW_ROOF } from '../levels/lab3m';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { parseTiles, type SlopeChar, type TileGrid } from '../sim/tilemap';
-import { groundFrame, groundFrameFor, mineGroundFrame, mineTileKind, type MineTile } from './groundTiles';
+import { EARTH_FRAME, groundFrame, groundFrameFor, mineGroundFrame, mineTileKind, ruinasGroundFrame, ruinasTileKind, TOP_FRAME, version, type MineTile, type RuinasTile } from './groundTiles';
 import { placeFor } from './scenery/looks';
 
 // GDD-ART-06: a solid tile with nothing solid above it (or in row 0) is a top tile, frames 0 and 1; any other is an earth tile, frames 2 and 3.
@@ -176,13 +176,13 @@ describe('GDD-ART-06 mine ground tiles', () => {
     for (const t of tiles) if (t.kind === 'rock') expect([2, 34], `${t.tx},${t.ty}`).toContain(t.frame);
   });
 
-  it('GDD-ART-06 mine rule only in the mine and the shed: every other level keeps groundFrame and asks for no frame past the 28', () => {
+  it('GDD-ART-06 mine rule only in the mine and the shed: every other level but the ruins keeps groundFrame and asks for no frame past the 28', () => {
     let canyon = 0;
     let peaks = 0;
     for (const entry of LEVELS) {
       const place = placeFor(entry.world, entry.place);
-      // The shed's floor is the mine's (the casa ground test).
-      if (place === 'mina' || place === 'casa') continue;
+      // The shed's floor is the mine's (the casa ground test); the ruins take their own rule (the ruins rule in every ruins level).
+      if (place === 'mina' || place === 'casa' || place === 'ruinas') continue;
       const { world } = entry.level;
       for (let ty = 0; ty < world.height; ty++) {
         for (let tx = 0; tx < world.width; tx++) {
@@ -216,5 +216,132 @@ describe('GDD-ART-06 mine ground tiles', () => {
     // sheets; the rule shows under it: tile (0, 15) is deep rock in the shed, frame 31, and the canyon's rock tile, frame 3.
     expect(tiles).toBe(88);
     expect([groundFrameFor('casa', grid, 0, 15), groundFrameFor('barranca', grid, 0, 15)]).toEqual([31, 3]);
+  });
+});
+
+// GDD-ART-06 (the ruins' masonry, 4-1 Las Ruinas): a solid tile with open air (in the level, not solid, no slope) directly over it is a
+// top, its open sides drawn (open air on its left: a lit left face, on its right: a shaded right face, both: a lone wall's top); with open
+// air under it an underside; with both a one-tile ledge (a lintel's look). Under that, open air beside it makes a face (left, right or
+// both); a tile whose eight neighbours are all solid or off the level is deep (quiet masonry), any other the skin, earth. Off the level
+// counts as solid. Slopes and the tiles under them keep their frames. The Selva's sheet keeps the 28 frames of the shared layout and adds,
+// two versions each: deep 28, faceLeft 30, faceRight 32, faceBoth 34, underside 36, topLeft 38, topRight 40, topBoth 42, ledge 44.
+
+/** A wall two tiles wide, a lintel three tiles wide in the air, a floor two rows deep (10 x 6). */
+const RUINS = parseTiles(['..........', '.##..###..', '.##.......', '.##.......', '##########', '##########']);
+/** A wall one tile wide on a floor. */
+const LONE_WALL = parseTiles(['....', '.#..', '.#..', '####']);
+/** A pocket of air with masonry over it. */
+const POCKET = parseTiles(['####', '####', '#..#', '####']);
+/** The frame each kind takes in version 0. */
+const RUINS_FRAME: Readonly<Record<Exclude<RuinasTile, 'slope' | 'foot'>, number>> = {
+  top: TOP_FRAME,
+  earth: EARTH_FRAME,
+  deep: 28,
+  faceLeft: 30,
+  faceRight: 32,
+  faceBoth: 34,
+  underside: 36,
+  topLeft: 38,
+  topRight: 40,
+  topBoth: 42,
+  ledge: 44,
+};
+
+/** The kind of tile (tx, ty) of `RUINS`. */
+const ruinsKind = (tx: number, ty: number) => ruinasTileKind(RUINS, tx, ty);
+
+describe('GDD-ART-06 ruins ground tiles', () => {
+  it('GDD-ART-06 ruins kinds: a wall, a lintel, a floor', () => {
+    // The wall's top: open air over it and on its left, then on its right; under it the faces.
+    expect([ruinsKind(1, 1), ruinsKind(2, 1)]).toEqual(['topLeft', 'topRight']);
+    expect([ruinsKind(1, 2), ruinsKind(2, 2), ruinsKind(1, 3)]).toEqual(['faceLeft', 'faceRight', 'faceLeft']);
+    // The lintel: open air over and under every tile of it.
+    expect([ruinsKind(5, 1), ruinsKind(6, 1), ruinsKind(7, 1)]).toEqual(['ledge', 'ledge', 'ledge']);
+    // The floor: (0, 4) a top (off the level on its left counts as solid), (1, 4) under the wall the skin (open air only diagonally, at
+    // (0, 3)), (3, 4) a top; under them deep, (0, 5) too (off the level on its left and under it).
+    expect([ruinsKind(0, 4), ruinsKind(1, 4), ruinsKind(3, 4)]).toEqual(['top', 'earth', 'top']);
+    expect([ruinsKind(4, 5), ruinsKind(0, 5)]).toEqual(['deep', 'deep']);
+    expect(ruinsKind(0, 0)).toBeNull();
+  });
+
+  it('GDD-ART-06 ruins frames: each kind\'s frame in the tile\'s version', () => {
+    const grids = [RUINS, LONE_WALL, POCKET];
+    const seen = new Set<string>();
+    let versionOne = 0;
+    for (const grid of grids) {
+      for (let ty = 0; ty < grid.height; ty++) {
+        for (let tx = 0; tx < grid.width; tx++) {
+          const kind = ruinasTileKind(grid, tx, ty);
+          if (kind === null || kind === 'slope' || kind === 'foot') continue;
+          seen.add(kind);
+          if (version(tx, ty) === 1) versionOne++;
+          expect(ruinasGroundFrame(grid, tx, ty), `${kind} ${tx},${ty}`).toBe(RUINS_FRAME[kind] + version(tx, ty));
+        }
+      }
+    }
+    // Every kind but the slope and the tile under it was met, and tiles of version 1 among them.
+    expect(seen).toEqual(new Set(Object.keys(RUINS_FRAME)));
+    expect(versionOne).toBeGreaterThan(0);
+    // The worked cases, version (7 x column + 3 x row) mod 2.
+    expect(ruinasGroundFrame(RUINS, 1, 1)).toBe(38); // topLeft, (7 + 3) mod 2 = 0
+    expect(ruinasGroundFrame(RUINS, 2, 1)).toBe(41); // topRight, (14 + 3) mod 2 = 1
+    expect(ruinasGroundFrame(RUINS, 1, 2)).toBe(31); // faceLeft, (7 + 6) mod 2 = 1
+    expect(ruinasGroundFrame(RUINS, 2, 2)).toBe(32); // faceRight, (14 + 6) mod 2 = 0
+    expect(ruinasGroundFrame(RUINS, 5, 1)).toBe(44); // ledge, (35 + 3) mod 2 = 0
+    expect(ruinasGroundFrame(RUINS, 6, 1)).toBe(45); // ledge, (42 + 3) mod 2 = 1
+    expect(ruinasGroundFrame(RUINS, 0, 4)).toBe(0); // top, (0 + 12) mod 2 = 0
+    expect(ruinasGroundFrame(RUINS, 3, 4)).toBe(1); // top, (21 + 12) mod 2 = 1
+    expect(ruinasGroundFrame(RUINS, 1, 4)).toBe(3); // earth, (7 + 12) mod 2 = 1
+    expect(ruinasGroundFrame(RUINS, 4, 5)).toBe(29); // deep, (28 + 15) mod 2 = 1
+    expect([ruinasTileKind(LONE_WALL, 1, 1), ruinasTileKind(LONE_WALL, 1, 2)]).toEqual(['topBoth', 'faceBoth']);
+    expect(ruinasGroundFrame(LONE_WALL, 1, 1)).toBe(42); // topBoth, (7 + 3) mod 2 = 0
+    expect(ruinasGroundFrame(LONE_WALL, 1, 2)).toBe(35); // faceBoth, (7 + 6) mod 2 = 1
+    expect([ruinasTileKind(POCKET, 1, 1), ruinasTileKind(POCKET, 2, 1), ruinasTileKind(POCKET, 0, 0)]).toEqual(['underside', 'underside', 'deep']);
+    expect(ruinasGroundFrame(POCKET, 1, 1)).toBe(36); // underside, (7 + 3) mod 2 = 0
+    expect(ruinasGroundFrame(POCKET, 2, 1)).toBe(37); // underside, (14 + 3) mod 2 = 1
+    expect(ruinasGroundFrame(POCKET, 0, 0)).toBe(28); // deep, 0
+  });
+
+  it('GDD-ART-06 ruins: a slope and the tile under it keep their frames, a diagonal opening gives the skin, off the level counts as solid', () => {
+    const ramp = parseTiles(['....', '.F..', '####']);
+    expect([ruinasTileKind(ramp, 1, 1), ruinasTileKind(ramp, 1, 2)]).toEqual(['slope', 'foot']);
+    for (const ty of [1, 2]) expect(ruinasGroundFrame(ramp, 1, ty)).toBe(groundFrame((x, y) => ramp.solidTile(x, y), 1, ty, (x, y) => ramp.slopeAt(x, y)));
+    // (2, 2)'s only open neighbour is below right: the skin; (1, 1) has none: deep.
+    const corner = parseTiles(['#####', '#####', '#####', '###..', '###..']);
+    expect([ruinasTileKind(corner, 2, 2), ruinasTileKind(corner, 1, 1)]).toEqual(['earth', 'deep']);
+    // The level's top row has no air over it: deep, no top.
+    expect(ruinasTileKind(parseTiles(['###', '###', '###']), 0, 0)).toBe('deep');
+  });
+
+  it('GDD-ART-06 ruins rule only in the ruins', () => {
+    let tiles = 0;
+    for (let ty = 0; ty < RUINS.height; ty++) {
+      for (let tx = 0; tx < RUINS.width; tx++) {
+        if (!RUINS.solidTile(tx, ty)) continue;
+        tiles++;
+        expect(groundFrameFor('ruinas', RUINS, tx, ty), `ruinas ${tx},${ty}`).toBe(ruinasGroundFrame(RUINS, tx, ty));
+        // The canyon keeps the shared rule, and no frame past its 28.
+        const shared = groundFrameFor('barranca', RUINS, tx, ty);
+        expect(shared, `barranca ${tx},${ty}`).toBe(groundFrame((x, y) => RUINS.solidTile(x, y), tx, ty, (x, y) => RUINS.slopeAt(x, y)));
+        expect(shared, `barranca ${tx},${ty}`).toBeLessThan(28);
+      }
+    }
+    expect(tiles).toBe(29);
+    // The rule shows: the lintel's (6, 1) is a ledge in the ruins, a top elsewhere.
+    expect([groundFrameFor('ruinas', RUINS, 6, 1), groundFrameFor('barranca', RUINS, 6, 1)]).toEqual([45, 1]);
+  });
+
+  it('GDD-ART-06 the ruins rule in every ruins level', () => {
+    const ruins = LEVELS.filter((e) => placeFor(e.world, e.place) === 'ruinas');
+    expect(ruins.map((e) => e.id)).toContain('lab-4r');
+    for (const entry of ruins) {
+      const { world } = entry.level;
+      for (let ty = 0; ty < world.height; ty++) {
+        for (let tx = 0; tx < world.width; tx++) {
+          if (!world.solidTile(tx, ty) && world.slopeAt(tx, ty) === null) continue;
+          expect(groundFrameFor('ruinas', world, tx, ty), `${entry.id} ${tx},${ty}`).toBe(ruinasGroundFrame(world, tx, ty));
+        }
+      }
+    }
   });
 });

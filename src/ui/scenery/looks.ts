@@ -1,10 +1,11 @@
 // GDD-ART-06: each world's look: which art a level is drawn with and the numbers that put its backdrop together. Pure, no Phaser and
 // no image imports (those are in `files.ts`), so it is unit-tested. World 1 (and the tutorial, the World 1 test levels and any world not
-// drawn yet) is the desert; World 2 the Mercado; World 3 the Sierra, in the place its level chooses (the canyon, the mine, the peaks or the engine shed).
-import { ART_SCALE, BACKDROP, BACKDROP_ART, BACKDROP_RISE, MERCADO, PLANTS, SIERRA, SIERRA_CASA, SIERRA_CUMBRES, SIERRA_MINA } from '../../config/tuning';
+// drawn yet) is the desert; World 2 the Mercado; World 3 the Sierra, in the place its level chooses (the canyon, the mine, the peaks or the engine shed);
+// World 4 the Selva, in the place its level chooses (Las Ruinas for now).
+import { ART_SCALE, BACKDROP, BACKDROP_ART, BACKDROP_RISE, MERCADO, PLANTS, SELVA, SIERRA, SIERRA_CASA, SIERRA_CUMBRES, SIERRA_MINA } from '../../config/tuning';
 
 /** The art sets, by their folder under `assets/sprites/`. */
-export type ArtSet = 'desierto' | 'mercado' | 'sierra';
+export type ArtSet = 'desierto' | 'mercado' | 'sierra' | 'selva';
 
 /** A world's backdrop and decor, in the units of `BACKDROP` and `BACKDROP_ART` (game px, art px where the name says so). */
 export interface Look {
@@ -79,19 +80,47 @@ export const LOOKS: Readonly<Record<ArtSet, Look>> = {
     midBandArt: SIERRA.midBandArt,
     decor: SIERRA.decor,
   },
+  selva: {
+    cloudFactor: SELVA.cloudFactor,
+    farFactor: SELVA.farFactor,
+    midFactor: SELVA.midFactor,
+    skyBands: SELVA.skyBands,
+    skyEnds: SELVA.skyEnds,
+    stripArt: SELVA.stripArt,
+    sun: SELVA.sun,
+    clouds: SELVA.clouds,
+    farTop: SELVA.farTop,
+    farBandArt: SELVA.farBandArt,
+    footColour: SELVA.footColour,
+    midTop: SELVA.midTop,
+    midBandArt: SELVA.midBandArt,
+    decor: SELVA.decor,
+  },
 };
 
 /**
- * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the desert for every other world
- * until it is drawn.
+ * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the Selva for World 4, the desert
+ * for every other world until it is drawn.
  */
-export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : 'desierto');
+export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : world === 4 ? 'selva' : 'desierto');
 
-/** GDD-ART-06: World 3's places, each with its own backdrop, ground sheet and decor sheet: the canyon, the mine, the peaks (3-3) and the engine shed (3-4). */
-export type Place = 'barranca' | 'mina' | 'cumbres' | 'casa';
+/**
+ * GDD-ART-06: World 3's places, each with its own backdrop, ground sheet and decor sheet: the canyon, the mine, the peaks (3-3) and the
+ * engine shed (3-4); and World 4's: Las Ruinas (4-1), the only one drawn.
+ */
+export type Place = 'barranca' | 'mina' | 'cumbres' | 'casa' | 'ruinas';
 
-/** GDD-ART-06: a level's place: in World 3 the one it chooses (the canyon, the mine, the peaks or the shed), the canyon when it chooses none; no place in any other world. */
-export const placeFor = (world: number, place?: Place): Place | null => (world === 3 ? (place ?? 'barranca') : null);
+/** GDD-ART-06: each world's places, its first the one a level gets when it names none; a world not listed has none. */
+export const WORLD_PLACES: Readonly<Record<number, readonly Place[]>> = { 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'] };
+
+/**
+ * GDD-ART-06: a level's place: in World 3 the one it chooses (the canyon, the mine, the peaks or the shed), the canyon when it chooses none;
+ * in World 4 the one it chooses, the ruins when it chooses none; no place in any other world (`WORLD_PLACES`).
+ */
+export const placeFor = (world: number, place?: Place): Place | null => {
+  const places = WORLD_PLACES[world];
+  return places === undefined ? null : (place ?? places[0]!);
+};
 
 /** GDD-ART-06: the mine's look (3-2 La Mina, underground): the sky slot is the rock, no sun and no clouds, the foot gallery deep. */
 const MINA_LOOK: Look = {
@@ -124,7 +153,10 @@ const CASA_LOOK: Look = { ...LOOKS.sierra, clouds: [], midTop: SIERRA_CASA.midTo
  */
 const CUMBRES_LOOK: Look = { ...LOOKS.sierra, clouds: SIERRA_CUMBRES.clouds, footColour: SIERRA_CUMBRES.footColour };
 
-/** GDD-ART-06: the look a level is drawn with: in the mine the mine's, on the peaks theirs, in the shed the shed's, else its set's. */
+/**
+ * GDD-ART-06: the look a level is drawn with: in the mine the mine's, on the peaks theirs, in the shed the shed's, else its set's (the
+ * canyon's the Sierra's, the ruins' the Selva's: each its world's default place).
+ */
 export const lookFor = (set: ArtSet, place: Place | null): Look =>
   place === 'mina' ? MINA_LOOK : place === 'cumbres' ? CUMBRES_LOOK : place === 'casa' ? CASA_LOOK : LOOKS[set];
 
@@ -140,7 +172,7 @@ const cumbresImage = (image: string): string => (image === 'far' || image === 'm
 /**
  * GDD-ART-06: the texture key of an image of a set in a place: the mine's images have keys of their own (`sierra:far-mina`), since the
  * canyon's are `sierra:far` and Phaser's texture cache outlives a level; the peaks' are `cumbresImage`'s (`sierra:far-cumbres`), the shed's
- * `casaImage`'s (`sierra:mid-casa`).
+ * `casaImage`'s (`sierra:mid-casa`); the ruins', the Selva's default place, its set's own (`selva:far`), as the canyon's are.
  */
 export const imageKey = (set: ArtSet, place: Place | null, image: string): string =>
   textureKey(set, place === 'mina' ? `${image}-mina` : place === 'cumbres' ? cumbresImage(image) : place === 'casa' ? casaImage(image) : image);

@@ -94,12 +94,13 @@ export async function seedSettings(page: Page, settings: Record<string, string |
   await page.addInitScript(([key, text]) => localStorage.setItem(key, text), ['poncho-siete-vidas', JSON.stringify({ version: 1, settings })] as const);
 }
 
-/** Starts the level the way the device does: Enter on a desktop, a tap off the menu rows on a phone. */
-export async function start(page: Page, isMobile: boolean, path = '/'): Promise<void> {
-  await openGame(page, path);
+/** Starts the level the way the device does: Enter on a desktop, a tap off the menu rows on a phone. Returns the console errors seen from the load on, as `openGame` does. */
+export async function start(page: Page, isMobile: boolean, path = '/'): Promise<string[]> {
+  const errors = await openGame(page, path);
   if (isMobile) await tapAt(page, 240, 60, true);
   else await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
+  return errors;
 }
 
 /** What `stepUntil` waits for, checked before each step: the phase reached, the phase left, or Poncho's body drawn. */
