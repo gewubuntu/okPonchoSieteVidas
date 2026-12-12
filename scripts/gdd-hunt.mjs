@@ -36,6 +36,18 @@ export function termPattern(term) {
 }
 
 /**
+ * Where in `sentence` the hunt's reason for listing it stands (L-013, recurrence 48: a long sentence's stale clause lay past the report's
+ * cut): the first match of the term, else the first changed ID written out (one inside a range such as "GDD-WLD-19 to GDD-WLD-23" that
+ * is not written out falls through), else the status word, else 0.
+ */
+export function matchAt(sentence, term, ids, status) {
+  if (term) return sentence.search(term);
+  const named = [...(ids ?? [])].map((id) => sentence.search(new RegExp(`${id}(?!\\d)`))).filter((n) => n >= 0);
+  if (named.length > 0) return Math.min(...named);
+  return status?.index ?? 0;
+}
+
+/**
  * The sentences to read. `ids` are the changed sections, `terms` plain texts to search for, `files` a list of
  * `{ name, text, skip }` where `skip(i)` leaves line `i` out (the changelog). A term that starts with `in:` is searched
  * inside the changed sections only: a position word such as "left" or "top" is in hundreds of sentences elsewhere.
@@ -56,25 +68,37 @@ export function hunt({ ids, terms = [], files }) {
     lines.forEach((line, i) => {
       if (skip(i)) return;
       const inside = want.has(owners[i]);
-      const parts = sentences(line).map((sentence) => ({
-        sentence,
-        status: STATUS_WORDS.test(sentence),
-        named: idsIn(sentence).some((id) => want.has(id)),
-        term: words.some((w) => (inside || !w.insideOnly) && w.pattern.test(sentence)),
-      }));
+      const parts = sentences(line).map((sentence) => {
+        const term = words.find((w) => (inside || !w.insideOnly) && w.pattern.test(sentence));
+        const named = idsIn(sentence).some((id) => want.has(id));
+        const status = STATUS_WORDS.exec(sentence);
+        return { sentence, status: status !== null, named, term: term !== undefined, at: matchAt(sentence, term?.pattern, want, status) };
+      });
       const hit = parts.some((p) => p.named || p.term);
       for (const p of parts) {
-        if (p.term || (inside ? p.status : p.named || (hit && p.status))) found.push({ file: name, line: i + 1, owner: owners[i], text: p.sentence, status: p.status });
+        if (p.term || (inside ? p.status : p.named || (hit && p.status))) found.push({ file: name, line: i + 1, owner: owners[i], text: p.sentence, status: p.status, at: p.at });
       }
     });
   }
   return [...found.filter((f) => f.status), ...found.filter((f) => !f.status)];
 }
 
-/** One result as a line of the report: `! file:line [owner] text`, the text cut to `width` characters. */
+/**
+ * One result as a line of the report: `! file:line [owner] text`, the text cut to `width` characters. A longer text shows the window
+ * round its match (`at`, from `matchAt`), a third of the width before it: its head when the match is in the head's first two thirds,
+ * its tail when the match is in the tail's last two thirds, else a window cut at both ends (L-013, recurrence 48).
+ */
 export function reportLine(f, width = 300) {
-  const text = f.text.length <= width ? f.text : `${f.text.slice(0, width - 1)}…`;
-  return `${f.status ? '!' : ' '} ${f.file}:${f.line}${f.owner ? ` [${f.owner}]` : ''} ${text}`;
+  const { text } = f;
+  const at = f.at ?? 0;
+  const lead = Math.floor(width / 3);
+  let shown = text;
+  if (text.length > width) {
+    if (at < width - lead) shown = `${text.slice(0, width - 1)}…`;
+    else if (text.length - at <= width - lead) shown = `…${text.slice(text.length - (width - 1))}`;
+    else shown = `…${text.slice(at - lead, at - lead + width - 2)}…`;
+  }
+  return `${f.status ? '!' : ' '} ${f.file}:${f.line}${f.owner ? ` [${f.owner}]` : ''} ${shown}`;
 }
 
 /**

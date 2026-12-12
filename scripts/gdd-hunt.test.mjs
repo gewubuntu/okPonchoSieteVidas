@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hunt, huntArgs, ownerOf, reportLine, sentences, STATUS_WORDS, termPattern } from './gdd-hunt.mjs';
+import { hunt, huntArgs, matchAt, ownerOf, reportLine, sentences, STATUS_WORDS, termPattern } from './gdd-hunt.mjs';
 
 describe('gdd-hunt (L-013, L-053)', () => {
   it('splits a line into sentences after a stop, a question or an exclamation mark', () => {
@@ -113,9 +113,9 @@ describe('gdd-hunt (L-013, L-053)', () => {
     const backlog = ['| GDD-WLD-01 | done | after GDD-WLD-02 |', '| GDD-WLD-02 | doing | 3-1 built. Its art is pending. |'].join('\n');
     const found = hunt({ ids: ['GDD-WLD-02'], files: [{ name: 'docs/BACKLOG.md', text: backlog }, { name: 'CLAUDE.md', text: 'x\nFollows GDD-WLD-02.' }] });
     expect(found).toEqual([
-      { file: 'docs/BACKLOG.md', line: 2, owner: 'GDD-WLD-02', text: 'Its art is pending. |', status: true },
-      { file: 'docs/BACKLOG.md', line: 1, owner: 'GDD-WLD-01', text: '| GDD-WLD-01 | done | after GDD-WLD-02 |', status: false },
-      { file: 'CLAUDE.md', line: 2, owner: null, text: 'Follows GDD-WLD-02.', status: false },
+      { file: 'docs/BACKLOG.md', line: 2, owner: 'GDD-WLD-02', text: 'Its art is pending. |', status: true, at: 11 },
+      { file: 'docs/BACKLOG.md', line: 1, owner: 'GDD-WLD-01', text: '| GDD-WLD-01 | done | after GDD-WLD-02 |', status: false, at: 28 },
+      { file: 'CLAUDE.md', line: 2, owner: null, text: 'Follows GDD-WLD-02.', status: false, at: 8 },
     ]);
   });
 
@@ -135,6 +135,56 @@ describe('gdd-hunt (L-013, L-053)', () => {
     expect(reportLine({ ...f, text: 'x'.repeat(301) })).toBe(`! docs/GDD.md:4 [GDD-WLD-02] ${'x'.repeat(299)}…`);
     expect(reportLine({ ...f, text: 'x'.repeat(300) })).toBe(`! docs/GDD.md:4 [GDD-WLD-02] ${'x'.repeat(300)}`);
   });
+  it('places each result at what listed it: a term first, then a changed ID written out, then a status word (L-013, recurrence 48)', () => {
+    const where = (found) => found.map((f) => `${f.line}@${f.at} ${f.text}`);
+    // '3-1' stands at 12 of 'World 3 has 3-1 only (GDD-WLD-01).', ahead of its ID (22) and its status word (16).
+    expect(where(hunt({ ids: ['GDD-WLD-01'], terms: ['3-1'], files })).filter((w) => w.startsWith('4@'))).toEqual(['4@12 World 3 has 3-1 only (GDD-WLD-01).', '4@15 It has no boss yet.']);
+    // Without the term: the ID, at 22; a sentence listed outside for a status word on a hit line, at that word.
+    expect(where(hunt({ ids: ['GDD-WLD-01'], files })).filter((w) => w.startsWith('4@'))).toEqual(['4@22 World 3 has 3-1 only (GDD-WLD-01).', '4@15 It has no boss yet.']);
+    // Inside the changed section, a status word: 'not built' at 17.
+    expect(where(hunt({ ids: ['GDD-WLD-02'], files }))[0]).toBe('2@17 The world map is not built.');
+  });
+
+  it('places a sentence at its term, its first written-out changed ID, its status word or 0', () => {
+    const ids = new Set(['GDD-WLD-19', 'GDD-WLD-02']);
+    expect(matchAt('a b GDD-WLD-19 c', /c/i, ids, /b/.exec('a b'))).toBe(15);
+    expect(matchAt('x GDD-WLD-02 y GDD-WLD-19', undefined, ids, null)).toBe(2);
+    // A longer ID that starts with a changed one is not it (built in two pieces: the gate's gdd-references reads a whole one as unknown).
+    expect(matchAt(`x ${'GDD-WLD-19'}0 y GDD-WLD-19`, undefined, ids, null)).toBe(16);
+    // An ID only inside a range is not written out: the status word, else 0.
+    expect(matchAt('GDD-WLD-18 to GDD-WLD-20 not yet', undefined, ids, STATUS_WORDS.exec('GDD-WLD-18 to GDD-WLD-20 not yet'))).toBe(29);
+    expect(matchAt('GDD-WLD-18 to GDD-WLD-20', undefined, ids, null)).toBe(0);
+    expect(matchAt('GDD-WLD-19 here', undefined, null, null)).toBe(0);
+    // An ID at the very start is written out, at 0, ahead of the status word.
+    expect(matchAt('GDD-WLD-19 is not yet', undefined, ids, STATUS_WORDS.exec('GDD-WLD-19 is not yet'))).toBe(0);
+  });
+
+  it('shows a long text round its match: the head, a window cut at both ends, or the tail (L-013, recurrence 48)', () => {
+    const t = '0123456789'.repeat(6);
+    const f = { file: 'docs/GDD.md', line: 4, owner: null, text: t, status: false };
+    const shown = (at, width) => reportLine({ ...f, at }, width).slice('  docs/GDD.md:4 '.length);
+    // Width 30: a third, 10, before the match; the head while the match is before 20.
+    expect(shown(19, 30)).toBe(`${t.slice(0, 29)}…`);
+    expect(shown(20, 30)).toBe(`…${t.slice(10, 38)}…`);
+    expect(shown(39, 30)).toBe(`…${t.slice(29, 57)}…`);
+    // The tail once the match is in its last 20.
+    expect(shown(40, 30)).toBe(`…${t.slice(31)}`);
+    // Width 31: still 10 before it (a third, rounded down).
+    expect(shown(21, 31)).toBe(`…${t.slice(11, 40)}…`);
+    expect(shown(20, 31)).toBe(`${t.slice(0, 30)}…`);
+    // No match given: the head.
+    expect(shown(undefined, 30)).toBe(`${t.slice(0, 29)}…`);
+    // A text that fits is shown whole, wherever its match.
+    expect(shown(50, 60)).toBe(t);
+  });
+
+  it('shows the changed ID of a long sentence that names it late (L-013, recurrence 48)', () => {
+    const long = `Worlds 2 to 7 (${'World 2 is built and played, '.repeat(20)}and none of its levels is built: GDD-WLD-19 to GDD-WLD-23).`;
+    const [found] = hunt({ ids: ['GDD-WLD-19'], files: [{ name: 'docs/GDD.md', text: `### GDD-MVP-02 Later\n\n${long}` }] });
+    expect(long.length).toBeGreaterThan(600);
+    expect(reportLine(found)).toContain('and none of its levels is built: GDD-WLD-19');
+  });
+
   it('reads the arguments: split at commas, IDs apart from terms, up to the next option', () => {
     expect(huntArgs(['GDD-WLD-01, 3-3 ,', 'left right', '--other', 'GDD-WLD-02'])).toEqual({ ids: ['GDD-WLD-01'], terms: ['3-3', 'left right'] });
     expect(huntArgs([])).toEqual({ ids: [], terms: [] });

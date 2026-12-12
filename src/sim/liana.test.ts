@@ -178,6 +178,8 @@ describe('GDD-WLD-19 the liana in the simulation: its rules', () => {
     expect(back.y).toBeCloseTo(123.1283, 4);
     // Step 5: the grip 12.9 px ahead of the bottom (64 x sin 11.65°), the head start of the farthest let-go (GDD-WLD-19 "What the flings mean").
     expect(gripAt(L4, held(5)).x).toBeCloseTo(212.9203, 4);
+    // Step 15: the grip 9.6 px over its rest (the "Early is far" table, GDD-WLD-19).
+    expect(gripAt(L4, held(15)).y).toBeCloseTo(118.3815, 4);
     const k30 = gripAt(L4, held(30));
     expect(k30.x).toBeCloseTo(245.2548, 4);
     expect(k30.y).toBeCloseTo(109.2548, 4);
@@ -191,6 +193,7 @@ describe('GDD-WLD-19 the liana in the simulation: its rules', () => {
     expect(gripSpeed(L4, held(0))).toBeCloseTo(157.9137, 4);
     expect(gripSpeed({ ...L4, length: 80 }, held(0))).toBeCloseTo(197.3921, 4);
     expect(gripSpeed(L4, held(10))).toBeCloseTo(126.3472, 4);
+    expect(gripSpeed(L4, held(15))).toBeCloseTo(94.8802, 4);
     expect(gripSpeed(L4, held(20))).toBeCloseTo(61.386, 4);
     expect(gripSpeed(L4, held(10, -1))).toBeCloseTo(-126.3472, 4);
     expect(gripSpeed(L4, held(0, -1))).toBeCloseTo(-157.9137, 4);

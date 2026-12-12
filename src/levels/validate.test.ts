@@ -6,8 +6,9 @@ import type { Enemy } from '../sim/enemy';
 import type { MovingPlatform } from '../sim/platform';
 import type { Estrella } from '../sim/estrella';
 import type { Rail, RailSegment } from '../sim/cart';
+import { gripAt, type Liana } from '../sim/liana';
 import type { Level, Ofrenda, Point } from '../sim/run';
-import { parseTiles } from '../sim/tilemap';
+import { parseTiles, SLOPE_CHARS } from '../sim/tilemap';
 import type { LevelEntry } from './index';
 import { LAB_3K_LEVEL, LAB_3K_PERCH } from './lab3k';
 import { gaps, openGaps, validateLevel } from './validate';
@@ -1464,5 +1465,180 @@ describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
       onButton('cacomixtle at 1021,216', 11, 12, 'fuego', 'mirrored', 'buttons', 76, 224),
       onButton('cacomixtle at 1021,216', 17, 16, 'jump', 'mirrored', 'buttons', 76, 224),
     ]);
+  });
+});
+
+// A liana (200, 64, 64) hangs from the underside of a tile at column 12, row 3 (x 192 to 208, y 48 to 64): its grip rests at (200, 128), his
+// hanging body box (12 x 32, top middle at the grip's middle) at x 194 to 206, y 128 to 160. At step 30 the grip is at (245.2548, 109.2548),
+// the box x 239.2548 to 251.2548, y 109.2548 to 141.2548; at step 90 it is at (154.7452, 109.2548), the box x 148.7452 to 160.7452.
+const vine = (o: { solid?: readonly (readonly [number, number])[]; slopes?: readonly (readonly [number, number, string])[]; liana?: Partial<Liana>; level?: Partial<Level> } = {}) =>
+  validateLevel(entry({ world: 4, test: true, solid: [[12, 3], ...(o.solid ?? [])], slopes: o.slopes ?? [], level: { lianas: [{ x: 200, y: 64, length: 64, ...o.liana }], ...o.level } }));
+const arc = (x = 200) => [`liana at ${x},64 touches a tile on its arc`];
+/** Where a liana's grip is at step k of a swing caught moving right (or left, `dir` -1). */
+const swingAt = (def: Liana, k: number, dir: 1 | -1 = 1) => gripAt(def, { phase: 'held', k, dir });
+/** The liana's own problems, a slope's left out. */
+const lianaOnly = (problems: readonly string[]) => problems.filter((p) => p.startsWith('liana'));
+
+describe('GDD-WLD-19 lianas', () => {
+  it('GDD-WLD-19 a liana that hangs clear passes', () => {
+    expect(vine()).toEqual([]);
+    expect(vine({ liana: { length: 48 } })).toEqual([]);
+    expect(vine({ liana: { length: 80 } })).toEqual([]);
+  });
+
+  it('GDD-WLD-19 a liana is 3 to 5 tiles long', () => {
+    expect(vine({ liana: { length: 47 } })).toEqual(['liana at 200,64 is 47 px long, expected 48 to 80']);
+    expect(vine({ liana: { length: 81 } })).toEqual(['liana at 200,64 is 81 px long, expected 48 to 80']);
+    // Not rounded to a whole pixel.
+    expect(vine({ liana: { length: 47.5 } })).toEqual(['liana at 200,64 is 47.5 px long, expected 48 to 80']);
+    expect(vine({ liana: { length: 80.4 } })).toEqual(['liana at 200,64 is 80.4 px long, expected 48 to 80']);
+    expect(vine({ liana: { length: 80.5 } })).toEqual(['liana at 200,64 is 80.5 px long, expected 48 to 80']);
+  });
+
+  it('GDD-WLD-19 a liana hangs from a solid tile', () => {
+    // Not on a row's bottom edge: the tile at row 3 is solid, but its anchor is 6 px under it, or half a pixel.
+    expect(vine({ liana: { y: 70 } })).toEqual(['liana at 200,70 hangs from no solid tile']);
+    expect(vine({ liana: { y: 64.5 } })).toEqual(['liana at 200,64.5 hangs from no solid tile']);
+    expect(vine({ liana: { y: 64.25 } })).toEqual(['liana at 200,64.25 hangs from no solid tile']);
+    // On top of a solid tile, with nothing above it: under no tile.
+    expect(validateLevel(entry({ world: 4, test: true, solid: [[12, 4]], level: { lianas: [{ x: 200, y: 64, length: 64 }] } }))).toEqual(['liana at 200,64 hangs from no solid tile']);
+    // On the edge, with no tile above.
+    expect(validateLevel(entry({ world: 4, test: true, level: { lianas: [{ x: 200, y: 64, length: 64 }] } }))).toEqual(['liana at 200,64 hangs from no solid tile']);
+    // Column 12 starts at x 192: an anchor on that edge counts the column to its right; 0.1 px left of it is column 11, which is empty.
+    expect(vine({ liana: { x: 192 } })).toEqual([]);
+    expect(vine({ liana: { x: 191.9 } })).toEqual(['liana at 191.9,64 hangs from no solid tile']);
+    // Column 12's right edge, x 208, counts column 13, which is empty.
+    expect(vine({ liana: { x: 208 } })).toEqual(['liana at 208,64 hangs from no solid tile']);
+  });
+
+  it("GDD-WLD-19 a liana's hanging body touches no solid tile on its arc", () => {
+    // Tile (15, 7) is x 240 to 256, y 112 to 128: the box of step 30 (x 239.25 to 251.25, y 109.25 to 141.25) overlaps it; (16, 7) starts at
+    // x 256, past the box's furthest right edge (251.25).
+    expect(vine({ solid: [[15, 7]] })).toEqual(arc());
+    expect(vine({ solid: [[16, 7]] })).toEqual([]);
+    // The mirror: (9, 7) is x 144 to 160, the box of step 90 (x 148.75 to 160.75) overlaps it; (8, 7) ends at x 144, short of the furthest left edge (148.75).
+    expect(vine({ solid: [[9, 7]] })).toEqual(arc());
+    expect(vine({ solid: [[8, 7]] })).toEqual([]);
+    // The box's width: an anchor at x 207 puts step 30's box (x 246.25 to 258.25, y 109.25 to 141.25) over column 16's first 2 px, though its middle
+    // (252.25) is in column 15; an anchor at x 193 puts step 90's box (x 141.75 to 153.75) over column 8's last 2 px, its middle (147.75) in column 9.
+    expect(vine({ solid: [[16, 7]], liana: { x: 207 } })).toEqual(arc(207));
+    expect(vine({ solid: [[17, 7]], liana: { x: 207 } })).toEqual([]);
+    expect(vine({ solid: [[8, 7]], liana: { x: 193 } })).toEqual(arc(193));
+    expect(vine({ solid: [[7, 7]], liana: { x: 193 } })).toEqual([]);
+    // Under it: (12, 9) is y 144 to 160, inside the rest box (y 128 to 160); (12, 10), y 160 to 176, shares its bottom edge only.
+    expect(vine({ solid: [[12, 9]] })).toEqual(arc());
+    expect(vine({ solid: [[12, 10]] })).toEqual([]);
+  });
+
+  it("GDD-WLD-19 every step of the swing counts, not only its turns and its rest", () => {
+    // (14, 9) is x 224 to 240, y 144 to 160: no box of steps 0, 30, 60 or 90 reaches it (the rest box ends at x 206, step 30's starts at y 109.25 but
+    // its feet stop at 141.25), and step 20's (x 234.25 to 246.25, y 113.75 to 145.75) does. (10, 9) is its mirror, reached by step 80's.
+    expect(vine({ solid: [[14, 9]] })).toEqual(arc());
+    expect(vine({ solid: [[10, 9]] })).toEqual(arc());
+    // A tile that only steps 23 and 37 reach, of a 65 px liana anchored at x 190.9 (under column 11): (15, 9), x 240 to 256, y 144 to 160.
+    const def: Liana = { x: 190.9, y: 64, length: 65 };
+    const reach = Array.from({ length: 120 }, (_, k) => k).filter((k) => {
+      const g = swingAt(def, k);
+      return g.x - 6 < 256 && g.x + 6 > 240 && g.y < 160 && g.y + 32 > 144;
+    });
+    expect(reach).toEqual([23, 37]);
+    expect(vine({ solid: [[11, 3], [15, 9]], liana: def })).toEqual(['liana at 190.9,64 touches a tile on its arc']);
+    expect(vine({ solid: [[11, 3]], liana: def })).toEqual([]);
+  });
+
+  it('GDD-WLD-19 the turn steps themselves count', () => {
+    // 0.02 px past the column-edge anchors: step 30's box enters column 16 and step 90's column 8, and steps 29 and 89 do not.
+    const right = 250 - 64 * Math.SQRT1_2 + 0.02;
+    expect(swingAt({ x: right, y: 64, length: 64 }, 30).x + 6).toBeGreaterThan(256);
+    expect(swingAt({ x: right, y: 64, length: 64 }, 29).x + 6).toBeLessThan(256);
+    expect(vine({ solid: [[16, 7]], liana: { x: right } })).toEqual(arc(right));
+    const left = 150 + 64 * Math.SQRT1_2 - 0.02;
+    expect(swingAt({ x: left, y: 64, length: 64 }, 90).x - 6).toBeLessThan(144);
+    expect(swingAt({ x: left, y: 64, length: 64 }, 89).x - 6).toBeGreaterThan(144);
+    expect(vine({ solid: [[8, 7]], liana: { x: left } })).toEqual(arc(left));
+  });
+
+  it("GDD-WLD-19 the hanging box is his body box, 12 x 32, to the half pixel", () => {
+    // A liana 64.5 px long: the rest box's feet at y 160.5, half a pixel into (12, 10).
+    expect(vine({ solid: [[12, 10]], liana: { length: 64.5 } })).toEqual(arc());
+    // An anchor at x 205.25: step 30's box ends at x 256.5, half a pixel into (16, 7); his hurtbox, 10 px wide, would end at 255.5.
+    expect(vine({ solid: [[16, 7]], liana: { x: 205.25 } })).toEqual(arc(205.25));
+    // A liana 68.6 px long: step 30's box starts at y 112.5, under (15, 6), which ends at 112; a box from the grip's top, 6 px higher, would reach it.
+    expect(vine({ solid: [[15, 6]], liana: { length: 68.6 } })).toEqual([]);
+    // The left edge: an anchor at x 194.75 puts step 90's box's left edge at x 143.5, half a pixel into (8, 7).
+    const x = 144 + 6 + 64 * Math.SQRT1_2 - 0.5;
+    expect(swingAt({ x, y: 64, length: 64 }, 90).x - 6).toBeCloseTo(143.5, 6);
+    expect(vine({ solid: [[8, 7]], liana: { x } })).toEqual(arc(x));
+    // The top edge: a liana 67.18 px long puts step 30's box's top at y 111.5, half a pixel into (15, 6).
+    const length = 47.5 / Math.SQRT1_2;
+    expect(swingAt({ x: 200, y: 64, length }, 30).y).toBeCloseTo(111.5, 6);
+    expect(vine({ solid: [[15, 6]], liana: { length } })).toEqual(arc());
+    // Checked at its own length: 64.4 px puts the rest box's feet at y 160.4, 0.4 px into (12, 10); at 64 they would only share its edge.
+    expect(vine({ solid: [[12, 10]], liana: { length: 64.4 } })).toEqual(arc());
+  });
+
+  it("GDD-WLD-19 a box that only shares a column's edge does not touch it, at the turn too", () => {
+    // Anchors that put step 30's box's right edge exactly on x 256 (column 16's left edge) and step 90's left edge exactly on x 144 (column 8's
+    // right edge), the farthest any step reaches.
+    expect(vine({ solid: [[16, 7]], liana: { x: 204.74516600406096 } })).toEqual([]);
+    expect(vine({ solid: [[8, 7]], liana: { x: 195.25483399593904 } })).toEqual([]);
+    // A row's edge at the turn too: the length that puts step 30's box's top exactly on y 112, (15, 6)'s bottom edge.
+    let length = 48 / Math.SQRT1_2;
+    for (let i = 0; i < 200 && swingAt({ x: 200, y: 64, length }, 30).y !== 112; i++) length += (112 - swingAt({ x: 200, y: 64, length }, 30).y) * Math.SQRT2;
+    expect(swingAt({ x: 200, y: 64, length }, 30).y).toBe(112);
+    expect(vine({ solid: [[15, 6]], liana: { length } })).toEqual([]);
+  });
+
+  it('GDD-WLD-19 a spike, a crumbling tile, a fragile wall, a spring or a piñata on the arc is a tile too', () => {
+    const kinds: readonly (keyof Level)[] = ['spikes', 'crumbles', 'fragiles', 'springs', 'pinatas'];
+    for (const kind of kinds) {
+      expect(vine({ level: { [kind]: [{ col: 15, row: 7 }] } }), `${kind} at 15,7`).toEqual(arc());
+      expect(vine({ level: { [kind]: [{ col: 16, row: 7 }] } }), `${kind} at 16,7`).toEqual([]);
+    }
+  });
+
+  it('GDD-WLD-19 GDD-MOV-09 a sand slope on the arc counts as its whole tile', () => {
+    // A slope at (12, 9), y 144 to 160, inside the rest box (y 128 to 160), on a level tile at (12, 10), which shares the box's bottom edge only.
+    expect(vine({ solid: [[12, 10]], slopes: [[12, 9, '/']] })).toEqual(arc());
+    // One row lower, at (12, 10) on (12, 11): it shares the box's bottom edge only.
+    expect(vine({ solid: [[12, 11]], slopes: [[12, 10, '/']] })).toEqual([]);
+    // Every kind of slope.
+    for (const ch of SLOPE_CHARS) expect(lianaOnly(vine({ solid: [[12, 10]], slopes: [[12, 9, ch]] })), ch).toEqual(arc());
+    // The whole tile, its air too: an 'r' at (12, 10) has its sand in its bottom 8 px (y 168 to 176); a 68 px liana's rest box ends at y 164.
+    expect(lianaOnly(vine({ solid: [[12, 11]], slopes: [[12, 10, 'r']], liana: { length: 68 } }))).toEqual(arc());
+  });
+
+  it('GDD-WLD-19 every tile of a door counts on the arc', () => {
+    // A door at (15, 5) 2 tall holds rows 5 and 6 (y 80 to 112): the highest box (step 30) starts at y 109.25, so only row 6 is reached.
+    expect(vine({ level: { doors: [{ col: 15, row: 5, height: 2 }] } })).toEqual(arc());
+    // At (15, 4) it holds rows 4 and 5 (y 64 to 96): clear.
+    expect(vine({ level: { doors: [{ col: 15, row: 4, height: 2 }] } })).toEqual([]);
+    // At (12, 9), 3 tall, it holds rows 9 to 11: the rest box (y 128 to 160) reaches its top tile only.
+    expect(vine({ level: { doors: [{ col: 12, row: 9, height: 3 }] } })).toEqual(arc());
+  });
+
+  it('GDD-WLD-19 every liana of a level is checked, and each of its rules', () => {
+    // The second of two lianas touches (31, 7); the first is clear.
+    const pair = validateLevel(entry({ world: 4, test: true, solid: [[12, 3], [28, 3], [31, 7]], level: { lianas: [{ x: 200, y: 64, length: 64 }, { x: 456, y: 64, length: 64 }] } }));
+    expect(pair).toEqual(['liana at 456,64 touches a tile on its arc']);
+    // A bad anchor does not stop the arc's check.
+    expect(vine({ solid: [[15, 7]], liana: { y: 70 } })).toEqual(['liana at 200,70 hangs from no solid tile', 'liana at 200,70 touches a tile on its arc']);
+  });
+
+  it('GDD-WLD-19 a liana is checked in every world', () => {
+    for (const world of [1, 2, 3]) {
+      const level = (solid: readonly (readonly [number, number])[]) =>
+        validateLevel(entry({ world, test: true, solid: [[12, 3], ...solid], level: { lianas: [{ x: 200, y: 64, length: 64 }] } }));
+      expect(level([]), `world ${world}`).toEqual([]);
+      expect(level([[15, 7]]), `world ${world}`).toEqual(arc());
+    }
+  });
+
+  it("GDD-WLD-19 a boss level's lianas are checked too", () => {
+    const BOSS: Boss = { x: 240, y: 72, floor: 224 };
+    const arena = (solid: readonly (readonly [number, number])[]) =>
+      validateLevel(entry({ width: 30, ofrendas: [], exit: null, boss: BOSS, world: 4, test: true, solid: [[12, 3], ...solid], level: { lianas: [{ x: 200, y: 64, length: 64 }] } }));
+    expect(arena([])).toEqual([]);
+    expect(arena([[15, 7]])).toEqual(arc());
   });
 });
