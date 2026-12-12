@@ -22,6 +22,7 @@ import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
+import { WORLD_PLACES } from '../ui/scenery/looks';
 import type { LevelEntry } from './index';
 
 export interface Gap {
@@ -84,7 +85,8 @@ export function openGaps(level: Level): readonly Gap[] {
 }
 
 /**
- * GDD-WLD-03: World 3's gaps, the open gaps read left to right. In a level whose ledges come back (GDD-WLD-05) a pit column holding a
+ * GDD-WLD-03: World 3's gaps, the open gaps read left to right, and World 4's, which follow World 3's rule (Proposed); each message names
+ * the level's world, `worldNo`. In a level whose ledges come back (GDD-WLD-05) a pit column holding a
  * crumbling tile is a bank at its highest crumbling tile's row, not a pit column. A gap's banks are the columns either side of it, each at
  * that row or else at its ground's top, and its limit is set by the drop from the left bank to the right: `base` plus a tile per tile of
  * drop up to `maxDropTiles`, `byRise` for a rise of 1 to 3 tiles, and a higher rise not allowed. Its headroom, the fewest empty tiles over
@@ -93,7 +95,7 @@ export function openGaps(level: Level): readonly Gap[] {
  * the level's edge has a bank on one side only: the same-height limit, with no roof reading. Not checked here: the one-way direction, rails
  * and the sight rules.
  */
-function world3GapProblems(level: Level): string[] {
+function world3GapProblems(level: Level, worldNo: number): string[] {
   const { world } = level;
   const rule = LEVEL_RULES.world3Gap;
   const ledges = new Map<number, number>();
@@ -113,12 +115,12 @@ function world3GapProblems(level: Level): string[] {
       start = -1;
       const at = `columns ${left + 1} to ${right - 1}`;
       if (left < 0 || right >= world.width) {
-        if (width > rule.base) problems.push(`gap of ${width} tiles at ${at}, World 3 allows ${rule.base}`);
+        if (width > rule.base) problems.push(`gap of ${width} tiles at ${at}, World ${worldNo} allows ${rule.base}`);
         continue;
       }
       const drop = top(right) - top(left);
       if (drop < -rule.byRise.length) {
-        problems.push(`gap at ${at} rises ${-drop} tiles over a pit, World 3 allows ${rule.byRise.length}`);
+        problems.push(`gap at ${at} rises ${-drop} tiles over a pit, World ${worldNo} allows ${rule.byRise.length}`);
         continue;
       }
       let headroom: number = rule.roofTiles;
@@ -128,7 +130,7 @@ function world3GapProblems(level: Level): string[] {
         headroom = empty;
       }
       if (drop <= 0 && headroom < rule.minHeadroomLevel) {
-        problems.push(`gap at ${at} has ${headroom} tiles of headroom over its left bank, World 3 needs ${rule.minHeadroomLevel} where it does not drop`);
+        problems.push(`gap at ${at} has ${headroom} tiles of headroom over its left bank, World ${worldNo} needs ${rule.minHeadroomLevel} where it does not drop`);
         continue;
       }
       const byDrop = drop >= 0 ? rule.base + rule.perDropTile * Math.min(drop, rule.maxDropTiles) : rule.byRise[-drop - 1]!;
@@ -136,7 +138,7 @@ function world3GapProblems(level: Level): string[] {
       if (width <= limit) continue;
       const slope = drop > 0 ? ` with a drop of ${drop} tile${drop === 1 ? '' : 's'}` : drop < 0 ? ` with a rise of ${-drop} tile${drop === -1 ? '' : 's'}` : '';
       const roof = headroom < rule.roofTiles ? ` under a roof ${headroom} tiles over its left bank` : '';
-      problems.push(`gap of ${width} tiles at ${at}${slope}${roof}, World 3 allows ${limit}`);
+      problems.push(`gap of ${width} tiles at ${at}${slope}${roof}, World ${worldNo} allows ${limit}`);
     }
   }
   return problems;
@@ -520,9 +522,10 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // starting at another's end.
   problems.push(...railProblems(level.rails ?? [], isBossLevel(level)));
 
-  // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof.
+  // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof, and World 4's gaps follow World 3's rule
+  // (Proposed).
   const limit = LEVEL_RULES.maxGapTiles[entry.world];
-  if (entry.world === 3) problems.push(...world3GapProblems(level));
+  if (entry.world === 3 || entry.world === 4) problems.push(...world3GapProblems(level, entry.world));
   else if (limit === undefined) problems.push(`no gap limit for World ${entry.world}`);
   else {
     for (const g of openGaps(level)) {
@@ -534,8 +537,12 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   if (level.crumblesReturn === true && entry.world !== 3) problems.push('crumbling tiles that come back, only World 3 has them');
   if (entry.world === 3 && level.crumbles.length > 0 && level.crumblesReturn !== true) problems.push("crumbling tiles that do not come back, World 3's do");
 
-  // GDD-ART-06: a level chooses its place among World 3's, and only there.
-  if (entry.place !== undefined && entry.world !== 3) problems.push(`a place (${entry.place}), only a World 3 level chooses one`);
+  // GDD-ART-06: a level chooses its place among its world's: World 3's and World 4's, and only there.
+  const worldPlaces = WORLD_PLACES[entry.world];
+  if (entry.place !== undefined) {
+    if (worldPlaces === undefined) problems.push(`a place (${entry.place}), only a World 3 or World 4 level chooses one`);
+    else if (!worldPlaces.includes(entry.place)) problems.push(`a place (${entry.place}), not one of World ${entry.world}'s (${worldPlaces.join(', ')})`);
+  }
 
   // GDD-WLD-17: the rock back walls, only in World 3, each inside the level with its corners in order, no two sharing a tile.
   problems.push(...backWallProblems(level, entry.world));

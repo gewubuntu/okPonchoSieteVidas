@@ -115,8 +115,91 @@ export function mineGroundFrame(grid: TileGrid, tx: number, ty: number): number 
 }
 
 /**
+ * The Selva's ground sheet (4-1 Las Ruinas, `scripts/art/selva.mjs`) keeps the shared layout's 28 frames and adds after them, two versions
+ * each: deep masonry, the lit left face, the shaded right face, both faces, the underside, the top with its left face, with its right face,
+ * with both, and the one-tile ledge. Each is the frame of version 0; version 1 is the next.
+ */
+export const RUINAS_DEEP_FRAME = 28;
+export const RUINAS_FACE_LEFT_FRAME = 30;
+export const RUINAS_FACE_RIGHT_FRAME = 32;
+export const RUINAS_FACE_BOTH_FRAME = 34;
+export const RUINAS_UNDERSIDE_FRAME = 36;
+export const RUINAS_TOP_LEFT_FRAME = 38;
+export const RUINAS_TOP_RIGHT_FRAME = 40;
+export const RUINAS_TOP_BOTH_FRAME = 42;
+export const RUINAS_LEDGE_FRAME = 44;
+
+/** A ruins tile's kind: what its ground picture shows (GDD-ART-06). */
+export type RuinasTile = 'top' | 'topLeft' | 'topRight' | 'topBoth' | 'ledge' | 'underside' | 'faceLeft' | 'faceRight' | 'faceBoth' | 'deep' | 'earth' | 'slope' | 'foot';
+
+/**
+ * GDD-ART-06: the kind of the ruins tile at (`tx`, `ty`), null where no ground image is. A slope and the tile under it keep their frames. A
+ * solid tile with open air directly over it is a top, its open sides drawn (a lit left face, a shaded right face); with open air directly
+ * under it an underside; with both a one-tile ledge (a lintel's look); with open air only beside it a face. An inside tile, whose eight
+ * neighbours are all solid or off the level, is deep (quiet masonry), any other the skin, earth. Off the level counts as solid, so the
+ * level's top row, with no air over it, is no top here, as in the mine.
+ */
+export function ruinasTileKind(grid: TileGrid, tx: number, ty: number): RuinasTile | null {
+  if (grid.slopeAt(tx, ty) !== null) return 'slope';
+  if (!grid.solidTile(tx, ty)) return null;
+  if (grid.slopeAt(tx, ty - 1) !== null) return 'foot';
+  const over = openAir(grid, tx, ty - 1);
+  const under = openAir(grid, tx, ty + 1);
+  const left = openAir(grid, tx - 1, ty);
+  const right = openAir(grid, tx + 1, ty);
+  if (over && under) return 'ledge';
+  if (over) return left && right ? 'topBoth' : left ? 'topLeft' : right ? 'topRight' : 'top';
+  if (under) return 'underside';
+  if (left && right) return 'faceBoth';
+  if (left) return 'faceLeft';
+  if (right) return 'faceRight';
+  if (AROUND.every(([dx, dy]) => solidOrOff(grid, tx + dx, ty + dy))) return 'deep';
+  return 'earth';
+}
+
+/**
+ * GDD-ART-06: the frame of the Selva's ground sheet for the tile at (`tx`, `ty`), by its kind (`ruinasTileKind`), in the tile's version
+ * (`version`): a plain top and the skin from the shared frames (0 and 2), the other kinds from the frames after the 28; a slope and the
+ * tile under it as `groundFrame` gives them.
+ */
+export function ruinasGroundFrame(grid: TileGrid, tx: number, ty: number): number {
+  const v = version(tx, ty);
+  switch (ruinasTileKind(grid, tx, ty)) {
+    case 'top':
+      return TOP_FRAME + v;
+    case 'earth':
+      return EARTH_FRAME + v;
+    case 'deep':
+      return RUINAS_DEEP_FRAME + v;
+    case 'faceLeft':
+      return RUINAS_FACE_LEFT_FRAME + v;
+    case 'faceRight':
+      return RUINAS_FACE_RIGHT_FRAME + v;
+    case 'faceBoth':
+      return RUINAS_FACE_BOTH_FRAME + v;
+    case 'underside':
+      return RUINAS_UNDERSIDE_FRAME + v;
+    case 'topLeft':
+      return RUINAS_TOP_LEFT_FRAME + v;
+    case 'topRight':
+      return RUINAS_TOP_RIGHT_FRAME + v;
+    case 'topBoth':
+      return RUINAS_TOP_BOTH_FRAME + v;
+    case 'ledge':
+      return RUINAS_LEDGE_FRAME + v;
+    default:
+      return groundFrame((x, y) => grid.solidTile(x, y), tx, ty, (x, y) => grid.slopeAt(x, y));
+  }
+}
+
+/**
  * GDD-ART-06: the ground frame of a tile in a level of `place`: the mine's rule in the mine and in the engine shed (bare rock underfoot says
- * "inside"), `groundFrame` everywhere else (the peaks' too: they keep the canyon's ground).
+ * "inside"), the ruins' rule in the ruins (masonry with its faces drawn), `groundFrame` everywhere else (the peaks' too: they keep the
+ * canyon's ground).
  */
 export const groundFrameFor = (place: Place | null, grid: TileGrid, tx: number, ty: number): number =>
-  place === 'mina' || place === 'casa' ? mineGroundFrame(grid, tx, ty) : groundFrame((x, y) => grid.solidTile(x, y), tx, ty, (x, y) => grid.slopeAt(x, y));
+  place === 'mina' || place === 'casa'
+    ? mineGroundFrame(grid, tx, ty)
+    : place === 'ruinas'
+      ? ruinasGroundFrame(grid, tx, ty)
+      : groundFrame((x, y) => grid.solidTile(x, y), tx, ty, (x, y) => grid.slopeAt(x, y));

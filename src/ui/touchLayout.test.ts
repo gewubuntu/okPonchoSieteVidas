@@ -512,7 +512,7 @@ describe('GDD-CTL-03 overlapsBox', () => {
 });
 
 /**
- * The square buttons before 0.14.13 (GDD-CTL-03), which the level validator checked until 0.14.15 and the claim, zone and finger tests
+ * The square buttons before 0.14.13 (GDD-CTL-03), which the level validator checked until 0.14.16 and the claim, zone and finger tests
  * still use as a fixture: the old layout's tests, as they were, against `legacyTouchButtons`. Its buttons are
  * squares, so `claimFinger` and `pressedButtons` treat them as the boxes they were. The safe-area insets are not an argument of it, so the
  * tests of the insets went with them.

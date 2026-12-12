@@ -1,5 +1,6 @@
-// GDD-ART-06: the image files of each art set (`scripts/art/make-desert.mjs`, `scripts/art/make-mercado.mjs`, `scripts/art/make-sierra.mjs`),
-// as URLs Vite serves (World 3's canyon, mine, peaks and engine shed). Only the files of the level's world, and in World 3 of its place, are loaded (GDD-TEC-03).
+// GDD-ART-06: the image files of each art set (`scripts/art/make-desert.mjs`, `scripts/art/make-mercado.mjs`, `scripts/art/make-sierra.mjs`,
+// `scripts/art/make-selva.mjs`), as URLs Vite serves (World 3's canyon, mine, peaks and engine shed, World 4's ruins). Only the files of the
+// level's world, and in Worlds 3 and 4 of its place, are loaded (GDD-TEC-03).
 import desiertoSkyStrips from '../../../assets/sprites/desierto/sky-strips.png';
 import desiertoSun from '../../../assets/sprites/desierto/sun.png';
 import desiertoCloud0 from '../../../assets/sprites/desierto/cloud-0.png';
@@ -36,6 +37,15 @@ import minaDecor from '../../../assets/sprites/sierra/decor-mina.png';
 import casaMid from '../../../assets/sprites/sierra/mid-casa.png';
 import cumbresFar from '../../../assets/sprites/sierra/far-cumbres.png';
 import cumbresMid from '../../../assets/sprites/sierra/mid-cumbres.png';
+import selvaSkyStrips from '../../../assets/sprites/selva/sky-strips.png';
+import selvaSun from '../../../assets/sprites/selva/sun.png';
+import selvaCloud0 from '../../../assets/sprites/selva/cloud-0.png';
+import selvaCloud1 from '../../../assets/sprites/selva/cloud-1.png';
+import selvaCloud2 from '../../../assets/sprites/selva/cloud-2.png';
+import selvaFarRuinas from '../../../assets/sprites/selva/far-ruinas.png';
+import selvaMidRuinas from '../../../assets/sprites/selva/mid-ruinas.png';
+import selvaGround from '../../../assets/sprites/selva/ground.png';
+import selvaDecor from '../../../assets/sprites/selva/decor.png';
 import type { ArtSet, Place } from './looks';
 
 export interface ArtFiles {
@@ -47,7 +57,10 @@ export interface ArtFiles {
   readonly far: string;
   readonly mid: string;
   readonly plaza: string | null;
-  /** The ground sheet, 28 frames in `groundFrame`'s layout (the mine's 7 more after them, `mineGroundFrame`), and the decor sheet, one frame per kind. */
+  /**
+   * The ground sheet, 28 frames in `groundFrame`'s layout (the mine's 7 more after them, `mineGroundFrame`; the Selva's 18 more,
+   * `ruinasGroundFrame`), and the decor sheet, one frame per kind.
+   */
   readonly ground: string;
   readonly decor: string;
 }
@@ -82,6 +95,16 @@ export const FILES: Readonly<Record<ArtSet, ArtFiles>> = {
     plaza: null,
     ground: sierraGround,
     decor: sierraDecor,
+  },
+  selva: {
+    skyStrips: selvaSkyStrips,
+    sun: selvaSun,
+    clouds: [selvaCloud0, selvaCloud1, selvaCloud2],
+    far: selvaFarRuinas,
+    mid: selvaMidRuinas,
+    plaza: null,
+    ground: selvaGround,
+    decor: selvaDecor,
   },
 };
 
