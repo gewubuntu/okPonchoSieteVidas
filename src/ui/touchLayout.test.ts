@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_HEIGHT, BASE_WIDTH, TOUCH, TOUCH_ROUND } from '../config/tuning';
-import { SCREENS, SIXTEEN, TABLET, WIDE, WIDE_NOTCH } from './touchFixtures';
+import { SCREENS, SIXTEEN, TABLET, WIDE, WIDE_NOTCH, legacyTouchButtons, screenOf } from './touchFixtures';
 import {
+  buttonBand,
   claimFinger,
   layoutTouchButtons,
-  legacyTouchButtons,
+  overlapsBox,
   pagePoint,
   pressedButtons,
   sameScreen,
-  switchCorner,
   touchInput,
   touchScreen,
   touchState,
@@ -28,6 +28,8 @@ const moveAt = (x: number, y = 240): ClaimedFinger => ({ claim: 'move', x, y });
 /** The slide stick's analog move for move fingers at these places, oldest first. */
 const stickAt = (buttons: TouchButton[], ...fingers: { x: number; y: number }[]) => touchState(buttons, fingers.map((f) => moveAt(f.x, f.y))).stick;
 const claim = (buttons: TouchButton[], x: number, y: number) => claimFinger(buttons, { x, y });
+/** A button's centre height on the page in CSS px, on a phone whose canvas top is 0 (GDD-CTL-03). */
+const cssY = (screen: TouchScreen, b: TouchButton) => centre(b).y * screen.k;
 const pressedBy = (buttons: TouchButton[], ...fingers: ClaimedFinger[]) => touchState(buttons, fingers).pressed;
 
 const standardSet = (scale: number, mode: 'buttons' | 'stick', fuego: boolean) => legacyTouchButtons(scale, mode, fuego, 'standard');
@@ -54,9 +56,20 @@ describe('GDD-CTL-03 the round layout', () => {
   });
 
   it('GDD-CTL-03 touchScreen takes the canvas width for the scale and does not round', () => {
-    const screen = touchScreen({ left: 11, right: 701, top: 6, bottom: 401 }, { left: 20, right: 620, top: 15, bottom: 353.5, width: 600 });
+    const screen = touchScreen({ left: 11, right: 701, top: 6, bottom: 401 }, { left: 20, right: 620, top: 15, bottom: 353.5, width: 600 }, 410);
     expect(screen.k).toBe(1.25);
     expect([screen.left, screen.right, screen.top, screen.bottom]).toEqual([-7.2, 544.8, -7.2, 308.8]);
+  });
+
+  it('GDD-CTL-03 touchScreen reads the viewport\'s bottom', () => {
+    // Canvas top 15 and width 600 (k 1.25), viewport bottom 410 CSS px: (410 - 15) / 1.25 = 316 game px, not rounded.
+    const screen = touchScreen({ left: 11, right: 701, top: 6, bottom: 401 }, { left: 20, right: 620, top: 15, bottom: 353.5, width: 600 }, 410);
+    expect(screen.screenBottom).toBe(316);
+    expect(screen.bottom).toBe(308.8);
+    expect(WIDE.screenBottom).toBeCloseTo(270, 9);
+    expect(WIDE_NOTCH.screenBottom).toBeCloseTo(270, 9);
+    expect(WIDE_NOTCH.bottom).toBeCloseTo(255.462, 3);
+    expect(TABLET.screenBottom).toBeCloseTo(315, 9);
   });
 
   it('GDD-CTL-03 the buttons are round, Jump the biggest, each its size in CSS px on any screen', () => {
@@ -112,6 +125,7 @@ describe('GDD-CTL-03 the round layout', () => {
       claw: { d: 70, from: 157, up: 8 },
       fuego: { d: 64, from: 236, up: 10 },
       pause: { size: 48, side: 12, top: 10 },
+      ruleTall: 360,
     });
   });
 
@@ -178,8 +192,60 @@ describe('GDD-CTL-03 the round layout', () => {
   it('GDD-CTL-03 the safe area moves every button in', () => {
     const buttons = layoutTouchButtons(WIDE_NOTCH);
     expect(centre(find(buttons, 'jump')).x).toBeCloseTo(455.31, 2);
-    expect(centre(find(buttons, 'jump')).y).toBeCloseTo(204.23, 2);
+    expect(centre(find(buttons, 'jump')).y).toBeCloseTo(218.77, 2); // the bottom inset does not lift the row (below)
     expect(centre(find(buttons, 'left')).x).toBeCloseTo(20.54, 2);
+  });
+
+  // GDD-CTL-03, the user's "Ignore the inset" (2026-12-12): the row's centre line is 74 CSS px above the screen's bottom edge; it rises only as
+  // far as keeps Jump's circle (radius 46) inside the safe area. CSS y is game y times k (the canvas top is 0 on these phones).
+
+  it('GDD-CTL-03 the bottom row stays 74 CSS px above the screen\'s bottom edge with the landscape iPhone\'s 21 px bottom inset', () => {
+    const buttons = layoutTouchButtons(WIDE_NOTCH, 'buttons', true);
+    expect(cssY(WIDE_NOTCH, find(buttons, 'jump'))).toBeCloseTo(316, 9);
+    expect(cssY(WIDE_NOTCH, find(buttons, 'left'))).toBeCloseTo(316, 9);
+    expect(cssY(WIDE_NOTCH, find(buttons, 'right'))).toBeCloseTo(316, 9);
+    expect(cssY(WIDE_NOTCH, find(buttons, 'claw'))).toBeCloseTo(308, 9);
+    expect(cssY(WIDE_NOTCH, find(buttons, 'fuego'))).toBeCloseTo(306, 9);
+    // Jump's bottom edge, 316 + 46 = 362, is 7 CSS px above the safe area's bottom (390 - 21 = 369).
+    const jump = find(buttons, 'jump');
+    expect((jump.y + jump.h) * WIDE_NOTCH.k).toBeCloseTo(362, 9);
+    expect(WIDE_NOTCH.bottom * WIDE_NOTCH.k).toBeCloseTo(369, 9);
+  });
+
+  it('GDD-CTL-03 a bottom inset deeper than 28 CSS px raises the row so Jump\'s circle stays inside the safe area', () => {
+    const screen = screenOf(844, 390, { bottom: 40 });
+    const buttons = layoutTouchButtons(screen, 'buttons', true);
+    // The safe bottom is 390 - 40 = 350; Jump's centre is 46 above it.
+    expect(cssY(screen, find(buttons, 'jump'))).toBeCloseTo(304, 9);
+    const jump = find(buttons, 'jump');
+    expect((jump.y + jump.h) * screen.k).toBeCloseTo(350, 9);
+    expect(cssY(screen, find(buttons, 'left'))).toBeCloseTo(304, 9);
+    expect(cssY(screen, find(buttons, 'right'))).toBeCloseTo(304, 9);
+    expect(cssY(screen, find(buttons, 'claw'))).toBeCloseTo(296, 9);
+  });
+
+  it('GDD-CTL-03 at a 28 CSS px bottom inset the two rules meet', () => {
+    const meet = screenOf(844, 390, { bottom: 28 });
+    expect(cssY(meet, find(layoutTouchButtons(meet), 'jump'))).toBeCloseTo(316, 9);
+    const deeper = screenOf(844, 390, { bottom: 28.5 });
+    expect(cssY(deeper, find(layoutTouchButtons(deeper), 'jump'))).toBeCloseTo(315.5, 9);
+  });
+
+  it('GDD-CTL-03 the same in the mirrored layout and with the stick', () => {
+    for (const layout of LAYOUTS) {
+      for (const mode of MODES) {
+        const buttons = layoutTouchButtons(WIDE_NOTCH, mode, true, layout);
+        const label = `${layout} ${mode}`;
+        expect(cssY(WIDE_NOTCH, find(buttons, 'jump')), label).toBeCloseTo(316, 9);
+        expect(cssY(WIDE_NOTCH, find(buttons, 'claw')), label).toBeCloseTo(308, 9);
+        expect(cssY(WIDE_NOTCH, find(buttons, 'fuego')), label).toBeCloseTo(306, 9);
+        if (mode === 'stick') expect(cssY(WIDE_NOTCH, find(buttons, 'stick')), label).toBeCloseTo(316, 9);
+        else {
+          expect(cssY(WIDE_NOTCH, find(buttons, 'left')), label).toBeCloseTo(316, 9);
+          expect(cssY(WIDE_NOTCH, find(buttons, 'right')), label).toBeCloseTo(316, 9);
+        }
+      }
+    }
   });
 
   it('GDD-CTL-03 on a screen with bars above and below, the bottom row sits on the lower bar', () => {
@@ -207,7 +273,7 @@ describe('GDD-CTL-03 the round layout', () => {
 });
 
 describe('GDD-CTL-03 sameScreen', () => {
-  const a: TouchScreen = { k: 1.5, left: -10, right: 490, top: 1, bottom: 260 };
+  const a: TouchScreen = { k: 1.5, left: -10, right: 490, top: 1, bottom: 260, screenBottom: 270 };
   it('GDD-CTL-03 sameScreen is true for equal screens', () => {
     expect(sameScreen(a, { ...a })).toBe(true);
   });
@@ -225,6 +291,9 @@ describe('GDD-CTL-03 sameScreen', () => {
   });
   it('GDD-CTL-03 sameScreen sees a change of its bottom edge', () => {
     expect(sameScreen(a, { ...a, bottom: 261 })).toBe(false);
+  });
+  it('GDD-CTL-03 sameScreen sees a change of the screen\'s bottom edge alone', () => {
+    expect(sameScreen(a, { ...a, screenBottom: 271 })).toBe(false);
   });
 });
 
@@ -360,6 +429,85 @@ describe('GDD-CTL-03 touch zones on the round buttons', () => {
     expect(pressedBy(W, { claim: 'fuego', x: 0, y: 0 })).toEqual(new Set([]));
     expect(pressedBy(W, moveAt(-30))).toEqual(new Set(['left']));
     expect(pressedBy(W, moveAt(470))).toEqual(new Set(['right']));
+  });
+});
+
+describe('GDD-ENM-04 buttonBand, the band the level validator keeps the carts in', () => {
+  it('GDD-ENM-04 the band is y 43.5 to 180', () => {
+    // 360 CSS px tall: c = 270 / 360 = 0.75 game px per CSS px. The row's centre line is 270 - 74 * 0.75 = 214.5, Jump's top 214.5 - 46 * 0.75 =
+    // 180; the pause button is 10 * 0.75 = 7.5 down and 48 * 0.75 = 36 tall, so its bottom is 43.5.
+    expect(buttonBand()).toEqual({ top: 43.5, bottom: 180 });
+  });
+
+  it('GDD-ENM-04 no round button reaches into the band on any screen it covers', () => {
+    // Picture heights from 360 CSS px up; side bars of 0, 40 and 200 each side, and bars above and below (a 4:3 and a 3:2 screen, at least 640 wide);
+    // side insets of 0, 47 and 59, bottom insets of 0, 21 and 28 (no top inset). Every layout and mode, Fuego on.
+    const { top, bottom } = buttonBand();
+    let screens = 0;
+    for (const h of [360, 375, 390, 414, 430, 540, 768, 1080]) {
+      const wide = (h * 16) / 9;
+      for (const w of [wide, wide + 80, wide + 400, Math.max(640, (h * 4) / 3), Math.max(640, (h * 3) / 2)]) {
+        for (const side of [0, 47, 59]) {
+          for (const under of [0, 21, 28]) {
+            const screen = screenOf(w, h, { left: side, right: side, bottom: under });
+            screens++;
+            for (const mode of MODES) {
+              for (const layout of LAYOUTS) {
+                for (const b of layoutTouchButtons(screen, mode, true, layout)) {
+                  const name = `${w} x ${h}, side ${side}, bottom ${under}, ${mode} ${layout} ${b.id}`;
+                  if (b.id === 'pause') expect(b.y + b.h, name).toBeLessThanOrEqual(top + 1e-9);
+                  else expect(b.y, name).toBeGreaterThanOrEqual(bottom - 1e-9);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(screens).toBe(8 * 5 * 3 * 3);
+  });
+
+  it("GDD-ENM-04 the band's edges: a 640 x 360 screen meets it, a deeper bottom inset or a shorter picture breaks it", () => {
+    const edge = layoutTouchButtons(screenOf(640, 360), 'buttons', true);
+    expect(find(edge, 'jump').y).toBeCloseTo(180, 9);
+    expect(find(edge, 'pause').y + find(edge, 'pause').h).toBeCloseTo(43.5, 9);
+    // A bottom inset of 29 CSS px raises the row by 1 CSS px (the inset is 1 over 28), 0.75 game px: Jump's top is at 179.25.
+    expect(find(layoutTouchButtons(screenOf(640, 360, { bottom: 29 }), 'buttons', true), 'jump').y).toBeCloseTo(179.25, 9);
+    // A picture 342 CSS px tall (608 wide): c = 270 / 342, the row's centre line at 270 - 74 c, Jump's top at 270 - 120 c = 270 - 94.74 = 175.26.
+    expect(find(layoutTouchButtons(screenOf(608, 342), 'buttons', true), 'jump').y).toBeCloseTo(175.2632, 4);
+  });
+});
+
+const button = (shape: TouchButton['shape'], x: number, y: number, w: number, h: number): TouchButton => ({ id: 'jump', shape, x, y, w, h });
+const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+
+describe('GDD-CTL-03 overlapsBox', () => {
+  it('GDD-CTL-03 overlapsBox a circle: sharing an edge is not overlapping, nor is a corner it does not reach', () => {
+    const c = button('circle', 0, 0, 20, 20); // centre (10, 10), r 10
+    expect(overlapsBox(c, box(20, 0, 5, 20))).toBe(false); // shares the edge x = 20
+    expect(overlapsBox(c, box(19.5, 0, 5, 20))).toBe(true);
+    expect(overlapsBox(c, box(18, 18, 5, 5))).toBe(false); // from (10, 10) to (18, 18): 11.31 > 10
+    expect(overlapsBox(c, box(16, 16, 5, 5))).toBe(true); // 8.49 < 10
+    expect(overlapsBox(c, box(8, 8, 4, 4))).toBe(true); // wholly inside
+  });
+
+  it('GDD-CTL-03 overlapsBox a pill: its core is the segment from 10 to 50 at y 10, radius 10', () => {
+    const p = button('pill', 0, 0, 60, 20);
+    expect(overlapsBox(p, box(25, 20, 10, 10))).toBe(false); // shares its bottom line y = 20
+    expect(overlapsBox(p, box(25, 19.5, 10, 10))).toBe(true);
+    expect(overlapsBox(p, box(58, 16, 4, 4))).toBe(false); // from (50, 10) to (58, 16): 10, not under it
+    expect(overlapsBox(p, box(57.9, 16, 4, 4))).toBe(true);
+    expect(overlapsBox(p, box(25, 25, 5, 5))).toBe(false); // 5 below its line: clear (a radius of w / 2 = 30 would say true)
+  });
+
+  it('GDD-CTL-03 overlapsBox a square: edges and corners shared are not overlapping', () => {
+    const s = button('square', 0, 0, 20, 20);
+    expect(overlapsBox(s, box(20, 5, 5, 5))).toBe(false); // shares its right edge
+    expect(overlapsBox(s, box(19.9, 5, 5, 5))).toBe(true);
+    expect(overlapsBox(s, box(20, 20, 5, 5))).toBe(false); // one point
+    expect(overlapsBox(s, box(10, 25, 5, 5))).toBe(false); // below it, within its x span
+    expect(overlapsBox(s, box(5, 20, 5, 5))).toBe(false); // shares its bottom edge, within its x span
+    expect(overlapsBox(s, box(5, 19.9, 5, 5))).toBe(true);
   });
 });
 
@@ -849,20 +997,6 @@ describe('GDD-ENM-04 legacyTouchButtons, the boxes the level validator checks', 
       expect(stickAt(mirrored, { x: 432, y: 240 })).toBe(0);
       expect(stickAt(mirrored, { x: 474, y: 240 })).toBe(1);
       expect(stickAt(mirrored, { x: 390, y: 240 })).toBe(-1);
-    });
-  });
-
-  describe('GDD-ENM-04 the corner above the move control, kept clear by the level validator', () => {
-    it('GDD-ENM-04 the corner above the move control is 40 px square, from 6 to 46 and 180 to 220, and mirrored from 434 to 474', () => {
-      // At 48 / 36 CSS px per game px no button grows (ceil(36) = 36 < 40), nor at the validator's own scale, 48 / 24 = 2: 40 px square, x 6,
-      // y 270 - 6 - 40 - 4 - 40 = 180; mirrored x 480 - 6 - 40 = 434.
-      for (const scale of [TOUCH.minCssPx / 36, TOUCH.minCssPx / TOUCH.pauseSize]) {
-        expect(switchCorner(scale), `scale ${scale}`).toEqual({ x: 6, y: 180, w: 40, h: 40 });
-        expect(switchCorner(scale, 'standard'), `scale ${scale}`).toEqual({ x: 6, y: 180, w: 40, h: 40 });
-        expect(switchCorner(scale, 'mirrored'), `scale ${scale}`).toEqual({ x: 434, y: 180, w: 40, h: 40 });
-      }
-      // A small screen, 1 CSS px per game px: the buttons grow to 48, so the corner is 48 square at x 6, y 270 - 6 - 48 - 4 - 48 = 164.
-      expect(switchCorner(1)).toEqual({ x: 6, y: 164, w: 48, h: 48 });
     });
   });
 });

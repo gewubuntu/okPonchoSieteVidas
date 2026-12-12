@@ -108,8 +108,9 @@ test('GDD-CTL-03 touch: the buttons kept clear of the safe-area insets', async (
   await markInsets(page, iphone);
   const jump = (await touch()).buttons.find((b) => b.id === 'jump')!;
   const canvas = (await page.locator('canvas').boundingBox())!;
-  // GDD-CTL-03: Jump's centre is 74 CSS px above the safe area's bottom edge (390 - 21) and its radius 46: its bottom is at 369 - 74 + 46 = 341.
-  expect(canvas.y + (jump.y + jump.h) * (canvas.width / 480)).toBeCloseTo(341, 1);
+  // GDD-CTL-03: Jump's centre is 74 CSS px above the screen's bottom edge (the inset is ignored) and its radius 46: its bottom is at 390 - 74 + 46 = 362,
+  // 7 above the safe area's bottom (369).
+  expect(canvas.y + (jump.y + jump.h) * (canvas.width / 480)).toBeCloseTo(362, 1);
   expect((await touch()).insets.bottom).toBe(15);
   await shot(page, info, 'touch-safe-area-1-iphone');
 

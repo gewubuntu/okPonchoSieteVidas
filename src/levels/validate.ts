@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, LEVEL_RULES, MURCIELAGO, RAIL_RULES, ROLLO, TILE, TOUCH } from '../config/tuning';
+import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, LEVEL_RULES, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -20,8 +20,8 @@ import { groundTop } from '../sim/slope';
 import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
-import { cameraLimitsAt, followCamera } from '../ui/camera';
-import { legacyTouchButtons, switchCorner } from '../ui/touchLayout';
+import { cameraLimitsAt } from '../ui/camera';
+import { buttonBand } from '../ui/touchLayout';
 import type { LevelEntry } from './index';
 
 export interface Gap {
@@ -322,47 +322,31 @@ function groundsAt(level: Level, x: number, floorY: number): number[] {
 }
 
 /**
- * GDD-ENM-04, GDD-UI-04, GDD-CTL-03, GDD-TEC-04: (h), a Cacomixtle's cart is clear of the phone's touch buttons when he first sees it (user,
+ * GDD-ENM-04, GDD-UI-04, GDD-CTL-03, GDD-TEC-04: (h), a Cacomixtle's cart is in the round buttons' band when he first sees it (user,
  * 2026-11-17: "Every button"). He stands at the edge of its sight, `CACOMIXTLE.sightX` ahead of its middle along its rail's way (`sees`), on
  * each ground at that x (`groundsAt`) within `CACOMIXTLE.sightY` of its cart's floor, both included (`sees` wakes it at exactly that), the
- * ones that can wake it. He walks towards it, so the camera holds him on the dead zone's edge on the cart's side (`followCamera` from a scroll
- * far on the cart's side: facing right when the rail rolls left), and up and down at its worst at rest, his feet on the line `CAMERA.upFeet`
- * (60% of the screen) within the limits of his column (`cameraLimitsAt`). The cart's box (`CART.width` x `CART.height`, its bottom on the
- * rail's ground under its middle, as `armadilloProblems` has it) on that screen may not overlap any button `legacyTouchButtons` gives (the buttons as they were before the round layout, GDD-CTL-03, until these rules move to the new places), in the
- * standard and the mirrored layout, in the buttons and the stick touch mode, the Fuego button shown; boxes that only share an edge do not
- * overlap. The stick mode adds only the stick to the buttons mode's set (its other buttons are in the same places), so each other button is
- * reported once, from the buttons mode: one problem per ground, button, layout and mode. The corner above the move control (`switchCorner`),
- * where the mode switch was drawn until 0.14.10, is kept clear like a button though no button is drawn there (GDD-ENM-04, Open Question 70 (i)),
- * in both layouts, and is the same in both modes, so it is checked in the buttons mode's pass only. The buttons are at a scale where none grows (the
- * pause button, the smallest, reaches `TOUCH.minCssPx`). The safe-area insets are not checked: on some phones they move the buttons inward
- * and up. A column with no ground in reach, a pit or past the level's edge, has nobody standing in it.
+ * ones that can wake it. Up and down the camera is at its worst at rest, his feet on the line `CAMERA.upFeet` (60% of the screen) within the
+ * limits of his column (`cameraLimitsAt`); sideways the band is the same across the whole width, so where the camera holds him does not matter.
+ * The cart's box (`CART.width` x `CART.height`, its bottom on the rail's ground under its middle, as `armadilloProblems` has it) on that screen lies between the two lines of `buttonBand`: its bottom at most at
+ * the round buttons' top line and its top at least at the pause button's bottom line; sharing a line is clear. The band holds on every phone from
+ * 360 CSS px tall, in both layouts and both touch modes, the Fuego button shown, across the whole width (see `buttonBand`), so one problem per
+ * ground and line. Left out: pictures under 360 CSS px tall, bottom insets deeper than 28 CSS px and top insets (the GDD says so). A column with
+ * no ground in reach, a pit or past the level's edge, has nobody standing in it.
  */
 function buttonProblems(level: Level, at: string, rail: Rail, floorY: number): string[] {
   const middle = CART.width / 2;
   const x = rail.x + rail.dir * (middle + CACOMIXTLE.sightX);
   const col = Math.floor(x / TILE);
-  const scrollX = followCamera(rail.dir < 0 ? -Infinity : Infinity, x, level.world.width * TILE);
   const limits = cameraLimitsAt(level, x);
   const bottom = railGround(rail, middle);
-  const cartX = rail.x + rail.dir * middle - scrollX - CART.width / 2;
-  const scale = TOUCH.minCssPx / Math.min(TOUCH.size, TOUCH.jumpSize, TOUCH.pauseSize);
+  const band = buttonBand();
   const problems: string[] = [];
   for (const feet of groundsAt(level, x, floorY)) {
     if (Math.abs(feet - floorY) > CACOMIXTLE.sightY) continue;
     const cartY = bottom - CART.height - Math.min(limits.bottom, Math.max(limits.top, feet - CAMERA.upFeet));
-    const overlap = (b: { x: number; y: number; w: number; h: number }): [number, number] => [Math.min(cartX + CART.width, b.x + b.w) - Math.max(cartX, b.x), Math.min(cartY + CART.height, b.y + b.h) - Math.max(cartY, b.y)];
-    for (const layout of ['standard', 'mirrored'] as const) {
-      for (const mode of ['buttons', 'stick'] as const) {
-        for (const b of legacyTouchButtons(scale, mode, true, layout)) {
-          if (mode === 'stick' && b.id !== 'stick') continue;
-          const [w, h] = overlap(b);
-          if (w > 0 && h > 0) problems.push(`${at} has its cart's box ${w} x ${h} px over the phone's ${b.id} button (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${feet}`);
-        }
-        if (mode === 'stick') continue;
-        const [w, h] = overlap(switchCorner(scale, layout));
-        if (w > 0 && h > 0) problems.push(`${at} has its cart's box ${w} x ${h} px over the corner above the phone's move control (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${feet}`);
-      }
-    }
+    if (cartY + CART.height > band.bottom) problems.push(`${at} has its cart's box ${cartY + CART.height - band.bottom} px below the round buttons' top line (y ${band.bottom}) where it first sees him, standing at column ${col}, y ${feet}`);
+    // Rails lie on whole px and the cart is 16 tall, so its top is never on the line (43.5): `<` and `<=` give the same (L-025).
+    if (cartY < band.top) problems.push(`${at} has its cart's box ${band.top - cartY} px above the pause button's bottom line (y ${band.top}) where it first sees him, standing at column ${col}, y ${feet}`);
   }
   return problems;
 }
@@ -377,7 +361,7 @@ function buttonProblems(level: Level, at: string, rail: Rail, floorY: number): s
  * or more than sightY plus a jump from it, so a jump cannot hide him nor wake it early, and so is every one-way platform over those columns (a
  * moving one by the range of its distance over its path); `Enemy.sightException`, the GDD sentence that names
  * the exception, skips (f) alone and is never empty. (h) (GDD-UI-04, user, 2026-11-15: "Layout rule"; 2026-11-17: "Every button"): the cart's
- * box at its start is clear of every touch button, in both layouts and both touch modes, and of the corner above the move control, when he first sees it: see `buttonProblems`.
+ * box at its start is in the round buttons' band, clear of every touch button in every layout and touch mode, when he first sees it: see `buttonProblems`.
  */
 function cacomixtleProblems(level: Level): string[] {
   const problems: string[] = [];

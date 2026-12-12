@@ -313,14 +313,14 @@ export const VIEW = { marginTiles: 2 } as const;
 
 /** GDD-CTL-03: touch buttons, in game pixels except `minCssPx`. */
 export const TOUCH = {
-  /** Left, right and jump button sizes (jump is larger), and the space around them. */
+  /** Left, right and jump button sizes (jump is larger), and the space around them: the square buttons before 0.14.13, kept for the test fixture `legacyTouchButtons`. */
   size: 40,
   jumpSize: 56,
   margin: 6,
   gap: 4,
   /** A button is never smaller than this on the player's screen, in CSS pixels (GDD-CTL-03). */
   minCssPx: 48,
-  /** GDD-UI-02: the pause button in the top-right corner (it grows like the others to 48 CSS px). */
+  /** GDD-UI-02: the pause button in the top-right corner (it grows like the others to 48 CSS px): the square pause button before 0.14.13, kept for `legacyTouchButtons`. */
   pauseSize: 24,
   /** Slide stick: the share of the half-track around its centre that does nothing (same 0.2 as the gamepad, GDD-CTL-02). */
   stickDeadZone: 0.2,
@@ -332,7 +332,7 @@ export const TOUCH = {
 
 /** GDD-CTL-03 "The second step": the round buttons, in CSS px from the safe area's edges (Medium size; approved on the screenshots, user, 2026-12-10). */
 export const TOUCH_ROUND = {
-  /** The bottom row's centre line, above the safe area's bottom edge. */
+  /** The bottom row's centre line, above the screen's bottom edge (raised only as far as keeps Jump's circle inside the safe area, user, 2026-12-12: "Ignore the inset"). */
   rowAbove: 74,
   /** Diameter and centre's distance from the side's safe edge: the move pair from the move side's edge, the rest from the action side's. */
   left: { d: 76, from: 58 },
@@ -343,6 +343,8 @@ export const TOUCH_ROUND = {
   fuego: { d: 64, from: 236, up: 10 },
   /** The pause button: a square of `size`, `side` from the safe area's right edge and `top` below its top edge. */
   pause: { size: 48, side: 12, top: 10 },
+  /** GDD-ENM-04, GDD-CTL-03: the shortest picture, in CSS px, the level validator checks the round buttons on (the band, `buttonBand`). */
+  ruleTall: 360,
 } as const;
 
 /** GDD-CTL-02: the gamepad's left stick. */
