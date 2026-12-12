@@ -3,9 +3,9 @@ import { badRegexes, BOUNDS, breaksSyntax, changedCode, changedLines, covered, l
 
 describe('mutant-suggest (L-010)', () => {
   const all = (text) => new Set(text.split('\n').map((_, i) => i + 1));
-  /** The file with a mutant in place, as scripts/mutate.mjs would write it; the mutant's text must be there exactly once. */
   /** The mutants but the steps of a bound's number, for the tests of where a mutant is placed (the steps have their own test). */
   const bounds = (...args) => suggest(...args).filter((m) => !m.name.includes(' step: '));
+  /** The file with a mutant in place, as scripts/mutate.mjs would write it; the mutant's text must be there exactly once. */
   const applied = (text, m) => {
     expect(text.split(m.from)).toHaveLength(2);
     return text.replace(m.from, () => m.to);
@@ -130,6 +130,14 @@ describe('mutant-suggest (L-010)', () => {
     expect(suggest('src/a.ts', sixty, all(sixty))[1].name).toBe(`src/a.ts:1:15 step: ${'b'.repeat(60)} becomes (${'b'.repeat(60)}) + 1`);
     const lines = 'const a = x <\n  b +\n  c;\n';
     expect(suggest('src/a.ts', lines, new Set([1])).map((m) => m.name)).toEqual(['src/a.ts:1:13 bound: < becomes <=', 'src/a.ts:2:3 step: b + c becomes (b + c) + 1', 'src/a.ts:2:3 step: b + c becomes (b + c) - 1']);
+    // The step is built from the source as written, never from the name's one line: a line comment inside the right side keeps its
+    // line end, and a text with two spaces keeps both.
+    const commented = 'const a = x <\n  b // c\n  + d;\n';
+    expect(suggest('src/a.ts', commented, new Set([1])).slice(1).map((m) => applied(commented, m))).toEqual([
+      'const a = x <\n  (b // c\n  + d) + 1;\n',
+      'const a = x <\n  (b // c\n  + d) - 1;\n',
+    ]);
+    expect(suggest('src/a.ts', "const a = x < 'a  b'.length;\n", new Set([1]))[1].to).toBe("const a = x < ('a  b'.length) + 1;");
   });
 
   it('suggests only for a comparison whose operator is on a changed line', () => {
