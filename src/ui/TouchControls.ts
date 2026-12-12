@@ -7,7 +7,7 @@ import type { PlayerInput } from '../sim/movement';
 import type { ButtonOpacity, TouchLayout, TouchMovement } from '../sim/settings';
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
-import { canvasInsets, NO_INSETS, readSafeRect, type Insets } from './safeArea';
+import { canvasInsets, NO_INSETS, readSafeRect, readViewportBottom, type Insets } from './safeArea';
 import type { TouchDrawn } from './touchDrawn';
 import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, sameScreen, touchInput, touchScreen, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode, type TouchScreen } from './touchLayout';
 import { buttonsSvg, tipSvg } from './touchSvg';
@@ -97,7 +97,7 @@ export class TouchControls {
   /** GDD-CTL-03: the safe-area insets the buttons were last laid out with, and how many layouts there have been. */
   private insets: Insets = NO_INSETS;
   /** GDD-CTL-03: the screen (scale and safe-area edges in game px) the buttons were last laid out on. */
-  private screen: TouchScreen = { k: 1, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT };
+  private screen: TouchScreen = { k: 1, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT };
   private layouts = 0;
   /** L-006: a tap on Jump or Claw that is over before the next poll still counts for one step. Left and right too: a tap of
    * either ends the Siete vidas gastadas screen (GDD-LIFE-05). */
@@ -357,19 +357,19 @@ export class TouchControls {
 
   /**
    * GDD-CTL-03: reads the safe area and the canvas and lays the buttons out again when the screen they are laid out on changed. Called every
-   * frame, so it makes the one read of the page's probe. Nothing without touch. The insets change only with the screen: both are worked out
-   * from the same safe rectangle and canvas.
+   * frame, so it reads the page's probe (its rectangle and its bottom inset). Nothing without touch. The insets change only with the screen:
+   * both are worked out from the same safe rectangle and canvas.
    */
   updateSafeArea(): void {
     if (!this.enabled) return;
-    if (sameScreen(touchScreen(readSafeRect(), this.scene.game.canvas.getBoundingClientRect()), this.screen)) return;
+    if (sameScreen(touchScreen(readSafeRect(), this.scene.game.canvas.getBoundingClientRect(), readViewportBottom()), this.screen)) return;
     this.relayout();
   }
 
   private relayout(): void {
     const safe = readSafeRect();
     const canvas = this.scene.game.canvas.getBoundingClientRect();
-    this.screen = touchScreen(safe, canvas);
+    this.screen = touchScreen(safe, canvas, readViewportBottom());
     this.origin = { left: canvas.left, top: canvas.top };
     this.insets = canvasInsets(safe, canvas);
     this.buttons = layoutTouchButtons(this.screen, this.mode, this.fuego, this.layout);

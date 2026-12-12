@@ -186,11 +186,12 @@ describe('GDD-CTL-03 the settings rows and the round touch buttons', () => {
     expect(meetings(WIDE, 'standard', 'buttons').fuego).toEqual(['buttonOpacity', 'layout', 'movement']);
   });
 
-  it('GDD-CTL-03 on the 844 x 390 phone with 47 px side insets Claw and Fuego meet the Button opacity and Layout rows, in every layout and mode', () => {
-    // The buttons are placed from the safe area's edges, so a side inset brings them in by its depth even where the bar is wider than it.
+  it('GDD-CTL-03 on the 844 x 390 phone with 47 px side insets and a 21 px bottom inset Claw and Fuego meet the Button opacity, Layout and Movement rows, in every layout and mode', () => {
+    // The buttons are placed from the safe area's side edges, so a side inset brings them in by its depth even where the bar is wider than it.
+    // The row ignores the 21 px bottom inset (GDD-CTL-03, "Ignore the inset"), 21 CSS px lower than it was: Claw and Fuego now reach the Movement row too.
     for (const layout of ['standard', 'mirrored'] as const) {
       for (const mode of ['buttons', 'stick'] as const) {
-        expect(meetings(WIDE_NOTCH, layout, mode), `${layout} ${mode}`).toEqual({ claw: ['buttonOpacity', 'layout'], fuego: ['buttonOpacity', 'layout'] });
+        expect(meetings(WIDE_NOTCH, layout, mode), `${layout} ${mode}`).toEqual({ claw: ['buttonOpacity', 'layout', 'movement'], fuego: ['buttonOpacity', 'layout', 'movement'] });
       }
     }
   });
