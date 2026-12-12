@@ -17,15 +17,24 @@ export interface LifeTriangle {
  * Top-left corner of the HUD and the size of one triangle, in game pixels (GDD-UI-01), and the dark line just outside each triangle's
  * edge, the boss bar's stroke colour (`BOSS_BAR.nameStroke`), 1 px wide.
  */
+/** The safe-area insets the HUD keeps clear of, in game px (GDD-UI-01). */
+export interface HudInset {
+  readonly left: number;
+  readonly top: number;
+}
+export const NO_HUD_INSET: HudInset = { left: 0, top: 0 };
+
 export const LIVES_HUD = { left: 8, top: 8, width: 10, height: 9, gap: 3, outline: { colour: 0x2a1f2e, px: 1 } } as const;
 
 /**
- * Seven triangles left to right. Lives fill from the left, so a lost life empties the rightmost filled one.
+ * Seven triangles left to right, moved right by the safe area's left inset and down by its top inset (GDD-UI-01). Lives fill from the left, so a lost life empties the rightmost filled one.
  * Out-of-range or fractional input is clamped so the HUD can never show more than seven or fewer than zero.
  */
-export function layoutLives(lives: number, max: number = LIVES_MAX): LifeTriangle[] {
+export function layoutLives(lives: number, max: number = LIVES_MAX, inset: HudInset = NO_HUD_INSET): LifeTriangle[] {
   const filledCount = Math.max(0, Math.min(max, Math.floor(lives)));
-  const { left, top, width, height, gap } = LIVES_HUD;
+  const { width, height, gap } = LIVES_HUD;
+  const left = LIVES_HUD.left + inset.left;
+  const top = LIVES_HUD.top + inset.top;
   return Array.from({ length: max }, (_, i) => {
     const x = left + i * (width + gap);
     return {

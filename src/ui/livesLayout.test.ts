@@ -99,4 +99,13 @@ describe('GDD-UI-01 lives HUD layout', () => {
       expect(x1).toBeLessThan(x3);
     }
   });
+
+  it('GDD-UI-01 the row moves right by the left inset and down by the top inset, and with no inset is where it was', () => {
+    const base = layoutLives(7);
+    expect(layoutLives(7, LIVES_MAX, { left: 0, top: 0 })).toEqual(base);
+    const left = layoutLives(7, LIVES_MAX, { left: 24, top: 0 });
+    expect(left[0]!.points).toEqual(base[0]!.points.map((v, i) => (i % 2 === 0 ? v + 24 : v)));
+    const top = layoutLives(7, LIVES_MAX, { left: 0, top: 18 });
+    expect(top[3]!.points).toEqual(base[3]!.points.map((v, i) => (i % 2 === 0 ? v : v + 18)));
+  });
 });

@@ -143,4 +143,9 @@ describe('GDD-UI-01 the boss bar', () => {
     // Five pips: 5 x 6 + 4 x 4 = 46 px wide, from 240 - 23 = 217.
     expect(bossPipBoxes(5).map((p) => p.x)).toEqual([217, 227, 237, 247, 257]);
   });
+
+  it('GDD-UI-01 the pips go down by the top inset and stay centred', () => {
+    expect(bossPipBoxes(3, 0)).toEqual(bossPipBoxes(3));
+    expect(bossPipBoxes(3, 18)).toEqual(bossPipBoxes(3).map((p) => ({ ...p, y: p.y + 18 })));
+  });
 });
