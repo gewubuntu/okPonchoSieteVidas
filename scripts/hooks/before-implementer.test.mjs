@@ -1,6 +1,6 @@
 // L-077: the implementer is launched only from a plan whose rules' cases were worked through by hand.
 import { describe, expect, it } from 'vitest';
-import { CLIENT, clientInputMissing, namesServer, NOT_OF_TYPE, FAMILIES, FIXTURES, HEADING, planFile, planPath, sectionLines, workedCasesProblem, workedLines } from './before-implementer.mjs';
+import { CLIENT, clientInputMissing, DRIVEN, drivenMissing, namesLevelData, namesServer, NOT_OF_TYPE, FAMILIES, FIXTURES, HEADING, planFile, planPath, sectionLines, workedCasesProblem, workedLines } from './before-implementer.mjs';
 
 const launch = (prompt, subagent_type = 'implementer', tool_name = 'Agent') => ({ tool_name, tool_input: { subagent_type, prompt } });
 const files = (text) => () => text;
@@ -220,5 +220,49 @@ describe('L-102 the server paths a plan names, and the section read in any case 
       expect(clientInputMissing(`${S}${CLIENT}\n- a value ${phrase}\n- far over\n- clock\n`), phrase).toBeNull();
     }
     expect(clientInputMissing(`${S}${FULL}`)).toBeNull();
+  });
+});
+
+describe('L-014 a level plan names the test that drives each claim about the level', () => {
+  const LEVEL = `${WORKED}\n## Files\n- \`src/levels/lab4r.ts\`\n`;
+  const DRIVE = `${DRIVEN}\n- the walk under the lintel from column 19 passes column 28 with all seven lives: \`src/levels/lab4r.test.ts\`\n`;
+
+  it('reads a level, a lab, the sandbox and the slopes level as data files, and nothing else', () => {
+    for (const f of ['src/levels/level3-3.ts', 'src/levels/lab4r.ts', 'src/levels/lab-x.ts', 'src/levels/sandbox.ts', 'src/levels/slopes.ts']) expect(namesLevelData(`- ${f}`), f).toBe(true);
+    expect(namesLevelData('src/levels/lab4r.ts at the start')).toBe(true);
+    for (const f of ['src/levels/lab4r.test.ts', 'src/levels/validate.ts', 'src/levels/index.ts', 'src/levels/lab4r.tsx', 'xsrc/levels/lab4r.ts', 'src/levels/level3.ts', 'lab4r.ts']) {
+      expect(namesLevelData(`- ${f}`), f).toBe(false);
+    }
+  });
+
+  it('is not asked of a plan that names no level data file', () => {
+    expect(drivenMissing(WORKED)).toBeNull();
+    expect(drivenMissing(`${WORKED}\n- src/levels/validate.ts and src/levels/lab4r.test.ts\n`)).toBeNull();
+  });
+
+  it('is let through with a line naming a test, or with none', () => {
+    expect(drivenMissing(`${LEVEL}\n${DRIVE}`)).toBeNull();
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- none: the plan only renames a constant\n`)).toBeNull();
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- NONE.\n`)).toBeNull();
+  });
+
+  it('names the section when it is missing, and a test when no line names one', () => {
+    expect(drivenMissing(LEVEL)).toBe('the section');
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- he walks under the lintel\n`)).toBe('a line naming the test that drives a claim');
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n`)).toBe('a line naming the test that drives a claim');
+    // "none" counts only alone: beside a claim, or as "none of", it is no answer.
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- none\n- he walks under the lintel\n`)).toBe('a line naming the test that drives a claim');
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- none of the walls is climbed\n`)).toBe('a line naming the test that drives a claim');
+  });
+
+  it('reads only the drives section, up to the next heading', () => {
+    expect(drivenMissing(`${LEVEL}\n${DRIVEN}\n- he walks under the lintel\n## Tests\n- src/levels/lab4r.test.ts\n`)).toBe('a line naming the test that drives a claim');
+  });
+
+  it('denies the launch of a level plan without its drives', () => {
+    const reason = workedCasesProblem(launch('Build .plans/a.md'), files(LEVEL));
+    expect(reason).toContain('L-014');
+    expect(reason).toContain('the section');
+    expect(workedCasesProblem(launch('Build .plans/a.md'), files(`${LEVEL}\n${DRIVE}`))).toBeNull();
   });
 });

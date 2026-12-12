@@ -26,7 +26,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - Then grep the test files each new rule lands in for fixtures it would newly fail (the same world, kind or flag; a level a new validator clause now reads) and write under an `## Existing fixtures` heading what happens to each, or that none fail and why.
 - A change to a list the game walks (a menu's rows, the settings' rows, the levels, a button set) also greps `e2e/` for the names of the list's other members as texts (`'layout'`, `'shake'`), not only for the rule's own names: a spec in another feature's file may walk the list by name. Every spec found is run, or the whole `npm run test:e2e` before the first push (L-082, recurrence 2).
 - When adding a staleness guard, post-`await` cache re-read, or state recomputation to one async helper or scene branch, check every sibling helper or scene init arm in the same file for the same shape and cover each in the same commit with its own test (L-107).
-- A hook denies the implementer's launch without either section (`scripts/hooks/before-implementer.mjs`), and a plan that names a `server/` file without its `## Client input` section (L-102, `rules/server.md`).
+- A hook denies the implementer's launch without either section (`scripts/hooks/before-implementer.mjs`), a plan that names a `server/` file without its `## Client input` section (L-102, `rules/server.md`), and a plan that names a level's data file without its `## Driven` section (L-014, `rules/levels.md`).
 
 ## Name every family (L-080)
 

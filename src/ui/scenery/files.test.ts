@@ -25,6 +25,15 @@ describe('GDD-TEC-03 only the played level files are loaded', () => {
     expect(names(artFiles('sierra', 'barranca')).filter((n) => n === 'cloud-3.png' || n.includes('cumbres'))).toEqual([]);
   });
 
+  it('GDD-TEC-03 a ruins level loads the Selva files, and none of another world', () => {
+    const ruins = artFiles('selva', 'ruinas');
+    expect(names(ruins)).toEqual(['sky-strips.png', 'sun.png', 'cloud-0.png', 'cloud-1.png', 'cloud-2.png', 'far-ruinas.png', 'mid-ruinas.png', 'ground.png', 'decor.png']);
+    // The same names as the Sierra's sky strips, clouds, ground and decor, but the Selva's own files.
+    const urls = [ruins.skyStrips, ruins.sun, ...ruins.clouds, ruins.far, ruins.mid, ruins.plaza, ruins.ground, ruins.decor].filter((u): u is string => u !== null);
+    expect(urls).toHaveLength(9);
+    for (const u of urls) expect(u, u).toContain('assets/sprites/selva/');
+  });
+
   it('GDD-TEC-03 the other worlds load their own files whatever place is asked', () => {
     expect(names(artFiles('mercado', null))).toContain('plaza.png');
     expect(names(artFiles('desierto', null))).toContain('sun.png');

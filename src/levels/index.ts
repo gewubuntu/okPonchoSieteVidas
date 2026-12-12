@@ -29,6 +29,7 @@ import { LAB_3T_ID, LAB_3T_LEVEL } from './lab3t';
 import { LAB_3M_ID, LAB_3M_LEVEL } from './lab3m';
 import { LAB_3A_ID, LAB_3A_LEVEL } from './lab3a';
 import { LAB_3K_ID, LAB_3K_LEVEL } from './lab3k';
+import { LAB_4R_ID, LAB_4R_LEVEL } from './lab4r';
 
 export interface LevelEntry {
   readonly id: string;
@@ -41,9 +42,10 @@ export interface LevelEntry {
   /** GDD-UI-02: the id of the level the press that ends its level clear screen starts. Left out, that press brings back the title screen. */
   readonly next?: string;
   /**
-   * GDD-ART-06: a World 3 level's place, which chooses its backdrop, ground sheet and decor sheet: the canyon (`barranca`), the mine
-   * (`mina`), the peaks (`cumbres`, 3-3) or the engine shed (`casa`, La Catorce's arena). Left out, the canyon. Only World 3 levels choose one (the validator refuses
-   * it elsewhere).
+   * GDD-ART-06: a World 3 or World 4 level's place, which chooses its backdrop, ground sheet and decor sheet: in World 3 the canyon
+   * (`barranca`), the mine (`mina`), the peaks (`cumbres`, 3-3) or the engine shed (`casa`, La Catorce's arena), left out the canyon; in
+   * World 4 the ruins (`ruinas`), also when left out. Only World 3 and World 4 levels choose one, each among its world's (the validator
+   * refuses it elsewhere).
    */
   readonly place?: Place;
 }
@@ -88,6 +90,8 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: LAB_3A_ID, world: 3, test: true, level: LAB_3A_LEVEL, place: 'mina' },
   // GDD-ENM-04: the Cacomixtle's lab, a World 3 test level in the mine's look.
   { id: LAB_3K_ID, world: 3, test: true, level: LAB_3K_LEVEL, place: 'mina' },
+  // GDD-ART-06: the ruins lab, a World 4 test level drawn in Las Ruinas' look.
+  { id: LAB_4R_ID, world: 4, test: true, level: LAB_4R_LEVEL, place: 'ruinas' },
 ];
 
 /** GDD-PRG-02: the levels whose progress is saved (the real ones, not the test level), by id, with their hilo counts: what `readSave` needs to read their entries. */
@@ -104,7 +108,8 @@ export const worldLevels = (world: number): readonly LevelEntry[] => LEVELS.filt
 
 /**
  * GDD-LIFE-05, GDD-PRG-02: the worlds whose lives the save keeps: those of the seven worlds that have a real level (Worlds 1, 2 and 3; a
- * test level, such as the sandbox, the World 2 labs lab-2m and lab-2e or the World 3 labs lab-3c, lab-3t, lab-3m and lab-3a, adds no world).
+ * test level, such as the sandbox, the World 2 labs lab-2m and lab-2e, the World 3 labs lab-3c, lab-3t, lab-3m, lab-3a and lab-3k or the
+ * World 4 lab lab-4r, adds no world).
  */
 export const SAVED_WORLDS: readonly number[] = [...new Set(LEVELS.filter((e) => e.world >= 1 && !e.test).map((e) => e.world))];
 
