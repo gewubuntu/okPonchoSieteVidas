@@ -5,7 +5,9 @@
 // "## Existing fixtures" section that says what the new rules do to the fixtures already in the files they land in (L-077, recurrence 4:
 // a new validator rule failed 13 existing fixtures the plan never named), and a "## Families" section that lists the members of each family
 // word its rules use (L-080, recurrence 3: "buttons" narrowed to Jump, "ground" to tile tops), and, for a plan that names a server/ file, a
-// "## Client input" section with the fixtures for what a client sends (L-102, recurrence 2: a far-over-size fixture was left out of D5's plan). The hook cannot tell whether either is right; it makes the step
+// "## Client input" section with the fixtures for what a client sends (L-102, recurrence 2: a far-over-size fixture was left out of D5's plan),
+// and, for a plan that names a level's data file, a "## Driven" section that names the test driving each claim about the level on the real
+// sim (L-014, recurrence 9: lab-4r's doorway, planned "to walk under", was a cell no walk passed). The hook cannot tell whether either is right; it makes the step
 // impossible to skip, which is how L-077 recurred.
 // It denies the launch with the reason, also when the plan it names cannot be read; a launch that names no plan, or a malformed input,
 // prints nothing and exits 0.
@@ -23,6 +25,9 @@ export const FIXTURES = '## Existing fixtures';
 export const FAMILIES = '## Families';
 /** The heading of a server plan's fixtures for what a client sends (L-102, recurrence 2), or "none" when the change reads no client input. */
 export const CLIENT = '## Client input';
+
+/** The heading of a level plan's claims about the level (where he walks, reaches, lands, what a path costs), each with the test that drives it on the real level (L-014, recurrence 9), or "none". */
+export const DRIVEN = '## Driven';
 
 /** The phrases any one of which names a value that is not text or not of its type, as `clientInputMissing` reads them, in lower case. */
 export const NOT_OF_TYPE = ['not text', 'not a text', 'non-text', 'wrong type', 'not of its type'];
@@ -55,6 +60,26 @@ export function clientInputMissing(plan) {
   if (!text.includes('far over')) missing.push('a value far over the usual size');
   if (!text.includes('clock')) missing.push('a clock that is not a time');
   return missing.length === 0 ? null : missing;
+}
+
+/**
+ * Whether `plan` names a level's data file: `src/levels/` then a level (`level1-2`), a lab (`lab4r`), the sandbox or the slopes level, then
+ * `.ts`, with no letter, digit, `_` or `-` before `src/` and no `.` or word character after `.ts` (a test file, `lab4r.test.ts`, is no such
+ * file, nor is the validator or the index).
+ */
+export const namesLevelData = (plan) => /(?:^|[^\w-])src\/levels\/(?:level\d+-\d+|lab[\w-]*|sandbox|slopes)\.ts(?![\w.])/.test(plan);
+
+/**
+ * L-014: what a plan that names a level's data file lacks in its "## Driven" section, or null: the section itself, or, unless its one line
+ * says "none", a line that names a test file (`.test.ts`) driving a claim. A plan that names no level data file is not read.
+ */
+export function drivenMissing(plan) {
+  if (!namesLevelData(plan)) return null;
+  const lines = sectionLines(plan, DRIVEN);
+  if (lines === null) return 'the section';
+  const items = lines.map((l) => l.trim().toLowerCase()).filter((l) => l !== '');
+  if (items.length === 1 && /^(?:- )?none(?:$|[:.])/.test(items[0])) return null;
+  return items.some((l) => l.includes('.test.ts')) ? null : 'a line naming the test that drives a claim';
 }
 
 /**
@@ -112,6 +137,10 @@ export function workedCasesProblem(input, read = (p) => readFileSync(p, 'utf8'),
     const client = clientInputMissing(plan);
     if (client !== null) {
       return `L-102: the plan ${path} names a server/ file, and its "${CLIENT}" section lacks ${client.join(', ')}. List the fixtures for what a client sends: a value that is not text or not of its type, a value far over the usual size and a clock that is not a time; or write "none" when the change reads no client input (.claude/skills/harness-feature/rules/server.md).`;
+    }
+    const driven = drivenMissing(plan);
+    if (driven !== null) {
+      return `L-014: the plan ${path} names a level's data file, and its "${DRIVEN}" section lacks ${driven}. List each claim the plan makes about the level (where he walks, passes, reaches or lands, what a path costs) with the test that drives it with startRun and stepRun on the real level, the lives and where he ends asserted; or write "none" when the plan makes no such claim (.claude/skills/harness-feature/rules/levels.md).`;
     }
   }
   return null;

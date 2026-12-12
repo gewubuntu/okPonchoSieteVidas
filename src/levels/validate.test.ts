@@ -186,19 +186,33 @@ describe('GDD-TEC-04 and GDD-WLD-03 gaps', () => {
     expect(validateLevel(entry({ width: 270, world: 3 }))).toEqual(['270 tiles wide, expected 90 to 240 (3 to 8 screens)']);
   });
 
+  it('GDD-WLD-03 a World 4 level is at most 8 screens wide', () => {
+    expect(validateLevel(entry({ width: 240, world: 4 }))).toEqual([]);
+    expect(validateLevel(entry({ width: 270, world: 4 }))).toEqual(['270 tiles wide, expected 90 to 240 (3 to 8 screens)']);
+  });
+
   it('a world with no gap limit and no length limit is a problem, once for each', () => {
-    expect(validateLevel(entry({ world: 4 }))).toEqual(['no length limit for World 4', 'no gap limit for World 4']);
+    expect(validateLevel(entry({ world: 5 }))).toEqual(['no length limit for World 5', 'no gap limit for World 5']);
   });
 });
 
 describe('GDD-ART-06 a level place in the validator', () => {
-  it('GDD-ART-06 a World 3 level may choose its place, a level of any other world may not', () => {
+  it("GDD-ART-06 a level chooses its place among its world's: World 3's four, World 4's ruins, none elsewhere", () => {
     for (const place of ['barranca', 'mina', 'casa', 'cumbres'] as const) {
       expect(validateLevel({ ...entry({ world: 3 }), place }), place).toEqual([]);
-      for (const world of [0, 1, 2]) expect(validateLevel({ ...entry({ world }), place }), `World ${world} ${place}`).toEqual([`a place (${place}), only a World 3 level chooses one`]);
+      expect(validateLevel({ ...entry({ world: 4 }), place }), `World 4 ${place}`).toEqual([`a place (${place}), not one of World 4's (ruinas)`]);
+    }
+    expect(validateLevel({ ...entry({ world: 4 }), place: 'ruinas' })).toEqual([]);
+    expect(validateLevel({ ...entry({ world: 3 }), place: 'ruinas' })).toEqual(["a place (ruinas), not one of World 3's (barranca, mina, cumbres, casa)"]);
+    for (const place of ['barranca', 'mina', 'casa', 'cumbres', 'ruinas'] as const) {
+      for (const world of [0, 1, 2, 5]) {
+        // World 5 has no length or gap limit yet: those problems come first.
+        const unlimited = world === 5 ? ['no length limit for World 5', 'no gap limit for World 5'] : [];
+        expect(validateLevel({ ...entry({ world }), place }), `World ${world} ${place}`).toEqual([...unlimited, `a place (${place}), only a World 3 or World 4 level chooses one`]);
+      }
     }
     // A test level too.
-    expect(validateLevel({ ...entry({ world: 2, test: true, exit: null }), place: 'mina' })).toEqual(['a place (mina), only a World 3 level chooses one']);
+    expect(validateLevel({ ...entry({ world: 2, test: true, exit: null }), place: 'mina' })).toEqual(['a place (mina), only a World 3 or World 4 level chooses one']);
   });
 });
 
@@ -248,6 +262,17 @@ const ledges = (columns: readonly number[]) => columns.map((col) => ({ col, row:
 const roof = (row: number, from = 9, to = 24) => cols(from, to).map((c) => [c, row] as const);
 
 describe('GDD-TEC-04 and GDD-WLD-03 World 3 gaps', () => {
+  it("GDD-WLD-03 a World 4 level's gaps follow World 3's rule, its messages naming World 4", () => {
+    expect(validateLevel(dropGap(6, 0, { world: 4 }))).toEqual([]);
+    expect(validateLevel(dropGap(7, 0, { world: 4 }))).toEqual(['gap of 7 tiles at columns 10 to 16, World 4 allows 6']);
+    // Each of World 3's messages names the world: a rise over a pit, too little headroom, a gap at the level's edge.
+    expect(validateLevel(dropGap(1, -4, { world: 4 }))).toEqual(['gap at columns 10 to 10 rises 4 tiles over a pit, World 4 allows 3']);
+    expect(validateLevel(dropGap(1, 0, { world: 4, solid: roof(10) }))).toEqual(['gap at columns 10 to 10 has 3 tiles of headroom over its left bank, World 4 needs 4 where it does not drop']);
+    expect(validateLevel(entry({ world: 4, pits: cols(0, 6) }))).toEqual(['gap of 7 tiles at columns 0 to 6, World 4 allows 6']);
+    // A World 3 level with the same gap still names World 3.
+    expect(validateLevel(dropGap(7, 0))).toEqual(['gap of 7 tiles at columns 10 to 16, World 3 allows 6']);
+  });
+
   it('GDD-WLD-03 World 3 gaps the limit by drop: for each drop in the table a gap at the limit passes and one tile wider fails', () => {
     // The GDD's row "World 3's limit", by the drop to the far side (negative: a rise).
     const table: (readonly [number, number])[] = [[-3, 2], [-2, 3], [-1, 4], [0, 6], [1, 7], [2, 8], [3, 9], [4, 10], [6, 12], [8, 14]];

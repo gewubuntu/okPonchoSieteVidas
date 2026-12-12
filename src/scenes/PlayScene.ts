@@ -334,9 +334,9 @@ export interface PonchoDebug {
    */
   backdropLayout(): { sunX: number | null; sunY: number | null; mountainsY: number; footY: number; desertY: number };
   /**
-   * The art set the scenery is drawn from (`desierto`, `mercado`, `sierra`), the texture key of the drawn mid band (`mercado:plaza` in World
-   * 2's arena, `sierra:mid-mina` in the mine, `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in a World 3 level only, its place (`barranca`,
-   * `mina`, `cumbres` or `casa`) (GDD-ART-06).
+   * The art set the scenery is drawn from (`desierto`, `mercado`, `sierra`, `selva`), the texture key of the drawn mid band (`mercado:plaza` in World
+   * 2's arena, `sierra:mid-mina` in the mine, `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in a World 3 or
+   * World 4 level only, its place (`barranca`, `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4) (GDD-ART-06).
    */
   scenery(): { set: string; midKey: string; place?: string };
   /** The frame of the ground sheet drawn at tile (tx, ty), or null where no ground image is (GDD-ART-06), whether the image is shown or not. Read from the drawn image. */

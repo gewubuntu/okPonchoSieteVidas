@@ -124,6 +124,17 @@ describe('GDD-ART-01, GDD-WLD-04, GDD-LIFE-03, GDD-WLD-05, GDD-PWR-05, GDD-WLD-0
     expect(spikeFrame('sierra')).toBe(2);
   });
 
+  it('GDD-WLD-03 a world with no exit or spikes of its own draws the desert\'s', () => {
+    // The Selva's exit and spikes are not drawn yet: "any unimplemented world" draws the desert's.
+    expect([0, 12, 24, 36].map((c) => exitFrame('selva', c))).toEqual([0, 1, 2, 0]);
+    expect([0, 12, 24, 36].map((c) => exitFrame('selva', c))).toEqual([0, 12, 24, 36].map((c) => exitFrame('desierto', c)));
+    expect(spikeFrame('selva')).toBe(0);
+    expect(spikeFrame('selva')).toBe(spikeFrame('desierto'));
+    // The drawn worlds keep their own.
+    expect(spikeFrame('sierra')).toBe(2);
+    expect(exitFrame('sierra', 0)).toBe(6);
+  });
+
   it('GDD-WLD-05 platformTileFrame picks left, mid and right caps for widths 1 to 4', () => {
     expect([platformTileFrame(0, 1)]).toEqual([1]);
     expect([platformTileFrame(0, 2), platformTileFrame(1, 2)]).toEqual([0, 2]);

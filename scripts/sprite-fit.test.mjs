@@ -8,6 +8,7 @@ describe('L-059 sprite-fit: every character sheet has a fit test', () => {
       { name: 'desierto', dir: true },
       { name: 'mercado', dir: true },
       { name: 'sierra', dir: true },
+      { name: 'selva', dir: true },
       { name: 'enemies', dir: true },
       { name: 'poncho.png', dir: false },
       { name: 'README.md', dir: false },
