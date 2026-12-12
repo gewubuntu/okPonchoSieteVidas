@@ -1,6 +1,7 @@
 // GDD-CTL-03: where the touch buttons go, what a finger claims where it goes down and what a set of fingers presses. Pure data, no
 // Phaser, so it can be unit tested. The scene draws the buttons and feeds in where the fingers are.
 import { BASE_HEIGHT, BASE_WIDTH, TOUCH, TOUCH_ROUND } from '../config/tuning';
+import { hypot } from '../sim/detmath';
 import type { PlayerInput } from '../sim/movement';
 import type { TouchLayout, TouchMovement } from '../sim/settings';
 import type { Box } from './safeArea';
@@ -12,7 +13,7 @@ export type TouchMode = TouchMovement;
 
 /**
  * A button's rectangle in game pixels, and the shape drawn in it (GDD-CTL-03): a circle fills its box (`w === h`), a pill is the slide stick's
- * track, rounded with a radius of `h / 2`, and a square is the pause button, or a button of the old layout (`legacyTouchButtons`).
+ * track, rounded with a radius of `h / 2`, and a square is the pause button.
  */
 export interface TouchButton {
   readonly id: TouchButtonId;
@@ -26,6 +27,8 @@ export interface TouchButton {
 /**
  * GDD-CTL-03: the screen the buttons are laid out on. `k` is CSS px per game px; `left`, `right`, `top` and `bottom` are the safe area's edges
  * in game px from the picture's top-left corner (on a wide phone `left` is below 0 and `right` above 480: the bars beside the picture).
+ * `screenBottom` is the viewport's bottom edge in the same game px (`bottom` lies above it by the bottom inset); like `bottom`, it can be
+ * above 270 where a bar lies below the picture.
  */
 export interface TouchScreen {
   readonly k: number;
@@ -33,20 +36,31 @@ export interface TouchScreen {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
+  readonly screenBottom: number;
 }
 
-/** GDD-CTL-03: the `TouchScreen` of a safe area and a canvas, both in viewport CSS px. Not rounded: the buttons keep their size on the page. */
-export function touchScreen(safe: Box, canvas: Box & { width: number }): TouchScreen {
+/**
+ * GDD-CTL-03: the `TouchScreen` of a safe area and a canvas, and the viewport's bottom edge, all in viewport CSS px. Not rounded: the buttons
+ * keep their size on the page.
+ */
+export function touchScreen(safe: Box, canvas: Box & { width: number }, viewportBottom: number): TouchScreen {
   const k = canvas.width / BASE_WIDTH;
-  return { k, left: (safe.left - canvas.left) / k, right: (safe.right - canvas.left) / k, top: (safe.top - canvas.top) / k, bottom: (safe.bottom - canvas.top) / k };
+  return {
+    k,
+    left: (safe.left - canvas.left) / k,
+    right: (safe.right - canvas.left) / k,
+    top: (safe.top - canvas.top) / k,
+    bottom: (safe.bottom - canvas.top) / k,
+    screenBottom: (viewportBottom - canvas.top) / k,
+  };
 }
 
 /** Whether two screens are the same on every number. */
-export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b.k && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
+export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b.k && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom && a.screenBottom === b.screenBottom;
 
 /**
- * GDD-CTL-03 "The second step": round buttons anchored to the safe area's edges, so on a wide phone they sit on the black bars beside the
- * picture. A low arc on the action side: Jump at its edge, Claw beside it barely higher, and Fuego beside Claw while in Fuego (GDD-PWR-03);
+ * GDD-CTL-03 "The second step": round buttons anchored to the safe area's side edges, so on a wide phone they sit on the black bars beside the
+ * picture, and to the screen's bottom edge, not the safe area's: the row rises only as far as keeps Jump's circle inside the safe area. A low arc on the action side: Jump at its edge, Claw beside it barely higher, and Fuego beside Claw while in Fuego (GDD-PWR-03);
  * the move side holds either the Left and Right buttons or one pill, the slide stick, across the two places; the pause button is a square at
  * the top-right (GDD-UI-02). Sizes and places are `TOUCH_ROUND`, in CSS px, so a button is the same size on every screen. In the standard
  * layout the move side is the left edge and the action side the right edge; mirrored (GDD-CTL-03, GDD-UI-02) swaps them, with Left still
@@ -54,7 +68,8 @@ export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b
  */
 export function layoutTouchButtons(screen: TouchScreen, mode: TouchMode = 'buttons', fuego = false, layout: TouchLayout = 'standard'): TouchButton[] {
   const c = 1 / screen.k; // game px per CSS px
-  const rowY = screen.bottom - TOUCH_ROUND.rowAbove * c;
+  // GDD-CTL-03, user "Ignore the inset" (2026-12-12): the row is rowAbove from the screen's bottom edge, raised only to keep Jump (the lowest circle) inside the safe area.
+  const rowY = Math.min(screen.screenBottom - TOUCH_ROUND.rowAbove * c, screen.bottom - (TOUCH_ROUND.jump.d / 2) * c);
   const standard = layout === 'standard';
   const moveEdge = standard ? screen.left : screen.right;
   const actionEdge = standard ? screen.right : screen.left;
@@ -81,51 +96,36 @@ export function layoutTouchButtons(screen: TouchScreen, mode: TouchMode = 'butto
 }
 
 /**
- * The buttons as they were before the round layout, which the level validator keeps checking until its rules move to the new places
- * (GDD-ENM-04, GDD-UI-04, GDD-WLD-03; Open Question 70 (i)), the next pull request. Jump bottom-right with the claw button beside it (and the
- * Fuego button above that, while in Fuego), the pause button top-right, and the left thumb zone, which holds either the left and right buttons
- * or one slide stick as wide as both. `cssPerVirtualPx` is how big one game pixel is on the player's screen: a button is never smaller than
- * TOUCH.minCssPx there, so on a small screen it grows. In the mirrored layout every button but the pause button is at its mirror image across
- * the screen's vertical middle, with the left button still left of the right button. Every box is a square, as it was drawn; no safe-area insets.
+ * GDD-ENM-04, GDD-CTL-03 "The second step": the band the level validator keeps a Cacomixtle's cart in, in game px from the picture's top: no round
+ * button but the pause button reaches above `bottom`, and the pause button reaches no lower than `top`, on every screen whose picture is at least
+ * `TOUCH_ROUND.ruleTall` CSS px tall, with bars of any size beside or above and below it, side insets of any depth, a bottom inset of at most 28
+ * CSS px and no top inset. A taller picture shrinks every button toward its corner (the row's tops go down, the pause button's bottom up); a bar
+ * or a side inset moves buttons outward or sideways only; a bottom bar moves the row down and a top bar the pause button up; a bottom inset of
+ * at most 28 CSS px does not raise the row. So the band is laid out once, on the shortest such screen: 640 x 360, no bars, no insets. It holds
+ * across the whole width, because side insets can bring a button anywhere across. The stick mode and the mirrored layout give the same tops (the
+ * stick is as tall as Left and Right on their line; mirroring moves buttons across only): the sweep test `buttonBand` checks it.
  */
-export function legacyTouchButtons(cssPerVirtualPx: number, mode: TouchMode = 'buttons', fuego = false, layout: TouchLayout = 'standard'): TouchButton[] {
-  const min = Math.ceil(TOUCH.minCssPx / cssPerVirtualPx);
-  const size = Math.max(TOUCH.size, min);
-  const jump = Math.max(TOUCH.jumpSize, min);
-  const pause = Math.max(TOUCH.pauseSize, min);
-  const bottom = BASE_HEIGHT - TOUCH.margin;
-  const y = bottom - size;
-  const left: TouchButton[] =
-    mode === 'stick'
-      ? [{ id: 'stick', shape: 'square', x: TOUCH.margin, y, w: 2 * size + TOUCH.gap, h: size }]
-      : [
-          { id: 'left', shape: 'square', x: TOUCH.margin, y, w: size, h: size },
-          { id: 'right', shape: 'square', x: TOUCH.margin + size + TOUCH.gap, y, w: size, h: size },
-        ];
-  const claw: TouchButton = { id: 'claw', shape: 'square', x: BASE_WIDTH - TOUCH.margin - jump - TOUCH.gap - size, y: bottom - size, w: size, h: size };
-  const standard: TouchButton[] = [
-    ...left,
-    claw,
-    // GDD-PWR-03: the Fuego button is there only while Poncho is in the Fuego state, above the claw button.
-    ...(fuego ? [{ id: 'fuego' as const, shape: 'square' as const, x: claw.x, y: claw.y - TOUCH.gap - size, w: size, h: size }] : []),
-    { id: 'jump', shape: 'square', x: BASE_WIDTH - TOUCH.margin - jump, y: bottom - jump, w: jump, h: jump },
-    // GDD-UI-02: the pause button, top-right, opposite the lives on the HUD.
-    { id: 'pause', shape: 'square', x: BASE_WIDTH - TOUCH.margin - pause, y: TOUCH.margin, w: pause, h: pause },
-  ];
-  return layout === 'standard' ? standard : mirror(standard);
+export function buttonBand(): { top: number; bottom: number } {
+  const screen: TouchScreen = { k: TOUCH_ROUND.ruleTall / BASE_HEIGHT, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT };
+  const buttons = layoutTouchButtons(screen, 'buttons', true);
+  const pause = buttons.find((b) => b.id === 'pause')!;
+  return { top: pause.y + pause.h, bottom: Math.min(...buttons.filter((b) => b.id !== 'pause').map((b) => b.y)) };
 }
 
 /**
- * Mirrored: each zone moves to the other side, but the left button stays left of the right button, so it takes the right
- * button's mirrored place and the right button the left's (a thumb on the left of the pair still runs left). The pause button stays.
+ * GDD-ENM-04, GDD-CTL-03: whether a button's drawn shape (circle, pill or square) overlaps a box, in game px; sharing an edge is not overlapping.
+ * The shape is its core grown by a radius `r` (`w / 2` for a circle, `h / 2` for a pill, 0 for a square): the core is the box shrunk by `r` on each
+ * side (a point, a horizontal segment or the square itself), and the box overlaps when it is nearer the core than `r`, or when it overlaps the
+ * core's own box.
  */
-function mirror(standard: readonly TouchButton[]): TouchButton[] {
-  const box = (id: TouchButtonId) => standard.find((b) => b.id === id)!;
-  return standard.map((b) => {
-    if (b.id === 'pause') return b;
-    const from = b.id === 'left' ? box('right') : b.id === 'right' ? box('left') : b;
-    return { ...b, x: BASE_WIDTH - from.x - from.w };
-  });
+export function overlapsBox(b: TouchButton, box: { x: number; y: number; w: number; h: number }): boolean {
+  const r = b.shape === 'circle' ? b.w / 2 : b.shape === 'pill' ? b.h / 2 : 0;
+  // Signed gaps between the box and the core, 0 or less where they overlap on that axis.
+  const gx = Math.max(box.x - (b.x + b.w - r), b.x + r - (box.x + box.w));
+  const gy = Math.max(box.y - (b.y + b.h - r), b.y + r - (box.y + box.h));
+  if (gx < 0 && gy < 0) return true;
+  // A square has r = 0, so nothing is nearer than that: the test above is the whole answer for it (L-025).
+  return hypot(Math.max(0, gx), Math.max(0, gy)) < r;
 }
 
 /** Which buttons at least one finger is on. A button covers its left and top edge but not its right and bottom edge. */
@@ -216,18 +216,6 @@ export function touchState(buttons: readonly TouchButton[], fingers: readonly Cl
   const d = Math.max(-1, Math.min(1, (steer.x - (track.x + track.w / 2)) / (track.w / 2)));
   const out = (Math.abs(d) - TOUCH.stickDeadZone) / (1 - TOUCH.stickDeadZone);
   return { pressed, stick: out > 0 ? Math.sign(d) * out : 0 };
-}
-
-/**
- * GDD-ENM-04, for the level validator only: the box the mode switch had above the move control until 0.14.10 (GDD-CTL-03), which the validator
- * still keeps clear like a button, in both layouts, until the buttons are laid out anew (Open Question 70 (i)). As large as a move button,
- * `TOUCH.gap` above the move control's top, at the left margin, or at its mirror image across the screen's middle in the mirrored layout. No
- * safe-area insets: the validator counts none.
- */
-export function switchCorner(cssPerVirtualPx: number, layout: TouchLayout = 'standard'): { x: number; y: number; w: number; h: number } {
-  const size = Math.max(TOUCH.size, Math.ceil(TOUCH.minCssPx / cssPerVirtualPx));
-  const y = BASE_HEIGHT - TOUCH.margin - size - TOUCH.gap - size;
-  return { x: layout === 'standard' ? TOUCH.margin : BASE_WIDTH - TOUCH.margin - size, y, w: size, h: size };
 }
 
 /** GDD-CTL-03: a place on the page (CSS px) in game px from the picture's top-left corner, outside 0..480 / 0..270 on a bar. */

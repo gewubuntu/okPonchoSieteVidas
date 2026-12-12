@@ -211,13 +211,14 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   const errors = await boot(page);
   const touch = await touchState(page);
   expect(touch.insets).toEqual({ left: 0, right: 0, top: 0, bottom: 15 });
-  // The safe area is 47 to 797 across and 0 to 369 down (844 x 390): the buttons are placed from its edges, not the screen's, in CSS px.
-  // Jump is 64 in from the right edge and 74 up from the bottom edge, Claw 157 in and 8 higher, Left and Right 58 and 146 in from the left
-  // edge (all from `TOUCH_ROUND`), and the pause button 12 in from the right edge and 10 down from the top.
-  await expectButton(page, 'jump', 733, 295, 92);
-  await expectButton(page, 'claw', 640, 287, 70);
-  await expectButton(page, 'left', 105, 295, 76);
-  await expectButton(page, 'right', 193, 295, 76);
+  // The safe area is 47 to 797 across and 0 to 369 down (844 x 390): the buttons are placed from its side and top edges, in CSS px.
+  // Jump is 64 in from the right edge, Claw 157 in and 8 higher, Left and Right 58 and 146 in from the left edge (all from `TOUCH_ROUND`),
+  // and the pause button 12 in from the right edge and 10 down from the top. The row is 74 up from the screen's bottom edge (390 - 74 = 316),
+  // the 21 px inset ignored while Jump stays clear of it: Jump's bottom is 316 + 46 = 362, 7 above the safe area's bottom.
+  await expectButton(page, 'jump', 733, 316, 92);
+  await expectButton(page, 'claw', 640, 308, 70);
+  await expectButton(page, 'left', 105, 316, 76);
+  await expectButton(page, 'right', 193, 316, 76);
   await expectButton(page, 'pause', 761, 34, 48);
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground, as the two-finger test
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
@@ -235,6 +236,18 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   await page.waitForFunction(() => JSON.stringify(window.__PONCHO__!.touch().pressed) === '["jump"]');
   await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
   await fingers(cdp, 'touchEnd', []);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-CTL-03 safe area: a bottom inset deeper than 28 px raises the row to keep Jump inside the safe area', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  const cdp = await page.context().newCDPSession(page);
+  await insetsTo(cdp, { bottom: 40 }); // before the game starts (L-023)
+  const errors = await boot(page);
+  // The safe area ends at 390 - 40 = 350: Jump's circle (radius 46) is raised to end there, so its centre is 304; 74 up from the screen's
+  // bottom would be 316, which reaches 12 px into the inset.
+  await expectButton(page, 'jump', 780, 304, 92); // no side inset: 64 in from the right edge (844)
+  await expectButton(page, 'left', 58, 304, 76);
   expect(errors).toEqual([]);
 });
 
@@ -442,7 +455,6 @@ test('GDD-CTL-03 a finger held on the bar inside the Jump circle presses Jump an
   await fingers(cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   await page.waitForFunction(() => !window.__PONCHO__!.state().jumpWasHeld); // a step has seen the release (L-022)
-  // Game (446, 256) is below Jump's circle, in the inset strip: the touch zones reach over it (GDD-CTL-03 "Touch zones"), and Jump is the
 });
 
 test('GDD-CTL-03 a finger held on the left bar inside the Left circle presses Left and Poncho moves left', async ({ page, isMobile }) => {

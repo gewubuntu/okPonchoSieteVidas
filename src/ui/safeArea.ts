@@ -41,12 +41,7 @@ export const sameInsets = (a: Insets, b: Insets): boolean => a.left === b.left &
 /** The one probe of the page, made on the first read and reused by every later scene. */
 let probe: HTMLDivElement | undefined;
 
-/**
- * GDD-CTL-03: the safe area in viewport CSS px. A hidden fixed box is placed at the browser's `env(safe-area-inset-*)` distances from
- * each edge (`viewport-fit=cover`, `index.html`), and its rectangle is the safe area. Read it every frame: a phone turned round can move
- * a cutout to the other side without a resize.
- */
-export function readSafeRect(): DOMRect {
+function safeProbe(): HTMLDivElement {
   if (!probe) {
     probe = document.createElement('div');
     probe.setAttribute('data-safe-area', '');
@@ -54,5 +49,24 @@ export function readSafeRect(): DOMRect {
       'position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
     document.body.appendChild(probe);
   }
-  return probe.getBoundingClientRect();
+  return probe;
+}
+
+/**
+ * GDD-CTL-03: the safe area in viewport CSS px. A hidden fixed box is placed at the browser's `env(safe-area-inset-*)` distances from
+ * each edge (`viewport-fit=cover`, `index.html`), and its rectangle is the safe area. Read it every frame: a phone turned round can move
+ * a cutout to the other side without a resize.
+ */
+export function readSafeRect(): DOMRect {
+  return safeProbe().getBoundingClientRect();
+}
+
+/**
+ * GDD-CTL-03: the bottom edge of the viewport in CSS px, from the same probe: its bottom edge plus the bottom inset it is placed at (the
+ * resolved `env(safe-area-inset-bottom)`, 0 where there is none). That is the bottom of the box the probe is fixed in, which its other edges
+ * are measured from.
+ */
+export function readViewportBottom(): number {
+  const el = safeProbe();
+  return el.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).bottom);
 }
