@@ -316,7 +316,7 @@ describe('GDD-WLD-13 level 2-2', () => {
     expect(L.exit).toEqual({ x: 3752, y: 112 });
     expect(world.solidTile(234, 7)).toBe(true);
     expect(world.solidTile(234, 6)).toBe(false);
-    // With the camera at the right edge (GDD-UI-04), the exit's box is on screen from 384 to 400 px, left of the phone's Jump button.
+    // With the camera at the right edge (GDD-UI-04), the exit's box is on screen from 384 to 400 px (where it lies against the round buttons: `exitButtons.test.ts`).
     expect(L.exit!.x - 8 - (world.width * TILE - 480)).toBe(384);
   });
 

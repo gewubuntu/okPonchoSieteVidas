@@ -979,16 +979,15 @@ const KA = cacomixtle(784, 216);
 /** World 3 (or `world`), the ofrendas far right, with the rails, the Cacomixtles and the tiles given as in `mine`: every problem. */
 const ringtailAll = (rails: readonly Rail[], enemies: readonly Enemy[], o: Options = {}) => mine(o.solid ?? [], rails, enemies, o);
 /**
- * The same without rule (h), the cart clear of the phone's buttons: these fixtures stand on the 17-row floor (y = 224), where the camera
- * cannot move and every cart's box is on screen at y 208 to 224, over the Jump button's top (208) and the bottom (220) of the corner
- * above the move control.
+ * The same without rule (h), the cart in the round buttons' band: these fixtures stand on the 17-row floor (y = 224), where the camera
+ * cannot move and every cart's box is on screen at y 208 to 224, 44 px under the band's line (y 180).
  * (h) is not what they test; its own describe below does, with `ringtailAll`.
  */
 const ringtail = (rails: readonly Rail[], enemies: readonly Enemy[], o: Options = {}) => withoutButtons(ringtailAll(rails, enemies, o));
 /** Problems but rule (h)'s, for a fixture on the 17-row floor (see `ringtail`). */
 const withoutButtons = (problems: readonly string[]) => problems.filter((p) => !isButtonProblem(p));
-/** One of (h)'s problems: the cart over a touch button or over the corner above the move control. */
-const isButtonProblem = (p: string) => p.includes("px over the phone's ") || p.includes('px over the corner above the phone');
+/** One of (h)'s problems: the cart's box under the round buttons' top line or over the pause button's bottom line. */
+const isButtonProblem = (p: string) => p.includes("px below the round buttons' top line") || p.includes("px above the pause button's bottom line");
 /** A 1-tile ledge in column `col` at row `row` (its top y = 16 row). */
 const ledge = (col: number, row: number) => [[col, row]] as const;
 
@@ -1182,17 +1181,14 @@ describe('GDD-TEC-04 and GDD-ENM-04 cacomixtle validator', () => {
 });
 
 
-// GDD-ENM-04 (h), GDD-UI-04 "A Cacomixtle's cart and the phone's buttons" (user, 2026-11-15: "Layout rule"; 2026-11-17: "Every button"): when he
-// first sees a Cacomixtle, its cart's box is clear of every touch button, in both layouts and both touch modes, the Fuego button shown. Worked
-// by hand (L-077). He stands 200 px ahead of the cart's middle (the sight's edge), the cart rolling left (`ka()`: its middle at x = 784) so he
-// stands at x = 584 in column 36, facing right: the camera holds him 256 px from its left edge, the scroll 584 - 256 = 328, and the cart's box
-// (x 768 to 800) is on screen from 440 to 472. The buttons at scale 2, where none grows (x, then y): standard left 6-46 x 224-264, right
-// 50-90 x 224-264, stick 6-90 x 224-264, the corner 6-46 x 180-220, claw 374-414 x 224-264, fuego 374-414 x 180-220, jump 418-474 x 208-264,
-// pause 450-474 x 6-30; mirrored left 390-430, right 434-474 (both x 224-264), stick 390-474 x 224-264, the corner 434-474 x 180-220, claw 66-106
-// x 224-264, fuego 66-106 x 180-220, jump 6-62 x 208-264, pause the same. Up and down, his feet at rest on the line 162 px down (60% of the
-// screen), within the limits of his column: in a 40-row level (640 px) 0 to 640 - 2 - 270 = 368, in a 17-row one 0 to 0. The cart's bottom
-// is its rail's ground, so on screen it is that less the camera's y. A button the stick mode shares with the buttons mode is reported once,
-// from the buttons mode, and so is the corner above the move control, where the mode switch was drawn (GDD-ENM-04).
+// GDD-ENM-04 (h), GDD-UI-04 "A Cacomixtle's cart and the phone's buttons" (user, 2026-11-15: "Layout rule"; 2026-11-17: "Every button"), on the
+// round buttons' band (GDD-CTL-03 "The second step"): when he first sees a Cacomixtle, its cart's box lies between two lines on the screen, its
+// bottom at most at y = 180 (the round buttons' top line: Jump's top on a 640 x 360 screen) and its top at least at y = 43.5 (the pause button's
+// bottom line); sharing a line is clear. Worked by hand (L-077). He stands 200 px ahead of the cart's middle (the sight's edge), the cart rolling
+// left (`ka()`: its middle at x = 784) so he stands at x = 584 in column 36, facing right. Up and down, his feet at rest on the line 162 px down
+// (60% of the screen), within the limits of his column: in a 40-row level (640 px) 0 to 640 - 2 - 270 = 368, in a 17-row one 0 to 0. The cart's
+// bottom is its rail's ground, so on screen it is that less the camera's y, and its box is 16 above that. One problem per ground and line,
+// whatever the layout, the touch mode or Fuego: the band is the same in all of them.
 const EDGE_EXCEPTION = 'GDD-WLD-18: a test fixture, the ground band is not what these are about';
 /** A rail rolling left from x = 800 whose ground is at y = `y`, level for 20 tiles to a buffer; its cart's middle is at x = 784. */
 const edgeRail = (y: number): Rail => ka(undefined, 'buffer', y);
@@ -1204,84 +1200,60 @@ const strip = (from: number, to: number, row: number) => cols(from, to).map((c) 
 const tallH = (solid: readonly (readonly [number, number])[], y: number, o: Partial<Enemy> = { sightException: EDGE_EXCEPTION }, level: Partial<Level> = {}) =>
   ringtailAll([edgeRail(y)], [edgeRider(y, o)], { height: 40, solid, level: { rails: [edgeRail(y)], ...level } });
 /**
- * (h)'s problem: the overlap `w` x `h` with button `id` of that layout and touch mode, his feet at column `col`, y `y`; `'corner'` is the corner
- * above the move control, where the mode switch was (GDD-ENM-04).
+ * (h)'s problem: the cart's box `n` px under the round buttons' top line (`'buttons'`, y 180) or over the pause button's bottom line (`'pause'`,
+ * y 43.5), his feet at column `col`, y `y`.
  */
-const onButton = (who: string, w: number, h: number, id: string, layout: 'standard' | 'mirrored', mode: 'buttons' | 'stick', col: number, y: number) =>
-  id === 'corner'
-    ? `${who} has its cart's box ${w} x ${h} px over the corner above the phone's move control (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${y}`
-    : `${who} has its cart's box ${w} x ${h} px over the phone's ${id} button (${layout} layout, ${mode} mode) where it first sees him, standing at column ${col}, y ${y}`;
+const onBand = (who: string, n: number, line: 'buttons' | 'pause', col: number, y: number) =>
+  line === 'buttons'
+    ? `${who} has its cart's box ${n} px below the round buttons' top line (y 180) where it first sees him, standing at column ${col}, y ${y}`
+    : `${who} has its cart's box ${n} px above the pause button's bottom line (y 43.5) where it first sees him, standing at column ${col}, y ${y}`;
 /** Lab-3k with its rails and enemies as given. */
 const labWith = (rails: readonly Rail[], enemies: readonly Enemy[]): LevelEntry => ({ id: 'lab-3k', world: 3, test: true, level: { ...LAB_3K_LEVEL, rails, enemies }, place: 'mina' });
 /** A rail on the default floor (y = 224) rolling left from x = `x`. */
 const railAtX = (x: number): Rail => ({ ...ka(undefined, 'buffer', 224), x });
-/** A rail on the default floor rolling right from x = `x` (`kaRight` moved), and the Cacomixtle at its cart's start, with the exception. */
-const railRightAtX = (x: number): Rail => ({ ...kaRight(), x });
-const riderRightAtX = (x: number) => cacomixtle(x + 16, 216, 0, { sightException: EDGE_EXCEPTION });
-
-/**
- * A cart's box at screen y 218 to 234 (to his right): the standard Jump button 32 x 16, the mirrored right button 32 x 10, the mirrored
- * corner above the move control 32 x 2 and the mirrored stick 32 x 10. Its rail's ground at 480, his feet at `y`.
- */
-const at234 = (y: number) => {
-  const who = 'cacomixtle at 784,472';
-  return [
-    onButton(who, 32, 16, 'jump', 'standard', 'buttons', 36, y),
-    onButton(who, 32, 10, 'right', 'mirrored', 'buttons', 36, y),
-    onButton(who, 32, 2, 'corner', 'mirrored', 'buttons', 36, y),
-    onButton(who, 32, 10, 'stick', 'mirrored', 'stick', 36, y),
-  ];
-};
+/** A cart's box at screen y 218 to 234 (to his right): 54 px under the band's line. Its rail's ground at 480, his feet at `y`. */
+const at234 = (y: number) => [onBand('cacomixtle at 784,472', 54, 'buttons', 36, y)];
 /** A still platform 32 px wide, its left edge at `x0` and its top at `y`. */
 const stillAt = (x0: number, y: number) => [{ x0, y0: y, x1: x0, y1: y, w: 32 }];
 
-describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
+describe('GDD-ENM-04 a cacomixtle cart in the round buttons\' band', () => {
   /** His ground in a 40-row level: row 30 (y = 480), a strip of tiles over the floor. */
   const ground = strip(30, 43, 30);
 
   it('GDD-ENM-04 phone buttons: a cart at his height has its bottom at 162 on screen and passes', () => {
-    // His feet at 480 put the camera's y at 480 - 162 = 318 (inside 0 to 368); the cart's bottom, on the same ground (y = 480), is at 162.
+    // His feet at 480 put the camera's y at 480 - 162 = 318 (inside 0 to 368); the cart's bottom, on the same ground (y = 480), is at 162, its
+    // box at 146 to 162: under the line 180 and over the line 43.5.
     expect(tallH([...ground, ...strip(44, 52, 30)], 480)).toEqual([]);
   });
 
-  it('GDD-ENM-04 phone buttons: the K1 shape fails on the mirrored corner above the move control, a cart 2 tiles below his ground', () => {
-    // The rail's ground at y = 512: its bottom on screen is 512 - 318 = 194 (162 + 32), its box y 178 to 194, 14 px into the mirrored corner
-    // above the move control (180 to 220), x 440 to 472 inside its 434 to 474; the standard Jump button's top (208) is clear.
-    expect(tallH([...ground, ...strip(44, 52, 32)], 512)).toEqual([onButton('cacomixtle at 784,504', 32, 14, 'corner', 'mirrored', 'buttons', 36, 480)]);
+  it('GDD-ENM-04 phone buttons: the K1 shape, a cart 2 tiles below his ground, is 14 px below the round buttons\' top line', () => {
+    // The rail's ground at y = 512: its bottom on screen is 512 - 318 = 194 (162 + 32), its box y 178 to 194: 194 - 180 = 14 px below the line.
+    expect(tallH([...ground, ...strip(44, 52, 32)], 512)).toEqual([onBand('cacomixtle at 784,504', 14, 'buttons', 36, 480)]);
   });
 
-  it('GDD-ENM-04 phone buttons: the corner above the move control is checked in the buttons pass only, once per layout', () => {
-    // The K1 shape above: both touch modes are looped, and the corner is reported once, from the buttons mode.
-    const corner = tallH([...ground, ...strip(44, 52, 32)], 512).filter((p) => p.includes('over the corner above'));
-    expect(corner).toHaveLength(1);
-    expect(corner[0]).toContain('(mirrored layout, buttons mode)');
+  it('GDD-ENM-04 phone buttons: one problem per ground, not per layout or touch mode', () => {
+    // The K1 shape above: the band is the same in both layouts, both touch modes and with Fuego, so there is one problem, not eight.
+    expect(tallH([...ground, ...strip(44, 52, 32)], 512).filter(isButtonProblem)).toHaveLength(1);
   });
 
   it('GDD-ENM-04 phone buttons: a cart 1 tile below his ground passes', () => {
-    // The rail's ground at y = 496: the box at 162 to 178, clear of the corner's 180.
+    // The rail's ground at y = 496: the box at 162 to 178, clear of the line 180.
     expect(tallH([...ground, ...strip(44, 52, 31)], 496)).toEqual([]);
   });
 
-  it('GDD-ENM-04 phone buttons: shared edge at 180 passes, 181 overlaps by 1 px', () => {
-    // The rail's ground off the tile grid at y = 498: the box at 164 to 180 shares the corner's top edge, no overlap. At 499 it is 165 to
-    // 181: 32 x 1.
+  it('GDD-ENM-04 phone buttons: shared line at 180 passes, 181 is 1 px below', () => {
+    // The rail's ground off the tile grid at y = 498: the box at 164 to 180 shares the line, no problem. At 499 it is 165 to 181: 1 px below.
     expect(tallH([...ground, ...strip(44, 52, 32)], 498)).toEqual([]);
-    expect(tallH([...ground, ...strip(44, 52, 32)], 499)).toEqual([onButton('cacomixtle at 784,491', 32, 1, 'corner', 'mirrored', 'buttons', 36, 480)]);
+    expect(tallH([...ground, ...strip(44, 52, 32)], 499)).toEqual([onBand('cacomixtle at 784,491', 1, 'buttons', 36, 480)]);
   });
 
-  it('GDD-ENM-04 phone buttons: a cart 4 tiles below his ground overlaps four buttons, with the exception on', () => {
-    // The rail's ground at y = 544: the cart's bottom is on screen at 544 - 318 = 226, its box y 210 to 226: the standard Jump button (208 to
-    // 264) 32 x 16; the mirrored right button and stick (224 to 264) 32 x 2, the mirrored corner (180 to 220) 32 x 10. (The floor's top
-    // at row 37, y = 592, is in his reach of its floor, y = 536, but his feet there put the camera at the limit 368 and the cart at 160 to
-    // 176: no overlap.) With the feet line `bandBottom`, 156, the camera is at 324 and the box at 204 to 220: other overlaps.
+  it('GDD-ENM-04 phone buttons: a cart 4 tiles below his ground is 46 px below, with the exception on', () => {
+    // The rail's ground at y = 544: the cart's bottom is on screen at 544 - 318 = 226, its box y 210 to 226: 46 px below the line. (The floor's
+    // top at row 37, y = 592, is in his reach of its floor, y = 536, but his feet there put the camera at the limit 368 and the cart at 160 to
+    // 176: clear.)
     const who = 'cacomixtle at 784,536';
     const bad = tallH([...ground, ...strip(44, 52, 34)], 544);
-    expect(bad).toEqual([
-      onButton(who, 32, 16, 'jump', 'standard', 'buttons', 36, 480),
-      onButton(who, 32, 2, 'right', 'mirrored', 'buttons', 36, 480),
-      onButton(who, 32, 10, 'corner', 'mirrored', 'buttons', 36, 480),
-      onButton(who, 32, 2, 'stick', 'mirrored', 'stick', 36, 480),
-    ]);
+    expect(bad).toEqual([onBand(who, 46, 'buttons', 36, 480)]);
     // The exception skips the ground band (f) alone: without it the ledge 56 px over its floor in its stretch is a problem too, and (h) stays.
     const bare = tallH([...ground, ...strip(44, 52, 34)], 544, {});
     expect(bare.filter(isButtonProblem)).toEqual(bad);
@@ -1289,40 +1261,34 @@ describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
   });
 
   it('GDD-ENM-04 phone buttons: a crumbling ledge is ground he stands on too', () => {
-    // L-080: the same 4-tile-lower cart as above, his only ground in column 36 a crumbling ledge at row 30 (y = 480): the same overlaps.
+    // L-080: the same 4-tile-lower cart as above, his only ground in column 36 a crumbling ledge at row 30 (y = 480): the same 46 px.
     const rail = edgeRail(544);
     const solid = strip(44, 52, 34);
     const level = { rails: [rail], crumbles: [{ col: 36, row: 30 }], crumblesReturn: true };
-    const who = 'cacomixtle at 784,536';
-    expect(ringtailAll([rail], [edgeRider(544)], { height: 40, solid, level })).toEqual([
-      onButton(who, 32, 16, 'jump', 'standard', 'buttons', 36, 480),
-      onButton(who, 32, 2, 'right', 'mirrored', 'buttons', 36, 480),
-      onButton(who, 32, 10, 'corner', 'mirrored', 'buttons', 36, 480),
-      onButton(who, 32, 2, 'stick', 'mirrored', 'stick', 36, 480),
-    ]);
+    expect(ringtailAll([rail], [edgeRider(544)], { height: 40, solid, level })).toEqual([onBand('cacomixtle at 784,536', 46, 'buttons', 36, 480)]);
   });
 
   it('GDD-ENM-04 phone buttons: ground out of the ringtail\'s sight is not where he stands', () => {
     // A tile in column 36 at row 25 (y = 400) is 72 px over its floor (y = 472), beyond the 64 px it sees him within: his feet there would put the
-    // camera at 238 and the cart's bottom at 242 on screen, over the buttons, but he never wakes the ringtail from there.
+    // camera at 238 and the cart's bottom at 242 on screen, under the line, but he never wakes the ringtail from there.
     expect(tallH([...ground, ...strip(44, 52, 30), [36, 25]], 480)).toEqual([]);
   });
 
   it('GDD-ENM-04 phone buttons: band edge at 64 px counts and fails, 65 px is ignored', () => {
     // The cart's floor F = 472 (its rail's ground 480, his ground too). A still platform over column 36 (x 576 to 608) with its top at F - 64 =
     // 408: `sees` wakes it at 64 px, so he stands there. The camera at 408 - 162 = 246, the cart's bottom at 480 - 246 = 234, its box 218 to
-    // 234. At F - 65 = 407 it is out of the band; his ground at 480 has the box at 146 to 162: nothing.
+    // 234: 54 px below the line. At F - 65 = 407 it is out of the band; his ground at 480 has the box at 146 to 162: nothing.
     const solid = [...ground, ...strip(44, 52, 30)];
     expect(tallH(solid, 480, undefined, { platforms: stillAt(576, 408) })).toEqual(at234(408));
     expect(tallH(solid, 480, undefined, { platforms: stillAt(576, 407) })).toEqual([]);
   });
 
-  it('GDD-ENM-04 phone buttons: the perch, a still platform 40 px over his ground, fails on the mirrored corner above the move control', () => {
+  it('GDD-ENM-04 phone buttons: the perch, a still platform 40 px over his ground, fails 22 px below the line', () => {
     // His ground 480, the cart at his height (floor 472), the perch's top at 440 over column 36 (32 px over the cart's floor). From his ground
     // the box is at 146 to 162 and passes; from the perch the camera is at 440 - 162 = 278, the cart's bottom at 480 - 278 = 202, its box 186 to
-    // 202: inside the mirrored corner above the move control, 32 x 16.
+    // 202: 22 px below the line.
     const solid = [...ground, ...strip(44, 52, 30)];
-    const onPerch = [onButton('cacomixtle at 784,472', 32, 16, 'corner', 'mirrored', 'buttons', 36, 440)];
+    const onPerch = [onBand('cacomixtle at 784,472', 22, 'buttons', 36, 440)];
     expect(tallH(solid, 480, undefined, { platforms: stillAt(576, 440) })).toEqual(onPerch);
     // It covers his place (x = 584) from its left edge to its right, both counted: from x0 = 552 (to 584) to x0 = 584; at 551 and 585 it
     // is beside him and nothing is reported.
@@ -1334,7 +1300,7 @@ describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
 
   it('GDD-ENM-04 phone buttons: a moving platform is read at the highest point of its path in the band while it covers his place', () => {
     // A lift over column 36 from y 480 up to 300: its first point (480) passes, its path's highest point (300) is out of the band (F = 472, the
-    // band 408 to 536), and the highest point of its path in the band, 408, fails as the still one at 408 does.
+    // band 408 to 536), and the highest point of its path in the band, 408, fails as the still one at 408 does (54 px below the line).
     const solid = [...ground, ...strip(44, 52, 30)];
     expect(tallH(solid, 480, undefined, { platforms: [{ x0: 576, y0: 480, x1: 576, y1: 300, w: 32 }] })).toEqual(at234(408));
     // A diagonal path from (576, 480) to (776, 280), 32 wide: its left edge is at 576 + 200 f, so it covers x = 584 for f from 0 to 0.04, where
@@ -1348,36 +1314,40 @@ describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
 
   it('GDD-ENM-04 phone buttons: a path descending from over his place is read only where it is, its fraction clamped at 0', () => {
     // From (576, 440) down to (776, 640), 32 wide: it covers x = 584 for f from 0 to 0.04, its top 440 to 448, so the highest is 440 (not the 416
-    // an unclamped f of -0.12 would give). His feet at 440: the camera at 278, the cart's bottom at 480 - 278 = 202, its box 186 to 202: the
-    // mirrored corner above the move control 32 x 16 and nothing else.
+    // an unclamped f of -0.12 would give). His feet at 440: the camera at 278, the cart's bottom at 480 - 278 = 202, its box 186 to 202: 22 px
+    // below the line and nothing else.
     const solid = [...ground, ...strip(44, 52, 30)];
-    expect(tallH(solid, 480, undefined, { platforms: [{ x0: 576, y0: 440, x1: 776, y1: 640, w: 32 }] })).toEqual([
-      onButton('cacomixtle at 784,472', 32, 16, 'corner', 'mirrored', 'buttons', 36, 440),
+    expect(tallH(solid, 480, undefined, { platforms: [{ x0: 576, y0: 440, x1: 776, y1: 640, w: 32 }] })).toEqual([onBand('cacomixtle at 784,472', 22, 'buttons', 36, 440)]);
+  });
+
+  it('GDD-ENM-04 phone buttons: a cart in the middle of the screen fails as at its edge', () => {
+    // A 17-row level (the camera at 0), the rail's ground at 240 in a pit (columns 18 to 30), its cart's middle at 374 (box x 358 to 390, y 224
+    // to 240); he stands at x 174, column 10, on the floor (y 224, 8 px over its floor 232); the scroll is 0. The band has no x edges: 240 - 180
+    // = 60 px below the line.
+    const clawRail = { ...ka(undefined, 'buffer', 240), x: 390 };
+    expect(ringtailAll([clawRail], [cacomixtle(374, 232, 0, { sightException: EDGE_EXCEPTION })], { pits: cols(18, 30) }).filter(isButtonProblem)).toEqual([
+      onBand('cacomixtle at 374,232', 60, 'buttons', 10, 224),
     ]);
   });
 
-  it('GDD-ENM-04 phone buttons: the claw button alone and the pause button alone are each checked', () => {
-    // Claw: a 17-row level (the camera at 0), the rail's ground at 240 in a pit (columns 18 to 30), its cart's middle at 374 (box x 358 to 390,
-    // y 224 to 240); he stands at x 174, column 10, on the floor (y 224, 8 px over its floor 232); the scroll is 0. The standard claw button,
-    // 374 to 414 x 224 to 264, is the only one it overlaps: 16 x 16 (the mirrored left button starts at 390, an edge).
-    const clawRail = { ...ka(undefined, 'buffer', 240), x: 390 };
-    expect(ringtailAll([clawRail], [cacomixtle(374, 232, 0, { sightException: EDGE_EXCEPTION })], { pits: cols(18, 30) }).filter((p) => p.includes('phone'))).toEqual([
-      onButton('cacomixtle at 374,232', 16, 16, 'claw', 'standard', 'buttons', 10, 224),
-    ]);
-    // Pause: a 40-row level, his ground at row 4 (y 64), the rail's ground at 40 (its floor 32, 32 px under his feet): the camera clamped at 0,
-    // the box at x 440 to 472, y 24 to 40, under the pause button (450 to 474 x 6 to 30, in both layouts): 22 x 6 each.
-    expect(tallH([...strip(30, 43, 4)], 40)).toEqual([
-      onButton('cacomixtle at 784,32', 22, 6, 'pause', 'standard', 'buttons', 36, 64),
-      onButton('cacomixtle at 784,32', 22, 6, 'pause', 'mirrored', 'buttons', 36, 64),
-    ]);
+  it('GDD-ENM-04 phone buttons: a cart high on the screen fails on the pause button\'s line', () => {
+    // A 40-row level, his ground at row 4 (y 64), the rail's ground at 40 (its floor 32, 32 px under his feet): the camera clamped at 0, the
+    // box at y 24 to 40, over the line 43.5: 43.5 - 24 = 19.5 px above it, and one problem (the buttons' line, 180, is far below).
+    expect(tallH([...strip(30, 43, 4)], 40)).toEqual([onBand('cacomixtle at 784,32', 19.5, 'pause', 36, 64)]);
+  });
+
+  it('GDD-ENM-04 phone buttons: a cart top at 44 passes the pause button\'s line, 43 is 0.5 px above it', () => {
+    // As above, the camera clamped at 0. The rail's ground at 60: the box at 44 to 60, under the line 43.5, no problem. At 59 it is 43 to 59:
+    // 43.5 - 43 = 0.5 px above.
+    expect(tallH([...strip(30, 43, 4)], 60)).toEqual([]);
+    expect(tallH([...strip(30, 43, 4)], 59)).toEqual([onBand('cacomixtle at 784,51', 0.5, 'pause', 36, 64)]);
   });
 
   it('GDD-ENM-04 phone buttons: piñata, door and fragile wall tops are ground, a spring is not', () => {
     // A tile in column 36 at row 27 (top y = 432), 40 px over the cart's floor (472): the camera at 270, the cart's bottom at 210, its box 194
-    // to 210: the standard Jump button 32 x 2 and the mirrored corner 32 x 16. A spring there throws him, so he never stands on it.
+    // to 210: 30 px below the line. A spring there throws him, so he never stands on it.
     const solid = [...ground, ...strip(44, 52, 30)];
-    const who = 'cacomixtle at 784,472';
-    const onTop = [onButton(who, 32, 2, 'jump', 'standard', 'buttons', 36, 432), onButton(who, 32, 16, 'corner', 'mirrored', 'buttons', 36, 432)];
+    const onTop = [onBand('cacomixtle at 784,472', 30, 'buttons', 36, 432)];
     expect(tallH(solid, 480, undefined, { pinatas: [{ col: 36, row: 27 }] })).toEqual(onTop);
     expect(tallH(solid, 480, undefined, { doors: [{ col: 36, row: 27, height: 1 }] })).toEqual(onTop);
     expect(tallH(solid, 480, undefined, { fragiles: [{ col: 36, row: 27 }] })).toEqual(onTop);
@@ -1386,83 +1356,59 @@ describe('GDD-ENM-04 a cacomixtle cart clear of the phone\'s buttons', () => {
 
   it('GDD-ENM-04 phone buttons: a slope surface is ground at his place, not the tile under it', () => {
     // A 45 degree slope rising right in column 36 at row 29 on his ground: its surface at x = 584 is 480 - 8 = 472. The rail's ground at 496
-    // (floor 488, 16 px under his feet): the camera at 310, the cart's bottom at 186, its box 170 to 186: the mirrored corner 32 x 6. On
-    // the tile's top (480) it would be at 162 to 178 and pass.
+    // (floor 488, 16 px under his feet): the camera at 310, the cart's bottom at 186, its box 170 to 186: 6 px below the line. On the tile's
+    // top (480) it would be at 162 to 178 and pass.
     expect(tallH([...ground, ...strip(44, 52, 31)], 496)).toEqual([]);
     expect(ringtailAll([edgeRail(496)], [edgeRider(496)], { height: 40, solid: [...ground, ...strip(44, 52, 31)], slopes: [[36, 29, '/']], level: { rails: [edgeRail(496)] } })).toEqual([
-      onButton('cacomixtle at 784,488', 32, 6, 'corner', 'mirrored', 'buttons', 36, 472),
+      onBand('cacomixtle at 784,488', 6, 'buttons', 36, 472),
     ]);
   });
 
   it('GDD-ENM-04 phone buttons: a camera at its top limit keeps the cart high on the screen', () => {
     // A 40-row level, his ground at y 96 (row 6), the rail's ground at 160 (floor 152, 56 px under his feet). The camera at max(0, 96 - 162)
-    // = 0: the box at 144 to 160, clear of every button (none lies between 30 and 180 at x 440 to 472). Unclamped it would be at -66 and the
-    // box at 210 to 226.
+    // = 0: the box at 144 to 160, between the lines 43.5 and 180. Unclamped it would be at -66 and the box at 210 to 226, 46 px below.
     expect(tallH([...strip(30, 43, 6), ...strip(44, 52, 10)], 160)).toEqual([]);
   });
 
   it('GDD-ENM-04 phone buttons: a camera held at its bottom limit, in a level 17 rows tall', () => {
-    // The default floor's top is row 14 (y = 224), the camera cannot move (limits 0 to 0): the cart's box is on screen at 208 to 224, the
-    // standard Jump button 32 x 16 and the mirrored corner 32 x 12; its feet put the unclamped camera at 224 - 162 = 62, which would
-    // have it at 146 to 162 and pass.
+    // The default floor's top is row 14 (y = 224), the camera cannot move (limits 0 to 0): the cart's box is on screen at 208 to 224, 44 px below
+    // the line; its feet put the unclamped camera at 224 - 162 = 62, which would have it at 146 to 162 and pass.
     const problems = ringtailAll([ka()], [edgeRider(224)]);
-    const who = 'cacomixtle at 784,216';
-    expect(problems).toEqual([onButton(who, 32, 16, 'jump', 'standard', 'buttons', 36, 224), onButton(who, 32, 12, 'corner', 'mirrored', 'buttons', 36, 224)]);
-    // The 17-row fixtures' filter drops exactly these.
+    expect(problems).toEqual([onBand('cacomixtle at 784,216', 44, 'buttons', 36, 224)]);
+    // The 17-row fixtures' filter drops exactly this.
     expect(withoutButtons(problems)).toEqual([]);
   });
 
-  it('GDD-ENM-04 phone buttons: lab-3k as it is passes, its carts 4 px over the corner above the move control, and 5 px lower overlaps by 1 px', () => {
+  it('GDD-ENM-04 phone buttons: lab-3k as it is passes, its carts 4 px clear of the line, and 5 px lower is 1 px below', () => {
     // Lab-3k is 17 rows, the camera rests at y 0 and Ka's and Kb's carts' bottoms are at their rail's ground, the floor's top, y = 176: the
-    // box at 160 to 176, 4 px over the mirrored corner above the move control (180).
+    // box at 160 to 176, 4 px clear of the line (180).
     const rails = LAB_3K_LEVEL.rails!;
     const [kaDef, kbDef, closet] = LAB_3K_LEVEL.enemies;
     expect(rails[0]!.y).toBe(176);
     expect(validateLevel(labWith(rails, LAB_3K_LEVEL.enemies))).toEqual([]);
-    // Ka's rail 5 px lower (and its Cacomixtle with it): its box at 165 to 181, 32 x 1, from both grounds he stands on at the wake line (the
+    // Ka's rail 5 px lower (and its Cacomixtle with it): its box at 165 to 181, 1 px below, from both grounds he stands on at the wake line (the
     // perch's first column): the floor (176, 3 px under the cart's floor at 173) and the perch (y 136, 37 px over it), tiles first.
     const who = `cacomixtle at ${kaDef!.x},${kaDef!.y + 5}`;
     const col = LAB_3K_PERCH.x0 / TILE;
     expect(validateLevel(labWith([{ ...rails[0]!, y: rails[0]!.y + 5 }, rails[1]!], [{ ...kaDef!, y: kaDef!.y + 5 }, kbDef!, closet!]))).toEqual([
-      onButton(who, 32, 1, 'corner', 'mirrored', 'buttons', col, rails[0]!.y),
-      onButton(who, 32, 1, 'corner', 'mirrored', 'buttons', col, LAB_3K_PERCH.y0),
+      onBand(who, 1, 'buttons', col, rails[0]!.y),
+      onBand(who, 1, 'buttons', col, LAB_3K_PERCH.y0),
     ]);
   });
 
   it('GDD-ENM-04 phone buttons: a cart to his left near the screen\'s left edge', () => {
     // A rail from x = 400 rolling right (`kaRight`): the cart's middle at 416, he stands at 616 in column 38 facing left, the camera holds him 224 px
-    // from its left edge (scroll 392), and the cart's box is on screen from 8 to 40, y 208 to 224: the standard corner (6 to 46, 180 to
-    // 220) 32 x 12 and the mirrored Jump button (6 to 62, 208 to 264) 32 x 16; the standard left button and stick only share its bottom edge.
+    // from its left edge (scroll 392), and the cart's box is on screen from 8 to 40, y 208 to 224: 44 px below the line.
     const right = cacomixtle(416, 216, 0, { sightException: EDGE_EXCEPTION });
-    const who = 'cacomixtle at 416,216';
-    expect(ringtailAll([kaRight()], [right])).toEqual([onButton(who, 32, 12, 'corner', 'standard', 'buttons', 38, 224), onButton(who, 32, 16, 'jump', 'mirrored', 'buttons', 38, 224)]);
+    expect(ringtailAll([kaRight()], [right])).toEqual([onBand('cacomixtle at 416,216', 44, 'buttons', 38, 224)]);
   });
 
-  it('GDD-ENM-04 phone buttons: the box and a button share an edge across at the level\'s left edge and overlap by 1 px a pixel on', () => {
-    // A rail from x = 418 rolling left, its cart's middle at 402: he stands at x = 202 (column 12) and the camera is at the level's edge (scroll
-    // 0), so the cart's box is on screen from 386 to 418, y 208 to 224: it shares the Jump button's left edge (418), and the Fuego button's
-    // (374 to 414, 180 to 220) overlaps it 28 x 12. A pixel on (box 387 to 419) it is 27 x 12 and the Jump button 1 x 16.
-    expect(ringtailAll([railAtX(418)], [cacomixtle(402, 216)])).toEqual([onButton('cacomixtle at 402,216', 28, 12, 'fuego', 'standard', 'buttons', 12, 224)]);
-    expect(ringtailAll([railAtX(419)], [cacomixtle(403, 216)])).toEqual([
-      onButton('cacomixtle at 403,216', 27, 12, 'fuego', 'standard', 'buttons', 12, 224),
-      onButton('cacomixtle at 403,216', 1, 16, 'jump', 'standard', 'buttons', 12, 224),
-    ]);
-    // The Fuego button's right edge alone: from x = 374 (he at 158, column 9) the box is at 342 to 374 and only shares it; a pixel on, 1 x 12.
-    expect(ringtailAll([railAtX(374)], [cacomixtle(358, 216)])).toEqual([]);
-    expect(ringtailAll([railAtX(375)], [cacomixtle(359, 216)])).toEqual([onButton('cacomixtle at 359,216', 1, 12, 'fuego', 'standard', 'buttons', 9, 224)]);
-  });
-
-  it('GDD-ENM-04 phone buttons: the box shares the standard corner\'s right edge at 46 and is clear of it, a pixel left it overlaps by 1 px', () => {
-    // A rail rolling right from x = 1006 near the level's right end (90 columns, 1440 px): the cart's middle at 1022, he stands at 1222 in
-    // column 76 facing left, and the camera, which would hold him 224 px from its left edge (998), stops at the level's edge, 1440 - 480 = 960.
-    // The cart's box is on screen from 46 to 78, y 208 to 224: it shares the standard corner's right edge (6 to 46, 180 to 220), and is over
-    // the mirrored Fuego button (66 to 106, 180 to 220) 12 x 12 and the mirrored Jump button (6 to 62, 208 to 264) 16 x 16. From x = 1005
-    // the box is at 45 to 77: the corner 1 x 12, the Fuego button 11 x 12, the Jump button 17 x 16.
-    expect(ringtailAll([railRightAtX(1006)], [riderRightAtX(1006)])).toEqual([onButton('cacomixtle at 1022,216', 12, 12, 'fuego', 'mirrored', 'buttons', 76, 224), onButton('cacomixtle at 1022,216', 16, 16, 'jump', 'mirrored', 'buttons', 76, 224)]);
-    expect(ringtailAll([railRightAtX(1005)], [riderRightAtX(1005)])).toEqual([
-      onButton('cacomixtle at 1021,216', 1, 12, 'corner', 'standard', 'buttons', 76, 224),
-      onButton('cacomixtle at 1021,216', 11, 12, 'fuego', 'mirrored', 'buttons', 76, 224),
-      onButton('cacomixtle at 1021,216', 17, 16, 'jump', 'mirrored', 'buttons', 76, 224),
-    ]);
+  it('GDD-ENM-04 phone buttons: the band spans the whole width: the same cart at screen x 8, 224 and 440 gives the same problem', () => {
+    // The cart's box in a 17-row level is at y 208 to 224 wherever it is across: 44 px below the line. x 8: `kaRight` (above). x 440: `ka()`,
+    // he at 584, column 36, the scroll 328. x 224: a rail from x = 256 rolling left, its cart's middle at 240, he at 40 (column 2) with the
+    // camera at the level's edge (scroll 0): the box 224 to 256.
+    expect(ringtailAll([kaRight()], [cacomixtle(416, 216, 0, { sightException: EDGE_EXCEPTION })])).toEqual([onBand('cacomixtle at 416,216', 44, 'buttons', 38, 224)]);
+    expect(ringtailAll([railAtX(256)], [cacomixtle(240, 216)])).toEqual([onBand('cacomixtle at 240,216', 44, 'buttons', 2, 224)]);
+    expect(ringtailAll([ka()], [KA])).toEqual([onBand('cacomixtle at 784,216', 44, 'buttons', 36, 224)]);
   });
 });
