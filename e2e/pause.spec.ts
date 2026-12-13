@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { TOUCH_STICK } from '../src/config/tuning';
 import { boot, openGame, pixelsAt, seedSettings } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -682,11 +683,13 @@ async function startedWithStick(page: Page): Promise<void> {
   await started(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
 }
-// On the "R" of Resume, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03). The stick is held under a finger where it
-// landed, so a finger steers by sliding: `slideRight` is the place a half-track right of it, where a stick would read full speed.
+// On the "R" of Resume, inside the move zone the slide stick reads (x < 240, y >= 90, GDD-CTL-03). The stick's centre is where a finger landed and
+// a landing reads as no push, so a finger steers by sliding: `fullSlide` is `TOUCH_STICK.fullCss` CSS px in game px, and `slideRight` the place
+// that far right of the Resume landing, where a stick that read the finger would read full speed. A held-back finger must be slid after the
+// resume, or the tests below would test nothing (L-035).
 const resumeInStickZone = { x: 224, y: 150 };
-const halfTrack = async (page: Page) => (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'stick')!.w / 2;
-const slideRight = async (page: Page) => ({ ...resumeInStickZone, x: resumeInStickZone.x + (await halfTrack(page)), id: 1 });
+const fullSlide = async (page: Page) => TOUCH_STICK.fullCss / ((await page.locator('canvas').boundingBox())!.width / 480);
+const slideRight = async (page: Page) => ({ ...resumeInStickZone, x: resumeInStickZone.x + (await fullSlide(page)), id: 1 });
 const ponchoX = async (page: Page) => (await api(page, () => window.__PONCHO__!.state())).x;
 
 test('GDD-UI-02 in slide-stick mode, the finger that resumes on the Resume row does not steer until lifted', async ({ page, isMobile }) => {
@@ -698,7 +701,7 @@ test('GDD-UI-02 in slide-stick mode, the finger that resumes on the Resume row d
   const x = await ponchoX(page);
   await touchAt(page, cdp, 'touchStart', [{ ...resumeInStickZone, id: 1 }]);
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  await touchAt(page, cdp, 'touchMove', [await slideRight(page)]); // a half-track right of where it landed: full speed, were it not held back
+  await touchAt(page, cdp, 'touchMove', [await slideRight(page)]); // full speed right of where it landed, were it not held back
   const t = await ticks(page);
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect(await ponchoX(page)).toBe(x); // held for 20 steps, and not one of them moved him
@@ -718,7 +721,7 @@ test('GDD-UI-02 in slide-stick mode, a finger steering since before the pause st
   const cdp = await page.context().newCDPSession(page);
   const x = await ponchoX(page);
   await touchAt(page, cdp, 'touchStart', [{ x: 100, y: 240, id: 1 }]);
-  await touchAt(page, cdp, 'touchMove', [{ x: 100 + (await halfTrack(page)), y: 240, id: 1 }]); // a half-track right of where it landed
+  await touchAt(page, cdp, 'touchMove', [{ x: 100 + (await fullSlide(page)), y: 240, id: 1 }]); // full speed right of where it landed
   await page.waitForFunction((x0) => window.__PONCHO__!.state().x > x0 + 2, x);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
@@ -734,7 +737,7 @@ test('GDD-UI-02 in slide-stick mode, a finger held through quitting and the star
   await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
   await touchAt(page, cdp, 'touchStart', [{ x: 100, y: 240, id: 1 }]);
-  await touchAt(page, cdp, 'touchMove', [{ x: 100 + (await halfTrack(page)), y: 240, id: 1 }]); // steering before the pause: a half-track right of where it landed
+  await touchAt(page, cdp, 'touchMove', [{ x: 100 + (await fullSlide(page)), y: 240, id: 1 }]); // steering before the pause: full speed right of where it landed
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
   await page.keyboard.press('ArrowDown');
@@ -896,7 +899,7 @@ test('GDD-UI-02 a held-back finger lifted and put down again inside one frame st
   const point = { id: 1, x: box.x + resumeInStickZone.x * k, y: box.y + resumeInStickZone.y * k };
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await Promise.all([cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }), cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })]);
-  await touchAt(page, cdp, 'touchMove', [await slideRight(page)]); // the new finger, a half-track right of where it landed, steers
+  await touchAt(page, cdp, 'touchMove', [await slideRight(page)]); // the new finger, full speed right of where it landed, steers
   await page.waitForFunction((x0) => window.__PONCHO__!.state().x > x0 + 4, x);
   await touchAt(page, cdp, 'touchEnd', []);
 });

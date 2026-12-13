@@ -7,7 +7,8 @@ import type { PlayerInput } from '../sim/movement';
 import type { ButtonOpacity, TouchLayout, TouchMovement } from '../sim/settings';
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
-import { canvasInsets, NO_INSETS, readSafeRect, readViewportBottom, type Insets } from './safeArea';
+import { canvasInsets, NO_INSETS, readSafeRect, readViewportBottom, readViewportRight, type Insets } from './safeArea';
+import { stickLeash } from './slideStick';
 import type { TouchDrawn } from './touchDrawn';
 import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, sameScreen, touchInput, touchScreen, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode, type TouchScreen } from './touchLayout';
 import { buttonsSvg, tipSvg } from './touchSvg';
@@ -87,8 +88,11 @@ export class TouchControls {
   /** GDD-CTL-03: the Movement row's step, buttons or the slide stick; the scene sets it from the settings every frame. */
   private mode: TouchMode = 'buttons';
   private stick = 0;
-  /** GDD-CTL-03: the slide stick's track as held under the thumb (the laid-out one while no finger steers, null with no stick), drawn while the controls are live. */
-  private track: TouchButton | null = null;
+  /** GDD-CTL-03: where the slide stick is held (its centre and the drawing's height, game px) while a finger steers it; null otherwise. */
+  private held: { x: number; y: number } | null = null;
+  /** GDD-CTL-03: the key of the finger that steered at the last read, and the keys of every finger down then. */
+  private steerKey: string | null = null;
+  private readKeys = new Set<string>();
   /** GDD-CTL-03: the Button opacity step, which scales every alpha `draw()` uses, and the outline alphas the last `draw()` used. */
   private opacity: ButtonOpacity = 'medium';
   private drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
@@ -99,7 +103,7 @@ export class TouchControls {
   /** GDD-CTL-03: the safe-area insets the buttons were last laid out with, and how many layouts there have been. */
   private insets: Insets = NO_INSETS;
   /** GDD-CTL-03: the screen (scale and safe-area edges in game px) the buttons were last laid out on. */
-  private screen: TouchScreen = { k: 1, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT };
+  private screen: TouchScreen = { k: 1, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT, screenLeft: 0, screenRight: BASE_WIDTH };
   private layouts = 0;
   /** L-006: a tap on Jump or Claw that is over before the next poll still counts for one step. Left and right too: a tap of
    * either ends the Siete vidas gastadas screen (GDD-LIFE-05). */
@@ -154,14 +158,23 @@ export class TouchControls {
       if (claim === 'claw') this.clawLatch.press();
       if (claim === 'fuego') this.fuegoLatch.press();
       if (claim === 'move') {
-        const side = touchState(this.buttons, [{ claim, ...p, downX: p.x }], this.screen).pressed;
+        const side = touchState(this.buttons, [{ claim, ...p, anchorX: p.x, downY: p.y }], this.screen).pressed;
         if (side.has('left')) this.leftLatch.press();
         if (side.has('right')) this.rightLatch.press();
       }
     };
     const onMove = (e: PointerEvent) => {
-      const p = at(e);
-      this.fingers.move(e.pointerId, p.x, p.y);
+      // GDD-CTL-03: the slide stick's centre follows a finger pushed past `TOUCH_STICK.leashCss` on every sample of it, not once a move event
+      // or once a frame: a browser aligns a touch move to the frame and coalesces the samples between, so after a hitch one event stands for a
+      // whole stroke, and `getCoalescedEvents` lists them in order (none for a move with no others: the event alone). Every finger keeps its
+      // own centre and only the steering one is read; no clause for the claim or the mode (L-025): no other finger's centre is ever read.
+      // A page that is not a secure context (the dev server opened on a phone over the network, plain http) has no `getCoalescedEvents`:
+      // there the event alone is read.
+      const coalesced = e.getCoalescedEvents?.() ?? [];
+      for (const sample of coalesced.length > 0 ? coalesced : [e]) {
+        const p = at(sample);
+        this.fingers.move(e.pointerId, p.x, p.y, (f) => stickLeash(f.anchorX, f.x, this.screen));
+      }
     };
     const onUp = (e: PointerEvent) => this.fingers.up(e.pointerId);
     const capture = { capture: true };
@@ -191,8 +204,7 @@ export class TouchControls {
       if (this.pressed.size > 0 || this.stick !== 0) {
         this.pressed = new Set();
         this.stick = 0;
-        // The held track is left as it is (L-025): nothing hidden is drawn live, and the first read once shown holds it again, or puts it
-        // back at rest, and draws it again when its x changed.
+        // `held` is left as it is (L-025): nothing hidden is drawn live, and the first read once shown sets it again and draws when it changed.
         this.draw();
       }
       return { move: 0, jumpHeld: false };
@@ -201,11 +213,17 @@ export class TouchControls {
     const keys = new Set(fingers.map((f) => f.key));
     for (const k of this.heldBack) if (!keys.has(k)) this.heldBack.delete(k);
     const active = fingers.filter((f) => !this.heldBack.has(f.key));
-    const { pressed, stick, track } = touchState(this.buttons, active, this.screen);
-    if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick || track?.x !== this.track?.x) {
+    // GDD-CTL-03: when the steering finger lifts, the next move finger takes over with the centre where it is now (no push), if it was down at
+    // the last read; a finger that landed since steers from its landing (a slide inside its first frame counts).
+    const steer = active.find((f) => f.claim === 'move');
+    if (steer && steer.key !== this.steerKey && this.readKeys.has(steer.key)) this.fingers.reanchor(steer.key);
+    this.steerKey = steer?.key ?? null;
+    this.readKeys = keys;
+    const { pressed, stick, held } = touchState(this.buttons, active, this.screen);
+    if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick || held?.x !== this.held?.x || held?.y !== this.held?.y) {
       this.pressed = pressed;
       this.stick = stick;
-      this.track = track;
+      this.held = held;
       this.draw();
     }
     const effective = new Set(pressed);
@@ -286,7 +304,7 @@ export class TouchControls {
   highlight(button: TouchButtonId | 'move' | null, grow: number, alpha: number): void {
     // No clause for null or a faded-out tip (L-025): `tipSvg` draws nothing for null, and the scene asks for an outline only while the tip is
     // shown, at an alpha above 0 (`drawTip`).
-    const markup = tipSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, button, grow, alpha });
+    const markup = tipSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, button, grow, alpha, held: this.held !== null });
     this.highlighted = markup === '' ? null : button;
     // Called every frame: the layer is written only when the outline changed.
     if (markup !== this.tipMarkup) {
@@ -318,13 +336,13 @@ export class TouchControls {
     return Number(this.layer.tip.querySelector('[data-tip]')?.getAttribute('stroke-opacity') ?? 0);
   }
 
-  /** Each drawn button's body as the page shows it, in game px from the canvas's top-left corner. */
+  /** Where each drawn button is drawn on the page, in game px from the canvas's top-left corner: its whole drawing, the slide stick's rail, ring and chevrons included. */
   private drawnBoxes(): { id: TouchButtonId; x: number; y: number; w: number; h: number }[] {
     // No clause for a hidden layer or for no touch (L-025): nothing is drawn then, so there is no id to read.
     const canvas = this.scene.game.canvas.getBoundingClientRect();
     const k = canvas.width / BASE_WIDTH;
     return this.drawnIds.map((id) => {
-      const rect = this.layer.buttons.querySelector(`g[data-id="${id}"] [data-body]`)!.getBoundingClientRect();
+      const rect = this.layer.buttons.querySelector(`g[data-id="${id}"]`)!.getBoundingClientRect();
       return { id, x: (rect.left - canvas.left) / k, y: (rect.top - canvas.top) / k, w: rect.width / k, h: rect.height / k };
     });
   }
@@ -367,26 +385,32 @@ export class TouchControls {
    */
   updateSafeArea(): void {
     if (!this.enabled) return;
-    if (sameScreen(touchScreen(readSafeRect(), this.scene.game.canvas.getBoundingClientRect(), readViewportBottom()), this.screen)) return;
+    if (sameScreen(touchScreen(readSafeRect(), this.scene.game.canvas.getBoundingClientRect(), { right: readViewportRight(), bottom: readViewportBottom() }), this.screen)) return;
     this.relayout();
   }
 
   private relayout(): void {
     const safe = readSafeRect();
     const canvas = this.scene.game.canvas.getBoundingClientRect();
-    this.screen = touchScreen(safe, canvas, readViewportBottom());
+    const old = { left: this.origin.left, top: this.origin.top, k: this.screen.k };
+    this.screen = touchScreen(safe, canvas, { right: readViewportRight(), bottom: readViewportBottom() });
     this.origin = { left: canvas.left, top: canvas.top };
+    // The fingers are kept in game px of the layout's frame (the canvas's corner and scale at the last layout): a new frame puts each where it
+    // is on the glass, so a still thumb stays still, and its centre stays under it, when the picture is resized or moved under a held finger.
+    this.fingers.remap(
+      (x) => (old.left + x * old.k - this.origin.left) / this.screen.k,
+      (y) => (old.top + y * old.k - this.origin.top) / this.screen.k,
+    );
     this.insets = canvasInsets(safe, canvas);
     this.buttons = layoutTouchButtons(this.screen, this.mode, this.fuego, this.layout);
-    // The held track belongs to the old layout: drawn at its new rest place until the next read holds it again.
-    this.track = this.buttons.find((b) => b.id === 'stick') ?? null;
+    // No reset of `held` (L-025): the next read draws again whenever the held place changed, and `updateSafeArea` runs before `read` in the frame.
     this.layouts++;
     this.draw();
   }
 
   /** The buttons' markup written into the layer, as `buttonsSvg` draws them, and what it says it drew. */
   private draw(): void {
-    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, track: this.track, opacity: this.opacity });
+    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, held: this.held, opacity: this.opacity });
     this.layer.buttons.innerHTML = out.markup;
     this.drawnIds = out.drawnIds;
     this.drawnPressed = out.drawnPressed;

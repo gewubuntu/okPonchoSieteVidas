@@ -4,6 +4,7 @@ import type { Box } from './safeArea';
 import { languageValueX, layoutSettingsMenu, settingsTapAt, volumeBars } from './settingsMenu';
 import { WIDE, WIDE_NOTCH, screenOf } from './touchFixtures';
 import { layoutTouchButtons, type TouchScreen } from './touchLayout';
+import { stickDrawing } from './touchSvg';
 
 describe('GDD-UI-02 settings rows', () => {
   it('GDD-UI-02 the settings screen has eight rows of 28 px from 62 px down, Movement the sixth', () => {
@@ -135,9 +136,11 @@ describe('GDD-UI-02 the settings title makes room for the sixth row', () => {
 const meetings = (screen: TouchScreen, layout: 'standard' | 'mirrored', mode: 'buttons' | 'stick'): Record<string, string[]> => {
   const rows = layoutSettingsMenu(screen.k);
   const out: Record<string, string[]> = {};
-  for (const b of layoutTouchButtons(screen, mode, true, layout)) {
+  for (const laid of layoutTouchButtons(screen, mode, true, layout)) {
+    // What lies over the rows is what is drawn: the slide stick's rail, ring and chevrons reach past its laid-out box's rail (`stickDrawing`).
+    const b = laid.id === 'stick' ? { ...laid, ...stickDrawing(laid, screen.k) } : laid;
     const over = rows.filter((r) => !(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y)).map((r) => r.item);
-    if (over.length > 0) out[b.id] = over;
+    if (over.length > 0) out[laid.id] = over;
   }
   return out;
 };
@@ -149,18 +152,21 @@ describe('GDD-CTL-03 the settings rows and the round touch buttons', () => {
   // The buttons are drawn above the rows only in the preview (GDD-CTL-03 "In the menus"); these are the figures for it. The main session
   // puts them in the GDD. Rows are x 110..370; the buttons are measured on 16:9 canvases limited by their height, k = height / 270.
 
-  it('GDD-CTL-03 on a plain 16:9 phone (640 x 360, k 4/3) Right, Claw and Fuego meet the rows, the stick too; Jump and Left do not', () => {
+  it('GDD-CTL-03 on a plain 16:9 phone (640 x 360, k 4/3) Right, Claw and Fuego meet the rows, the stick too, but not Movement; Jump and Left do not', () => {
     const screen = screenOf(640, 360);
     expect(meetings(screen, 'standard', 'buttons')).toEqual({
       right: ['buttonOpacity', 'layout', 'movement'],
       claw: ['buttonOpacity', 'layout'],
       fuego: ['buttonOpacity', 'layout'],
     });
-    expect(meetings(screen, 'standard', 'stick')).toEqual({
-      stick: ['buttonOpacity', 'layout', 'movement'],
+    // The stick as drawn (122 x 24 CSS px round its box's centre, GDD-CTL-03 "Slide stick") lies over the Button opacity and Layout rows, not Movement.
+    const stick = {
+      stick: ['buttonOpacity', 'layout'],
       claw: ['buttonOpacity', 'layout'],
       fuego: ['buttonOpacity', 'layout'],
-    });
+    };
+    expect(meetings(screen, 'standard', 'stick')).toEqual(stick);
+    expect(meetings(screen, 'mirrored', 'stick')).toEqual(stick);
     // Mirrored, Left takes Right's place on the rows' side, and Claw and Fuego stay on theirs.
     expect(meetings(screen, 'mirrored', 'buttons')).toEqual({
       left: ['buttonOpacity', 'layout', 'movement'],

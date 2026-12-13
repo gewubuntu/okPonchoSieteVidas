@@ -1,7 +1,7 @@
 // GDD-CTL-03: the touch buttons as the markup of an SVG layer laid over the whole page, so a button can sit on a bar beside the picture.
 // Pure, no Phaser and no DOM: `TouchControls` writes the markup in. Every coordinate is in viewport CSS px: a game px point (x, y) is at
 // (origin.left + x * k, origin.top + y * k), so a button keeps its size on the player's screen.
-import { TIPS } from '../config/tuning';
+import { TIPS, TOUCH_STICK } from '../config/tuning';
 import type { ButtonOpacity } from '../sim/settings';
 import { isDrawn, type TouchDrawn } from './touchDrawn';
 import type { TouchButton, TouchButtonId } from './touchLayout';
@@ -18,8 +18,8 @@ export interface TouchSvgButtons {
   readonly pressed: ReadonlySet<TouchButtonId>;
   /** The slide stick's last analog move, -1 to 1. */
   readonly stick: number;
-  /** The slide stick's track as held under the thumb (GDD-CTL-03), or null: it is drawn there while the controls are live, and at its laid-out place otherwise. */
-  readonly track: TouchButton | null;
+  /** Where a finger holds the slide stick (GDD-CTL-03), in game px from the picture's corner, or null while none does: it is drawn there while the controls are live, and at its laid-out place otherwise. */
+  readonly held: { readonly x: number; readonly y: number } | null;
   readonly opacity: ButtonOpacity;
 }
 
@@ -54,6 +54,17 @@ interface Css {
   readonly h: number;
 }
 
+/**
+ * GDD-CTL-03 "Slide stick": the area the idle stick is drawn over, in game px: its rail, ring and chevrons, as wide as the chevrons' tips reach
+ * and as tall as the ring or a chevron, round the centre of its laid-out box `b` (122 x 24 CSS px, whatever `k`, the sizes of `TOUCH_STICK`).
+ */
+export function stickDrawing(b: TouchButton, k: number): { x: number; y: number; w: number; h: number } {
+  const { rail, ringD, chevron } = TOUCH_STICK;
+  const w = (2 * (chevron.at + chevron.w / 2)) / k;
+  const h = Math.max(rail.h, ringD, chevron.h) / k;
+  return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
+}
+
 const cssBox = (b: TouchButton, origin: TouchSvgButtons['origin'], k: number): Css => ({ x: origin.left + b.x * k, y: origin.top + b.y * k, w: b.w * k, h: b.h * k });
 
 /** The attributes of a button's shape in `box`, grown by `g` on every side (negative: inset): a circle, a pill or the pause button's rounded square. */
@@ -67,24 +78,12 @@ function shapeOf(shape: TouchButton['shape'], box: Css, g: number): { tag: 'circ
 const triangle = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): string => `points="${n(x0)},${n(y0)} ${n(x1)},${n(y1)} ${n(x2)},${n(y2)}"`;
 
 /** The icon of a button: the same shapes the buttons were drawn with, scaled from the button's CSS size, at the Button opacity's alphas. */
-function iconOf(b: TouchButton, css: Css, down: boolean, live: boolean, stick: number, opacity: ButtonOpacity): string {
+function iconOf(b: TouchButton, css: Css, down: boolean, opacity: ButtonOpacity): string {
   const a = (base: number) => al(touchAlpha(base, opacity));
   const cx = css.x + css.w / 2;
   const cy = css.y + css.h / 2;
   const D = css.w;
   const ink = down ? AMBER : CREAM;
-  if (b.id === 'stick') {
-    const H = css.h;
-    const r = H * 0.18;
-    const arrows = `fill="${CREAM}" fill-opacity="${a(IDLE_ALPHA + 0.1)}"`;
-    const s = live ? stick : 0;
-    const thumb = s !== 0;
-    return (
-      `<polygon ${triangle(css.x + 10, cy, css.x + 10 + r, cy - r, css.x + 10 + r, cy + r)} ${arrows}/>` +
-      `<polygon ${triangle(css.x + D - 10, cy, css.x + D - 10 - r, cy - r, css.x + D - 10 - r, cy + r)} ${arrows}/>` +
-      `<circle cx="${n(cx + s * (D / 2 - H * 0.3))}" cy="${n(cy)}" r="${n(H * 0.3)}" fill="${thumb ? AMBER : CREAM}" fill-opacity="${a(thumb ? PRESSED_ALPHA : IDLE_ALPHA + 0.25)}"/>`
-    );
-  }
   if (b.id === 'claw') {
     const r = D * 0.24;
     return [-0.7 * r, 0, 0.7 * r]
@@ -109,12 +108,50 @@ function iconOf(b: TouchButton, css: Css, down: boolean, live: boolean, stick: n
 }
 
 /**
+ * GDD-CTL-03 "Slide stick": the inner markup of the stick's group, in CSS px: a thin rail with a ring at its centre and a chevron at each end,
+ * sizes from `TOUCH_STICK` and not scaled by `k`. Live and held (`held`, game px) it is drawn at the finger's centre and the landing's height,
+ * its speed filling the rail toward the push and the chevron on that side lit; otherwise idle at the centre of the laid-out box `b`.
+ */
+function stickSvg(b: TouchButton, held: TouchSvgButtons['held'], origin: TouchSvgButtons['origin'], k: number, live: boolean, stick: number, opacity: ButtonOpacity): string {
+  const a = (base: number) => al(touchAlpha(base, opacity));
+  const { rail, ringD, chevron } = TOUCH_STICK;
+  const on = live ? held : null;
+  const box = cssBox(b, origin, k);
+  const cx = on ? origin.left + on.x * k : box.x + box.w / 2;
+  const cy = on ? origin.top + on.y * k : box.y + box.h / 2;
+  const push = on ? stick : 0;
+  const side = Math.sign(push); // the chevron that lights: -1 left, 1 right, 0 neither
+  const railBox = { x: cx - rail.w / 2, y: cy - rail.h / 2, w: rail.w, h: rail.h };
+  const body = shapeOf('pill', railBox, 0);
+  const edge = shapeOf('pill', railBox, -1);
+  const fill =
+    push === 0
+      ? ''
+      : `<rect x="${n(push > 0 ? cx : cx + push * (rail.w / 2))}" y="${n(cy - rail.h / 2)}" width="${n(Math.abs(push) * (rail.w / 2))}" height="${n(rail.h)}" fill="${AMBER}" fill-opacity="${a(0.35 + 0.5 * Math.abs(push))}"/>`;
+  const chevronAt = (dir: -1 | 1): string => {
+    const base = cx + dir * (chevron.at - chevron.w / 2);
+    const tip = cx + dir * (chevron.at + chevron.w / 2);
+    const lit = side === dir;
+    const paint = lit ? `fill="${AMBER}" fill-opacity="${a(Math.abs(push) === 1 ? 0.9 : 0.6)}"` : `fill="${CREAM}" fill-opacity="${a(push !== 0 ? 0.35 : 0.45)}"`;
+    return `<polygon ${triangle(tip, cy, base, cy - chevron.h / 2, base, cy + chevron.h / 2)} ${paint}/>`;
+  };
+  return (
+    `<${body.tag} data-body="" ${body.attrs} fill="${BODY}" fill-opacity="${a(0.3)}"/>` +
+    `<${edge.tag} ${edge.attrs} fill="none" stroke="${CREAM}" stroke-width="2" stroke-opacity="${a(IDLE_ALPHA)}"/>` +
+    fill +
+    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(ringD / 2)}" fill="none" stroke="${CREAM}" stroke-width="2" stroke-opacity="${a(on ? 0.55 : 0.45)}"/>` +
+    chevronAt(-1) +
+    chevronAt(1)
+  );
+}
+
+/**
  * GDD-CTL-03: the markup of every button `drawn` leaves, in layout order, each in a `<g data-id>` of its body (`data-body`), its outline
  * and its icon. The preview is drawn idle, whatever a finger presses (a tap on a settings row lies in a touch zone); the pause button is
  * drawn as before, pressed while a finger holds it.
  */
 export function buttonsSvg(input: TouchSvgButtons): TouchSvgDrawn {
-  const { buttons, origin, k, drawn, pressed, stick, track, opacity } = input;
+  const { buttons, origin, k, drawn, pressed, stick, held, opacity } = input;
   const live = drawn.controls === 'live';
   const out: TouchSvgDrawn = { markup: '', drawnIds: [], drawnPressed: [], alphas: { idleOutline: 0, pressedOutline: 0 } };
   let markup = '';
@@ -122,9 +159,15 @@ export function buttonsSvg(input: TouchSvgButtons): TouchSvgDrawn {
     // GDD-CTL-03 "In the menus": a menu leaves the move and action buttons out, or the pause button on the title.
     if (!isDrawn(b.id, drawn)) continue;
     out.drawnIds.push(b.id);
+    if (b.id === 'stick') {
+      // The slide stick is never pressed: its outline is always the idle one.
+      out.alphas.idleOutline = touchAlpha(IDLE_ALPHA, opacity);
+      markup += `<g data-id="stick">${stickSvg(b, held, origin, k, live, stick, opacity)}</g>`;
+      continue;
+    }
     const down = pressed.has(b.id) && (b.id === 'pause' || live);
     if (down) out.drawnPressed.push(b.id);
-    const css = cssBox(b.id === 'stick' && live && track ? track : b, origin, k);
+    const css = cssBox(b, origin, k);
     const outline = touchAlpha(down ? PRESSED_ALPHA : IDLE_ALPHA, opacity);
     if (down) out.alphas.pressedOutline = outline;
     else out.alphas.idleOutline = outline;
@@ -134,7 +177,7 @@ export function buttonsSvg(input: TouchSvgButtons): TouchSvgDrawn {
       `<g data-id="${b.id}">` +
       `<${body.tag} data-body="" ${body.attrs} fill="${BODY}" fill-opacity="${al(touchAlpha(down ? 0.7 : 0.45, opacity))}"/>` +
       `<${edge.tag} ${edge.attrs} fill="none" stroke="${CREAM}" stroke-width="2" stroke-opacity="${al(outline)}"/>` +
-      iconOf(b, css, down, live, stick, opacity) +
+      iconOf(b, css, down, opacity) +
       '</g>';
   }
   return { ...out, markup };
@@ -147,6 +190,8 @@ export interface TouchSvgTip {
   readonly drawn: TouchDrawn;
   /** The button the tip names: 'move' is the left and right buttons together, or the slide stick. */
   readonly button: TouchButtonId | 'move' | null;
+  /** Whether a finger holds the slide stick: its idle rail is not where it is then, so no outline is drawn round it. */
+  readonly held: boolean;
   /** 0 to 1: how far the outline has grown towards its widest. */
   readonly grow: number;
   readonly alpha: number;
@@ -154,17 +199,23 @@ export interface TouchSvgTip {
 
 /**
  * GDD-UI-05, GDD-CTL-03: the tip's dashed outline round `button`, grown by the tip's margin and `grow` of its growth, in the tip's own alpha
- * whatever the Button opacity. A circle round a round button, one pill round the Left and Right buttons together, the stick's pill grown, or
- * the pause button's rounded square grown. Nothing unless the buttons are live, or for a button that is not laid out.
+ * whatever the Button opacity. A circle round a round button, one pill round the Left and Right buttons together, a pill round the idle slide
+ * stick's rail and chevrons (none while a finger holds it), or the pause button's rounded square grown. Nothing unless the buttons are live, or for a button that is not laid out.
  */
 export function tipSvg(input: TouchSvgTip): string {
-  const { buttons, origin, k, drawn, button, grow, alpha } = input;
+  const { buttons, origin, k, drawn, button, grow, alpha, held } = input;
   // No clause for null (L-025): no button's id is null, so `boxes` is empty below.
   if (drawn.controls !== 'live') return '';
   const boxes = buttons.filter((b) => (button === 'move' ? b.id === 'left' || b.id === 'right' || b.id === 'stick' : b.id === button));
   if (boxes.length === 0) return '';
   const g = (TIPS.marginPx + grow * TIPS.growPx) * k;
   const dash = `fill="none" stroke="${CREAM}" stroke-width="2" stroke-opacity="${al(alpha)}" stroke-dasharray="${n(TIPS.dashPx * k)} ${n(TIPS.gapPx * k)}" data-tip=""`;
+  if (button === 'move' && boxes.some((b) => b.id === 'stick')) {
+    // GDD-CTL-03 "Slide stick": the dashed pill round the idle rail's box with its chevrons, as wide as they reach and as tall as the ring or a chevron.
+    if (held) return '';
+    const area = stickDrawing(boxes[0]!, k);
+    return `<rect ${shapeOf('pill', cssBox({ ...boxes[0]!, ...area }, origin, k), g).attrs} ${dash}/>`;
+  }
   if (button === 'move') {
     const css = boxes.map((b) => cssBox(b, origin, k));
     const x0 = Math.min(...css.map((c) => c.x));

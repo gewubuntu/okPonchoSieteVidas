@@ -322,8 +322,6 @@ export const TOUCH = {
   minCssPx: 48,
   /** GDD-UI-02: the pause button in the top-right corner (it grows like the others to 48 CSS px): the square pause button before 0.14.13, kept for `legacyTouchButtons`. */
   pauseSize: 24,
-  /** Slide stick: the share of the half-track around its centre that does nothing (same 0.2 as the gamepad, GDD-CTL-02). */
-  stickDeadZone: 0.2,
   /** GDD-CTL-03: the touch zones' top line, in game px from the picture's top (its upper third presses nothing). */
   zoneTop: 90,
   /** GDD-CTL-03: a short vibration on every life lost, where the platform supports it, in milliseconds. */
@@ -347,9 +345,28 @@ export const TOUCH_ROUND = {
   ruleTall: 360,
 } as const;
 
+/** GDD-CTL-03 "Slide stick" (0.14.18): the slide stick, in CSS px, so the same on every phone. */
+export const TOUCH_STICK = {
+  /** Nothing within this of the centre (the dead zone). */
+  deadCss: 18,
+  /** Full speed at this from the centre, and beyond. */
+  fullCss: 50,
+  /** Pushed more than this past the centre, the centre follows the thumb, staying this far behind it ("Yes, it follows", user, 2026-12-13). */
+  leashCss: 60,
+  /** Toward the screen's own edge, full speed outward comes `edgeGraceCss` short of it, but never nearer the centre than `edgeMinCss` (nor farther than `fullCss`). */
+  edgeGraceCss: 4,
+  edgeMinCss: 24,
+  /** While held, the drawing's centre line is the landing's height, but between these above the screen's bottom edge (raised with the row). */
+  heldAbove: { min: 40, max: 100 },
+  /** The drawing: a rail `rail.w` x `rail.h`, a ring `ringD` across at the centre, a chevron `chevron.w` x `chevron.h` at `chevron.at` from the centre each side. */
+  rail: { w: 100, h: 8 },
+  ringD: 24,
+  chevron: { w: 10, h: 24, at: 56 },
+} as const;
+
 /** GDD-CTL-02: the gamepad's left stick. */
 export const GAMEPAD = {
-  /** The share of the stick's push that does nothing (the slide stick's is the same, `TOUCH.stickDeadZone`). */
+  /** The share of the stick's push that does nothing (the slide stick's dead zone is `TOUCH_STICK.deadCss`, in CSS px). */
   deadZone: 0.2,
   /** A push past this, along the larger axis, is a direction in the menus. */
   menuThreshold: 0.5,

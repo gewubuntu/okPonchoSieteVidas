@@ -355,42 +355,44 @@ test('GDD-CTL-03 touch zones: a finger that goes down in a zone while paused res
   await touch(cdp, 'touchEnd');
 });
 
-test("GDD-CTL-03 touch zones: in stick mode a finger on the bar holds the pill's outer end at the screen's edge and runs left", async ({ page, isMobile }) => {
+test("GDD-CTL-03 touch zones: in stick mode a finger landing on the bar does not move him; sliding toward the page's edge runs", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   await onOpenGround(page);
-  const { box, k, b, css } = await page2(page);
-  const track = b('stick');
-  const half = track.w / 2;
-  const row = track.y + track.h / 2;
-  // On the bar, 10 CSS px from the screen's edge: left of the track, which starts 20 in (GDD-CTL-03). The page's left edge is game x -box.x / k
-  // (no inset), and the pill's outer end is held there, so its centre is half a track from it, right of the landing.
-  expect(box.x).toBeGreaterThan(10);
-  const edge = -box.x / k;
-  const landing = (10 - box.x) / k;
-  const centre = Math.max(landing, edge + half);
-  expect(landing).toBeLessThan(edge + half); // the clamp holds the pill: unclamped its centre would be the landing
-  const d = (landing - centre) / half; // -0.878 on an 844 x 390 phone
-  const want = -(Math.abs(d) - 0.2) / 0.8; // the dead zone is 0.2 of the half-track, then even to full speed at the half-track
-  await touch(cdp, 'touchStart', [{ x: 10, y: css(0, row).y, id: 1 }]);
-  const seen = (await (
-    await page.waitForFunction(
-      (w) => {
-        const t = window.__PONCHO__!.touch();
-        const body = t.drawnBoxes.find((x) => x.id === 'stick')!;
-        return Math.abs(t.stick - w.stick) < 0.005 && Math.abs(body.x - w.edge) < 0.5 && window.__PONCHO__!.state().vx < 0 ? { x: body.x, w: body.w, stick: t.stick } : null;
-      },
-      { stick: want, edge },
-    )
-  ).jsonValue())!;
-  expect(seen.x).toBeCloseTo(edge, 0); // the page's left edge: the pill's outer end is not past it
-  expect(seen.x + seen.w / 2).toBeCloseTo(centre, 0);
-  expect(seen.stick).toBeCloseTo(want, 2);
-  // Slid to the held centre: the stick is 0.
-  await touch(cdp, 'touchMove', [{ ...css(centre, row), id: 1 }]);
+  const { box, b, css } = await page2(page);
+  const row = b('stick').y + b('stick').h / 2;
+  // On the bar 40 CSS px from the page's left edge (no inset, so the safe edge is the page's): the stick's centre is the landing. From the glass
+  // e is 40, so full speed outward comes at 36 (e - 4) and the dead zone shrinks to 18 * 36 / 50 = 12.96 (GDD-CTL-03 "Slide stick").
+  expect(box.x).toBeGreaterThan(40); // there is a bar left of the picture, wider than that
+  const at = { x: 40, y: css(0, row).y };
+  await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
+  await claimsAre(page, ['move']);
+  // The landing reads as no push, wherever it is: the first build ran him left at once from here. Every frame of the next 10 steps, read in the page.
+  const still = await page.evaluate(
+    () =>
+      new Promise<{ stick: number; vx: number; pressed: number }>((done) => {
+        const p = window.__PONCHO__!;
+        const until = p.ticks() + 10;
+        const out = { stick: 0, vx: 0, pressed: 0 };
+        const tick = () => {
+          out.stick = Math.max(out.stick, Math.abs(p.touch().stick));
+          out.vx = Math.max(out.vx, Math.abs(p.state().vx));
+          out.pressed = Math.max(out.pressed, p.touch().pressed.length);
+          if (p.ticks() < until) requestAnimationFrame(tick);
+          else done(out);
+        };
+        tick();
+      }),
+  );
+  expect(still).toEqual({ stick: 0, vx: 0, pressed: 0 });
+  // Slid to 4 CSS px from the edge, 36 outward: full speed left.
+  await touch(cdp, 'touchMove', [{ x: 4, y: at.y, id: 1 }]);
+  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.touch().stick + 1) < 1e-6 && window.__PONCHO__!.state().vx < 0); // 36 of 36, to the float's last digits
+  // Back to the landing: the stick is 0 again.
+  await touch(cdp, 'touchMove', [{ ...at, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0);
   await touch(cdp, 'touchEnd');
 });

@@ -3170,7 +3170,7 @@ export class PlayScene extends Phaser.Scene {
     let highlight: ReturnType<PonchoDebug['tip']>['highlight'] = null;
     let drawnGrow = 0;
     if (shown) {
-      const text = tipText(tip, this.device, this.settings.language);
+      const text = tipText(tip, this.device, this.settings.language, this.settings.movement);
       if (this.tipText.text !== text) this.tipText.setText(text);
       const w = this.tipText.width;
       const h = this.tipText.height;

@@ -74,7 +74,7 @@ async function geometry(page: Page) {
   return { box, k, b, css, centre };
 }
 /** Real touch events through the browser. `touchStart` lists every finger down after the event. CSS px. */
-const touch = (cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[] = []) =>
+const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[] = []) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : points });
 /** How bright a pixel is: its three channels added. */
 const sum = (c: { r: number; g: number; b: number }) => c.r + c.g + c.b;
@@ -102,8 +102,8 @@ type Seen = {
   pressedOutline: number;
   stick: number;
   styleAlphas: number[];
-  /** The slide stick's body as the page shows it (game px), null with no stick drawn. */
-  stickBody: { x: number; w: number } | null;
+  /** The slide stick's whole drawing (rail, ring and chevrons, 122 x 24 CSS px) as the page shows it (game px), null with no stick drawn. */
+  stickBody: { x: number; y: number; w: number; h: number } | null;
 };
 declare global {
   interface Window {
@@ -441,19 +441,13 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const cdp = await page.context().newCDPSession(page);
   const { box, k, b, css } = await geometry(page);
-  expect(box.x).toBeGreaterThan(0); // there is a bar left of the picture
-  // On the bar left of the picture, level with the track and left of its end (the track starts 20 CSS px in): the move zone, off every row
-  // and arrow. The pill's outer end is held at the page's left edge (game x -box.x / k, no inset) and the finger lands 10 CSS px from it, so
-  // the stick reads the worked value, not full speed (GDD-CTL-03 "Slide stick").
+  expect(box.x).toBeGreaterThan(10); // there is a bar left of the picture
+  // On the bar left of the picture, 10 CSS px from the page's edge, level with the stick's box: the move zone, off every row and arrow. The finger
+  // slides 34 CSS px inward, so the stick reads (34 - 18) / 32 = 0.5 (GDD-CTL-03 "Slide stick"), the preview or not.
   const track = b('stick');
-  const half = track.w / 2;
-  const edge = -box.x / k;
+  const rest = { x: track.x + track.w / 2, y: track.y + track.h / 2 };
   const landing = (10 - box.x) / k;
-  const centre = Math.max(landing, edge + half);
-  expect(landing).toBeLessThan(edge + half);
-  const want = -(Math.abs((landing - centre) / half) - 0.2) / 0.8; // the dead zone is 0.2 of the half-track
-  expect(want).toBeGreaterThan(-1);
-  const at = css(landing, track.y + track.h / 2);
+  const at = css(landing, rest.y);
   await openFromPause(page);
   await chooseRow(page, 'movement');
   const idle = await (
@@ -463,18 +457,20 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
     })
   ).jsonValue();
   await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
-  await page.waitForFunction((w) => Math.abs(window.__PONCHO__!.touch().stick - w) < 0.005, want);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  await touch(cdp, 'touchMove', [{ x: at.x + 34, y: at.y, id: 1 }]);
+  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.touch().stick - 0.5) < 0.005);
   const seen = await watch(page, 10);
   for (const s of seen) {
     expect(s).toMatchObject({ paused: true, claims: ['move'], pressed: [] });
-    expect(s.stick).toBeCloseTo(want, 2);
+    expect(s.stick).toBeCloseTo(0.5, 2);
     expect(s.styleAlphas).toEqual(idle);
-    // Idle, at rest: the pill is the laid-out track, not held at the edge under the finger.
-    expect(s.stickBody!.x).toBeCloseTo(track.x, 0);
-    expect(s.stickBody!.w).toBeCloseTo(track.w, 0);
+    // Idle, at rest: the drawing is centred on the laid-out box's centre, not held under the finger.
+    expect(s.stickBody!.x + s.stickBody!.w / 2).toBeCloseTo(rest.x, 0);
+    expect(s.stickBody!.y + s.stickBody!.h / 2).toBeCloseTo(rest.y, 0);
   }
-  // Control: in play the same place held lights the thumb and holds the pill at the edge. Back, the resume (the finger is held back), a lift
-  // and the finger down again.
+  // Control: in play the same landing holds the rail under the finger, at the landing (nothing keeps it off the page's edge: its centre is where
+  // the finger went down, left of the picture), and lights it. Back, the resume (the finger is held back), a lift and the finger down again.
   await press(page, 'Escape');
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown);
   await press(page, 'Escape');
@@ -488,12 +484,13 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
       (w) => {
         const t = window.__PONCHO__!.touch();
         const body = t.drawnBoxes.find((x) => x.id === 'stick')!;
-        return Math.abs(t.stick - w.stick) < 0.005 && Math.abs(body.x - w.edge) < 0.5 ? { styleAlphas: [...t.styleAlphas], x: body.x } : null;
+        const [cx, cy] = [body.x + body.w / 2, body.y + body.h / 2];
+        return t.claims.join() === 'move' && Math.abs(cx - w.x) < 0.5 && Math.abs(cy - w.y) < 0.5 ? { styleAlphas: [...t.styleAlphas], x: cx, y: cy } : null;
       },
-      { stick: want, edge },
+      { x: landing, y: rest.y }, // the landing's height is the box's: inside the rail's range, so unclamped
     )
   ).jsonValue())!;
-  expect(live.x).toBeCloseTo(edge, 0);
+  expect(live.x).toBeLessThan(-0.5); // on the bar, left of the picture
   expect(live.styleAlphas).not.toEqual(idle);
   await touch(cdp, 'touchEnd');
 });

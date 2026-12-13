@@ -70,3 +70,8 @@ export function readViewportBottom(): number {
   const el = safeProbe();
   return el.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).bottom);
 }
+
+/** The layout viewport's right edge in CSS px (its width, as the canvas rect is measured in). */
+export function readViewportRight(): number {
+  return document.documentElement.clientWidth;
+}

@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { TOUCH_STICK } from '../src/config/tuning';
 import { boot, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
 
 // GDD-WLD-06: level 0-1, its camera (GDD-UI-04), its exit and the level clear screen (GDD-WLD-03, GDD-UI-02), its veladora
@@ -229,16 +230,16 @@ for (const mode of ['buttons', 'stick'] as const) {
     const cdp: CDPSession = await page.context().newCDPSession(page);
     await page.waitForFunction((m) => window.__PONCHO__!.touch().mode === m, mode);
     await afterLockout(page);
-    // On the row's left end, in the stick's zone. The stick is held under a finger where it landed, so the finger then slides a half-track right
+    // On the row's left end, in the stick's zone. The stick's centre is where the finger landed, so the finger then slides `fullCss` CSS px right
     // of it (still on the picture), where a stick that read it would run him right at full speed. The fresh scene never saw this finger go
     // down, so it reads none (its fingers list starts empty): the hold-back of a finger that went down in a pause is pinned in `pause.spec.ts`.
     const row = (await api(page, () => window.__PONCHO__!.resultsMenu())).find((r) => r.item === 'next')!;
-    const half = mode === 'stick' ? (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'stick')!.w / 2 : 0;
     const box = (await page.locator('canvas').boundingBox())!;
     const k = box.width / 480;
+    const full = TOUCH_STICK.fullCss / k; // game px
     await touch(cdp, 'touchStart', { x: box.x + (row.x + 8) * k, y: box.y + (row.y + row.h / 2) * k });
     await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.ticks() > 2);
-    if (mode === 'stick') await touch(cdp, 'touchMove', { x: box.x + (row.x + 8 + half) * k, y: box.y + (row.y + row.h / 2) * k });
+    if (mode === 'stick') await touch(cdp, 'touchMove', { x: box.x + (row.x + 8 + full) * k, y: box.y + (row.y + row.h / 2) * k });
     const t0 = await api(page, () => window.__PONCHO__!.ticks());
     // 60 steps with the finger down: it steers and jumps nothing, and he stays at the start.
     expect(await topOver(page, 60)).toBe(224);

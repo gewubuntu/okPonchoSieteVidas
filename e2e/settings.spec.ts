@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { TOUCH_STICK } from '../src/config/tuning';
 import { boot, buttonCss, openGame, pixelsAt, red, seedSettings, start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -681,9 +682,17 @@ test('GDD-CTL-03 mirrored slide stick steers from its track on the right, and a 
   expect([touch.layout, touch.mode]).toEqual(['mirrored', 'stick']);
   const track = touch.buttons.find((b) => b.id === 'stick')!;
   expect(track.x + track.w / 2).toBeGreaterThan(240);
-  // A finger at the track's right end steers right for several frames.
+  // A finger landing at the track's right end reads no push (the centre is where it landed), and sliding `fullCss` CSS px right of it, toward the
+  // screen's edge, steers right for several frames.
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  await touchAt(page, cdp, 'touchStart', [{ x: track.x + track.w - 2, y: track.y + track.h / 2, id: 1 }]);
+  const landing = { x: track.x + track.w - 2, y: track.y + track.h / 2, id: 1 };
+  await touchAt(page, cdp, 'touchStart', [landing]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  const t1 = await ticks(page);
+  await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 10, t1);
+  expect((await touchState(page)).stick).toBe(0);
+  expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x0);
+  await touchAt(page, cdp, 'touchMove', [{ ...landing, x: landing.x + TOUCH_STICK.fullCss / ((await page.locator('canvas').boundingBox())!.width / 480) }]);
   await page.waitForFunction((x) => window.__PONCHO__!.state().x > x + 8, x0);
   expect((await touchState(page)).stick).toBeGreaterThan(0);
   await touchAt(page, cdp, 'touchEnd', []);
@@ -712,9 +721,9 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the mirrored move
   await tapPauseSettings(page);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  // On the Layout row's right half, inside the move zone the mirrored slide stick reads (x >= 240, y >= 90, GDD-CTL-03). The stick is held
-  // under a finger where it landed, so after the resume the finger slides a half-track left of it: a stick that read it would steer left at
-  // full speed. Mirrored is the last step: the right half moves nothing.
+  // On the Layout row's right half, inside the move zone the mirrored slide stick reads (x >= 240, y >= 90, GDD-CTL-03). The stick's centre is
+  // where the finger landed and a landing is no push, so after the resume the finger slides `fullCss` CSS px left of it: a stick that read it would
+  // steer left at full speed (L-035). Mirrored is the last step: the right half moves nothing.
   const row = await settingsRow(page, 'layout');
   const finger = { x: row.x + row.w * 0.75, y: row.y + row.h / 2 };
   expect(finger.x).toBeGreaterThanOrEqual(240);
@@ -728,9 +737,9 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the mirrored move
   const pause = await buttonOf(page, 'pause');
   await touchAt(page, cdp, 'touchStart', [{ ...finger, id: 1 }, { x: pause.x + pause.w / 2, y: pause.y + pause.h / 2, id: 2 }]);
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  // The held finger slides a half-track to the left of where it landed (still on the picture): from there a stick would read it at full speed.
-  const half = (await buttonOf(page, 'stick')).w / 2;
-  await touchAt(page, cdp, 'touchMove', [{ ...finger, x: finger.x - half, id: 1 }, { x: pause.x + pause.w / 2, y: pause.y + pause.h / 2, id: 2 }]);
+  // The held finger slides `fullCss` CSS px to the left of where it landed (still on the picture): from there a stick would read it at full speed.
+  const full = TOUCH_STICK.fullCss / ((await page.locator('canvas').boundingBox())!.width / 480);
+  await touchAt(page, cdp, 'touchMove', [{ ...finger, x: finger.x - full, id: 1 }, { x: pause.x + pause.w / 2, y: pause.y + pause.h / 2, id: 2 }]);
   const t = await ticks(page);
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x0); // 20 steps with the finger down, none moved him

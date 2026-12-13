@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, start, stepUntil, tapAt } from './helpers';
+import { boot, openGame, seedSettings, start, stepUntil, tapAt } from './helpers';
 
 // GDD-UI-05: the tutorial tips of 0-1. These open the game at "/", which plays 0-1. Things are timed in simulation steps (L-042):
 // the game is paused with `pause(true)` and moved with `teleport` and `step`, except where the test is about real frames.
@@ -60,6 +60,15 @@ test('GDD-UI-05 the first tip shows at the start in the words of the device', as
     await frames(page, 4);
     expect(await tip(page)).toMatchObject({ text: 'Arrows or A/D to run', device: 'keyboard' });
   }
+});
+
+test('GDD-UI-05 with the slide stick, the running tip says "Slide left or right to run"', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the slide stick is a touch control');
+  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02, GDD-CTL-03)
+  await start(page, isMobile);
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
+  expect(await tip(page)).toMatchObject({ index: 0, text: 'Slide left or right to run', device: 'touch', button: 'move' });
+  expect((await api(page, () => window.__PONCHO__!.touch())).highlighted).toBe('move');
 });
 
 test('GDD-UI-05 a key press switches the words to the keyboard', async ({ page, isMobile }) => {

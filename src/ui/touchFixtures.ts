@@ -12,7 +12,7 @@ export function screenOf(width: number, height: number, inset: Partial<Box> = {}
   const top = (height - canvasHeight) / 2;
   const canvas = { left, right: left + canvasWidth, top, bottom: top + canvasHeight, width: canvasWidth };
   const safe = { left: inset.left ?? 0, right: width - (inset.right ?? 0), top: inset.top ?? 0, bottom: height - (inset.bottom ?? 0) };
-  return touchScreen(safe, canvas, height);
+  return touchScreen(safe, canvas, { right: width, bottom: height });
 }
 
 /** An 844 x 390 phone with no insets: the canvas is 693.333 wide with a 75.333 bar each side, 1.44444 CSS px per game px. */

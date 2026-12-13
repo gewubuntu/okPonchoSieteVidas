@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, buttonCss, drawnGap, openGame, pixelsAt, resultsRowCentre, seedSettings, tapAt, waitForResults } from './helpers';
+import { TOUCH_STICK } from '../src/config/tuning';
+import { boot, buttonCss, drawnGap, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
@@ -98,6 +99,20 @@ test('GDD-CTL-03 a cancelled touch (a call or a system gesture) releases the but
   await page.waitForFunction(() => window.__PONCHO__!.state().vx === 0);
 });
 
+test('GDD-CTL-03 a finger slid from Left to Right swaps the pressed button on the drawing', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  const cdp = await page.context().newCDPSession(page);
+  const [left, right] = [await buttonAt(page, 'left'), await buttonAt(page, 'right')];
+  await fingers(cdp, 'touchStart', [{ x: left.x, y: left.y, id: 1 }]);
+  await page.waitForFunction(() => JSON.stringify(window.__PONCHO__!.touch().pressed) === '["left"]');
+  // One button for another: the set is as big as before, so only a redraw for a different member shows it (the drawing is written when the set changes).
+  await slide(cdp, [{ x: right.x, y: right.y, id: 1 }]);
+  await page.waitForFunction(() => JSON.stringify(window.__PONCHO__!.touch().pressed) === '["right"]');
+  await fingers(cdp, 'touchEnd', []);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().pressed.length === 0);
+});
+
 test('GDD-CTL-03 keyboard and touch work together: a held key and a button add up', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await boot(page);
@@ -132,37 +147,45 @@ test('GDD-CTL-03 the buttons are laid out again, and stay at least 48 CSS px, wh
 const slide = (cdp: CDPSession, points: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points });
 
 /**
- * GDD-CTL-03 "Slide stick": where the stick's rest track is on the page and where the page's edges are, read before anything timed (L-042).
- * The track and the edges are in game px from the canvas's top-left corner (the left edge is negative on a bar), `css` turns a game px place on
- * the track's row (or at `y`) into CSS px for a finger. The safe area has no inset here, so its edges are the page's.
+ * GDD-CTL-03 "Slide stick": the stick's laid-out box, the picture on the page and the page's size, read before anything timed (L-042). A place
+ * is game px from the canvas's top-left corner; a slide is CSS px, which `TOUCH_STICK` is in too, so a slide of n CSS px is n on the page.
+ * `at(x, css, y)` is the finger's place on the page for game x `x` slid `css` CSS px right, on the stick's row unless `y` (game px) says another.
+ * `heldY(y)` is the game px height the held rail is drawn at for a landing at game y `y`: the landing's height, but between `heldAbove.max` and
+ * `heldAbove.min` CSS px above the screen's bottom edge. The phone has no safe-area inset, so the row is not raised and the screen's edges are the page's.
  */
 async function stickGeometry(page: Page) {
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480; // CSS px per game px
   const track = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'stick')!;
-  const width = await api(page, () => window.innerWidth);
+  const view = page.viewportSize()!;
   const row = track.y + track.h / 2;
   return {
     box,
     k,
-    track,
-    half: track.w / 2,
+    view,
     row,
-    left: -box.x / k,
-    right: (width - box.x) / k,
-    css: (x: number, y = row) => ({ x: box.x + x * k, y: box.y + y * k }),
+    rest: { x: track.x + track.w / 2, y: row },
+    at: (x: number, css = 0, y = row) => ({ x: box.x + x * k + css, y: box.y + y * k }),
+    heldY: (y: number) => (Math.min(view.height - TOUCH_STICK.heldAbove.min, Math.max(view.height - TOUCH_STICK.heldAbove.max, box.y + y * k)) - box.y) / k,
   };
 }
 
-/** The stick as the page shows it, read together (L-033): its drawn body's centre in game px, the thumb's centre in CSS px, and what the game reads. */
-const stickDrawn = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * Waits until the stick's drawing (its rail, ring and chevrons, so 122 x 24 CSS px) is centred at game px `x` and `y` (within 0.5) and the game
+ * reads this `stick` (within 0.005), each only if given, all on the same frame (L-033), and returns what that frame showed: the drawing's
+ * centre and size, the stick, the claims and the tip's outline.
+ */
+async function stickAt(page: Page, want: { x?: number; y?: number; stick?: number }) {
+  const seen = await page.waitForFunction((w) => {
     const t = window.__PONCHO__!.touch();
-    const body = t.drawnBoxes.find((b) => b.id === 'stick')!;
-    const thumb = [...document.querySelectorAll('svg.touch-buttons g[data-id="stick"] > *')].at(-1)!;
-    const canvas = document.querySelector('canvas')!.getBoundingClientRect();
-    return { centre: body.x + body.w / 2, left: body.x, y: body.y, w: body.w, h: body.h, thumb: Number(thumb.getAttribute('cx')), canvasLeft: canvas.left, k: canvas.width / 480, stick: t.stick, pressed: t.pressed, claims: t.claims };
-  });
+    const body = t.drawnBoxes.find((b) => b.id === 'stick');
+    if (!body) return null;
+    const got = { x: body.x + body.w / 2, y: body.y + body.h / 2, w: body.w, h: body.h, stick: t.stick, claims: [...t.claims], highlighted: t.highlighted };
+    const fits = (w.x === undefined || Math.abs(got.x - w.x) < 0.5) && (w.y === undefined || Math.abs(got.y - w.y) < 0.5) && (w.stick === undefined || Math.abs(got.stick - w.stick) < 0.005);
+    return fits ? got : null;
+  }, want);
+  return (await seen.jsonValue())!;
+}
 
 /** His top speed the way `sign` points over the next 18 steps (0: the largest either way), sampled on every frame in the page (L-042, L-073). */
 const topSpeed = (page: Page, sign: number) =>
@@ -183,101 +206,128 @@ const topSpeed = (page: Page, sign: number) =>
     sign,
   );
 
-/** Waits until the game reads this stick value (to two places) and returns what `stickDrawn` saw on that frame. */
-async function stickReads(page: Page, want: number) {
-  await page.waitForFunction((w) => Math.abs(window.__PONCHO__!.touch().stick - w) < 0.005, want);
-  return stickDrawn(page);
-}
-
-test('GDD-CTL-03 sliding the finger right of where it landed runs right, slower near the landing than at the half-track', async ({ page, isMobile }) => {
+test('GDD-CTL-03 speeds: half at 34, full at 50 CSS px, none in the dead zone', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const g = await stickGeometry(page);
-  const landing = 150; // game px, mid-zone: the held centre, whatever the layout's track
+  const landing = 150; // game px, mid-zone: the centre is where it lands, whatever the layout's box
   let finger = 1;
-  const speedAt = async (frac: number, steers = true) => {
+  const speedAt = async (css: number, steers = true) => {
     await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
     await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
     // A new finger each time, so the browser never takes it for the last one moved (slow frames can put a lift and the next
-    // touch in one frame). It lands, is read as the move finger, then slides by `frac` of the half-track from where it landed.
-    await fingers(cdp, 'touchStart', [{ ...g.css(landing), id: finger }]);
+    // touch in one frame). It lands, is read as the move finger, then slides `css` CSS px from where it landed.
+    await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: finger }]);
     await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-    await slide(cdp, [{ ...g.css(landing + frac * g.half), id: finger++ }]);
-    // Counted in simulation steps from the frame the stick reads this finger, however slow the frames (L-042): 0.3 s is long
-    // enough to reach that stick position's top speed. A finger in the dead zone never moves the stick.
-    if (steers) await page.waitForFunction((sign) => Math.sign(window.__PONCHO__!.touch().stick) === sign, Math.sign(frac));
+    await slide(cdp, [{ ...g.at(landing, css), id: finger++ }]);
+    // A finger in the dead zone never moves the stick.
+    if (steers) await page.waitForFunction((sign) => Math.sign(window.__PONCHO__!.touch().stick) === sign, Math.sign(css));
     // His top speed the way the stick points, over the next 18 steps: a late poll could otherwise run him on into the spikes at x 320 and read their knockback.
-    const vx = await topSpeed(page, steers ? Math.sign(frac) : 0);
+    const vx = await topSpeed(page, steers ? Math.sign(css) : 0);
     await fingers(cdp, 'touchEnd', []);
     // The lift has been read before the next finger goes down.
     await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0 && window.__PONCHO__!.state().vx === 0);
     return vx;
   };
-  const slow = await speedAt(0.6); // 0.5 of full speed (dead zone 0.2)
-  const full = await speedAt(1);
-  expect(slow).toBeCloseTo(60, 0);
-  expect(full).toBeCloseTo(120, 0);
-  expect(await speedAt(0.1, false)).toBe(0); // inside the dead zone
-  expect(await speedAt(-1)).toBeCloseTo(-120, 0);
+  expect(await speedAt(34)).toBeCloseTo(60, 0); // (34 - 18) / (50 - 18) = 0.5 of full speed
+  expect(await speedAt(50)).toBeCloseTo(120, 0);
+  expect(await speedAt(TOUCH_STICK.deadCss, false)).toBeCloseTo(0, 3); // the dead zone's edge
+  expect(await speedAt(-50)).toBeCloseTo(-120, 0);
 });
 
-test('GDD-CTL-03 the slide stick appears under the thumb and steers from where it landed', async ({ page, isMobile }) => {
+test('GDD-CTL-03 the slide stick appears under the thumb, a landing does not move him, and he steers from it', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, { movement: 'stick' });
   const errors = await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground, as the speed test
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224)); // open floor to run along either way, clear of the spikes at x 320
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
   const g = await stickGeometry(page);
-  const landing = 150; // game px on the track's row
-  const wide = (await stickDrawn(page)).w;
-  // At rest the pill is the laid-out track, the thumb in its middle.
-  const rest = await stickDrawn(page);
-  expect(rest.left).toBeCloseTo(g.track.x, 0);
-  expect(rest.centre).toBeCloseTo(g.track.x + g.half, 0);
-  expect(rest.stick).toBe(0);
+  const landing = 150; // game px on the stick's row
+  // At rest the rail is drawn at the laid-out box's centre.
+  // The drawn box is the whole drawing, rail, ring and chevrons: 2 * (56 + 10 / 2) = 122 CSS px across and the ring's or a chevron's 24 down (`stickDrawing`).
+  expect(await stickAt(page, { x: g.rest.x, y: g.rest.y, stick: 0 })).toMatchObject({ w: expect.closeTo(122 / g.k, 1), h: expect.closeTo(24 / g.k, 1) });
 
-  await fingers(cdp, 'touchStart', [{ ...g.css(landing), id: 1 }]);
-  await page.waitForFunction((x) => Math.abs(window.__PONCHO__!.touch().drawnBoxes.find((b) => b.id === 'stick')!.x + window.__PONCHO__!.touch().drawnBoxes.find((b) => b.id === 'stick')!.w / 2 - x) < 0.5, landing);
-  const landed = await stickDrawn(page);
-  expect(landed.centre).toBeCloseTo(landing, 0);
-  expect(landed.w).toBeCloseTo(wide, 1); // y, w and h are the track's
-  expect([landed.y, landed.h]).toEqual([expect.closeTo(g.track.y, 0), expect.closeTo(g.track.h, 0)]);
-  expect(landed.stick).toBe(0);
-  expect(landed.thumb).toBeCloseTo(g.box.x + landing * g.k, 0); // the thumb is the pill's middle, under the finger
+  await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: 1 }]);
+  const landed = await stickAt(page, { x: landing, y: g.heldY(g.row) });
+  expect(landed.claims).toEqual(['move']);
+  expect(landed.stick).toBe(0); // a landing is no push
+  expect(await topSpeed(page, 0)).toBe(0); // and he stands where he is
 
-  // 0.6 of the half-track from the landing: stick (0.6 - 0.2) / 0.8 = 0.5, half speed.
-  await slide(cdp, [{ ...g.css(landing + 0.6 * g.half), id: 1 }]);
-  const slow = await stickReads(page, 0.5);
-  expect(slow.stick).toBeCloseTo(0.5, 2);
-  expect(slow.centre).toBeCloseTo(landing, 0); // the pill stays where the finger landed
-  expect(slow.thumb).toBeGreaterThan(landed.thumb + 1); // the thumb to the right of the middle
+  // 34 CSS px right of the landing: (34 - 18) / 32 = 0.5, half speed; the centre stays where the finger landed.
+  await slide(cdp, [{ ...g.at(landing, 34), id: 1 }]);
+  expect((await stickAt(page, { x: landing, y: g.heldY(g.row), stick: 0.5 })).stick).toBeCloseTo(0.5, 2);
   expect(await topSpeed(page, 1)).toBeCloseTo(60, 0);
 
-  // The half-track from the landing: full stick, full speed.
-  await slide(cdp, [{ ...g.css(landing + g.half), id: 1 }]);
-  const full = await stickReads(page, 1);
-  expect(full.centre).toBeCloseTo(landing, 0);
+  // 50 CSS px: full speed.
+  await slide(cdp, [{ ...g.at(landing, TOUCH_STICK.fullCss), id: 1 }]);
+  await stickAt(page, { x: landing, stick: 1 });
   expect(await topSpeed(page, 1)).toBeCloseTo(120, 0);
 
   // Back to the landing: stick 0.
-  await slide(cdp, [{ ...g.css(landing), id: 1 }]);
-  const back = await stickReads(page, 0);
-  expect(back.centre).toBeCloseTo(landing, 0);
-  expect(back.thumb).toBeCloseTo(landed.thumb, 0);
+  await slide(cdp, [{ ...g.at(landing), id: 1 }]);
+  await stickAt(page, { x: landing, stick: 0 });
 
-  // Lifted: the pill is back at the laid-out track.
+  // Lifted: the rail is back at the laid-out box's centre, in x and in y.
   await fingers(cdp, 'touchEnd', []);
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 0);
-  const lifted = await stickDrawn(page);
-  expect(lifted.left).toBeCloseTo(g.track.x, 0);
-  expect(lifted.centre).toBeCloseTo(g.track.x + g.half, 0);
-  expect(lifted.stick).toBe(0);
+  await stickAt(page, { x: g.rest.x, y: g.rest.y, stick: 0 });
   expect(errors).toEqual([]);
+});
+
+test('GDD-CTL-03 pushed past full speed the centre follows, so a turn is always 110 CSS px', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const cdp = await page.context().newCDPSession(page);
+  const g = await stickGeometry(page);
+  const landing = 150;
+  await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: 1 }]);
+  await stickAt(page, { x: landing, stick: 0 });
+  // Slid 100 CSS px right in strokes of 10: the centre follows, staying `leashCss` (60) behind the finger, so it ends 40 right of the landing.
+  for (let css = 10; css <= 100; css += 10) await slide(cdp, [{ ...g.at(landing, css), id: 1 }]);
+  const centre = landing + (100 - TOUCH_STICK.leashCss) / g.k;
+  expect((await stickAt(page, { x: centre, stick: 1 })).stick).toBe(1);
+  // Back to the landing: 40 CSS px left of the centre, (40 - 18) / 32 = 0.6875 of full speed left (not -0.5, the centre having stayed at the landing).
+  await slide(cdp, [{ ...g.at(landing), id: 1 }]);
+  expect((await stickAt(page, { x: centre, stick: -0.6875 })).stick).toBeCloseTo(-0.6875, 3);
+  // 10 CSS px past the landing, 50 left of the centre and 110 from where the finger turned: full speed left, the centre not having moved on the way.
+  await slide(cdp, [{ ...g.at(landing, -10), id: 1 }]);
+  await stickAt(page, { x: centre, stick: -1 });
+  await fingers(cdp, 'touchEnd', []);
+});
+
+test('GDD-CTL-03 a slide inside the finger\'s first frame steers', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const g = await stickGeometry(page);
+  const landing = 150;
+  // The finger lands and slides 50 CSS px in one task, so no frame reads it in between: the first read that sees it finds it already full right
+  // of its landing, and the stick reads 1 (a finger that is new at a read steers from its landing, it is not put at its place; GDD-CTL-03).
+  await page.evaluate(
+    ({ down, move }) => {
+      const target = document.querySelector('canvas')!;
+      for (const [type, p] of [['pointerdown', down], ['pointermove', move]] as const) {
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y }));
+      }
+    },
+    { down: g.at(landing), move: g.at(landing, TOUCH_STICK.fullCss) },
+  );
+  const seen = await stickAt(page, { x: landing, stick: 1 });
+  expect(seen.claims).toEqual(['move']);
+  await page.evaluate((p) => document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y })), g.at(landing, TOUCH_STICK.fullCss));
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 0);
 });
 
 test('GDD-CTL-03 the slide stick, mirrored, appears under the thumb', async ({ page, isMobile }) => {
@@ -289,61 +339,206 @@ test('GDD-CTL-03 the slide stick, mirrored, appears under the thumb', async ({ p
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
   const g = await stickGeometry(page);
-  expect(g.track.x + g.half).toBeGreaterThan(240); // the track is on the right
+  expect(g.rest.x).toBeGreaterThan(240); // the stick is on the right
   const landing = 330;
-  expect(landing).toBeLessThan(g.right - g.half); // inside the clamp: the centre is where the finger landed
-  await fingers(cdp, 'touchStart', [{ ...g.css(landing), id: 1 }]);
-  await page.waitForFunction((x) => Math.abs(window.__PONCHO__!.touch().drawnBoxes.find((b) => b.id === 'stick')!.x + window.__PONCHO__!.touch().drawnBoxes.find((b) => b.id === 'stick')!.w / 2 - x) < 0.5, landing);
-  expect((await stickDrawn(page)).centre).toBeCloseTo(landing, 0);
-  expect((await stickDrawn(page)).stick).toBe(0);
-  // The half-track to the left of the landing: full stick left, and Poncho runs left.
-  await slide(cdp, [{ ...g.css(landing - g.half), id: 1 }]);
-  const left = await stickReads(page, -1);
-  expect(left.centre).toBeCloseTo(landing, 0);
-  expect(left.thumb).toBeLessThan(g.box.x + landing * g.k - 1);
+  await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: 1 }]);
+  const landed = await stickAt(page, { x: landing, y: g.heldY(g.row) });
+  expect(landed.stick).toBe(0);
+  // 50 CSS px left of the landing (inward, in this layout): full stick left, and Poncho runs left.
+  await slide(cdp, [{ ...g.at(landing, -TOUCH_STICK.fullCss), id: 1 }]);
+  await stickAt(page, { x: landing, stick: -1 });
   await page.waitForFunction(() => window.__PONCHO__!.state().vx < 0);
   await fingers(cdp, 'touchEnd', []);
 });
 
-test('GDD-CTL-03 when the first steering finger lifts, the next move finger holds the stick at its own landing', async ({ page, isMobile }) => {
+test("GDD-CTL-03 mirrored, the reach outward is measured from the page's right edge", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { layout: 'mirrored', movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick' && window.__PONCHO__!.touch().layout === 'mirrored');
+  const cdp = await page.context().newCDPSession(page);
+  const g = await stickGeometry(page);
+  // 60 CSS px from the page's right edge, on the bar right of the picture (75.3 wide on this phone). Measured from the page's edge (the glass) the
+  // reach outward is full at 50 with a dead zone of 18, so 34 right is 0.5; measured from the picture's right edge, the bar's inner edge, the centre
+  // would be 15.3 beyond it, the reach the least (24, dead zone 8.64), and 34 would read full (1).
+  const bar = g.view.width - (g.box.x + g.box.width);
+  expect(bar).toBeGreaterThan(60);
+  const landing = { x: g.view.width - 60, y: g.at(0).y };
+  const centre = (landing.x - g.box.x) / g.k;
+  await fingers(cdp, 'touchStart', [{ ...landing, id: 1 }]);
+  await stickAt(page, { x: centre, stick: 0 });
+  await slide(cdp, [{ x: landing.x + 34, y: landing.y, id: 1 }]);
+  expect((await stickAt(page, { x: centre, stick: 0.5 })).stick).toBeCloseTo(0.5, 2);
+  await fingers(cdp, 'touchEnd', []);
+});
+
+test('GDD-CTL-03 mirrored, the reach outward is measured from the glass, not the safe area\'s edge', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  const cdp = await page.context().newCDPSession(page);
+  await insetsTo(cdp, { right: 47 }); // before the game starts (L-023): the safe area's right edge is 797, the glass's 844
+  await seedSettings(page, { layout: 'mirrored', movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick' && window.__PONCHO__!.touch().layout === 'mirrored');
+  const g = await stickGeometry(page);
+  // The screen the frame compares with is worked out as the layout's is, from the glass: with a right inset it is laid out once, not again every frame.
+  const laid = (await touchState(page)).layouts;
+  await framesLater(page, 3);
+  expect((await touchState(page)).layouts).toBe(laid);
+  // 60 CSS px from the page's right edge: 13 inside the inset strip's inner edge. From the glass the reach outward is full at min(50, 60 - 4) = 50
+  // with a dead zone of 18, so 34 right is 0.5; from the safe area's edge it would be 13, full at 24 with a dead zone of 8.64, and 34 would read 1.
+  const landing = { x: g.view.width - 60, y: g.at(0).y };
+  expect(g.view.width - 47 - landing.x).toBe(13); // 13 CSS px inside the safe area's right edge (797)
+  await fingers(cdp, 'touchStart', [{ ...landing, id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move'); // on the stick's side: right of the action buttons
+  const centre = (landing.x - g.box.x) / g.k;
+  expect((await stickAt(page, { x: centre, stick: 0 })).claims).toEqual(['move']);
+  await slide(cdp, [{ x: landing.x + 34, y: landing.y, id: 1 }]);
+  expect((await stickAt(page, { x: centre, stick: 0.5 })).stick).toBeCloseTo(0.5, 2);
+  await fingers(cdp, 'touchEnd', []);
+});
+
+test('GDD-CTL-03 a held stick keeps its centre on the glass when the picture is resized', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  // 844 x 360: k 4/3, canvas.left 102. 844 x 390: k 13/9, canvas.left 75.33. A game px point is not on the same place of the glass in the two.
+  await page.setViewportSize({ width: 844, height: 360 });
+  await seedSettings(page, { movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const cdp = await page.context().newCDPSession(page);
+  const g = await stickGeometry(page);
+  const track = (await touchState(page)).buttons.find((b) => b.id === 'stick')!;
+  // The finger lands 30 CSS px right of the stick box's left edge, on its row.
+  const landing = g.at(track.x, 30);
+  await fingers(cdp, 'touchStart', [{ ...landing, id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  await stickAt(page, { x: (landing.x - g.box.x) / g.k, stick: 0 });
+  const layouts = (await touchState(page)).layouts;
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction((n) => window.__PONCHO__!.touch().layouts > n && document.querySelector('canvas')!.getBoundingClientRect().width > 690, layouts);
+  // The same finger slides 1 CSS px right: inside the dead zone, so no push, and the rail's centre is where the finger landed on the glass.
+  await slide(cdp, [{ x: landing.x + 1, y: landing.y, id: 1 }]);
+  await framesLater(page, 3);
+  const seen = await page.evaluate(() => {
+    const t = window.__PONCHO__!.touch();
+    const body = t.drawnBoxes.find((b) => b.id === 'stick')!;
+    const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+    return { stick: t.stick, centre: canvas.left + (body.x + body.w / 2) * (canvas.width / 480), k: canvas.width / 480 };
+  });
+  expect(seen.k).toBeCloseTo(390 / 270, 3); // the new picture
+  expect(seen.stick).toBe(0);
+  expect(Math.abs(seen.centre - landing.x)).toBeLessThan(1.5);
+  // Then 34 CSS px right of the landing: (34 - 18) / 32 = 0.5.
+  await slide(cdp, [{ x: landing.x + 34, y: landing.y, id: 1 }]);
+  expect((await stickAt(page, { stick: 0.5 })).stick).toBeCloseTo(0.5, 2);
+  await fingers(cdp, 'touchEnd', []);
+});
+
+test('GDD-CTL-03 the follow reads every coalesced sample of a move', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, { movement: 'stick' });
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const g = await stickGeometry(page);
+  const landing = 150;
+  const at = (css: number) => g.at(landing, css);
+  // This browser must keep a `coalescedEvents` init for `getCoalescedEvents()`, or the test below would pass either way.
+  expect(
+    await page.evaluate(() => new PointerEvent('pointermove', { coalescedEvents: [1, 2].map((x) => new PointerEvent('pointermove', { pointerId: 77, pointerType: 'touch', clientX: x })) }).getCoalescedEvents().length),
+  ).toBe(2);
+  // One move event that stands for a whole stroke: out to 100 CSS px right of the landing and back to 55, as a frame-aligned touch move after a
+  // hitch reports it. The centre follows to 40 right at the sample at 100 (past the leash of 60); read from the last sample alone it would
+  // still be at the landing and 55 would read full speed. From the centre 40, the push is 15 CSS px: inside the dead zone, 0.
+  await page.evaluate(
+    ({ down, far, back }) => {
+      const target = document.querySelector('canvas')!;
+      const [d, f, b] = [down, far, back].map((p) => ({ bubbles: true, cancelable: true, composed: true, pointerId: 77, pointerType: 'touch' as const, isPrimary: true, clientX: p.x, clientY: p.y }));
+      target.dispatchEvent(new PointerEvent('pointerdown', d));
+      target.dispatchEvent(new PointerEvent('pointermove', { ...b, coalescedEvents: [new PointerEvent('pointermove', f), new PointerEvent('pointermove', b)] }));
+    },
+    { down: at(0), far: at(100), back: at(55) },
+  );
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  await framesLater(page, 3);
+  const seen = await page.evaluate(() => {
+    const t = window.__PONCHO__!.touch();
+    const body = t.drawnBoxes.find((b) => b.id === 'stick')!;
+    return { stick: t.stick, x: body.x + body.w / 2 };
+  });
+  expect(seen.stick).toBe(0);
+  expect(Math.abs(seen.x - (landing + 40 / g.k))).toBeLessThan(0.5);
+  await page.evaluate((p) => document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerId: 77, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y })), at(55));
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 0);
+});
+
+test('GDD-CTL-03 the stick still steers where the browser has no coalesced samples', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  // A page that is not a secure context (the dev server opened on a phone over plain http) has no `getCoalescedEvents`.
+  await page.addInitScript(() => {
+    delete (PointerEvent.prototype as { getCoalescedEvents?: unknown }).getCoalescedEvents;
+  });
+  await seedSettings(page, { movement: 'stick' });
+  const errors = await boot(page);
+  expect(await page.evaluate(() => typeof PointerEvent.prototype.getCoalescedEvents)).toBe('undefined');
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
   const g = await stickGeometry(page);
-  const [first, second] = [120, 180];
-  await fingers(cdp, 'touchStart', [{ ...g.css(first), id: 1 }]);
+  const landing = g.at(150, 0);
+  await fingers(cdp, 'touchStart', [{ ...landing, id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  // 34 CSS px right of the landing: (34 - 18) / 32 = 0.5.
+  await slide(cdp, [{ x: landing.x + 34, y: landing.y, id: 1 }]);
+  expect((await stickAt(page, { stick: 0.5 })).stick).toBeCloseTo(0.5, 2);
+  await fingers(cdp, 'touchEnd', []);
+  expect(errors).toEqual([]);
+});
+
+test('GDD-CTL-03 when the first steering finger lifts, the next takes over with no push', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' });
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  await page.evaluate(() => window.__PONCHO__!.teleport(40, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
+  const cdp = await page.context().newCDPSession(page);
+  const g = await stickGeometry(page);
+  const [first, second] = [120, 200];
+  const y = g.heldY(g.row);
+  await fingers(cdp, 'touchStart', [{ ...g.at(first), id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
   await fingers(cdp, 'touchStart', [
-    { ...g.css(first), id: 1 },
-    { ...g.css(second), id: 2 },
+    { ...g.at(first), id: 1 },
+    { ...g.at(second), id: 2 },
   ]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move,move');
-  await framesLater(page, 3); // the frames that read both fingers
-  const both = await stickDrawn(page);
-  expect(both.centre).toBeCloseTo(first, 0); // the first finger holds the track; the second neither steers nor moves it
-  expect(both.stick).toBe(0);
-  // The first lifts (the second stays down, at its own place, unmoved): a `touchEnd` lists the point that lifts.
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...g.css(first), id: 1 }] });
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await page.waitForFunction((x) => {
-    const b = window.__PONCHO__!.touch().drawnBoxes.find((d) => d.id === 'stick')!;
-    return Math.abs(b.x + b.w / 2 - x) < 0.5;
-  }, second);
-  const after = await stickDrawn(page);
-  expect(after.centre).toBeCloseTo(second, 0);
-  expect(after.stick).toBe(0); // it landed where it is, so it is at the centre
-  expect(after.pressed).toEqual(both.pressed); // only the track's x changed
+  // The second finger slides 30 CSS px right: it neither steers nor moves the centre; the first finger holds the stick, unmoved.
+  await slide(cdp, [
+    { ...g.at(first), id: 1 },
+    { ...g.at(second, 30), id: 2 },
+  ]);
+  await framesLater(page, 3); // the frames that read both fingers where they are
+  const both = await stickAt(page, { x: first, y, stick: 0 });
+  expect(both.claims).toEqual(['move', 'move']);
+  // The first lifts (a `touchEnd` lists the point that lifts): the second takes over with the centre where it is now, so no push, not the 0.375
+  // that 30 CSS px from its landing would read.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...g.at(first), id: 1 }] });
+  const after = await stickAt(page, { x: second + 30 / g.k, y, stick: 0 });
+  expect(after.claims).toEqual(['move']);
+  // Then 50 CSS px right of that place: full.
+  await slide(cdp, [{ ...g.at(second, 30 + TOUCH_STICK.fullCss), id: 2 }]);
+  await stickAt(page, { x: second + 30 / g.k, stick: 1 });
   await fingers(cdp, 'touchEnd', []);
 });
 
 test('GDD-CTL-03 the held stick moves to its new row when the screen is resized', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  // A 16:9 screen with no bars, resized to a 4:3 one of the same width: a game px is as big on both, so the held track's x is the same
-  // before and after and the next read draws nothing again; only the layout's own redraw can put the pill on the new row.
+  // A 16:9 screen with no bars, resized to a 4:3 one of the same width: a game px is as big on both, so the held centre's x is the same before and
+  // after and the next read draws nothing again unless the rail's height changed; only that can put the rail on the new row.
   await page.setViewportSize({ width: 800, height: 450 });
   await seedSettings(page, { movement: 'stick' });
   await boot(page);
@@ -351,28 +546,35 @@ test('GDD-CTL-03 the held stick moves to its new row when the screen is resized'
   const cdp = await page.context().newCDPSession(page);
   const before = await stickGeometry(page);
   const landing = 150;
-  await fingers(cdp, 'touchStart', [{ ...before.css(landing), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await page.waitForFunction((x) => {
-    const b = window.__PONCHO__!.touch().drawnBoxes.find((d) => d.id === 'stick')!;
-    return Math.abs(b.x + b.w / 2 - x) < 0.5;
-  }, landing);
+  const high = 100; // game px: higher than the rail goes, so its height is `heldAbove.max` above the screen's bottom edge on either screen
+  expect(before.heldY(high)).toBeCloseTo((before.view.height - TOUCH_STICK.heldAbove.max) / before.k, 6);
+  await fingers(cdp, 'touchStart', [{ ...before.at(landing, 0, high), id: 1 }]);
+  await stickAt(page, { x: landing, y: before.heldY(high) });
   const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
   await page.setViewportSize({ width: 800, height: 600 });
   await page.waitForFunction((n) => window.__PONCHO__!.touch().layouts > n, layouts);
   const after = await stickGeometry(page);
   expect(after.k).toBeCloseTo(before.k, 9);
-  expect(after.track.y).toBeGreaterThan(before.track.y + 10); // the new rest row is another one: the picture is lower, on a bar above and below
-  // The finger is still down: the pill is on the new row, centred where it landed (the clamp of 150 on the new screen).
-  const drawn = (await (
-    await page.waitForFunction((want) => {
-      const b = window.__PONCHO__!.touch().drawnBoxes.find((d) => d.id === 'stick')!;
-      return Math.abs(b.y - want) < 0.5 ? { y: b.y, centre: b.x + b.w / 2 } : null;
-    }, after.track.y)
-  ).jsonValue())!;
-  expect(drawn.y).toBeCloseTo(after.track.y, 0);
-  expect(drawn.centre).toBeCloseTo(Math.max(landing, after.left + after.half), 0);
+  expect(after.rest.y).toBeGreaterThan(before.rest.y + 10); // the new rest row is another one: the picture is lower, on a bar above and below
+  // The finger is still down, where it landed in the picture's px: the rail is 100 CSS px above the new screen bottom, 600 - 100 on the page.
+  const drawn = await stickAt(page, { x: landing, y: (after.view.height - TOUCH_STICK.heldAbove.max - after.box.y) / after.k });
+  expect(drawn.y).toBeCloseTo((500 - after.box.y) / after.k, 5);
   await fingers(cdp, 'touchEnd', []);
+});
+
+test("GDD-CTL-03 the tip's outline is not drawn while a finger holds the stick", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick' });
+  await start(page, isMobile); // 0-1, whose first tip outlines the move control (GDD-UI-05)
+  const cdp = await page.context().newCDPSession(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  const g = await stickGeometry(page);
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move' && window.__PONCHO__!.touch().highlightAlpha > 0);
+  await fingers(cdp, 'touchStart', [{ ...g.at(150), id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move' && window.__PONCHO__!.touch().highlighted === null);
+  expect((await api(page, () => window.__PONCHO__!.touch())).highlightAlpha).toBe(0);
+  await fingers(cdp, 'touchEnd', []);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().highlighted === 'move' && window.__PONCHO__!.touch().highlightAlpha > 0);
 });
 
 // GDD-CTL-03 safe-area insets
