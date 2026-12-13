@@ -816,6 +816,15 @@ export interface PonchoDebug {
    * he is drawn there at once, not slid from where he was; the camera follows him, with no cut. Spoils the record (GDD-TEC-09).
    */
   hangOn(i: number, k: number, dir: 1 | -1): void;
+  /**
+   * Test hook: puts the game's own next frames `fraction` of a step (0 to below 1; any other value throws) after the last step
+   * (`FixedStepper.setRemainder`), so they are drawn that far between two steps while the frames last a whole number of steps, as headless
+   * Chromium's 60 Hz frames do, or longer than the 5-step cap. A shift of the frames' clock would not do it: a frame
+   * longer than the 5-step cap adds exactly 5 steps and loses the shift, so on a slow machine every frame stays at the step itself (L-042). It
+   * runs no step and changes nothing in the run, so the record (GDD-TEC-09: the steps and the input each one read) is not spoiled; only the
+   * real time at which the next step comes moves.
+   */
+  setStepRemainder(fraction: number): void;
   /** GDD-MOV-07, GDD-ART-04: whether a wingsuit glide frame (`glide0`..`glide2`) is drawn on Poncho. Read from what was drawn. */
   glideDrawn(): boolean;
   /** GDD-MOV-08: the side the claw marks are drawn on while sliding down a wall (-1 left, 1 right), or 0. Read from what was drawn. */
@@ -2193,6 +2202,7 @@ export class PlayScene extends Phaser.Scene {
             };
           }),
         lianaTexturesLoaded: () => ['liana-vine', 'liana-grip'].map((name) => textureKey('selva', name)).filter((key) => this.textures.exists(key)),
+        setStepRemainder: (fraction) => this.stepper.setRemainder(fraction),
         hangOn: (i, k, dir) => {
           const def = (this.level.lianas ?? [])[i];
           if (def === undefined) return;

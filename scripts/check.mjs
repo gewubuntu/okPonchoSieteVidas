@@ -16,6 +16,7 @@ import { changelogRange, gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors
 import { sheetsOf, spriteFitErrors } from './sprite-fit.mjs';
 import { determinismErrors } from './sim-determinism.mjs';
 import { serverImportErrors } from './server-one-way.mjs';
+import { frameClockErrors } from './frame-clock.mjs';
 import { answersAsk, checkAgentParity, checkAntigravityHooks, checkHookParity, checkRulebookBridge, checkSkillsManifest } from './antigravity-config.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -548,6 +549,18 @@ function checkRealtimeWaits() {
   return errors;
 }
 
+// L-042: a playtest never steers the game's frames by moving the browser's clock, which a frame longer than the loop's 5-step cap
+// swallows (scripts/frame-clock.mjs).
+function checkFrameClock() {
+  if (!exists('e2e')) return [];
+  try {
+    return frameClockErrors(walk('e2e').map((f) => ({ path: f.split(sep).join('/'), text: read(f) })));
+  } catch (e) {
+    if (e?.code === 'MODULE_NOT_FOUND' || e?.code === 'ERR_MODULE_NOT_FOUND') return ['the parser is not installed (run `npm install`), so the check could not read e2e/'];
+    throw e;
+  }
+}
+
 // L-017: a pixel read of a feature under 2 px across has no margin on the phone's non-integer scale, so a spot near a colour edge
 // reads either colour. A `spotsIn` call with `size` under 2 says on its line, in an `// L-017:` comment, why its spots are clear of edges.
 function checkSmallSpots() {
@@ -624,6 +637,7 @@ const checks = [
   ['no-mutation', checkNoMutation],
   ['key-down-handlers', checkKeyDownHandlers],
   ['realtime-waits', checkRealtimeWaits],
+  ['frame-clock', checkFrameClock],
   ['small-spots', checkSmallSpots],
   ['whole-save-pins', checkWholeSavePins],
   ['phone-shots-by-touch', checkPhoneShotsByTouch],

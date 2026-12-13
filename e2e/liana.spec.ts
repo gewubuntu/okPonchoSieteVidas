@@ -1,8 +1,9 @@
 // GDD-WLD-19: the liana drawn in the game, and its catch and let-go played with each source of jump, in its lab lab-4l. Where each liana
 // hangs comes from `src/levels/lab4l.ts` (L-062). Time is counted in simulation steps (L-042).
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { HITBOX, LIANA, LIANA_ART, STEP, TILE } from '../src/config/tuning';
+import { HITBOX, LIANA, LIANA_ART, TILE } from '../src/config/tuning';
 import { LAB_4L_FLOOR_ROW, LAB_4L_LIANAS, LAB_4L_ROWS } from '../src/levels/lab4l';
+import { gripAt } from '../src/sim/liana';
 import { start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -170,7 +171,6 @@ interface FakePad {
 declare global {
   interface Window {
     __pad?: FakePad;
-    __rafOffset?: number;
   }
 }
 const SOUTH = 0;
@@ -274,54 +274,55 @@ test('GDD-WLD-19 after Quit to title the lianas are drawn at rest', async ({ pag
 });
 
 test('GDD-WLD-19 the game\'s own frames draw the grip at Poncho\'s top middle', async ({ page, isMobile }) => {
-  // The frames come on the display's beat, a whole number of steps apart, so the part of a step each frame is drawn at stays where the load
-  // left it, often at the step itself (near 0 or 1), where the blend proves nothing. Phaser's delta is the difference of the timestamps its
-  // requestAnimationFrame callbacks get (delta smoothing off), so once he hangs every later timestamp is put half a step on, once: the stepper's
-  // remainder moves by half a step for good. Where it was near 0 or 1 (most loads), the frames are then drawn about half way between two
-  // steps; where it was near half a step already (1 phone run in 40), the shift takes it to the step itself, so a second half step is added. One of
-  // two remainders half a step apart is always at least a quarter of a step from the steps.
-  await page.addInitScript(() => {
-    window.__rafOffset = 0;
-    const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback) => raf((time) => callback(time + (window.__rafOffset ?? 0)));
-  });
-  type Frame = { dx: number; dy: number; bx: number; liana: number | undefined };
+  // The frames come a whole number of steps apart (the display's beat, or the 5-step cap on a slow machine, where every frame adds exactly 5
+  // steps), so the part of a step each frame is drawn at stays where the load left it, often at the step itself, where the blend proves
+  // nothing. So the stepper's remainder is set to half a step once he hangs (`setStepRemainder`), and the frames after are drawn half way
+  // between two steps on any machine; it is set again after each frame read, since the browser's coarsened frame times, a hair over or
+  // under 5 steps at the cap, would otherwise wear it down by a little each frame. A shift of the frames' clock would be lost in a capped
+  // frame (L-042).
+  type Frame = { dx: number; dy: number; bx: number; liana: number | undefined; k: number | undefined; drawnX: number };
   await open(page, isMobile);
-  await page.evaluate((i) => window.__PONCHO__!.hangOn(i, 0, 1), STATION);
-  const sampled: Frame[] = [];
-  let frames: Frame[] = [];
-  const isBetween = (f: Frame) => Math.abs(f.bx) > 0.5;
-  for (let shift = 0; shift < 2 && frames.filter(isBetween).length * 2 <= frames.length; shift++) {
-    await page.evaluate((half) => {
-      window.__rafOffset = (window.__rafOffset ?? 0) + half;
-    }, (STEP * 1000) / 2);
-    // L-073: the frames sampled in the page, one round trip. The first two after the shift are left out: they may be drawn before it.
-    frames = await page.evaluate(
-      ([i, h]) =>
-        new Promise<Frame[]>((done) => {
-          const out: Frame[] = [];
-          let skip = 2;
-          const sample = () => {
-            if (skip-- > 0) return requestAnimationFrame(sample);
-            const d = window.__PONCHO__!;
-            const body = d.bodyPose();
-            const grip = d.lianas()[i!]!.drawn.grip;
-            out.push({ dx: body.x - grip.x, dy: body.y - h! - grip.y, bx: body.x - d.state().x, liana: d.state().liana });
-            if (out.length < 45) requestAnimationFrame(sample);
-            else done(out);
-            return 0;
-          };
-          requestAnimationFrame(sample);
-        }),
-      [STATION, HITBOX.height],
-    );
-    sampled.push(...frames);
-  }
-  // Most frames drawn between two steps: half a step of the grip's motion is over 0.5 px but near the turns.
-  const between = frames.filter(isBetween).length;
-  test.info().annotations.push({ type: 'between', description: `${between} of ${frames.length} frames between steps, ${sampled.length / 45} half-step shift(s)` });
+  await page.evaluate((i) => {
+    window.__PONCHO__!.hangOn(i, 0, 1);
+    window.__PONCHO__!.setStepRemainder(0.5);
+  }, STATION);
+  // L-073: the frames sampled in the page, one round trip. The first two are left out: one may be drawn before the remainder was set.
+  const frames = await page.evaluate(
+    ([i, h]) =>
+      new Promise<Frame[]>((done) => {
+        const out: Frame[] = [];
+        let skip = 2;
+        const sample = () => {
+          if (skip-- > 0) return requestAnimationFrame(sample);
+          const d = window.__PONCHO__!;
+          const body = d.bodyPose();
+          const l = d.lianas()[i!]!;
+          const grip = l.drawn.grip;
+          out.push({ dx: body.x - grip.x, dy: body.y - h! - grip.y, bx: body.x - d.state().x, liana: d.state().liana, k: l.k, drawnX: grip.x });
+          d.setStepRemainder(0.5);
+          if (out.length < 45) requestAnimationFrame(sample);
+          else done(out);
+          return 0;
+        };
+        requestAnimationFrame(sample);
+      }),
+    [STATION, HITBOX.height],
+  );
+  // Most frames drawn away from the latest step: half a step of the grip's motion is over 0.5 px but near the turns. A frame drawn at the
+  // step before passes this too; the halfway check below fails it.
+  const between = frames.filter((f) => Math.abs(f.bx) > 0.5).length;
+  test.info().annotations.push({ type: 'between', description: `${between} of ${frames.length} frames between steps` });
   expect(between * 2).toBeGreaterThan(frames.length);
-  for (const f of sampled) {
+  // And half way, not at either step: where the grip moves over 1 px in the step, the drawn grip is half way from the step before's to this one's.
+  const def = LAB_4L_LIANAS[STATION]!;
+  const halfway = frames.flatMap((f) => {
+    const was = gripAt(def, { phase: 'held', k: (f.k! + LIANA.periodSteps - 1) % LIANA.periodSteps, dir: 1 }).x;
+    const now = gripAt(def, { phase: 'held', k: f.k!, dir: 1 }).x;
+    return Math.abs(now - was) > 1 ? [(f.drawnX - was) / (now - was)] : [];
+  });
+  expect(halfway.length).toBeGreaterThan(frames.length / 2);
+  for (const alpha of halfway) expect(Math.abs(alpha - 0.5)).toBeLessThan(0.1);
+  for (const f of frames) {
     expect(f.liana).toBe(STATION);
     expect(Math.abs(f.dx)).toBeLessThan(0.05);
     expect(Math.abs(f.dy)).toBeLessThan(0.05);
