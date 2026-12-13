@@ -72,10 +72,10 @@ async function tapVirtual(page: Page, x: number, y: number): Promise<void> {
   await page.touchscreen.tap(box.x + x * k, box.y + y * k);
 }
 /** Real touch events through the browser, so a finger can stay down across frames (L-032). Virtual px in. */
-async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[]): Promise<void> {
+async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]): Promise<void> {
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
-  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? points.map((p) => ({ id: p.id, x: box.x + p.x * k, y: box.y + p.y * k })) : [] });
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type !== 'touchEnd' ? points.map((p) => ({ id: p.id, x: box.x + p.x * k, y: box.y + p.y * k })) : [] });
 }
 type Row = 'master' | 'effects' | 'language' | 'buttonOpacity' | 'layout' | 'movement' | 'shake' | 'back';
 const settingsRow = async (page: Page, item: Row) => (await api(page, () => window.__PONCHO__!.settingsMenu())).find((r) => r.item === item)!;
@@ -712,8 +712,9 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the mirrored move
   await tapPauseSettings(page);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   const x0 = (await api(page, () => window.__PONCHO__!.state())).x;
-  // On the Layout row's right half, inside the move zone the mirrored slide stick reads (x >= 240, y >= 90, GDD-CTL-03), far left of the
-  // track's centre, so a stick that read it would steer left at full speed. Mirrored is the last step: the right half moves nothing.
+  // On the Layout row's right half, inside the move zone the mirrored slide stick reads (x >= 240, y >= 90, GDD-CTL-03). The stick is held
+  // under a finger where it landed, so after the resume the finger slides a half-track left of it: a stick that read it would steer left at
+  // full speed. Mirrored is the last step: the right half moves nothing.
   const row = await settingsRow(page, 'layout');
   const finger = { x: row.x + row.w * 0.75, y: row.y + row.h / 2 };
   expect(finger.x).toBeGreaterThanOrEqual(240);
@@ -727,6 +728,9 @@ test('GDD-CTL-03 mirrored: a finger held on the Layout row, in the mirrored move
   const pause = await buttonOf(page, 'pause');
   await touchAt(page, cdp, 'touchStart', [{ ...finger, id: 1 }, { x: pause.x + pause.w / 2, y: pause.y + pause.h / 2, id: 2 }]);
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  // The held finger slides a half-track to the left of where it landed (still on the picture): from there a stick would read it at full speed.
+  const half = (await buttonOf(page, 'stick')).w / 2;
+  await touchAt(page, cdp, 'touchMove', [{ ...finger, x: finger.x - half, id: 1 }, { x: pause.x + pause.w / 2, y: pause.y + pause.h / 2, id: 2 }]);
   const t = await ticks(page);
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x0); // 20 steps with the finger down, none moved him

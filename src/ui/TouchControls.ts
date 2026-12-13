@@ -87,6 +87,8 @@ export class TouchControls {
   /** GDD-CTL-03: the Movement row's step, buttons or the slide stick; the scene sets it from the settings every frame. */
   private mode: TouchMode = 'buttons';
   private stick = 0;
+  /** GDD-CTL-03: the slide stick's track as held under the thumb (the laid-out one while no finger steers, null with no stick), drawn while the controls are live. */
+  private track: TouchButton | null = null;
   /** GDD-CTL-03: the Button opacity step, which scales every alpha `draw()` uses, and the outline alphas the last `draw()` used. */
   private opacity: ButtonOpacity = 'medium';
   private drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
@@ -152,7 +154,7 @@ export class TouchControls {
       if (claim === 'claw') this.clawLatch.press();
       if (claim === 'fuego') this.fuegoLatch.press();
       if (claim === 'move') {
-        const side = touchState(this.buttons, [{ claim, ...p }]).pressed;
+        const side = touchState(this.buttons, [{ claim, ...p, downX: p.x }], this.screen).pressed;
         if (side.has('left')) this.leftLatch.press();
         if (side.has('right')) this.rightLatch.press();
       }
@@ -189,6 +191,8 @@ export class TouchControls {
       if (this.pressed.size > 0 || this.stick !== 0) {
         this.pressed = new Set();
         this.stick = 0;
+        // The held track is left as it is (L-025): nothing hidden is drawn live, and the first read once shown holds it again, or puts it
+        // back at rest, and draws it again when its x changed.
         this.draw();
       }
       return { move: 0, jumpHeld: false };
@@ -197,10 +201,11 @@ export class TouchControls {
     const keys = new Set(fingers.map((f) => f.key));
     for (const k of this.heldBack) if (!keys.has(k)) this.heldBack.delete(k);
     const active = fingers.filter((f) => !this.heldBack.has(f.key));
-    const { pressed, stick } = touchState(this.buttons, active);
-    if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick) {
+    const { pressed, stick, track } = touchState(this.buttons, active, this.screen);
+    if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick || track?.x !== this.track?.x) {
       this.pressed = pressed;
       this.stick = stick;
+      this.track = track;
       this.draw();
     }
     const effective = new Set(pressed);
@@ -373,13 +378,15 @@ export class TouchControls {
     this.origin = { left: canvas.left, top: canvas.top };
     this.insets = canvasInsets(safe, canvas);
     this.buttons = layoutTouchButtons(this.screen, this.mode, this.fuego, this.layout);
+    // The held track belongs to the old layout: drawn at its new rest place until the next read holds it again.
+    this.track = this.buttons.find((b) => b.id === 'stick') ?? null;
     this.layouts++;
     this.draw();
   }
 
   /** The buttons' markup written into the layer, as `buttonsSvg` draws them, and what it says it drew. */
   private draw(): void {
-    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, opacity: this.opacity });
+    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, track: this.track, opacity: this.opacity });
     this.layer.buttons.innerHTML = out.markup;
     this.drawnIds = out.drawnIds;
     this.drawnPressed = out.drawnPressed;

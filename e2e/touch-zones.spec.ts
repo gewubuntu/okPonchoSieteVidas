@@ -355,20 +355,42 @@ test('GDD-CTL-03 touch zones: a finger that goes down in a zone while paused res
   await touch(cdp, 'touchEnd');
 });
 
-test('GDD-CTL-03 touch zones: in stick mode a finger on the bar steers at full speed', async ({ page, isMobile }) => {
+test("GDD-CTL-03 touch zones: in stick mode a finger on the bar holds the pill's outer end at the screen's edge and runs left", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   await onOpenGround(page);
-  const { box, centre } = await page2(page);
-  const track = centre('stick');
-  // On the bar, 10 CSS px from the screen's edge: left of the track, which starts 20 in (GDD-CTL-03).
+  const { box, k, b, css } = await page2(page);
+  const track = b('stick');
+  const half = track.w / 2;
+  const row = track.y + track.h / 2;
+  // On the bar, 10 CSS px from the screen's edge: left of the track, which starts 20 in (GDD-CTL-03). The page's left edge is game x -box.x / k
+  // (no inset), and the pill's outer end is held there, so its centre is half a track from it, right of the landing.
   expect(box.x).toBeGreaterThan(10);
-  await touch(cdp, 'touchStart', [{ x: 10, y: track.y, id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().stick === -1 && window.__PONCHO__!.state().vx < 0);
-  await touch(cdp, 'touchMove', [{ ...track, id: 1 }]);
+  const edge = -box.x / k;
+  const landing = (10 - box.x) / k;
+  const centre = Math.max(landing, edge + half);
+  expect(landing).toBeLessThan(edge + half); // the clamp holds the pill: unclamped its centre would be the landing
+  const d = (landing - centre) / half; // -0.878 on an 844 x 390 phone
+  const want = -(Math.abs(d) - 0.2) / 0.8; // the dead zone is 0.2 of the half-track, then even to full speed at the half-track
+  await touch(cdp, 'touchStart', [{ x: 10, y: css(0, row).y, id: 1 }]);
+  const seen = (await (
+    await page.waitForFunction(
+      (w) => {
+        const t = window.__PONCHO__!.touch();
+        const body = t.drawnBoxes.find((x) => x.id === 'stick')!;
+        return Math.abs(t.stick - w.stick) < 0.005 && Math.abs(body.x - w.edge) < 0.5 && window.__PONCHO__!.state().vx < 0 ? { x: body.x, w: body.w, stick: t.stick } : null;
+      },
+      { stick: want, edge },
+    )
+  ).jsonValue())!;
+  expect(seen.x).toBeCloseTo(edge, 0); // the page's left edge: the pill's outer end is not past it
+  expect(seen.x + seen.w / 2).toBeCloseTo(centre, 0);
+  expect(seen.stick).toBeCloseTo(want, 2);
+  // Slid to the held centre: the stick is 0.
+  await touch(cdp, 'touchMove', [{ ...css(centre, row), id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0);
   await touch(cdp, 'touchEnd');
 });

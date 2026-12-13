@@ -3,7 +3,7 @@ import { TOUCH_OPACITY } from '../config/tuning';
 import type { ButtonOpacity, TouchMovement } from '../sim/settings';
 import type { TouchDrawn } from './touchDrawn';
 import { SIXTEEN, TABLET, WIDE } from './touchFixtures';
-import { layoutTouchButtons, type TouchButtonId, type TouchScreen } from './touchLayout';
+import { layoutTouchButtons, type TouchButton, type TouchButtonId, type TouchScreen } from './touchLayout';
 import { touchAlpha } from './touchOpacity';
 import { buttonsSvg, svgElements, tipSvg, type SvgElement } from './touchSvg';
 
@@ -23,12 +23,14 @@ interface Scene {
   drawn?: TouchDrawn;
   pressed?: TouchButtonId[];
   stick?: number;
+  /** The held track, as `touchState` gives it (none by default: the buttons as laid out). */
+  track?: TouchButton | null;
   opacity?: ButtonOpacity;
 }
 
 const buttonsOf = (s: Scene) => layoutTouchButtons(s.screen ?? WIDE, s.mode ?? 'buttons', s.fuego ?? false, 'standard');
 const draw = (s: Scene = {}) =>
-  buttonsSvg({ buttons: buttonsOf(s), origin: s.origin ?? ORIGIN_WIDE, k: (s.screen ?? WIDE).k, drawn: s.drawn ?? LIVE, pressed: new Set(s.pressed ?? []), stick: s.stick ?? 0, opacity: s.opacity ?? 'medium' });
+  buttonsSvg({ buttons: buttonsOf(s), origin: s.origin ?? ORIGIN_WIDE, k: (s.screen ?? WIDE).k, drawn: s.drawn ?? LIVE, pressed: new Set(s.pressed ?? []), stick: s.stick ?? 0, track: s.track ?? null, opacity: s.opacity ?? 'medium' });
 const elements = (s: Scene = {}) => svgElements(draw(s).markup);
 const tip = (button: Parameters<typeof tipSvg>[0]['button'], s: Scene & { grow?: number; alpha?: number } = {}) =>
   svgElements(tipSvg({ buttons: buttonsOf(s), origin: s.origin ?? ORIGIN_WIDE, k: (s.screen ?? WIDE).k, drawn: s.drawn ?? LIVE, button, grow: s.grow ?? 0, alpha: s.alpha ?? 1 }));
@@ -168,6 +170,29 @@ describe('GDD-CTL-03 the round buttons as an SVG layer', () => {
     expect(idle.attrs['fill']).toBe('#fff3dc');
   });
 
+  it('GDD-CTL-03 the live stick is drawn at the held track, the preview at rest', () => {
+    const rest = buttonsOf({ mode: 'stick' }).find((b) => b.id === 'stick')!;
+    const held = { ...rest, x: rest.x + 30 }; // held 30 game px right of its place: 30 * 390 / 270 = 43.33 CSS px
+    const slide = (30 * 390) / 270;
+    // At rest the pill's body starts at 20 CSS px (see the arrows' test below) and its centre is at 102.
+    const live = elements({ mode: 'stick', track: held });
+    expect(num(bodyOf(live, 'stick'), 'x')).toBeCloseTo(20 + slide, 2);
+    expect(num(bodyOf(live, 'stick'), 'y')).toBe(278); // the row does not move
+    expect(num(outlineOf(live, 'stick'), 'x')).toBeCloseTo(21 + slide, 2);
+    expect(Number(iconOf(live, 'stick')[0]!.attrs['points']!.split(',')[0])).toBeCloseTo(30 + slide, 2); // the left arrow's tip, 10 in from the pill's end
+    // The thumb is measured on the held track: centred at 102 + slide, and 59.2 left of that at stick -1.
+    expect(num(thumb({ stick: 0, track: held }), 'cx')).toBeCloseTo(102 + slide, 2);
+    expect(num(thumb({ stick: -1, track: held }), 'cx')).toBeCloseTo(42.8 + slide, 2);
+    const preview = elements({ mode: 'stick', track: held, drawn: PREVIEW });
+    expect(num(bodyOf(preview, 'stick'), 'x')).toBe(20);
+    expect(num(thumb({ stick: -1, track: held, drawn: PREVIEW }), 'cx')).toBe(102);
+    // Only the stick moves with its track: every other button is where it was laid out.
+    const still = svgElements(draw({ mode: 'stick' }).markup);
+    for (const id of ['jump', 'claw', 'pause']) expect(group(live, id), id).toEqual(group(still, id));
+    // No held track: as laid out.
+    expect(num(bodyOf(elements({ mode: 'stick' }), 'stick'), 'x')).toBe(20);
+  });
+
   it("GDD-CTL-03 buttonsSvg draws each icon at the button's CSS size", () => {
     const els = elements({ fuego: true, mode: 'stick', pressed: ['claw'] });
     // Jump's triangle: r = 0.22 * 92 = 20.24 round (780, 316).
@@ -190,7 +215,7 @@ describe('GDD-CTL-03 the round buttons as an SVG layer', () => {
       [811, 23.44, 6, 21.12],
     ]);
     // On a button too small for 0.12 of its size to be 3 px (10 CSS px: 1.2), the bars are 3 px wide: at 5 - 4.5 and 5 + 1.5.
-    const small = svgElements(buttonsSvg({ buttons: [{ id: 'pause', shape: 'square', x: 0, y: 0, w: 10, h: 10 }], origin: { left: 0, top: 0 }, k: 1, drawn: LIVE, pressed: new Set(), stick: 0, opacity: 'medium' }).markup);
+    const small = svgElements(buttonsSvg({ buttons: [{ id: 'pause', shape: 'square', x: 0, y: 0, w: 10, h: 10 }], origin: { left: 0, top: 0 }, k: 1, drawn: LIVE, pressed: new Set(), stick: 0, track: null, opacity: 'medium' }).markup);
     expect(iconOf(small, 'pause').map((e) => [num(e, 'x'), num(e, 'width')])).toEqual([
       [0.5, 3],
       [6.5, 3],

@@ -18,6 +18,8 @@ export interface TouchSvgButtons {
   readonly pressed: ReadonlySet<TouchButtonId>;
   /** The slide stick's last analog move, -1 to 1. */
   readonly stick: number;
+  /** The slide stick's track as held under the thumb (GDD-CTL-03), or null: it is drawn there while the controls are live, and at its laid-out place otherwise. */
+  readonly track: TouchButton | null;
   readonly opacity: ButtonOpacity;
 }
 
@@ -112,7 +114,7 @@ function iconOf(b: TouchButton, css: Css, down: boolean, live: boolean, stick: n
  * drawn as before, pressed while a finger holds it.
  */
 export function buttonsSvg(input: TouchSvgButtons): TouchSvgDrawn {
-  const { buttons, origin, k, drawn, pressed, stick, opacity } = input;
+  const { buttons, origin, k, drawn, pressed, stick, track, opacity } = input;
   const live = drawn.controls === 'live';
   const out: TouchSvgDrawn = { markup: '', drawnIds: [], drawnPressed: [], alphas: { idleOutline: 0, pressedOutline: 0 } };
   let markup = '';
@@ -122,7 +124,7 @@ export function buttonsSvg(input: TouchSvgButtons): TouchSvgDrawn {
     out.drawnIds.push(b.id);
     const down = pressed.has(b.id) && (b.id === 'pause' || live);
     if (down) out.drawnPressed.push(b.id);
-    const css = cssBox(b, origin, k);
+    const css = cssBox(b.id === 'stick' && live && track ? track : b, origin, k);
     const outline = touchAlpha(down ? PRESSED_ALPHA : IDLE_ALPHA, opacity);
     if (down) out.alphas.pressedOutline = outline;
     else out.alphas.idleOutline = outline;

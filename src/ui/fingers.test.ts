@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Fingers } from './fingers';
 
 const places = (f: Fingers<string>) => f.live.map((x) => ({ claim: x.claim, x: x.x, y: x.y }));
+const downs = (f: Fingers<string>) => f.live.map((x) => ({ downX: x.downX, downY: x.downY }));
 
 describe('GDD-CTL-03 fingers on the page', () => {
   it('a finger is live from down to up, with its claim and where it is now', () => {
@@ -74,5 +75,18 @@ describe('GDD-CTL-03 fingers on the page', () => {
       { claim: 'jump', x: 300, y: 10 },
       { claim: 'move', x: 50, y: 60 },
     ]);
+  });
+
+  it('GDD-CTL-03 a finger keeps where it went down as it slides', () => {
+    const f = new Fingers<string>();
+    const down = f.down(1, 'move', 10, 20);
+    expect([down.x, down.y, down.downX, down.downY]).toEqual([10, 20, 10, 20]);
+    f.move(1, 50, 60);
+    const [live] = f.live;
+    expect([live!.x, live!.y, live!.downX, live!.downY]).toEqual([50, 60, 10, 20]);
+    // The same pointer down again is a new finger, which keeps its own landing.
+    f.down(1, 'move', 7, 8);
+    f.move(1, 9, 9);
+    expect(downs(f)).toEqual([{ downX: 7, downY: 8 }]);
   });
 });

@@ -102,6 +102,8 @@ type Seen = {
   pressedOutline: number;
   stick: number;
   styleAlphas: number[];
+  /** The slide stick's body as the page shows it (game px), null with no stick drawn. */
+  stickBody: { x: number; w: number } | null;
 };
 declare global {
   interface Window {
@@ -120,7 +122,7 @@ const watch = (page: Page, n: number) =>
         const out: Seen[] = [];
         const tick = () => {
           const t = d.touch();
-          out.push({ paused: d.playerPause().paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas] });
+          out.push({ paused: d.playerPause().paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas], stickBody: t.drawnBoxes.find((b) => b.id === 'stick') ?? null });
           if (out.length < count) requestAnimationFrame(tick);
           else done(out);
         };
@@ -141,7 +143,7 @@ const recordUntilPaused = (page: Page) =>
     const tick = () => {
       const t = d.touch();
       const paused = d.playerPause().paused;
-      out.push({ paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas] });
+      out.push({ paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas], stickBody: t.drawnBoxes.find((b) => b.id === 'stick') ?? null });
       if (paused) after++;
       if (after < 4 && out.length < 900) requestAnimationFrame(tick);
     };
@@ -438,11 +440,20 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   await started(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const cdp = await page.context().newCDPSession(page);
-  const { box, centre } = await geometry(page);
+  const { box, k, b, css } = await geometry(page);
   expect(box.x).toBeGreaterThan(0); // there is a bar left of the picture
-  // On the bar left of the picture, level with the track and left of its end (the track starts 20 CSS px in): the move zone, far left of the
-  // track's centre (full speed left), off every row and arrow.
-  const at = { x: 10, y: centre('stick').y };
+  // On the bar left of the picture, level with the track and left of its end (the track starts 20 CSS px in): the move zone, off every row
+  // and arrow. The pill's outer end is held at the page's left edge (game x -box.x / k, no inset) and the finger lands 10 CSS px from it, so
+  // the stick reads the worked value, not full speed (GDD-CTL-03 "Slide stick").
+  const track = b('stick');
+  const half = track.w / 2;
+  const edge = -box.x / k;
+  const landing = (10 - box.x) / k;
+  const centre = Math.max(landing, edge + half);
+  expect(landing).toBeLessThan(edge + half);
+  const want = -(Math.abs((landing - centre) / half) - 0.2) / 0.8; // the dead zone is 0.2 of the half-track
+  expect(want).toBeGreaterThan(-1);
+  const at = css(landing, track.y + track.h / 2);
   await openFromPause(page);
   await chooseRow(page, 'movement');
   const idle = await (
@@ -452,13 +463,18 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
     })
   ).jsonValue();
   await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().stick !== 0);
+  await page.waitForFunction((w) => Math.abs(window.__PONCHO__!.touch().stick - w) < 0.005, want);
   const seen = await watch(page, 10);
   for (const s of seen) {
-    expect(s).toMatchObject({ paused: true, claims: ['move'], stick: -1, pressed: [] });
+    expect(s).toMatchObject({ paused: true, claims: ['move'], pressed: [] });
+    expect(s.stick).toBeCloseTo(want, 2);
     expect(s.styleAlphas).toEqual(idle);
+    // Idle, at rest: the pill is the laid-out track, not held at the edge under the finger.
+    expect(s.stickBody!.x).toBeCloseTo(track.x, 0);
+    expect(s.stickBody!.w).toBeCloseTo(track.w, 0);
   }
-  // Control: in play the same place held lights the thumb. Back, the resume (the finger is held back), a lift and the finger down again.
+  // Control: in play the same place held lights the thumb and holds the pill at the edge. Back, the resume (the finger is held back), a lift
+  // and the finger down again.
   await press(page, 'Escape');
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown);
   await press(page, 'Escape');
@@ -467,8 +483,18 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 0 && window.__PONCHO__!.touch().stick === 0);
   await steps(page, 2);
   await touch(cdp, 'touchStart', [{ ...at, id: 2 }]);
-  const live = await (await page.waitForFunction(() => window.__PONCHO__!.touch().stick === -1 && [...window.__PONCHO__!.touch().styleAlphas])).jsonValue();
-  expect(live).not.toEqual(idle);
+  const live = (await (
+    await page.waitForFunction(
+      (w) => {
+        const t = window.__PONCHO__!.touch();
+        const body = t.drawnBoxes.find((x) => x.id === 'stick')!;
+        return Math.abs(t.stick - w.stick) < 0.005 && Math.abs(body.x - w.edge) < 0.5 ? { styleAlphas: [...t.styleAlphas], x: body.x } : null;
+      },
+      { stick: want, edge },
+    )
+  ).jsonValue())!;
+  expect(live.x).toBeCloseTo(edge, 0);
+  expect(live.styleAlphas).not.toEqual(idle);
   await touch(cdp, 'touchEnd');
 });
 

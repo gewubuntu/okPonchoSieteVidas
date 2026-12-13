@@ -71,8 +71,13 @@ test('GDD-CTL-03 touch: slide stick idle, then pushed right with jump held', asy
   await shot(page, info, 'touch-stick-idle');
   await page.evaluate(() => window.__PONCHO__!.teleport(290, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
-  const [thumb, jump] = [await at('stick', 0.85), await at('jump')];
+  // The stick is held under the thumb where it landed (GDD-CTL-03): the finger lands at the rest track's centre with Jump, then slides right by the half-track.
+  const [thumb, jump] = [await at('stick'), await at('jump')];
+  const half = (await page.evaluate(() => window.__PONCHO__!.touch())).buttons.find((x) => x.id === 'stick')!.w / 2;
+  const kCss = (await page.locator('canvas').boundingBox())!.width / 480;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...thumb, id: 1 }, { ...jump, id: 2 }] });
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move,jump');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, x: thumb.x + half * kCss, id: 1 }, { ...jump, id: 2 }] });
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick > 0.5 && !window.__PONCHO__!.state().grounded);
   await shot(page, info, 'touch-stick-right-and-jump');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
