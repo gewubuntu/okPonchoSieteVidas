@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, LEVEL_RULES, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
+import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, HITBOX, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -8,6 +8,7 @@ import { cartFloor, railGround, railLength, type Rail } from '../sim/cart';
 import { catorceStart } from '../sim/catorce';
 import { hypot } from '../sim/detmath';
 import { estrellaStart } from '../sim/estrella';
+import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
 import { freshCrumbles, withCrumbles } from '../sim/crumble';
 import { freshFlags, withDoors } from '../sim/door';
@@ -220,6 +221,38 @@ function murcielagoProblems(level: Level, def: Enemy): string[] {
     return false;
   });
   if (hit) problems.push(`${at} touches a tile on its loop`);
+  return problems;
+}
+
+/**
+ * GDD-WLD-19, GDD-TEC-04: a liana is LIANA.minLength to maxLength px long, hangs from the underside of a solid tile (its anchor on a tile
+ * row's bottom edge, under a solid tile; an anchor on a column's edge counts the column to its right), and at every step of its swing,
+ * caught from either side, his hanging body box touches no solid tile, sand slope (GDD-MOV-09, its whole tile), spike, crumbling tile, door,
+ * fragile wall, spring or piñata (each counted as its whole tile, open, broken or not). Boxes that only share an edge with a tile do not touch
+ * it. Not checked here and left to each level's tests, as the rails' unchecked cases are: moving platforms and blocks, carts, awnings,
+ * cordeles, rollos, enemies, bosses and their rocks near an arc, a raised bottom's floor line (a body hanging wholly below it is lost,
+ * GDD-LIFE-02), and La Catorce's home tiles (her arena's only, GDD-BOS-04).
+ */
+function lianaProblems(level: Level, def: Liana): string[] {
+  const at = `liana at ${def.x},${def.y}`;
+  const problems: string[] = [];
+  if (def.length < LIANA.minLength || def.length > LIANA.maxLength) problems.push(`${at} is ${def.length} px long, expected ${LIANA.minLength} to ${LIANA.maxLength}`);
+  if (!(def.y % TILE === 0 && level.world.solidTile(Math.floor(def.x / TILE), Math.floor(def.y / TILE) - 1))) problems.push(`${at} hangs from no solid tile`);
+  const tiles = new Set(
+    [...level.spikes, ...level.crumbles, ...level.fragiles, ...level.springs, ...level.pinatas, ...level.doors.flatMap((d) => Array.from({ length: d.height }, (_, i) => ({ col: d.col, row: d.row + i })))].map(
+      (t) => `${t.col},${t.row}`,
+    ),
+  );
+  const touches = (col: number, row: number): boolean => level.world.solidTile(col, row) || level.world.slopeAt(col, row) !== null || tiles.has(`${col},${row}`);
+  // One pass covers a catch from either side: the angle at step n + periodSteps / 2 is minus the angle at n, to within a rounding error.
+  const hit = Array.from({ length: LIANA.periodSteps }, (_, n) => gripAt(def, { phase: 'held', k: n, dir: 1 })).some(({ x, y }) => {
+    const [x0, x1, y0, y1] = [x - HITBOX.width / 2, x + HITBOX.width / 2, y, y + HITBOX.height];
+    for (let row = Math.floor(y0 / TILE); row * TILE < y1; row++) {
+      for (let col = Math.floor(x0 / TILE); col * TILE < x1; col++) if (touches(col, row)) return true;
+    }
+    return false;
+  });
+  if (hit) problems.push(`${at} touches a tile on its arc`);
   return problems;
 }
 
@@ -521,6 +554,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-15: a rail's limits (a boss level is exempt from the level run and the 12 tiles, GDD-BOS-04), no shared stretch and no rail
   // starting at another's end.
   problems.push(...railProblems(level.rails ?? [], isBossLevel(level)));
+  // GDD-WLD-19: a liana's length, its anchor and its arc.
+  for (const def of level.lianas ?? []) problems.push(...lianaProblems(level, def));
 
   // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof, and World 4's gaps follow World 3's rule
   // (Proposed).

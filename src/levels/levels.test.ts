@@ -135,7 +135,7 @@ describe('GDD-UI-02 which level', () => {
     expect(worldLevels(0).map((x) => x.id)).toEqual(['0-1']);
     // World 3's labs lab-3c, lab-3t, lab-3m, lab-3a and lab-3k are test levels: 3-1, 3-2, 3-3 and the boss arena 3-4 are its levels, in that order.
     expect(worldLevels(3).map((x) => x.id)).toEqual(['3-1', '3-2', '3-3', '3-4']);
-    // World 4's lab lab-4r is a test level: World 4 has no level of its own yet.
+    // World 4's labs lab-4r and lab-4l are test levels: World 4 has no level of its own yet.
     expect(worldLevels(4)).toEqual([]);
   });
 

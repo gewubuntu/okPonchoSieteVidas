@@ -485,6 +485,19 @@ export const BLOCK = { speed: 40 } as const;
 export const CART = { width: 32, height: 16, floorPx: 8, speedLevel: 150, speedUp: 120, speedDown: 180, postTiles: 6, returnSteps: Math.round(2.0 * TICK_HZ) } as const;
 
 /**
+ * GDD-WLD-19: a liana is `minLength` to `maxLength` px (3 to 5 tiles) from its anchor to its grip, a `grip` x `grip` px box on its end. Held,
+ * it swings `arcDeg` (45°) to each side of straight down, there and back in `periodSteps` (2.0 s); a let-go carries at least `minFling`
+ * px/s across (half his run speed, the user's 60 px/s); an empty liana is free again `settleSteps` (1.0 s) after the let-go.
+ */
+export const LIANA = { minLength: 3 * TILE, maxLength: 5 * TILE, grip: 12, arcDeg: 45, periodSteps: Math.round(2.0 * TICK_HZ), settleSteps: Math.round(1.0 * TICK_HZ), minFling: 60 } as const;
+
+/**
+ * GDD-WLD-19, GDD-ART-06: the liana's vine is one repeat of `w` x `h` game px (`assets/sprites/selva/liana-vine.png`), a stem 2 px wide
+ * between two leaflets, drawn down the liana's length and turned about its anchor; the grip's drawn size is its touch box, `LIANA.grip`.
+ */
+export const LIANA_ART = { vine: { w: 6, h: 16 } } as const;
+
+/**
  * GDD-WLD-15, GDD-TEC-04: a rail's limits in a level that is not a boss level (GDD-BOS-04). A broken end comes after at least
  * `levelBeforeEnd` tiles of level rail, and a broken rail is at least `minBrokenTiles` tiles long.
  */

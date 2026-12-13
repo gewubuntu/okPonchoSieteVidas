@@ -288,6 +288,35 @@ test('GDD-MOV-08 a Space tap shorter than one frame, against the wall, still kic
   await page.keyboard.up('ArrowLeft');
 });
 
+/** GDD-WLD-19: lab-4l started, Poncho hanging from its 4-tile station (index 1) with jump not held, and the game running. */
+async function hangingInLab4l(page: Page): Promise<void> {
+  await boot(page, '/?level=lab-4l');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  await page.evaluate(() => window.__PONCHO__!.hangOn(1, 0, 1));
+  await page.waitForFunction(() => window.__PONCHO__!.state().liana === 1 && !window.__PONCHO__!.state().jumpWasHeld);
+}
+
+test('GDD-WLD-19 a Space tap shorter than one frame lets go of the liana', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await hangingInLab4l(page);
+  // A one-step jump rises for only a few steps, so the wait polls from before the tap (L-042).
+  const left = page.waitForFunction(() => window.__PONCHO__!.state().liana === undefined && window.__PONCHO__!.state().vy < 0);
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', keyCode: 32, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', keyCode: 32, bubbles: true }));
+  });
+  await left;
+});
+
+test('GDD-WLD-19 a touch tap on the Jump button shorter than one frame lets go of the liana', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await hangingInLab4l(page);
+  const jump = await buttonCentre(page, 'jump');
+  const left = page.waitForFunction(() => window.__PONCHO__!.state().liana === undefined && window.__PONCHO__!.state().vy < 0);
+  await tapTouch(page, jump);
+  await left;
+});
+
 test('GDD-UI-02 a Space tapped inside one task picks Quit to title and does not block the next Space on the title', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await boot(page);
