@@ -3,7 +3,7 @@
 //   node scripts/mutate.mjs <mutants.json>   run each mutant and report whether a test went red
 //   node scripts/mutate.mjs --restore        put back a file left mutated by an interrupted run
 //   node scripts/mutate.mjs --suggest [base] print a mutants file for the lines changed since the merge base with `base`
-//                                            (origin/main unless given): a bound moved and a clause dropped for each one
+//                                            (origin/main unless given): a bound moved, its number moved a step each way and a clause dropped for each one
 //                                            (scripts/mutant-suggest.mjs, L-010). Its mutants name no test: give each one.
 // mutants.json: { "test": "<shell command>", "timeout"?: <seconds>, "mutants": [{ "name": "...", "file": "src/...", "from": "...", "to": "...", "test"?: "..." }] }
 // A mutant's test is stopped after `timeout` seconds (300 unless given), with its process group (scripts/run-limited.mjs):
