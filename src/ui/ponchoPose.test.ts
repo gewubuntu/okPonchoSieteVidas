@@ -457,3 +457,14 @@ describe('GDD-ART-04, GDD-MOV-07 glide', () => {
   });
 });
 
+
+describe('GDD-WLD-19 hanging from a liana', () => {
+  it('GDD-WLD-19 hanging shows the apex frame, even with a take-off counter running', () => {
+    // A take-off on the step before the catch has the counter running; still at vy 0 he would read apex only by the speed thresholds.
+    const prev = stepPose(startPose(100), run(), air(-410, { takeoff: 'jump' }));
+    expect(prev.takeoff).toBeGreaterThan(0);
+    expect(stepPose(prev, air(-410, { takeoff: 'jump' }), air(0, { liana: 0, takeoff: 'jump' })).look).toBe('apex');
+    // The same player not hanging plays the take-off's jump0.
+    expect(stepPose(prev, air(-410, { takeoff: 'jump' }), air(0, { takeoff: 'jump' })).look).toBe('jump0');
+  });
+});
