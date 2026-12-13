@@ -1,7 +1,8 @@
 // Mutant suggestions (L-010): the mutants a plan most often forgets, listed from the diff so none is left to memory.
 //   node scripts/mutate.mjs --suggest [base]   prints a mutants file for scripts/mutate.mjs, for the lines changed since the
 //                                              merge base with `base` (origin/main unless given), uncommitted lines included
-// For every comparison on a changed line it moves the bound (`<` to `<=`, `>` to `>=` and back), and for every `&&` or `||`
+// For every comparison on a changed line it moves the bound (`<` to `<=`, `>` to `>=` and back) and moves its right side a step
+// each way (`b` to `(b) + 1` and `(b) - 1`), and for every `&&` or `||`
 // chain it drops each operand that starts on a changed line, it drops each statement on a changed line that sets a field of `this`
 // (a piece of state set or reset), and it puts 0 for each argument on a changed line, other than a literal, of a method named `set...`
 // (a drawn object's state: a crop's rows, a position, an origin), and for each regular expression on a changed line it widens the
@@ -198,7 +199,15 @@ export function suggest(path, text, lines, parse = viteParse) {
     // Only a binary expression has one of these operators. It stands between the two sides, after any comment.
     if (node.operator in BOUNDS) {
       const at = code.indexOf(node.operator, node.left.end);
-      if (lines.has(lineOf(at))) add(at, at, at + node.operator.length, BOUNDS[node.operator], `bound: ${node.operator} becomes ${BOUNDS[node.operator]}`);
+      if (lines.has(lineOf(at))) {
+        add(at, at, at + node.operator.length, BOUNDS[node.operator], `bound: ${node.operator} becomes ${BOUNDS[node.operator]}`);
+        // The operator moved is one side of the bound; its number moved a step each way is the other, so a test on one side of a
+        // threshold alone is found (L-010, recurrence 74: a line at y 43.5 moved a whole px with every test green; user, 2026-12-12:
+        // "Yes sounds reasonable"). The right side is moved, in brackets, so `a < b - c` becomes `a < (b - c) + 1`.
+        const shown = text.slice(node.right.start, node.right.end).replace(/\s+/g, ' ');
+        const short = shown.length > 60 ? `${shown.slice(0, 59)}…` : shown;
+        for (const step of ['+ 1', '- 1']) add(node.right.start, node.right.start, node.right.end, `(${text.slice(node.right.start, node.right.end)}) ${step}`, `step: ${short} becomes (${short}) ${step}`);
+      }
     }
     // A chain is taken once, at its top: a logical expression under the same operator is its parent's left side.
     const chain = node.operator === '&&' || node.operator === '||';

@@ -3,6 +3,8 @@ import { badRegexes, BOUNDS, breaksSyntax, changedCode, changedLines, covered, l
 
 describe('mutant-suggest (L-010)', () => {
   const all = (text) => new Set(text.split('\n').map((_, i) => i + 1));
+  /** The mutants but the steps of a bound's number, for the tests of where a mutant is placed (the steps have their own test). */
+  const bounds = (...args) => suggest(...args).filter((m) => !m.name.includes(' step: '));
   /** The file with a mutant in place, as scripts/mutate.mjs would write it; the mutant's text must be there exactly once. */
   const applied = (text, m) => {
     expect(text.split(m.from)).toHaveLength(2);
@@ -100,7 +102,7 @@ describe('mutant-suggest (L-010)', () => {
   it('moves each bound one step, and back', () => {
     expect(BOUNDS).toEqual({ '<': '<=', '<=': '<', '>': '>=', '>=': '>' });
     const text = 'const a = x < 1;\nconst b = x <= 2;\nconst c = x > 3;\nconst d = x >= 4;\nconst e = x === 5;\n';
-    const mutants = suggest('src/a.ts', text, all(text));
+    const mutants = bounds('src/a.ts', text, all(text));
     expect(mutants.map((m) => m.name)).toEqual(['src/a.ts:1:13 bound: < becomes <=', 'src/a.ts:2:13 bound: <= becomes <', 'src/a.ts:3:13 bound: > becomes >=', 'src/a.ts:4:13 bound: >= becomes >']);
     expect(mutants.map((m) => [m.file, m.from, m.to])).toEqual([
       ['src/a.ts', 'const a = x < 1;', 'const a = x <= 1;'],
@@ -110,21 +112,49 @@ describe('mutant-suggest (L-010)', () => {
     ]);
   });
 
+  it('moves the right side of each bound a step each way, in brackets, and names it on one line (L-010, recurrence 74)', () => {
+    const text = 'const a = x < 1;\nconst b = y >= top - h;\nconst c = x === 5;\n';
+    const mutants = suggest('src/a.ts', text, all(text)).filter((m) => m.name.includes(' step: '));
+    expect(mutants.map((m) => [m.name, m.from, m.to])).toEqual([
+      ['src/a.ts:1:15 step: 1 becomes (1) + 1', 'const a = x < 1;', 'const a = x < (1) + 1;'],
+      ['src/a.ts:1:15 step: 1 becomes (1) - 1', 'const a = x < 1;', 'const a = x < (1) - 1;'],
+      ['src/a.ts:2:16 step: top - h becomes (top - h) + 1', 'const b = y >= top - h;', 'const b = y >= (top - h) + 1;'],
+      ['src/a.ts:2:16 step: top - h becomes (top - h) - 1', 'const b = y >= top - h;', 'const b = y >= (top - h) - 1;'],
+    ]);
+    // Each one still parses, and a bound whose operator is on no changed line gets none.
+    for (const m of mutants) expect(breaksSyntax('src/a.ts', text, applied(text, m))).toBe(false);
+    expect(suggest('src/a.ts', 'const b = y\n  > 2;\n', new Set([1]))).toEqual([]);
+    const long = `const a = x < ${'b'.repeat(61)};\n`;
+    expect(suggest('src/a.ts', long, all(long))[1].name).toBe(`src/a.ts:1:15 step: ${'b'.repeat(59)}… becomes (${'b'.repeat(59)}…) + 1`);
+    const sixty = `const a = x < ${'b'.repeat(60)};\n`;
+    expect(suggest('src/a.ts', sixty, all(sixty))[1].name).toBe(`src/a.ts:1:15 step: ${'b'.repeat(60)} becomes (${'b'.repeat(60)}) + 1`);
+    const lines = 'const a = x <\n  b +\n  c;\n';
+    expect(suggest('src/a.ts', lines, new Set([1])).map((m) => m.name)).toEqual(['src/a.ts:1:13 bound: < becomes <=', 'src/a.ts:2:3 step: b + c becomes (b + c) + 1', 'src/a.ts:2:3 step: b + c becomes (b + c) - 1']);
+    // The step is built from the source as written, never from the name's one line: a line comment inside the right side keeps its
+    // line end, and a text with two spaces keeps both.
+    const commented = 'const a = x <\n  b // c\n  + d;\n';
+    expect(suggest('src/a.ts', commented, new Set([1])).slice(1).map((m) => applied(commented, m))).toEqual([
+      'const a = x <\n  (b // c\n  + d) + 1;\n',
+      'const a = x <\n  (b // c\n  + d) - 1;\n',
+    ]);
+    expect(suggest('src/a.ts', "const a = x < 'a  b'.length;\n", new Set([1]))[1].to).toBe("const a = x < ('a  b'.length) + 1;");
+  });
+
   it('suggests only for a comparison whose operator is on a changed line', () => {
     const text = 'const a = x < 1;\nconst b = y\n  > 2;\nconst c = z < 3;\n';
-    expect(suggest('src/a.ts', text, new Set([2])).map((m) => m.name)).toEqual([]);
-    expect(suggest('src/a.ts', text, new Set([3])).map((m) => m.name)).toEqual(['src/a.ts:3:3 bound: > becomes >=']);
-    expect(suggest('src/a.ts', text, new Set()).length).toBe(0);
+    expect(bounds('src/a.ts', text, new Set([2])).map((m) => m.name)).toEqual([]);
+    expect(bounds('src/a.ts', text, new Set([3])).map((m) => m.name)).toEqual(['src/a.ts:3:3 bound: > becomes >=']);
+    expect(bounds('src/a.ts', text, new Set()).length).toBe(0);
     const atStart = 'const b = y\n> 2;\nconst c = 1;\n';
-    expect(suggest('src/a.ts', atStart, new Set([2])).map((m) => [m.name, m.from, m.to])).toEqual([['src/a.ts:2:1 bound: > becomes >=', '> 2;', '>= 2;']]);
-    expect(suggest('src/a.ts', atStart, new Set([1, 3]))).toEqual([]);
+    expect(bounds('src/a.ts', atStart, new Set([2])).map((m) => [m.name, m.from, m.to])).toEqual([['src/a.ts:2:1 bound: > becomes >=', '> 2;', '>= 2;']]);
+    expect(bounds('src/a.ts', atStart, new Set([1, 3]))).toEqual([]);
   });
 
   it('finds the operator past a comment that holds one, and takes no type bracket or arrow for a bound', () => {
     const text = 'const a = x /* < */ < 1;\nconst f = (v: Array<number>): Map<string, number> => new Map<string, number>();\n';
-    const mutants = suggest('src/a.ts', text, all(text));
+    const mutants = bounds('src/a.ts', text, all(text));
     expect(mutants.map((m) => m.to)).toEqual(['const a = x /* < */ <= 1;']);
-    const to = (line) => suggest('src/a.ts', line, new Set([1, 2])).map((m) => m.to);
+    const to = (line) => bounds('src/a.ts', line, new Set([1, 2])).map((m) => m.to);
     expect(to('const a = x < /* < */ 1;')).toEqual(['const a = x <= /* < */ 1;']);
     expect(to('const a = x /*<*/< 1;')).toEqual(['const a = x /*<*/<= 1;']);
     expect(to('const a = x // <\n  < 1;')).toEqual(['  <= 1;']);
@@ -175,26 +205,26 @@ describe('mutant-suggest (L-010)', () => {
 
   it('widens the text of a mutant until it is in the file once, so the runner can place it', () => {
     const text = ['function one(x) {', '  return x < 1;', '}', 'function two(x) {', '  return x < 1;', '}', ''].join('\n');
-    const mutants = suggest('scripts/a.mjs', text, new Set([5]));
+    const mutants = bounds('scripts/a.mjs', text, new Set([5]));
     expect(mutants).toHaveLength(1);
     expect(mutants[0].from).toBe('function two(x) {\n  return x < 1;\n}');
     expect(applied(text, mutants[0])).toBe(['function one(x) {', '  return x < 1;', '}', 'function two(x) {', '  return x <= 1;', '}', ''].join('\n'));
-    const first = suggest('scripts/a.mjs', text, new Set([2]));
+    const first = bounds('scripts/a.mjs', text, new Set([2]));
     expect(applied(text, first[0])).toBe(['function one(x) {', '  return x <= 1;', '}', 'function two(x) {', '  return x < 1;', '}', ''].join('\n'));
   });
 
   it('places a mutant on the last line of a file with no line end, and on a line that repeats to the end', () => {
-    expect(suggest('src/a.ts', 'const a = x < 1;', new Set([1])).map((m) => [m.from, m.to])).toEqual([['const a = x < 1;', 'const a = x <= 1;']]);
+    expect(bounds('src/a.ts', 'const a = x < 1;', new Set([1])).map((m) => [m.from, m.to])).toEqual([['const a = x < 1;', 'const a = x <= 1;']]);
     const twice = 'f(x < 1);\nf(x < 1);';
-    const mutants = suggest('src/a.ts', twice, new Set([2]));
+    const mutants = bounds('src/a.ts', twice, new Set([2]));
     expect(applied(twice, mutants[0])).toBe('f(x < 1);\nf(x <= 1);');
-    expect(applied(twice, suggest('src/a.ts', twice, new Set([1]))[0])).toBe('f(x <= 1);\nf(x < 1);');
+    expect(applied(twice, bounds('src/a.ts', twice, new Set([1]))[0])).toBe('f(x <= 1);\nf(x < 1);');
   });
 
   it('reads TypeScript and plain modules, each as what it is', () => {
-    expect(suggest('src/a.ts', 'const a: number = x < 1;\n', new Set([1]))).toHaveLength(1);
+    expect(bounds('src/a.ts', 'const a: number = x < 1;\n', new Set([1]))).toHaveLength(1);
     // In a plain module `f < g > (h)` is two comparisons; read as TypeScript it would be a call with a type argument.
-    expect(suggest('scripts/a.mjs', 'const r = f < g > (h);\n', new Set([1]))).toHaveLength(2);
+    expect(bounds('scripts/a.mjs', 'const r = f < g > (h);\n', new Set([1]))).toHaveLength(2);
   });
 
   it('a mutant that leaves the file unparsed breaks its syntax; one that still parses, or of a file that never did, does not (L-103)', () => {
@@ -244,7 +274,7 @@ describe('mutant-suggest (L-010)', () => {
   });
 
   it('finds the operator after a left side that holds its character', () => {
-    expect(suggest('src/a.ts', 'const many = xs.filter((v) => v.ok).length > 2;\n', new Set([1])).map((m) => m.to)).toEqual(['const many = xs.filter((v) => v.ok).length >= 2;']);
+    expect(bounds('src/a.ts', 'const many = xs.filter((v) => v.ok).length > 2;\n', new Set([1])).map((m) => m.to)).toEqual(['const many = xs.filter((v) => v.ok).length >= 2;']);
   });
 
   it('takes an operand of several lines by the line it starts on, and names it on one line', () => {
