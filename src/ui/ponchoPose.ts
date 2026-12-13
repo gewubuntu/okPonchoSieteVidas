@@ -87,7 +87,7 @@ export function glideLook(n: number): PonchoLook {
 /**
  * The pose after a step from `before` to `after`. Priority, the first that applies wins: the victory on the level clear screen; the
  * respawn flip; hurt (a hit that cost his power, not a life); the claw (its wind-up, its swing and the follow-through after it); the spit
- * (a fireball spat this step); eating (a taco or chile that raised his power); in the air (gliding, then the take-off, then by his vertical speed);
+ * (a fireball spat this step); eating (a taco or chile that raised his power); in the air (hanging from a liana, the apex; gliding, then the take-off, then by his vertical speed);
  * landing from a fall; the skid; the run frames; standing (with a blink, and a glance at the taco in Taco or Fuego). Every timed pose keeps counting while one before it shows.
  */
 export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): PonchoPose {
@@ -143,6 +143,8 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
     return show('eat1', { fx, held: held('eat1', food === 'chile' ? 'chileFood' : 'tacoBittenHeld') });
   }
   if (!p.grounded) {
+    // GDD-WLD-19: hanging from a liana he has no frame of his own yet (GDD-ART-02): the apex, whatever a take-off left running.
+    if (p.liana !== undefined) return show('apex');
     if (glide > 0) return show(glideLook(glide));
     if (takeoff > 0) return show('jump0');
     return show(p.vy < PONCHO_ART.riseVy ? 'jump1' : p.vy < PONCHO_ART.apexVy ? 'apex' : p.vy < PONCHO_ART.fastFallVy ? 'fall0' : 'fall1');

@@ -46,6 +46,8 @@ export interface PlayerState {
    * speed in the world. Left out means none.
    */
   carry?: number;
+  /** GDD-WLD-19: the index in Level.lianas of the liana he hangs from. Left out means none. */
+  liana?: number;
 }
 
 /** Abilities unlocked by progression (GDD-PRG-01). Left out means none. */

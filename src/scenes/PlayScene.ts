@@ -59,6 +59,8 @@ import railPng from '../../assets/sprites/sierra/rail.png';
 import bufferPng from '../../assets/sprites/sierra/buffer.png';
 import postPng from '../../assets/sprites/sierra/post.png';
 import vagonetaPng from '../../assets/sprites/sierra/vagoneta.png';
+import lianaVinePng from '../../assets/sprites/selva/liana-vine.png';
+import lianaGripPng from '../../assets/sprites/selva/liana-grip.png';
 import hiloPropPng from '../../assets/sprites/props/hilo.png';
 import veladoraPropPng from '../../assets/sprites/props/veladora.png';
 import ofrendaPropPng from '../../assets/sprites/props/ofrenda.png';
@@ -130,7 +132,7 @@ import rattleOgg from '../../assets/audio/sfx/rattle.ogg';
 import rattleMp3 from '../../assets/audio/sfx/rattle.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
-import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, ROCK } from '../config/tuning';
+import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, LIANA_ART, ROCK } from '../config/tuning';
 import { catorcePlate, catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
@@ -138,6 +140,8 @@ import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
 import { chainCrop, hoistLerp, hoistPose, slingCrop } from '../ui/hoist';
+import { gripAt, hang, releaseLiana, type LianaState } from '../sim/liana';
+import { LIANA_GRIP_DEPTH, LIANA_VINE_DEPTH, lianaPose } from '../ui/lianaPose';
 import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
@@ -268,7 +272,7 @@ export interface PonchoDebug {
   record(): string | null;
   /** GDD-TEC-09: the hash of the run's state now (`stateHash`), to set against a replay of the record. */
   runHash(): string;
-  /** Puts Poncho at (x, y), feet position, at rest and in the air. The camera cuts there (GDD-UI-04). */
+  /** Puts Poncho at (x, y), feet position, at rest and in the air. The camera cuts there (GDD-UI-04). A liana he hangs from settles, as after a hit (GDD-WLD-19). */
   teleport(x: number, y: number): void;
   /**
    * 'playing', 'respawning' while waiting after a lost life (GDD-LIFE-02), 'gameover' on the Siete vidas gastadas screen (GDD-LIFE-05),
@@ -789,6 +793,38 @@ export interface PonchoDebug {
    * `empty` its count of steps (GDD-BOS-04: 150 to 179 is the hoist): `{ phase, m, empty }` on the cart, left out when not given.
    */
   setCart(i: number, phase: 'waiting' | 'rolling' | 'gone', m: number, empty?: number): void;
+  /**
+   * GDD-WLD-19: each liana, in the level's order: its `anchor` and `length`, its state in the run (`phase`, and `k`, `dir`, `s` where the
+   * state has them), `grip` the grip's middle where the simulation has it this step (`gripAt`), and `drawn` the vine and the grip as last
+   * drawn, read back from their images (L-010), not worked out again: the grip image's middle (`getCenter`, its origin applied), the vine
+   * image's rotation in radians (Phaser's, clockwise on screen: negative with the grip right of the anchor), `vineTop` and `vineEnd` the middle
+   * of the vine image's top and bottom edges (`getTopCenter`, `getBottomCenter`: its origin, drawn size and rotation applied; the top is where
+   * it hangs from, the end where its grip is drawn), both images' depths, whether each is visible and each one's drawn size in game px.
+   * Between steps the images are drawn between the two steps' grips (`drawAt`), so `drawn.grip` and `grip` agree only right after a step.
+   * Empty without lianas.
+   */
+  lianas(): { anchor: { x: number; y: number }; length: number; phase: 'free' | 'held' | 'settling'; k?: number; dir?: 1 | -1; s?: number; grip: { x: number; y: number }; drawn: { grip: { x: number; y: number }; rotation: number; vineTop: { x: number; y: number }; vineEnd: { x: number; y: number }; vineDepth: number; gripDepth: number; vineVisible: boolean; gripVisible: boolean; vineSize: { w: number; h: number }; gripSize: { w: number; h: number } } }[];
+  /**
+   * GDD-WLD-19, GDD-TEC-03: which of the liana's two textures (`selva:liana-vine`, `selva:liana-grip`) the game's texture manager holds. It is
+   * shared by every scene of the page and keeps what a scene loaded: both once a level with lianas has loaded in this page, none in a page
+   * that opened only levels without.
+   */
+  lianaTexturesLoaded(): string[];
+  /**
+   * Test hook: Poncho hanging on liana `i` (`hang`), held at step `k` of its swing to the side `dir`, put in the air and facing `dir`, with jump
+   * not held. A different liana he hangs from settles, as after a hit. The next step goes on from there. Like `teleport` only in the drawing:
+   * he is drawn there at once, not slid from where he was; the camera follows him, with no cut. Spoils the record (GDD-TEC-09).
+   */
+  hangOn(i: number, k: number, dir: 1 | -1): void;
+  /**
+   * Test hook: puts the game's own next frames `fraction` of a step (0 to below 1; any other value throws) after the last step
+   * (`FixedStepper.setRemainder`), so they are drawn that far between two steps while the frames last a whole number of steps, as headless
+   * Chromium's 60 Hz frames do, or longer than the 5-step cap. A shift of the frames' clock would not do it: a frame
+   * longer than the 5-step cap adds exactly 5 steps and loses the shift, so on a slow machine every frame stays at the step itself (L-042). It
+   * runs no step and changes nothing in the run, so the record (GDD-TEC-09: the steps and the input each one read) is not spoiled; only the
+   * real time at which the next step comes moves.
+   */
+  setStepRemainder(fraction: number): void;
   /** GDD-MOV-07, GDD-ART-04: whether a wingsuit glide frame (`glide0`..`glide2`) is drawn on Poncho. Read from what was drawn. */
   glideDrawn(): boolean;
   /** GDD-MOV-08: the side the claw marks are drawn on while sliding down a wall (-1 left, 1 right), or 0. Read from what was drawn. */
@@ -954,6 +990,10 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-ART-06: the look of each cart on its last rolling step, which it keeps while stopped or falling (`cartLook`). */
   private cartLast: CartLook[] = [];
   private prevCarts: readonly CartState[] = [];
+  /** GDD-WLD-19: each liana's vine (turned about its anchor) and grip, and the lianas on the step before. */
+  private lianaVineImages: Phaser.GameObjects.TileSprite[] = [];
+  private lianaGripImages: Phaser.GameObjects.Image[] = [];
+  private prevLianas: readonly LianaState[] = [];
   /**
    * GDD-BOS-04: the scoring cart held through the hit-stop (`heldCart`, set by the step it scores on, null again on the next step): its rail and its touch
    * box. The run has it gone by then, so `renderCarts` draws it from here, in its last rolling look, under the impact star.
@@ -1378,6 +1418,11 @@ export class PlayScene extends Phaser.Scene {
       sheet('post', postPng, POST_SIZE);
       sheet('vagoneta', vagonetaPng, CART_SIZE);
     }
+    // GDD-WLD-19, GDD-ART-06: the liana's vine and grip, only in a level with lianas (GDD-TEC-03).
+    if ((this.level.lianas ?? []).length > 0) {
+      this.load.image(textureKey('selva', 'liana-vine'), lianaVinePng);
+      this.load.image(textureKey('selva', 'liana-grip'), lianaGripPng);
+    }
   }
 
   /** GDD-ART-06: a level drawn in the Sierra look dresses its crumbling tiles as the rock ledge; every other keeps the placeholder. */
@@ -1572,6 +1617,13 @@ export class PlayScene extends Phaser.Scene {
     this.cartBackImages = rails.map(() => this.add.image(0, 0, textureKey('sierra', 'vagoneta'), 0).setScale(1 / ART_SCALE).setDepth(2.5).setVisible(false));
     this.cartFrontImages = rails.map(() => this.add.image(0, 0, textureKey('sierra', 'vagoneta'), CART_LOOKS.length).setScale(1 / ART_SCALE).setDepth(3.2).setVisible(false));
     this.cartLast = rails.map(() => 'rolling0');
+    // GDD-WLD-19, GDD-ART-05: each liana's vine, its repeat drawn down its length from the anchor, with no outline (scenery), and its grip, the
+    // 12 x 12 touch box drawn whole, its middle at the grip's middle.
+    const lianas = this.level.lianas ?? [];
+    this.lianaVineImages = lianas.map((def) =>
+      this.add.tileSprite(def.x, def.y, LIANA_ART.vine.w * ART_SCALE, def.length * ART_SCALE, textureKey('selva', 'liana-vine')).setOrigin(0.5, 0).setScale(1 / ART_SCALE).setDepth(LIANA_VINE_DEPTH),
+    );
+    this.lianaGripImages = lianas.map((def) => this.add.image(def.x, def.y + def.length, textureKey('selva', 'liana-grip')).setScale(1 / ART_SCALE).setDepth(LIANA_GRIP_DEPTH));
     // GDD-ART-06: Sierra uses rock ledges; Worlds 0-2 and sandbox use the PR 2 desert crumble sprite.
     this.ledgeImages = this.drawsLedges() ? this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
     this.crumbleImages = this.drawsLedges() ? null : this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, 'props-crumble', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1));
@@ -1964,6 +2016,7 @@ export class PlayScene extends Phaser.Scene {
           this.renderPlatforms(alpha);
           this.renderBlocks(alpha);
           this.renderCarts(alpha);
+          this.renderLianas(alpha);
           this.drawEnemies();
           this.renderBody(alpha);
           this.followBody(alpha);
@@ -1989,6 +2042,7 @@ export class PlayScene extends Phaser.Scene {
           this.market?.draw(this.run);
           this.renderBlocks(1);
           this.renderCarts(1);
+          this.renderLianas(1);
           this.drawEnemies();
           // The bosses and the bar too: read right after a step, they were the last frame's on a slow machine (L-042).
           this.drawBossBar();
@@ -2122,6 +2176,49 @@ export class PlayScene extends Phaser.Scene {
           if (this.run.carts[i] === undefined) return;
           this.devRun({ ...this.run, carts: this.run.carts.map((c, k) => (k === i ? { phase, m, ...(empty !== undefined ? { empty } : {}) } : c)) });
         },
+        lianas: () =>
+          (this.level.lianas ?? []).map((def, i) => {
+            const state = this.run.lianas[i]!;
+            const vine = this.lianaVineImages[i]!;
+            const grip = this.lianaGripImages[i]!;
+            const [middle, top, end] = [grip.getCenter(), vine.getTopCenter(), vine.getBottomCenter()];
+            return {
+              anchor: { x: def.x, y: def.y },
+              length: def.length,
+              ...state,
+              grip: gripAt(def, state),
+              drawn: {
+                grip: { x: middle.x, y: middle.y },
+                rotation: vine.rotation,
+                vineTop: { x: top.x, y: top.y },
+                vineEnd: { x: end.x, y: end.y },
+                vineDepth: vine.depth,
+                gripDepth: grip.depth,
+                vineVisible: vine.visible,
+                gripVisible: grip.visible,
+                vineSize: { w: vine.displayWidth, h: vine.displayHeight },
+                gripSize: { w: grip.displayWidth, h: grip.displayHeight },
+              },
+            };
+          }),
+        lianaTexturesLoaded: () => ['liana-vine', 'liana-grip'].map((name) => textureKey('selva', name)).filter((key) => this.textures.exists(key)),
+        setStepRemainder: (fraction) => this.stepper.setRemainder(fraction),
+        hangOn: (i, k, dir) => {
+          const def = (this.level.lianas ?? [])[i];
+          if (def === undefined) return;
+          const held = { phase: 'held', k, dir } as const;
+          const player = hang({ ...this.run.player, grounded: false, facing: dir }, { move: 0, jumpHeld: false }, def, held, i);
+          // Off another liana he hangs from, it settles, as after a hit (`run.ts`): nobody is left holding it. The one he is hung on is set held
+          // after, so a hang on the liana he already holds needs no exception (L-025). Only a held one is let go: a life lost on the catch step
+          // waits out the respawn with his `liana` set and that liana free (`run.ts` keeps the catch's player and the step before's lianas). No
+          // playtest reaches that state: lab-4l has no hazard near a grip (L-025).
+          const from = this.run.player.liana;
+          const freed = from !== undefined && this.run.lianas[from]?.phase === 'held' ? releaseLiana(this.run.lianas, from) : this.run.lianas;
+          this.devRun({ ...this.run, player, lianas: freed.map((s, n) => (n === i ? held : s)) });
+          // As a teleport: not drawn sliding from where he was. No camera cut: the camera follows him there (GDD-UI-04; L-025).
+          this.prevPlayer = this.run.player;
+          this.prevLianas = this.run.lianas;
+        },
         // L-010, L-025: read back from bodySprite's drawn frame; stepPose returns 'idle' outside 'playing' (hidden wait, gameover), so body.visible needs no guard.
         glideDrawn: () => ponchoLookAt(Number(this.bodySprite.frame.name)).startsWith('glide'),
         clingDrawn: () => (this.clingGfx.visible ? this.clingPainted : 0),
@@ -2205,7 +2302,11 @@ export class PlayScene extends Phaser.Scene {
         loseLife: () => this.setLives(loseLife(this.run.lives)),
         activateOfrenda: (id) => this.setLives(activateOfrenda(this.run.lives, id)),
         teleport: (x, y) => {
-          this.devRun({ ...this.run, player: { ...spawn(x, y), grounded: false } });
+          // GDD-WLD-19: off a liana he hangs from, it settles, as after a hit (`run.ts`). Only a held one: a life lost on the catch step leaves his
+          // `liana` set with that liana free through the respawn wait, which no playtest reaches (lab-4l has no hazard near a grip; L-025).
+          const from = this.run.player.liana;
+          const held = from !== undefined && this.run.lianas[from]?.phase === 'held';
+          this.devRun({ ...this.run, player: { ...spawn(x, y), grounded: false }, lianas: held ? releaseLiana(this.run.lianas, from) : this.run.lianas });
           this.prevPlayer = this.run.player;
           this.cutCamera(); // GDD-UI-04: a dev teleport is a cut
         },
@@ -2508,6 +2609,20 @@ export class PlayScene extends Phaser.Scene {
       this.cartPoses[i] = pose;
       // Turned about its pose's point, on its floor line at its middle, its bottom `pose.bottom` under it in its own frame.
       for (const image of [back, front]) image.setOrigin(0.5, (CART.height - pose.bottom) / CART.height).setRotation(pose.angle).setPosition(pose.x, pose.y);
+    });
+  }
+
+  /**
+   * GDD-WLD-19: each liana drawn between the last two steps, as Poncho is (`lianaPose`): its grip at the blend of the two steps' grips, its
+   * vine, which stays at its anchor, turned toward it. Read from the lianas' states alone, never from `player.liana` (outside 'playing' the two
+   * can disagree), so the respawn wait and the screens draw them as they stand.
+   */
+  private renderLianas(alpha: number): void {
+    (this.level.lianas ?? []).forEach((def, i) => {
+      const now = this.run.lianas[i]!;
+      const pose = lianaPose(def, this.prevLianas[i] ?? now, now, alpha);
+      this.lianaVineImages[i]!.setRotation(pose.rotation);
+      this.lianaGripImages[i]!.setPosition(pose.grip.x, pose.grip.y);
     });
   }
 
@@ -3141,10 +3256,12 @@ export class PlayScene extends Phaser.Scene {
     this.simStep(input);
     this.hold = hitStopSteps(before, this.run);
     // The hit's frame stays on screen: Poncho is not drawn sliding from the step before it to the hit's during the hold, nor the camera (up and down, nor its lead sideways),
-    // nor a cart rolling, falling or coming down on the hoist (GDD-BOS-01, GDD-WLD-15).
+    // nor a cart rolling, falling or coming down on the hoist (GDD-BOS-01, GDD-WLD-15), nor a liana swinging (GDD-WLD-19, GDD-BOS-01). The lianas' line has no
+    // test until a level holds both a boss and a liana: no boss level has lianas.
     if (this.hold > 0) {
       this.prevPlayer = this.run.player;
       this.prevCarts = this.run.carts;
+      this.prevLianas = this.run.lianas;
       this.prevCameraY = this.cameraY.y;
       this.prevCartLead = this.cartLead;
     }
@@ -3185,6 +3302,7 @@ export class PlayScene extends Phaser.Scene {
     // Do not smear the picture across a respawn: only interpolate while playing on both sides of the step.
     this.prevPlayer = before.phase === 'playing' && this.run.phase === 'playing' ? before.player : this.run.player;
     this.prevCarts = before.phase === 'playing' && this.run.phase === 'playing' ? before.carts : this.run.carts;
+    this.prevLianas = before.phase === 'playing' && this.run.phase === 'playing' ? before.lianas : this.run.lianas;
     this.noteCartLooks();
     this.stepCamera(before);
     this.ticks++;
@@ -3451,6 +3569,7 @@ export class PlayScene extends Phaser.Scene {
     this.drawFireballs();
     // The carts first: a Cacomixtle is drawn on the pose its cart was just drawn at (GDD-ENM-04).
     this.renderCarts(alpha);
+    this.renderLianas(alpha);
     this.drawEnemies();
     this.drawDefeats();
     this.drawBoss();
@@ -3654,6 +3773,7 @@ export class PlayScene extends Phaser.Scene {
       this.beginRecord('start', savedHilos, lives);
       this.prevPlayer = this.run.player;
       this.prevCarts = this.run.carts;
+      // No lianas' step before to set (`prevLianas`): no step runs under the title, and the ways to it (`create`, `backToTitle`) leave every liana at rest (L-025).
       this.drawnLives = this.run.lives.lives;
       this.cracks = [];
       this.pulseStart = null;
@@ -3761,7 +3881,7 @@ export class PlayScene extends Phaser.Scene {
     this.beginRecord('resume', savedHilos, undefined, saved);
     this.prevCarts = this.run.carts;
     this.defeats = [];
-    // No effects of La Catorce to clear here, nor a held cart (`catorceHeld`): no step runs under the title, and the ways to it (`create`, `backToTitle`) leave none (L-025).
+    // No effects of La Catorce to clear here, nor a held cart (`catorceHeld`), nor a liana swung on the step before (`prevLianas`; a resumed run's lianas are at rest): no step runs under the title, and the ways to it (`create`, `backToTitle`) leave none (L-025).
     this.rangLeft = [];
     this.drawnLives = this.run.lives.lives;
     this.cracks = [];
@@ -3814,6 +3934,7 @@ export class PlayScene extends Phaser.Scene {
     this.run = startRun(this.level, savedHilos, start.lives);
     this.beginRecord('start', savedHilos, start.lives);
     this.prevCarts = this.run.carts;
+    this.prevLianas = this.run.lianas;
     this.catorceHeld = null;
     this.prevPlayer = this.run.player;
     this.pose = startPose(this.run.player.x);

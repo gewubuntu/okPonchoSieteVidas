@@ -29,6 +29,7 @@ import { LAB_3T_ID, LAB_3T_LEVEL } from './lab3t';
 import { LAB_3M_ID, LAB_3M_LEVEL } from './lab3m';
 import { LAB_3A_ID, LAB_3A_LEVEL } from './lab3a';
 import { LAB_3K_ID, LAB_3K_LEVEL } from './lab3k';
+import { LAB_4L_ID, LAB_4L_LEVEL } from './lab4l';
 import { LAB_4R_ID, LAB_4R_LEVEL } from './lab4r';
 
 export interface LevelEntry {
@@ -92,6 +93,8 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: LAB_3K_ID, world: 3, test: true, level: LAB_3K_LEVEL, place: 'mina' },
   // GDD-ART-06: the ruins lab, a World 4 test level drawn in Las Ruinas' look.
   { id: LAB_4R_ID, world: 4, test: true, level: LAB_4R_LEVEL, place: 'ruinas' },
+  // GDD-WLD-19: the lianas' lab, a World 4 test level in the ruins.
+  { id: LAB_4L_ID, world: 4, test: true, level: LAB_4L_LEVEL, place: 'ruinas' },
 ];
 
 /** GDD-PRG-02: the levels whose progress is saved (the real ones, not the test level), by id, with their hilo counts: what `readSave` needs to read their entries. */
@@ -109,7 +112,7 @@ export const worldLevels = (world: number): readonly LevelEntry[] => LEVELS.filt
 /**
  * GDD-LIFE-05, GDD-PRG-02: the worlds whose lives the save keeps: those of the seven worlds that have a real level (Worlds 1, 2 and 3; a
  * test level, such as the sandbox, the World 2 labs lab-2m and lab-2e, the World 3 labs lab-3c, lab-3t, lab-3m, lab-3a and lab-3k or the
- * World 4 lab lab-4r, adds no world).
+ * World 4 labs lab-4r and lab-4l, adds no world).
  */
 export const SAVED_WORLDS: readonly number[] = [...new Set(LEVELS.filter((e) => e.world >= 1 && !e.test).map((e) => e.world))];
 
