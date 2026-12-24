@@ -231,33 +231,54 @@ test('GDD-CTL-03 speeds: a walk at 24, half at 34 and full at 41 CSS px, none in
   test.skip(!isMobile, 'touch device only');
   await seedSettings(page, STICK);
   await boot(page);
-  const cdp = await page.context().newCDPSession(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const g = await stickGeometry(page);
   const landing = 150; // game px, mid-zone: the centre is where it lands, whatever the layout's box
-  let finger = 1;
-  const speedAt = async (css: number, steers = true) => {
-    await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
-    await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
-    // A new finger each time, so the browser never takes it for the last one moved (slow frames can put a lift and the next
-    // touch in one frame). It lands, is read as the move finger, then slides `css` CSS px from where it landed.
-    await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: finger }]);
-    await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-    await slide(cdp, [{ ...g.at(landing, css), id: finger++ }]);
-    // A finger in the dead zone never moves the stick.
-    if (steers) await page.waitForFunction((sign) => Math.sign(window.__PONCHO__!.touch().stick) === sign, Math.sign(css));
-    // His top speed the way the stick points, over the next 18 steps: a late poll could otherwise run him on into the spikes at x 320 and read their knockback.
-    const vx = await topSpeed(page, steers ? Math.sign(css) : 0);
-    await fingers(cdp, 'touchEnd', []);
-    // The lift has been read before the next finger goes down.
-    await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0 && window.__PONCHO__!.state().vx === 0);
-    return vx;
-  };
-  expect(await speedAt(24)).toBeCloseTo(32.1, 0); // a walk: 0.267578 of 120 px/s
-  expect(await speedAt(34)).toBeCloseTo(60, 0); // 0.49965 of full speed
-  expect(await speedAt(TOUCH_STICK.fullCss)).toBeCloseTo(120, 0);
-  expect(await speedAt(13, false)).toBeCloseTo(0, 3); // inside the dead zone of 14
-  expect(await speedAt(-41)).toBeCloseTo(-120, 0);
+  // A walk, half speed, full speed, a slide inside the dead zone and full speed to the left, in CSS px from the landing.
+  const slides = [24, 34, TOUCH_STICK.fullCss, 13, -41];
+  // All of them in one page loop with the page's own pointer events, so no speed pays a round trip however slow the frames are (L-073).
+  const tops = await page.evaluate(
+    async ({ down, moves, deadCss }) => {
+      const d = window.__PONCHO__!;
+      const canvas = document.querySelector('canvas')!;
+      const out: number[] = [];
+      for (const [i, move] of moves.entries()) {
+        const send = (type: string, p: { x: number; y: number }) =>
+          canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 9 + i, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y }));
+        const teleported = d.ticks();
+        d.teleport(280, 224);
+        while (d.ticks() === teleported || !d.state().grounded) await new Promise((r) => requestAnimationFrame(r));
+        send('pointerdown', down);
+        await new Promise((r) => requestAnimationFrame(r)); // the game reads the landing before the slide
+        send('pointermove', move.to);
+        // A finger in the dead zone never moves the stick.
+        const sign = Math.abs(move.css) < deadCss ? 0 : Math.sign(move.css);
+        while (Math.sign(d.touch().stick) !== sign) await new Promise((r) => requestAnimationFrame(r));
+        // His top speed the way the stick points (the largest either way with no push), over the next 18 steps: a longer run could take him
+        // into the spikes at x 320 and read their knockback.
+        const end = d.ticks() + 18;
+        let top = 0;
+        while (d.ticks() < end) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const v = d.state().vx;
+          if (sign === 0 ? Math.abs(v) > Math.abs(top) : sign * v > sign * top) top = v;
+        }
+        out.push(top);
+        send('pointerup', move.to);
+        // The lift has been read before the next finger goes down.
+        while (d.touch().stick !== 0 || d.state().vx !== 0) await new Promise((r) => requestAnimationFrame(r));
+      }
+      return out;
+    },
+    { down: g.at(landing), moves: slides.map((css) => ({ css, to: g.at(landing, css) })), deadCss: TOUCH_STICK.deadCss },
+  );
+  expect(tops).toEqual([
+    expect.closeTo(32.1, 0), // a walk: 0.267578 of 120 px/s
+    expect.closeTo(60, 0), // 0.49965 of full speed
+    expect.closeTo(120, 0),
+    expect.closeTo(0, 3), // inside the dead zone of 14
+    expect.closeTo(-120, 0),
+  ]);
 });
 
 test('GDD-CTL-03 the slide stick appears under the thumb, a landing does not move him, and he steers from it', async ({ page, isMobile }) => {
@@ -271,7 +292,7 @@ test('GDD-CTL-03 the slide stick appears under the thumb, a landing does not mov
   const g = await stickGeometry(page);
   const landing = 150; // game px on the stick's row
   // At rest the ring is at the laid-out box's centre. The drawn box is the whole drawing but for its casing: 2 * (41 + 6 + 7 / 2) = 101 CSS px
-  // across, to the chevrons' tips, and the ring's 28 down (`stickDrawing`).
+  // across, to the chevrons' tips, and the ring's 28 down (`TOUCH_STICK`: `fullCss`, `chevronIdle`, `ringD`).
   expect(await stickAt(page, { x: g.rest.x, y: g.rest.y, stick: 0 })).toMatchObject({ w: expect.closeTo(101 / g.k, 1), h: expect.closeTo(28 / g.k, 1) });
 
   await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: 1 }]);
@@ -436,7 +457,7 @@ test('GDD-CTL-03 mirrored, the reach outward is measured from the glass, not the
 
 test('GDD-CTL-03 a held stick keeps its centre, its height and its push on the glass when the picture is resized', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  // 844 x 360: k 4/3, canvas.left 102. 844 x 390: k 13/9, canvas.left 75.33. A game px point is not on the same place of the glass in the two.
+  // 844 x 360: k 4/3, canvas.left 102. 844 x 390: k 13/9, canvas.left 75. A game px point is not on the same place of the glass in the two.
   await page.setViewportSize({ width: 844, height: 360 });
   await seedSettings(page, STICK);
   await boot(page);
@@ -595,9 +616,9 @@ test('GDD-CTL-03 the held stick moves to its new row when the screen is resized'
   const after = await stickGeometry(page);
   expect(after.k).toBeCloseTo(before.k, 9);
   expect(after.rest.y).toBeGreaterThan(before.rest.y + 10); // the new rest row is another one: the picture is lower, on a bar above and below
-  // The finger is still down, where it landed in the picture's px: the ring is 97 CSS px above the new screen bottom, 600 - 97 = 503 on the page.
+  // The finger is still down, where it landed on the glass: the ring is 97 CSS px above the new screen bottom, 600 - 97 = 503 on the page.
   const drawn = await stickAt(page, { x: landing, y: (after.view.height - TOUCH_STICK.heldAbove.max - after.box.y) / after.k });
-  expect(drawn.y).toBeCloseTo((503 - after.box.y) / after.k, 3);
+  expect(drawn.y).toBeCloseTo((503 - after.box.y) / after.k, 5);
   await fingers(cdp, 'touchEnd', []);
 });
 
@@ -774,7 +795,7 @@ test('GDD-CTL-03 a landing close to the glass edge draws with no error in the co
   expect(errors).toEqual([]);
 });
 
-/** What `recordDemo` keeps of a frame: the frame's own time, the demonstration's step, what Poncho does and where the ring is. */
+/** What the recorder of the next test keeps of a frame: the frame's own time, the demonstration's step, what Poncho does and where the ring is. */
 type DemoFrame = { ts: number; demo: number | null; stick: number; vx: number; x: number; ring: { x: number; y: number } };
 /** Whether a ring is at (`x`, `y`) in game px, each within 0.5. */
 const ringIs = (ring: { x: number; y: number }, x: number, y: number) => Math.abs(ring.x - x) < 0.5 && Math.abs(ring.y - y) < 0.5;
@@ -846,48 +867,56 @@ test('GDD-CTL-03 the demonstration plays under a finger that only rests, and its
   await seedSettings(page, { movement: 'stick' });
   await start(page, isMobile, '/?level=sandbox');
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  const cdp = await page.context().newCDPSession(page);
   const g = await stickGeometry(page);
   const landing = 150;
-  await fingers(cdp, 'touchStart', [{ ...g.at(landing), id: 1 }]);
-  const resting = (from: number, to: number) =>
-    page
-      .waitForFunction(
-        ([a, b]) => {
-          const t = window.__PONCHO__!.touch();
-          return t.claims.join() === 'move' && t.demo !== null && t.demo >= a && t.demo <= b ? { ring: t.ring!.x, stick: t.stick } : null;
-        },
-        [from, to] as const,
-      )
-      .then((h) => h.jsonValue());
-  for (const [from, to] of [[0, 213], [20, 110]] as const) {
-    const seen = (await resting(from, to))!;
-    expect(Math.abs(seen.ring - landing)).toBeLessThan(0.5);
-    expect(seen.stick).toBe(0);
+  // The landing, the push, the return and the lift in one page loop with the page's own pointer events, so the push is seen on one frame alone
+  // and teaches nothing, however slow the frames are: a learned stick would have no demonstration, whatever the finger does (L-042).
+  const seen = await page.evaluate(
+    async ({ down, out }) => {
+      const d = window.__PONCHO__!;
+      const canvas = document.querySelector('canvas')!;
+      const send = (type: string, p: { x: number; y: number }) =>
+        canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y }));
+      const next = async () => {
+        await new Promise((r) => requestAnimationFrame(r));
+        const t = d.touch();
+        return { demo: t.demo, stick: t.stick, claims: t.claims.join(), ring: t.ring!.x };
+      };
+      // The first frame that `is`, or the 600th read (the assertions then fail).
+      const until = async (is: (f: Awaited<ReturnType<typeof next>>) => boolean) => {
+        let f = await next();
+        for (let i = 1; !is(f) && i < 600; i++) f = await next();
+        return f;
+      };
+      send('pointerdown', down);
+      const resting = [await until((f) => f.demo !== null), await until((f) => f.demo !== null && f.demo >= 20 && f.demo <= 110)] as const;
+      send('pointermove', out);
+      const push = await until((f) => f.stick !== 0);
+      send('pointermove', down);
+      const after: Awaited<ReturnType<typeof next>>[] = [];
+      for (let i = 0; i < 10; i++) after.push(await next());
+      send('pointerup', down);
+      const lifted = await until((f) => f.demo !== null);
+      return { resting, push, after, lifted };
+    },
+    { down: g.at(landing), out: g.at(landing, 24) },
+  );
+  // It rests: the demonstration plays, under the finger, and goes on.
+  for (const f of seen.resting) {
+    expect(f.claims).toBe('move');
+    expect(Math.abs(f.ring - landing)).toBeLessThan(0.5);
+    expect(f.stick).toBe(0);
+    expect(f.demo).not.toBeNull();
   }
+  expect(seen.resting[1].demo).toBeGreaterThanOrEqual(20);
+  expect(seen.resting[1].demo).toBeLessThanOrEqual(110);
   // It slides 24: a walk, and the demonstration ends.
-  const pushed = page.waitForFunction(() => {
-    const t = window.__PONCHO__!.touch();
-    return t.stick !== 0 ? { stick: t.stick, demo: t.demo } : null;
-  });
-  await slide(cdp, [{ ...g.at(landing, 24), id: 1 }]);
-  const push = (await (await pushed).jsonValue())!;
-  expect(Math.abs(push.stick - 0.267578)).toBeLessThan(0.005);
-  expect(push.demo).toBeNull();
+  expect(Math.abs(seen.push.stick - 0.267578)).toBeLessThan(0.005);
+  expect(seen.push.demo).toBeNull();
   // Back to its landing: no push, and no demonstration while the finger is down.
-  await slide(cdp, [{ ...g.at(landing), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0);
-  const after = await page.evaluate(async () => {
-    const out: { demo: number | null; claims: string }[] = [];
-    for (let i = 0; i < 10; i++) {
-      await new Promise((r) => requestAnimationFrame(r));
-      const t = window.__PONCHO__!.touch();
-      out.push({ demo: t.demo, claims: t.claims.join() });
-    }
-    return out;
-  });
-  expect(after).toEqual(Array.from({ length: 10 }, () => ({ demo: null, claims: 'move' })));
-  await fingers(cdp, 'touchEnd', []);
+  expect(seen.after.map((f) => ({ demo: f.demo, stick: f.stick, claims: f.claims }))).toEqual(Array.from({ length: 10 }, () => ({ demo: null, stick: 0, claims: 'move' })));
+  // Lifted, it starts again: the push has not taught the stick.
+  expect(seen.lifted.demo).toBe(0);
 });
 
 test('GDD-CTL-03 after a push and a lift the demonstration plays again from its start', async ({ page, isMobile }) => {

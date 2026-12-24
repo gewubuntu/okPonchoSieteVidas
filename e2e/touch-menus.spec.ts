@@ -496,7 +496,7 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   await touch(cdp, 'touchEnd');
 });
 
-/** The stick's demonstration, its ring, what is pressed and the push, read on one frame once the chosen row is `row` and the step is from `from` to `to` (L-033). */
+/** The ring, the buttons drawn, the claims, what is pressed and the push, read on one frame on which the chosen row is `row`, the demonstration plays and its step is from `from` to `to` (L-033). */
 const demoOnRow = async (page: Page, row: SettingsRow, from = 0, to = 213) =>
   (await (
     await page.waitForFunction(
@@ -508,7 +508,7 @@ const demoOnRow = async (page: Page, row: SettingsRow, from = 0, to = 213) =>
       [row, from, to] as const,
     )
   ).jsonValue())!;
-/** Whether the ring is at (`x`, `y`) in game px, each within 0.5. */
+/** Expects the ring at (`x`, `y`) in game px, each within 0.5. */
 const ringAt = (ring: { x: number; y: number }, x: number, y: number) => {
   expect(Math.abs(ring.x - x)).toBeLessThan(0.5);
   expect(Math.abs(ring.y - y)).toBeLessThan(0.5);
