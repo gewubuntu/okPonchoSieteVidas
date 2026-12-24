@@ -98,9 +98,24 @@ export const TIPS_0_1: readonly Tip[] = [
     from: 0,
     to: 5,
     text: {
-      en: { keyboard: 'Arrows or A/D to run', touch: 'Hold left or right to run', pad: 'Stick or D-pad to run' },
-      es: { keyboard: 'Flechas o A/D para correr', touch: 'Mantén izquierda o derecha para correr', pad: 'Stick o cruceta para correr' },
-      de: { keyboard: 'Pfeiltasten oder A/D zum Laufen', touch: 'Links oder rechts halten zum Laufen', pad: 'Stick oder Steuerkreuz zum Laufen' },
+      en: {
+        keyboard: 'Arrows or A/D to run',
+        touch: 'Hold left or right to run',
+        pad: 'Stick or D-pad to run',
+        touchStick: 'Slide left or right to run',
+      },
+      es: {
+        keyboard: 'Flechas o A/D para correr',
+        touch: 'Mantén izquierda o derecha para correr',
+        pad: 'Stick o cruceta para correr',
+        touchStick: 'Desliza a izquierda o derecha para correr',
+      },
+      de: {
+        keyboard: 'Pfeiltasten oder A/D zum Laufen',
+        touch: 'Links oder rechts halten zum Laufen',
+        pad: 'Stick oder Steuerkreuz zum Laufen',
+        touchStick: 'Links oder rechts ziehen zum Laufen',
+      },
     },
     highlight: null,
     button: 'move',

@@ -74,7 +74,7 @@ async function geometry(page: Page) {
   return { box, k, b, css, centre };
 }
 /** Real touch events through the browser. `touchStart` lists every finger down after the event. CSS px. */
-const touch = (cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[] = []) =>
+const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[] = []) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : points });
 /** How bright a pixel is: its three channels added. */
 const sum = (c: { r: number; g: number; b: number }) => c.r + c.g + c.b;
@@ -102,6 +102,9 @@ type Seen = {
   pressedOutline: number;
   stick: number;
   styleAlphas: number[];
+  /** The middle of the slide stick's ring as drawn (game px), null with no stick drawn, and the step of its demonstration's cycle, null while it does not play. */
+  ring: { x: number; y: number } | null;
+  demo: number | null;
 };
 declare global {
   interface Window {
@@ -120,7 +123,7 @@ const watch = (page: Page, n: number) =>
         const out: Seen[] = [];
         const tick = () => {
           const t = d.touch();
-          out.push({ paused: d.playerPause().paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas] });
+          out.push({ paused: d.playerPause().paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas], ring: t.ring, demo: t.demo });
           if (out.length < count) requestAnimationFrame(tick);
           else done(out);
         };
@@ -141,7 +144,7 @@ const recordUntilPaused = (page: Page) =>
     const tick = () => {
       const t = d.touch();
       const paused = d.playerPause().paused;
-      out.push({ paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas] });
+      out.push({ paused, drawn: [...t.drawn], pressed: [...t.pressed], claims: [...t.claims], highlighted: t.highlighted, highlightAlpha: t.highlightAlpha, pressedOutline: t.alphas.pressedOutline, stick: t.stick, styleAlphas: [...t.styleAlphas], ring: t.ring, demo: t.demo });
       if (paused) after++;
       if (after < 4 && out.length < 900) requestAnimationFrame(tick);
     };
@@ -434,31 +437,42 @@ test('GDD-CTL-03 in the menus: the pause button is drawn pressed while the finge
 
 test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a finger", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
+  await seedSettings(page, { movement: 'stick', stickTaught: true }); // the Movement row at Stick, saved (GDD-UI-02), and learned (GDD-CTL-03)
   await started(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
   const cdp = await page.context().newCDPSession(page);
-  const { box, centre } = await geometry(page);
-  expect(box.x).toBeGreaterThan(0); // there is a bar left of the picture
-  // On the bar left of the picture, level with the track and left of its end (the track starts 20 CSS px in): the move zone, far left of the
-  // track's centre (full speed left), off every row and arrow.
-  const at = { x: 10, y: centre('stick').y };
+  const { box, k, b, css } = await geometry(page);
+  expect(box.x).toBeGreaterThan(10); // there is a bar left of the picture
+  // On the bar left of the picture, 10 CSS px from the page's edge, level with the stick's box: the move zone, off every row and arrow. The finger
+  // slides 34 CSS px inward, where the reach is whole, so the stick reads 0.49965 (GDD-CTL-03 "Slide stick"), the preview or not. The row is Layout:
+  // on Movement the demonstration plays.
+  const track = b('stick');
+  const rest = { x: track.x + track.w / 2, y: track.y + track.h / 2 };
+  const landing = (10 - box.x) / k;
+  const at = css(landing, rest.y);
   await openFromPause(page);
-  await chooseRow(page, 'movement');
+  await chooseRow(page, 'layout');
   const idle = await (
     await page.waitForFunction(() => {
       const t = window.__PONCHO__!.touch();
-      return window.__PONCHO__!.settingsDrawn().chosen === 'movement' && t.drawn.includes('stick') && t.claims.length === 0 && [...t.styleAlphas];
+      return window.__PONCHO__!.settingsDrawn().chosen === 'layout' && t.drawn.includes('stick') && t.claims.length === 0 && [...t.styleAlphas];
     })
   ).jsonValue();
   await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().stick !== 0);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  await touch(cdp, 'touchMove', [{ x: at.x + 34, y: at.y, id: 1 }]);
+  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.touch().stick - 0.49965) < 0.005);
   const seen = await watch(page, 10);
   for (const s of seen) {
-    expect(s).toMatchObject({ paused: true, claims: ['move'], stick: -1, pressed: [] });
+    expect(s).toMatchObject({ paused: true, claims: ['move'], pressed: [], demo: null });
+    expect(s.stick).toBeCloseTo(0.49965, 3);
     expect(s.styleAlphas).toEqual(idle);
+    // Idle, at rest: the ring is at the laid-out box's centre, not held under the finger.
+    expect(Math.abs(s.ring!.x - rest.x)).toBeLessThan(0.5);
+    expect(Math.abs(s.ring!.y - rest.y)).toBeLessThan(0.5);
   }
-  // Control: in play the same place held lights the thumb. Back, the resume (the finger is held back), a lift and the finger down again.
+  // Control: in play the same landing holds the stick under the finger, at the landing (nothing keeps it off the page's edge: its centre is where
+  // the finger went down, left of the picture), and lights it. Back, the resume (the finger is held back), a lift and the finger down again.
   await press(page, 'Escape');
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown);
   await press(page, 'Escape');
@@ -467,10 +481,141 @@ test("GDD-CTL-03 in the menus: the slide stick's preview is drawn idle under a f
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 0 && window.__PONCHO__!.touch().stick === 0);
   await steps(page, 2);
   await touch(cdp, 'touchStart', [{ ...at, id: 2 }]);
-  const live = await (await page.waitForFunction(() => window.__PONCHO__!.touch().stick === -1 && [...window.__PONCHO__!.touch().styleAlphas])).jsonValue();
-  expect(live).not.toEqual(idle);
+  const live = (await (
+    await page.waitForFunction(
+      (w) => {
+        const t = window.__PONCHO__!.touch();
+        const ring = t.ring!;
+        return t.claims.join() === 'move' && Math.abs(ring.x - w.x) < 0.5 && Math.abs(ring.y - w.y) < 0.5 ? { styleAlphas: [...t.styleAlphas], x: ring.x } : null;
+      },
+      { x: landing, y: rest.y }, // the landing's height is the box's: inside the held stick's range, so unclamped
+    )
+  ).jsonValue())!;
+  expect(live.x).toBeLessThan(-0.5); // on the bar, left of the picture
+  expect(live.styleAlphas).not.toEqual(idle);
   await touch(cdp, 'touchEnd');
 });
+
+/** The ring, the buttons drawn, the claims, what is pressed and the push, read on one frame on which the chosen row is `row`, the demonstration plays and its step is from `from` to `to` (L-033). */
+const demoOnRow = async (page: Page, row: SettingsRow, from = 0, to = 213) =>
+  (await (
+    await page.waitForFunction(
+      ([r, a, b]) => {
+        const d = window.__PONCHO__!;
+        const t = d.touch();
+        return d.settingsDrawn().chosen === r && t.demo !== null && t.demo >= a && t.demo <= b ? { ring: t.ring!, drawn: [...t.drawn], claims: [...t.claims], pressed: [...t.pressed], stick: t.stick } : null;
+      },
+      [row, from, to] as const,
+    )
+  ).jsonValue())!;
+/** Expects the ring at (`x`, `y`) in game px, each within 0.5. */
+const ringAt = (ring: { x: number; y: number }, x: number, y: number) => {
+  expect(Math.abs(ring.x - x)).toBeLessThan(0.5);
+  expect(Math.abs(ring.y - y)).toBeLessThan(0.5);
+};
+/** Records on every frame from here on the move control's mode, the demonstration's step and the buttons drawn (L-073). */
+const recordModes = (page: Page) =>
+  page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const out: { mode: string; demo: number | null; drawn: string[] }[] = [];
+    window.__modeFrames = out;
+    const tick = () => {
+      const t = d.touch();
+      out.push({ mode: t.mode, demo: t.demo, drawn: [...t.drawn] });
+      if (out.length < 900) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+test("GDD-CTL-03 in the menus: the Movement row plays the slide stick's demonstration, learned or not", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick', stickTaught: true });
+  await started(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  const { k, b } = await geometry(page);
+  const track = b('stick');
+  const rest = { x: track.x + track.w / 2, y: track.y + track.h / 2 };
+  await openFromPause(page);
+  await chooseRow(page, 'layout');
+  const layout = await (
+    await page.waitForFunction(() => {
+      const d = window.__PONCHO__!;
+      const t = d.touch();
+      return d.settingsDrawn().chosen === 'layout' && t.drawn.includes('stick') ? { ring: t.ring!, demo: t.demo } : null;
+    })
+  ).jsonValue();
+  expect(layout!.demo).toBeNull();
+  ringAt(layout!.ring, rest.x, rest.y);
+  await chooseRow(page, 'movement');
+  // Both slides, 24 CSS px nearer the screen's edge than the stick's place, on its row, and Poncho's input is not touched.
+  for (const [from, to] of [[72, 113], [160, 201]] as const) {
+    const seen = await demoOnRow(page, 'movement', from, to);
+    ringAt(seen.ring, rest.x - 24 / k, rest.y);
+    expect(seen.pressed).toEqual([]);
+    expect(seen.stick).toBe(0);
+  }
+  // Left, to Buttons: gone from the first frame with the buttons.
+  await recordModes(page);
+  await press(page, 'ArrowLeft');
+  await page.waitForFunction(() => window.__modeFrames!.some((f) => f.mode === 'buttons'));
+  const buttons = (await api(page, () => window.__modeFrames!)).find((f) => f.mode === 'buttons')!;
+  expect(buttons.demo).toBeNull();
+  expect(buttons.drawn).toEqual(expect.arrayContaining(['left', 'right']));
+  await press(page, 'ArrowRight');
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick' && window.__PONCHO__!.touch().demo !== null);
+  await chooseRow(page, 'shake');
+  const shake = await (await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'shake' && { demo: window.__PONCHO__!.touch().demo })).jsonValue();
+  expect(shake && shake.demo).toBeNull();
+});
+
+test("GDD-CTL-03 in the menus: a finger kept down through the pause does not stop the Movement row's demonstration", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick', stickTaught: true });
+  await started(page);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
+  const cdp = await page.context().newCDPSession(page);
+  const { k, b, css } = await geometry(page);
+  const track = b('stick');
+  const rest = { x: track.x + track.w / 2, y: track.y + track.h / 2 };
+  const at = css(150, rest.y);
+  await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
+  await touch(cdp, 'touchMove', [{ x: at.x + 41, y: at.y, id: 1 }]);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 1);
+  await openFromPause(page);
+  await chooseRow(page, 'movement');
+  const seen = await demoOnRow(page, 'movement');
+  expect(seen.claims).toEqual(['move']);
+  ringAt(seen.ring, rest.x - 24 / k, rest.y); // at its place, not under the finger
+  await touch(cdp, 'touchEnd');
+});
+
+test("GDD-CTL-03 in the menus: the title's Movement row plays the demonstration too", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, { movement: 'stick', stickTaught: true });
+  await openGame(page);
+  expect((await api(page, () => window.__PONCHO__!.touch())).demo).toBeNull();
+  const row = (await api(page, () => window.__PONCHO__!.titleMenu())).find((x) => x.item === 'settings')!;
+  const { css } = await geometry(page);
+  await tapAtCss(page, css(row.x + row.w / 2, row.y + row.h / 2));
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.settingsDrawn().chosen === 'master');
+  await chooseRow(page, 'movement');
+  const seen = await demoOnRow(page, 'movement');
+  expect(sorted(seen.drawn)).toEqual(['claw', 'jump', 'stick']);
+  const { k, b } = await geometry(page);
+  const track = b('stick');
+  ringAt(seen.ring, track.x + track.w / 2 - 24 / k, track.y + track.h / 2);
+  expect(await ticks(page)).toBe(0);
+  await press(page, 'ArrowUp');
+  const layout = await (await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'layout' && { demo: window.__PONCHO__!.touch().demo })).jsonValue();
+  expect(layout && layout.demo).toBeNull();
+});
+
+declare global {
+  interface Window {
+    __modeFrames?: { mode: string; demo: number | null; drawn: string[] }[];
+  }
+}
 
 test('GDD-CTL-03 in the menus: quitting to the title from the results menu hides the pause button too', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');

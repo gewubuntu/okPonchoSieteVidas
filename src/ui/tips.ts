@@ -1,7 +1,7 @@
 // GDD-UI-05: tutorial tips, texts and highlights that pop up while Poncho is in a stretch of the level. Pure logic, no Phaser.
 import { TILE, TIPS } from '../config/tuning';
 import type { Level, RunState } from '../sim/run';
-import type { Language } from '../sim/settings';
+import type { Language, TouchMovement } from '../sim/settings';
 import { veladoraUsed } from '../sim/veladora';
 
 /** The device used last, which decides the words (GDD-UI-05). */
@@ -20,7 +20,9 @@ export interface Tip {
   readonly from: number;
   readonly to: number;
   /** The words in each language, by the device used last (GDD-UI-05, GDD-UI-02). */
-  readonly text: Readonly<Record<Language, { readonly keyboard: string; readonly touch: string; readonly pad: string }>>;
+  readonly text: Readonly<
+    Record<Language, { readonly keyboard: string; readonly touch: string; readonly pad: string; readonly touchStick?: string }>
+  >;
   /** The thing it teaches, outlined; null for none. */
   readonly highlight: TileRect | null;
   /** The touch button outlined with it. */
@@ -73,7 +75,14 @@ export function tipsDone(done: readonly boolean[], tips: readonly Tip[], before:
   });
 }
 
-export const tipText = (tip: Tip, device: Device, language: Language): string => tip.text[language][device];
+/**
+ * The words for the device used last; on touch with the Movement row at Stick, `touchStick` where a tip has it (GDD-UI-05, GDD-CTL-03), else
+ * `touch` serves both.
+ */
+export function tipText(tip: Tip, device: Device, language: Language, movement: TouchMovement): string {
+  const t = tip.text[language];
+  return device === 'touch' && movement === 'stick' && t.touchStick !== undefined ? t.touchStick : t[device];
+}
 
 /** 0 to 1 and back to 0 every `TIPS.pulseSteps` steps, smoothly. */
 export const pulse = (steps: number): number => (1 - Math.cos((2 * Math.PI * steps) / TIPS.pulseSteps)) / 2;

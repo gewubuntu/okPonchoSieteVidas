@@ -5,6 +5,7 @@ import { hypot } from '../sim/detmath';
 import type { PlayerInput } from '../sim/movement';
 import type { TouchLayout, TouchMovement } from '../sim/settings';
 import type { Box } from './safeArea';
+import { stickHeldY } from './slideStick';
 
 export type TouchButtonId = 'left' | 'right' | 'jump' | 'claw' | 'fuego' | 'stick' | 'pause';
 
@@ -37,13 +38,16 @@ export interface TouchScreen {
   readonly top: number;
   readonly bottom: number;
   readonly screenBottom: number;
+  /** The viewport's left and right edges (the glass) in the same game px: `left` and `right` lie inside them by the side insets. On a wide phone `screenLeft` is below 0 and `screenRight` above 480 (the bars). */
+  readonly screenLeft: number;
+  readonly screenRight: number;
 }
 
 /**
- * GDD-CTL-03: the `TouchScreen` of a safe area and a canvas, and the viewport's bottom edge, all in viewport CSS px. Not rounded: the buttons
- * keep their size on the page.
+ * GDD-CTL-03: the `TouchScreen` of a safe area and a canvas, and the viewport's right and bottom edges (its left edge is 0), all in viewport CSS
+ * px. Not rounded: the buttons keep their size on the page.
  */
-export function touchScreen(safe: Box, canvas: Box & { width: number }, viewportBottom: number): TouchScreen {
+export function touchScreen(safe: Box, canvas: Box & { width: number }, viewport: { right: number; bottom: number }): TouchScreen {
   const k = canvas.width / BASE_WIDTH;
   return {
     k,
@@ -51,12 +55,14 @@ export function touchScreen(safe: Box, canvas: Box & { width: number }, viewport
     right: (safe.right - canvas.left) / k,
     top: (safe.top - canvas.top) / k,
     bottom: (safe.bottom - canvas.top) / k,
-    screenBottom: (viewportBottom - canvas.top) / k,
+    screenBottom: (viewport.bottom - canvas.top) / k,
+    screenLeft: (0 - canvas.left) / k,
+    screenRight: (viewport.right - canvas.left) / k,
   };
 }
 
 /** Whether two screens are the same on every number. */
-export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b.k && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom && a.screenBottom === b.screenBottom;
+export const sameScreen = (a: TouchScreen, b: TouchScreen): boolean => a.k === b.k && a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom && a.screenBottom === b.screenBottom && a.screenLeft === b.screenLeft && a.screenRight === b.screenRight;
 
 /**
  * GDD-CTL-03 "The second step": round buttons anchored to the safe area's side edges, so on a wide phone they sit on the black bars beside the
@@ -106,7 +112,7 @@ export function layoutTouchButtons(screen: TouchScreen, mode: TouchMode = 'butto
  * stick is as tall as Left and Right on their line; mirroring moves buttons across only): the sweep test `buttonBand` checks it.
  */
 export function buttonBand(): { top: number; bottom: number } {
-  const screen: TouchScreen = { k: TOUCH_ROUND.ruleTall / BASE_HEIGHT, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT };
+  const screen: TouchScreen = { k: TOUCH_ROUND.ruleTall / BASE_HEIGHT, left: 0, right: BASE_WIDTH, top: 0, bottom: BASE_HEIGHT, screenBottom: BASE_HEIGHT, screenLeft: 0, screenRight: BASE_WIDTH };
   const buttons = layoutTouchButtons(screen, 'buttons', true);
   const pause = buttons.find((b) => b.id === 'pause')!;
   return { top: pause.y + pause.h, bottom: Math.min(...buttons.filter((b) => b.id !== 'pause').map((b) => b.y)) };
@@ -146,11 +152,17 @@ export function touchInput(pressed: ReadonlySet<TouchButtonId>, stick = 0): Play
 /** GDD-CTL-03 "Touch zones": what a finger presses, settled where it goes down. The move control is the Left and Right buttons or the stick. */
 export type FingerClaim = 'move' | 'jump' | 'claw' | 'fuego' | 'pause' | 'none';
 
-/** A finger with what it claimed where it went down, and where it is now (game px from the picture's top-left corner). */
+/**
+ * A finger with what it claimed where it went down and where it is now (game px from the picture's top-left corner), `anchorX` where the slide
+ * stick's centre is for it, `downY` the height it went down at and `push` the slide stick's push for it (`stickPush`).
+ */
 export interface ClaimedFinger {
   readonly claim: FingerClaim;
   readonly x: number;
   readonly y: number;
+  readonly anchorX: number;
+  readonly downY: number;
+  readonly push: number;
 }
 
 const isMove = (id: TouchButtonId) => id === 'left' || id === 'right' || id === 'stick';
@@ -193,11 +205,12 @@ export function claimFinger(buttons: readonly TouchButton[], at: { x: number; y:
 /**
  * GDD-CTL-03 "Touch zones": what the fingers press, oldest first, each by its claim, never by where it is now except on the move control.
  * With the arrow buttons a move finger presses Left left of the line midway between the two boxes and Right on it or right of it, by where
- * it is now; with the slide stick the first move finger steers by how far left or right of the track's centre it is: nothing inside the
- * dead zone, then speed grows to full at the track's edge and stays full past it (analog speed, GDD-MOV-01). A claimed button that is not
- * in the layout (Fuego once gone) presses nothing.
+ * it is now; with the slide stick the first move finger steers, by its push, which `Fingers.move` keeps with the follow (analog speed,
+ * GDD-MOV-01): `TouchControls.read` hands over the one that does (`stickFinger`). `held` is where the stick is drawn while a finger steers it
+ * (its centre, and the height it landed at kept in the drawing's range, `stickHeldY`), null with no move finger or no stick. A claimed button
+ * that is not in the layout (Fuego once gone) presses nothing.
  */
-export function touchState(buttons: readonly TouchButton[], fingers: readonly ClaimedFinger[]): { pressed: Set<TouchButtonId>; stick: number } {
+export function touchState(buttons: readonly TouchButton[], fingers: readonly ClaimedFinger[], screen: TouchScreen): { pressed: Set<TouchButtonId>; stick: number; held: { x: number; y: number } | null } {
   const pressed = new Set<TouchButtonId>();
   const left = buttons.find((b) => b.id === 'left');
   const right = buttons.find((b) => b.id === 'right');
@@ -210,12 +223,9 @@ export function touchState(buttons: readonly TouchButton[], fingers: readonly Cl
     const id = f.claim;
     if (buttons.some((b) => b.id === id)) pressed.add(id);
   }
-  const track = buttons.find((b) => b.id === 'stick');
-  const steer = fingers.find((f) => f.claim === 'move');
-  if (!track || !steer) return { pressed, stick: 0 };
-  const d = Math.max(-1, Math.min(1, (steer.x - (track.x + track.w / 2)) / (track.w / 2)));
-  const out = (Math.abs(d) - TOUCH.stickDeadZone) / (1 - TOUCH.stickDeadZone);
-  return { pressed, stick: out > 0 ? Math.sign(d) * out : 0 };
+  const steer = buttons.some((b) => b.id === 'stick') ? fingers.find((f) => f.claim === 'move') : undefined;
+  if (!steer) return { pressed, stick: 0, held: null };
+  return { pressed, stick: steer.push, held: { x: steer.anchorX, y: stickHeldY(steer.downY, screen) } };
 }
 
 /** GDD-CTL-03: a place on the page (CSS px) in game px from the picture's top-left corner, outside 0..480 / 0..270 on a bar. */

@@ -3,8 +3,8 @@ import { badRegexes, BOUNDS, breaksSyntax, changedCode, changedLines, covered, l
 
 describe('mutant-suggest (L-010)', () => {
   const all = (text) => new Set(text.split('\n').map((_, i) => i + 1));
-  /** The mutants but the steps of a bound's number, for the tests of where a mutant is placed (the steps have their own test). */
-  const bounds = (...args) => suggest(...args).filter((m) => !m.name.includes(' step: '));
+  /** The mutants but the steps of a bound's number and the functions handed to a call, for the tests of where a mutant is placed (those two have tests of their own). */
+  const bounds = (...args) => suggest(...args).filter((m) => !m.name.includes(' step: ') && !m.name.includes(' function gives back '));
   /** The file with a mutant in place, as scripts/mutate.mjs would write it; the mutant's text must be there exactly once. */
   const applied = (text, m) => {
     expect(text.split(m.from)).toHaveLength(2);
@@ -97,6 +97,50 @@ describe('mutant-suggest (L-010)', () => {
     expect(suggest('src/a.ts', long, new Set([1, 3])).filter((m) => m.name.includes(' becomes 0:'))).toEqual([]);
     const sixty = `class A { f(i) { i.setX(${'a'.repeat(60)}); } }\n`;
     expect(suggest('src/a.ts', sixty, all(sixty))[0].name).toBe(`src/a.ts:1:25 argument 1 of setX becomes 0: ${'a'.repeat(60)}`);
+  });
+
+  it('makes each function handed to a call on a changed line give back its first parameter in place of its one expression (L-010, recurrence 76)', () => {
+    const functions = (...args) => suggest(...args).filter((m) => m.name.includes(' function gives back '));
+    const text = [
+      'fingers.remap((x) => (x + a) / k, (y) => y + b);',
+      'const up = list.find((f: Finger, i) => f.key === key);',
+      'const made = new Map(list.map((b) => ({ id: b.id })));',
+      'const seen = new Watcher((w) => w.id);',
+      'list.map((x) => x + 1);',
+      'list.map((x) => x);',
+      'list.forEach((x) => { use(x); });',
+      'list.map(() => 1);',
+      'list.map(({ id }) => id + 1);',
+      'list.map((n = 1) => n + 1);',
+      'list.map(...more, more?.each, more as Each);',
+      'const half = (v) => v / 2;',
+      'const twice = ((v) => v * 2)(3);',
+      '',
+    ].join('\n');
+    const mutants = functions('src/a.ts', text, new Set([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]));
+    // Line 5 is not changed. 6 gives its parameter back already, 7 gives no expression but runs a block, 8 to 10 have no first parameter with a name of
+    // its own, 11 hands over nothing written there as a function, and 12's and 13's functions are handed to no call (13's is the one called).
+    expect(mutants.map((m) => m.name)).toEqual([
+      'src/a.ts:1:22 function gives back x, not (x + a) / k',
+      'src/a.ts:1:42 function gives back y, not y + b',
+      'src/a.ts:2:40 function gives back f, not f.key === key',
+      'src/a.ts:3:38 function gives back b, not ({ id: b.id })',
+      'src/a.ts:4:33 function gives back w, not w.id',
+    ]);
+    expect(mutants.map((m, i) => applied(text, m).split('\n')[[0, 0, 1, 2, 3][i]])).toEqual([
+      'fingers.remap((x) => x, (y) => y + b);',
+      'fingers.remap((x) => (x + a) / k, (y) => y);',
+      'const up = list.find((f: Finger, i) => f);',
+      'const made = new Map(list.map((b) => b));',
+      'const seen = new Watcher((w) => w);',
+    ]);
+    // An expression of several lines is taken by the line it starts on, and named on one line; one of more than sixty characters is cut short in the name.
+    const long = 'list.map((item) =>\n  item.a +\n  item.b);\n';
+    expect(functions('src/a.ts', long, new Set([2])).map((m) => m.name)).toEqual(['src/a.ts:2:3 function gives back item, not item.a + item.b']);
+    expect(functions('src/a.ts', long, new Set([1, 3]))).toEqual([]);
+    const named = (n) => functions('src/a.ts', `list.map((b) => ${'c'.repeat(n)});\n`, new Set([1])).map((m) => m.name);
+    expect(named(60)).toEqual([`src/a.ts:1:17 function gives back b, not ${'c'.repeat(60)}`]);
+    expect(named(61)).toEqual([`src/a.ts:1:17 function gives back b, not ${'c'.repeat(59)}…`]);
   });
 
   it('moves each bound one step, and back', () => {

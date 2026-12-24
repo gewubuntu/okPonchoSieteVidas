@@ -1,7 +1,7 @@
 // Screenshots of the touch buttons in the menus (GDD-CTL-03 "In the menus") for visual review. Run with `npm run shots`; images land in
 // shots/ (not committed). Only the phone draws touch buttons, and it reaches every screen by taps (L-045).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { openGame, start, waitForResults } from '../helpers';
+import { holdDemo, openGame, start, waitForResults } from '../helpers';
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(150); // L-042: real time is fine, the picture stands still
@@ -60,6 +60,7 @@ test('GDD-CTL-03 in the menus: the pause menu and the settings screen with its b
   await tapRow(page, 'movement', 0.75);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'movement' && window.__PONCHO__!.touch().mode === 'stick');
   expect(await drawn(page)).toEqual(['claw', 'jump', 'pause', 'stick']);
+  await holdDemo(page, 72, 113); // the row plays the stick's demonstration (GDD-CTL-03 "Preview"): held at full speed
   await shot(page, info, 'menus-6-settings-movement-stick');
 });
 

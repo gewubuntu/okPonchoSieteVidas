@@ -546,3 +546,28 @@ describe('GDD-PRG-02 worldSavedAt', () => {
     expect(readSave(saveText({ ...first, settings: en(1, 2) }), 'en', {}, {}, [1]).worldSavedAt).toEqual({ '1': 1_700_000_000_000 });
   });
 });
+
+describe('GDD-PRG-02 the slide stick learned is saved', () => {
+  const settings: Settings = { master: 3, effects: 7, language: 'es', buttonOpacity: 'high', layout: 'mirrored', movement: 'stick', shake: 'off' };
+  const save = (over: Partial<Settings>) => saveText({ ...DEFAULT_SAVE, settings: { ...settings, ...over } });
+
+  it('GDD-PRG-02 stickTaught is read back as saved', () => {
+    const raw = save({ stickTaught: true });
+    expect(JSON.parse(raw).settings.stickTaught).toBe(true);
+    expect(readSave(raw, 'en').settings).toEqual({ ...settings, stickTaught: true });
+  });
+
+  it('GDD-PRG-02 anything but true in stickTaught reads as not learned', () => {
+    // undefined is left out of the text: a save without it.
+    for (const stickTaught of [1, 'true', 'yes', false, null, undefined]) {
+      const back = readSave(JSON.stringify({ version: 1, settings: { ...settings, stickTaught } }), 'en').settings;
+      expect('stickTaught' in back, String(stickTaught)).toBe(false);
+      expect(back, String(stickTaught)).toEqual(settings);
+    }
+  });
+
+  it('GDD-PRG-02 a stick not learned leaves no trace in the save', () => {
+    expect(JSON.parse(save({})).settings).not.toHaveProperty('stickTaught');
+    expect(JSON.parse(save({ stickTaught: false })).settings).not.toHaveProperty('stickTaught');
+  });
+});

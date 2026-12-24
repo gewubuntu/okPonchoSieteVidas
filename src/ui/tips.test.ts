@@ -59,10 +59,10 @@ describe('GDD-UI-05 the fade', () => {
 describe('GDD-UI-05 the words and the highlight', () => {
   it('GDD-UI-05 the text names the device used last', () => {
     const jump = TIPS_0_1[1]!;
-    expect(tipText(jump, 'keyboard', 'en')).toBe('Space to jump. Hold it to jump higher');
-    expect(tipText(jump, 'touch', 'en')).toBe('Tap the jump button. Hold it to jump higher');
-    expect(tipText(jump, 'pad', 'en')).toBe('Bottom button to jump. Hold it to jump higher');
-    for (const d of ['keyboard', 'touch', 'pad'] as const) expect(tipText(TIPS_0_1[2]!, d, 'en')).toBe('Jump over the gaps');
+    expect(tipText(jump, 'keyboard', 'en', 'buttons')).toBe('Space to jump. Hold it to jump higher');
+    expect(tipText(jump, 'touch', 'en', 'buttons')).toBe('Tap the jump button. Hold it to jump higher');
+    expect(tipText(jump, 'pad', 'en', 'buttons')).toBe('Bottom button to jump. Hold it to jump higher');
+    for (const d of ['keyboard', 'touch', 'pad'] as const) expect(tipText(TIPS_0_1[2]!, d, 'en', 'buttons')).toBe('Jump over the gaps');
   });
 
   it('GDD-UI-05 the first device is touch on a touch device and the keyboard otherwise', () => {
@@ -116,9 +116,18 @@ describe('GDD-UI-05 a thing that is done', () => {
 describe('GDD-UI-05 tips in each language', () => {
   it('tipText names the language and device', () => {
     const run = TIPS_0_1[0]!;
-    expect(tipText(run, 'keyboard', 'es')).toBe('Flechas o A/D para correr');
-    expect(tipText(run, 'touch', 'de')).toBe('Links oder rechts halten zum Laufen');
-    expect(tipText(run, 'pad', 'en')).toBe('Stick or D-pad to run');
+    expect(tipText(run, 'keyboard', 'es', 'buttons')).toBe('Flechas o A/D para correr');
+    expect(tipText(run, 'touch', 'de', 'buttons')).toBe('Links oder rechts halten zum Laufen');
+    expect(tipText(run, 'pad', 'en', 'buttons')).toBe('Stick or D-pad to run');
+    // GDD-UI-05: on touch with the slide stick (the Movement row at Stick) the words say slide; nothing else changes.
+    expect(tipText(run, 'touch', 'en', 'stick')).toBe('Slide left or right to run');
+    expect(tipText(run, 'touch', 'es', 'stick')).toBe('Desliza a izquierda o derecha para correr');
+    expect(tipText(run, 'touch', 'de', 'stick')).toBe('Links oder rechts ziehen zum Laufen');
+    expect(tipText(run, 'touch', 'en', 'buttons')).toBe('Hold left or right to run');
+    expect(tipText(run, 'keyboard', 'en', 'stick')).toBe('Arrows or A/D to run');
+    expect(tipText(run, 'pad', 'en', 'stick')).toBe('Stick or D-pad to run');
+    // A tip with no `touchStick` says its `touch` words in Stick mode too.
+    expect(tipText(TIPS_0_1[1]!, 'touch', 'en', 'stick')).toBe('Tap the jump button. Hold it to jump higher');
   });
 
   it('every tip text is quoted in GDD-UI-05', () => {
@@ -132,6 +141,8 @@ describe('GDD-UI-05 tips in each language', () => {
           const text = tip.text[language][device];
           expect(section.includes(`"${text}"`), `tip ${i + 1} ${language} ${device}: ${text}`).toBe(true);
         }
+        const stick = tip.text[language].touchStick;
+        if (stick !== undefined) expect(section.includes(`"${stick}"`), `tip ${i + 1} ${language} touchStick: ${stick}`).toBe(true);
       }
     }
   });

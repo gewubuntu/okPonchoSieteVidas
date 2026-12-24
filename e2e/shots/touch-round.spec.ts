@@ -108,22 +108,6 @@ test('GDD-CTL-03 touch round: 3 in Fuego, the Fuego button drawn', async ({ page
   await shot(page, info, 'touch-round-3-fuego');
 });
 
-test('GDD-CTL-03 touch round: 4 the slide stick, the finger left of its centre', async ({ page, isMobile }, info) => {
-  test.skip(!isMobile, 'touch device only');
-  await startLevel(page);
-  await openSettings(page);
-  await tapRow(page, 'movement', 'right');
-  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  await backToPlay(page);
-  expect((await touch(page)).drawn).toEqual(['stick', 'claw', 'jump', 'pause']);
-  const cdp = await page.context().newCDPSession(page);
-  await fingerDown(cdp, [{ ...(await buttonPoint(page, 'stick', 0.15)), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().stick < 0);
-  expect((await touch(page)).stick).toBeLessThan(0);
-  await shot(page, info, 'touch-round-4-stick');
-  await fingerUp(cdp);
-});
-
 test('GDD-CTL-03 touch round: 5 the mirrored layout in play', async ({ page, isMobile }, info) => {
   test.skip(!isMobile, 'touch device only');
   await startLevel(page);

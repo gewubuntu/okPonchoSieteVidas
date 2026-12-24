@@ -322,8 +322,6 @@ export const TOUCH = {
   minCssPx: 48,
   /** GDD-UI-02: the pause button in the top-right corner (it grows like the others to 48 CSS px): the square pause button before 0.14.13, kept for `legacyTouchButtons`. */
   pauseSize: 24,
-  /** Slide stick: the share of the half-track around its centre that does nothing (same 0.2 as the gamepad, GDD-CTL-02). */
-  stickDeadZone: 0.2,
   /** GDD-CTL-03: the touch zones' top line, in game px from the picture's top (its upper third presses nothing). */
   zoneTop: 90,
   /** GDD-CTL-03: a short vibration on every life lost, where the platform supports it, in milliseconds. */
@@ -347,9 +345,50 @@ export const TOUCH_ROUND = {
   ruleTall: 360,
 } as const;
 
+/** GDD-CTL-03 "Slide stick" (0.14.18): the slide stick, in CSS px, so the same on every phone; its times are in steps, sixtieths of a second. */
+export const TOUCH_STICK = {
+  /** Nothing within this of the centre (the dead zone). */
+  deadCss: 14,
+  /** Full speed at this from the centre, and beyond. */
+  fullCss: 41,
+  /**
+   * The push between the two: `walkFrom` where the dead zone ends, so Poncho is seen to start, growing evenly to `walkPush` over the first `walkAt`
+   * of the way, a walk, and to `topPush` over the rest. Full speed's distance snaps it to 1, so no run is almost full.
+   */
+  walkFrom: 0.15,
+  walkAt: 0.63,
+  walkPush: 0.35,
+  topPush: 0.85,
+  /** Pushed more than this past the centre, the centre follows the thumb, staying this far behind it ("Yes, it follows", user, 2026-12-13). */
+  leashCss: 48,
+  /** A push, and full speed, is kept until the thumb is this much nearer the centre than where it starts (a third of the way from the dead zone to full speed at most), so neither flickers. */
+  holdCss: 3,
+  /** Toward the screen's own edge full speed comes at `share` of the centre's distance to it, `min` at least and `fullCss` at most, and the dead zone is half of that, `deadCss` at most. */
+  edge: { share: 0.8, min: 6 },
+  /** While held, the drawing's centre line is at the landing's height, but between these above the screen's bottom edge (raised with the row): at `max` the demonstration's thumb, the tallest thing drawn, ends 119.5 above it, under Jump's top at 120. */
+  heldAbove: { min: 40, max: 97 },
+  /** The drawing: a ring `ringD` across at the centre, a rail `railH` tall from the ring to full speed's distance, and a chevron `gap` past that: `chevron` on the side steered to, `chevronIdle`, smaller than the ring, on both sides while nothing steers. */
+  ringD: 28,
+  railH: 8,
+  chevron: { w: 10, h: 24, gap: 6 },
+  chevronIdle: { w: 7, h: 14, gap: 6 },
+  /** With a finger on the stick, the rail and the chevron of a push, which lie under the thumb, are drawn at this share of themselves; the ring, which the thumb leaves, is not. */
+  underThumb: 0.5,
+  /**
+   * The demonstration: a thumb `thumbR` in radius lands and stays `land` steps, slides right to a walk (`toWalk` steps to `walkCss`, `walk` steps there)
+   * and on to full speed (`slide` steps), holds it `hold` steps and is lifted for `lift`; then the same to the left without the walk. In play the left
+   * half lands `awayX` further in and `awayY` higher, since the stick is wherever the thumb lands; over the settings it plays `previewX` nearer the screen's edge, clear of the rows.
+   */
+  demo: { land: 18, toWalk: 10, walk: 28, slide: 16, hold: 42, lift: 12, walkCss: 24, awayX: 160, awayY: 20, previewX: 24, thumbR: 20 },
+  /** The player has learned the stick after steering with it for this many steps in all. */
+  learned: 45,
+  /** Once the player has learned it, the idle drawing fades to `alpha` of itself after `steps` steps in play without a finger on it. */
+  rest: { alpha: 0.45, steps: 60 },
+} as const;
+
 /** GDD-CTL-02: the gamepad's left stick. */
 export const GAMEPAD = {
-  /** The share of the stick's push that does nothing (the slide stick's is the same, `TOUCH.stickDeadZone`). */
+  /** The share of the stick's push that does nothing (the slide stick's dead zone is `TOUCH_STICK.deadCss`, in CSS px). */
   deadZone: 0.2,
   /** A push past this, along the larger axis, is a direction in the menus. */
   menuThreshold: 0.5,

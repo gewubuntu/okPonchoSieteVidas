@@ -6,6 +6,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 
 - When a rule reads buttons (presses, releases, holds), list every source that produces each one (keyboard keys, touch buttons, the slide stick, each gamepad button and stick on every connected pad, raw-event latches; look in `src/ui/` for a source added since) and the pairs that combine (left and right into `move`), and plan a test for each source and each pair.
 - Read single buttons raw, never from a combined value.
+- A rule that depends on a pointer's path (a follow, a stroke, a swipe), not only where it is, reads every sample of a move event with `getCoalescedEvents`, guarded for a page where it is missing (not a secure context), and has a playtest that dispatches one move event coalescing a path whose last place alone reads differently (L-134).
 
 ## Shared buttons (L-024)
 
@@ -20,3 +21,4 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with the le
 - A new tap target on screen (a menu row, a button) is checked against the area each touch control reads, not only the box it draws: the move control and Jump, Claw and Fuego read touch zones that cover the lower two thirds of the screen and the bars beside the picture (GDD-CTL-03, "Touch zones"), not their boxes.
 - List which controls read a finger there and plan a held-touch playtest (CDP, several frames) on the overlap.
 - A tap target or button that moves off the canvas (onto the bars beside the picture) is read only by listeners on the window, not by Phaser's `this.input`, which sees the canvas alone: list every reader of a tap at its place with the element it listens on, and plan a playtest that taps it there (L-131).
+- State that outlives a frame and is kept in coordinates a layout defines (a finger's place or a stick's centre in game px, a canvas's corner) is listed in the plan and mapped to the new frame wherever the layout changes; its resize test changes the scale itself (k), not only the picture's place (L-133).

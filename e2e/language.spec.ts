@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TIPS_0_1 } from '../src/levels/level0-1';
+import { TOUCH_STICK } from '../src/config/tuning';
 import { boot, openGame, start, waitForResults } from './helpers';
 
 // GDD-UI-02 (the Language row, the first language), GDD-UI-05 (the tips in each language), GDD-PRG-02 (the language is saved).
@@ -51,10 +52,10 @@ async function tapButton(page: Page, id: string): Promise<void> {
   await tapVirtual(page, b.x + b.w / 2, b.y + b.h / 2);
 }
 /** Real touch events through the browser, so a finger can stay down across frames (L-032). Virtual px in. */
-async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[]): Promise<void> {
+async function touchAt(page: Page, cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]): Promise<void> {
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
-  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? points.map((p) => ({ id: p.id, x: box.x + p.x * k, y: box.y + p.y * k })) : [] });
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type !== 'touchEnd' ? points.map((p) => ({ id: p.id, x: box.x + p.x * k, y: box.y + p.y * k })) : [] });
 }
 const languageRow = async (page: Page) => (await api(page, () => window.__PONCHO__!.settingsMenu())).find((r) => r.item === 'language')!;
 
@@ -273,8 +274,9 @@ test('GDD-UI-05 every tip fits two lines in every language', async ({ page, isMo
   await openGame(page);
   for (const [i, tip] of TIPS_0_1.entries()) {
     for (const lang of ['en', 'es', 'de'] as const) {
-      for (const device of ['keyboard', 'touch', 'pad'] as const) {
-        const text = tip.text[lang][device];
+      for (const device of ['keyboard', 'touch', 'touchStick', 'pad'] as const) {
+        const text = tip.text[lang][device]; // `touchStick`, the slide stick's words, is set on tip 1 only
+        if (text === undefined) continue;
         const lines = await page.evaluate((t) => window.__PONCHO__!.wrapTip(t), text);
         const label = `tip ${i + 1} ${lang} ${device}: ${text}`;
         expect(lines.join(' ').replace(/\s+/g, ' ').trim(), label).toBe(text); // the lines are the tip's words
@@ -358,6 +360,10 @@ test('GDD-UI-02 a finger held on the Language row moves the language once and st
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown);
   await press(page, 'Escape'); // resume
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  // The stick's centre is where the finger landed and a landing is no push, so the held finger slides `fullCss` CSS px right of it: a stick that
+  // read it would run him right at full speed (L-035; the first build left this test with a finger that steered nothing either way).
+  const box = (await page.locator('canvas').boundingBox())!;
+  await touchAt(page, cdp, 'touchMove', [{ x: 150 + TOUCH_STICK.fullCss / (box.width / 480), y: row.y + row.h / 2, id: 1 }]);
   const t = await api(page, () => window.__PONCHO__!.ticks());
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 20, t);
   expect((await api(page, () => window.__PONCHO__!.state())).x).toBe(x0); // 20 steps with the finger down, none moved him
