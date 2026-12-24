@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildContext } from './after-push.mjs';
+import { buildContext, harnessSentence } from './after-push.mjs';
 
 const push = (stderr, extra = {}) => ({ tool_name: 'Bash', tool_input: { command: 'git push -u origin feature' }, tool_response: { stdout: '', stderr, ...extra } });
 
@@ -53,5 +56,71 @@ describe('L-043 after-push hook', () => {
     const reminders = takeReminders(id);
     expect(reminders).toHaveLength(1);
     expect(reminders[0]).toContain('L-043');
+  });
+});
+
+describe("L-070 after-push hook: the branch's harness changes, for the description", () => {
+  it('says only the parts there are, and nothing for a branch with no harness change', () => {
+    const none = { bumped: [], added: [], edited: [] };
+    const files = ['AGENTS.md', 'scripts/check.mjs'];
+    expect(harnessSentence({ bumped: ['L-001', 'L-010'], added: ['L-011'], edited: ['L-003'] }, files)).toMatch(/: it bumps L-001, L-010; adds L-011; edits L-003; changes AGENTS\.md, scripts\/check\.mjs\.$/);
+    expect(harnessSentence({ ...none, bumped: ['L-001'] }, [])).toMatch(/: it bumps L-001\.$/);
+    expect(harnessSentence({ ...none, added: ['L-011'] }, [])).toMatch(/: it adds L-011\.$/);
+    expect(harnessSentence({ ...none, edited: ['L-003'] }, [])).toMatch(/: it edits L-003\.$/);
+    expect(harnessSentence(none, files)).toMatch(/: it changes AGENTS\.md, scripts\/check\.mjs\.$/);
+    expect(harnessSentence(none, [])).toBe('');
+  });
+
+  it("reads them from the branch's own commits since it left origin/main", () => {
+    const root = mkdtempSync(join(tmpdir(), 'after-push-'));
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd: root, encoding: 'utf8' });
+      expect(r.status, `${args.join(' ')}: ${r.stderr}`).toBe(0);
+    };
+    const write = (path, text) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    const commit = () => {
+      git('add', '-A');
+      git('commit', '-q', '-m', 'x');
+    };
+    const context = (cwd = root) => {
+      const out = spawnSync(process.execPath, [fileURLToPath(new URL('./after-push.mjs', import.meta.url))], {
+        input: JSON.stringify({ ...push('   1eddb6b..0ab0e17  feature -> feature\n'), cwd }),
+        encoding: 'utf8',
+        env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+      });
+      return JSON.parse(out.stdout).hookSpecificOutput.additionalContext;
+    };
+    const lesson = (id, count, promoted = 'no') => `## ${id} A title\n\n- **Recurrence:** ${count}\n- **Promoted:** ${promoted}\n\n`;
+    const lessons = (...entries) => write('docs/LESSONS.md', `# Lessons\n\n${entries.join('')}`);
+    try {
+      git('init', '-q');
+      lessons(lesson('L-001', 1), lesson('L-002', 1));
+      write('AGENTS.md', 'a');
+      commit();
+      // With no origin/main it says nothing, whatever the index holds.
+      lessons(lesson('L-001', 2), lesson('L-002', 1));
+      git('add', '-A');
+      expect(context(), 'no origin/main').toMatch(/\(L-070\)\.$/);
+      git('reset', '-q', '--hard');
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      write('src/a.ts', 'a');
+      write('docs/GDD.md', 'a');
+      commit();
+      expect(context(), 'nothing of the harness').toMatch(/\(L-070\)\.$/);
+      // Two commits of the branch: the first one's changes are named after the second too.
+      lessons(lesson('L-001', 2), lesson('L-002', 1, 'AGENTS.md'), lesson('L-003', 1));
+      write('.github/workflows/check.yml', 'a');
+      commit();
+      for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/HARNESS.md', '.claude/skills/a/SKILL.md', '.agents/hooks.json', 'scripts/check.mjs']) write(path, 'b');
+      commit();
+      const all = /\(L-070\)\. Name there each lesson and harness file .*: it bumps L-001; adds L-003; edits L-002; changes \.agents\/hooks\.json, \.claude\/skills\/a\/SKILL\.md, \.github\/workflows\/check\.yml, AGENTS\.md, CLAUDE\.md, docs\/HARNESS\.md, scripts\/check\.mjs\.$/;
+      expect(context()).toMatch(all);
+      expect(context(join(root, 'docs')), 'pushed from a folder inside').toMatch(all);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

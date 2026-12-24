@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
+import { boot, BUTTONS, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
 
 // GDD-WLD-06: level 0-1, its camera (GDD-UI-04), its exit and the level clear screen (GDD-WLD-03, GDD-UI-02), its veladora
 // (GDD-LIFE-03), and the clear screen leading on to 1-1 (GDD-WLD-07). These open the game at "/", which plays 0-1; every other
@@ -225,7 +225,7 @@ for (const mode of ['buttons', 'stick'] as const) {
   // L-032: the Next level row (x 160 to 240 of it) is inside the move zone the slide stick reads (GDD-CTL-03).
   test(`GDD-UI-02 a finger held on the Next level row into 1-1 does not move or jump him, in ${mode} mode`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'touch device only');
-    if (mode === 'stick') await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
+    if (mode === 'buttons') await seedSettings(page, BUTTONS); // picked on the Movement row (GDD-UI-02); the stick is the default
     await atExit(page);
     const cdp: CDPSession = await page.context().newCDPSession(page);
     await page.waitForFunction((m) => window.__PONCHO__!.touch().mode === m, mode);

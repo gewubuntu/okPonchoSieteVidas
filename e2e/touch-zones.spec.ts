@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame, seedSettings } from './helpers';
+import { boot, BUTTONS, bootWithButtons, openGame, seedSettings } from './helpers';
 
 // GDD-CTL-03 "Touch zones": a drawn button is a hint, and the zone around it is the button. Fingers are held with real touch events
 // through the browser (CDP), so they stay down across frames (L-032). Time is counted in simulation steps (L-042).
@@ -70,7 +70,7 @@ const watch = (page: Page, n: number) =>
 
 test('GDD-CTL-03 touch zones: a finger on the bar left of the picture runs Poncho left', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  const errors = await boot(page);
+  const errors = await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { box, centre } = await page2(page);
@@ -101,7 +101,7 @@ test('GDD-CTL-03 touch zones: a finger on the bar right of the picture jumps', a
 
 test('GDD-CTL-03 touch zones: a finger in the gap between Left and Right and one in the strip under Left both press', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const { b, css } = await page2(page);
   const left = b('left');
@@ -117,7 +117,7 @@ test('GDD-CTL-03 touch zones: a finger in the gap between Left and Right and one
 
 test('GDD-CTL-03 touch zones: sliding from Left across the line to Right turns Poncho without lifting', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { centre } = await page2(page);
@@ -187,7 +187,7 @@ test('GDD-CTL-03 touch zones: the nearest button wins: above Jump is Jump, left 
 
 test('GDD-CTL-03 touch zones: the upper third and a finger on an element laid over the page press nothing', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const { css, centre } = await page2(page);
   await touch(cdp, 'touchStart', [{ ...css(120, 60), id: 1 }]);
@@ -217,7 +217,7 @@ test('GDD-CTL-03 touch zones: the upper third and a finger on an element laid ov
 
 test("GDD-CTL-03 touch zones: a finger on the page beside the game's own element still presses", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const y = (await page2(page)).centre('left').y;
   const under = () => page.evaluate((at) => document.elementFromPoint(20, at)!.tagName, y);
@@ -239,7 +239,7 @@ test("GDD-CTL-03 touch zones: a finger on the page beside the game's own element
 
 test('GDD-CTL-03 touch zones: a finger whose lift the browser never reported stops pressing when the next first finger goes down', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { centre } = await page2(page);
@@ -272,7 +272,7 @@ test('GDD-CTL-03 touch zones: a finger whose lift the browser never reported sto
 
 test('GDD-CTL-03 touch zones: a first finger on a window laid over the page also ends a finger whose lift was never reported', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { centre } = await page2(page);
@@ -296,6 +296,7 @@ test('GDD-CTL-03 touch zones: a first finger on a window laid over the page also
 
 test('GDD-CTL-03 touch zones: a finger that goes down in a zone on the title screen presses nothing until it lifts', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS);
   await openGame(page);
   const cdp = await page.context().newCDPSession(page);
   const { css } = await page2(page);
@@ -318,7 +319,7 @@ test('GDD-CTL-03 touch zones: a finger that goes down in a zone on the title scr
 
 test('GDD-CTL-03 touch zones: a finger that goes down in a zone while paused resumes and is held back, and one held since before the pause keeps running', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { box, css, centre } = await page2(page);
@@ -406,7 +407,7 @@ test("GDD-CTL-03 touch zones: in stick mode a finger landing on the bar does not
 
 test('GDD-CTL-03 touch zones: a finger where the mode switch was runs Poncho left', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
   const { b, css } = await page2(page);

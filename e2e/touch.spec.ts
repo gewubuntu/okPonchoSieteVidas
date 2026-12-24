@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, buttonCss, drawnGap, flicks, holdDemo, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
+import { boot, bootWithButtons, buttonCss, drawnGap, flicks, holdDemo, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
@@ -20,13 +20,13 @@ test('GDD-CTL-03 touch buttons show on a touch device and not on a desktop', asy
   await boot(page);
   const touch = await api(page, () => window.__PONCHO__!.touch());
   expect(touch.visible).toBe(isMobile);
-  expect(new Set(touch.buttons.map((b) => b.id))).toEqual(new Set(isMobile ? ['left', 'right', 'jump', 'claw', 'pause'] : []));
-  expect(touch.buttons).toHaveLength(isMobile ? 5 : 0);
+  expect(new Set(touch.buttons.map((b) => b.id))).toEqual(new Set(isMobile ? ['stick', 'jump', 'claw', 'pause'] : [])); // the slide stick is the default
+  expect(touch.buttons).toHaveLength(isMobile ? 4 : 0);
 });
 
 test('GDD-CTL-03 every touch button is at least 48 CSS px on screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   for (const id of ['left', 'right', 'jump', 'claw', 'pause'] as const) {
     const b = await buttonAt(page, id);
     expect(b.widthCss).toBeGreaterThanOrEqual(47.99); // 48 to the float's last digit
@@ -36,7 +36,7 @@ test('GDD-CTL-03 every touch button is at least 48 CSS px on screen', async ({ p
 
 test('GDD-CTL-03 holding the right button runs Poncho right, and he stops when the finger lifts', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const right = await buttonAt(page, 'right');
   await fingers(cdp, 'touchStart', [{ x: right.x, y: right.y, id: 1 }]);
@@ -49,7 +49,7 @@ test('GDD-CTL-03 holding the right button runs Poncho right, and he stops when t
 
 test('GDD-CTL-03 moving and jumping at the same time works with two fingers', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224)); // open ground: no platform overhead to bump his head
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
@@ -70,7 +70,7 @@ test('GDD-CTL-03 moving and jumping at the same time works with two fingers', as
 
 test('GDD-CMB-02 a finger on the claw button swings the claw, together with moving', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);
@@ -89,7 +89,7 @@ test('GDD-CMB-02 a finger on the claw button swings the claw, together with movi
 
 test('GDD-CTL-03 a cancelled touch (a call or a system gesture) releases the buttons', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const right = await buttonAt(page, 'right');
   await fingers(cdp, 'touchStart', [{ x: right.x, y: right.y, id: 1 }]);
@@ -101,7 +101,7 @@ test('GDD-CTL-03 a cancelled touch (a call or a system gesture) releases the but
 
 test('GDD-CTL-03 a finger slid from Left to Right swaps the pressed button on the drawing', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const [left, right] = [await buttonAt(page, 'left'), await buttonAt(page, 'right')];
   await fingers(cdp, 'touchStart', [{ x: left.x, y: left.y, id: 1 }]);
@@ -115,7 +115,7 @@ test('GDD-CTL-03 a finger slid from Left to Right swaps the pressed button on th
 
 test('GDD-CTL-03 keyboard and touch work together: a held key and a button add up', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const cdp = await page.context().newCDPSession(page);
   const right = await buttonAt(page, 'right');
   await page.keyboard.down('ArrowLeft'); // pushes left against the left level edge...
@@ -132,7 +132,7 @@ test('GDD-CTL-03 keyboard and touch work together: a held key and a button add u
 
 test('GDD-CTL-03 the buttons are laid out again, and stay at least 48 CSS px, when the screen is resized', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const before = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((b) => b.id === 'left')!.w;
   await page.setViewportSize({ width: 360, height: 200 }); // a very small landscape screen
   await page.waitForFunction((w) => window.__PONCHO__!.touch().buttons.find((b) => b.id === 'left')!.w > w, before);
@@ -1134,7 +1134,7 @@ test('GDD-CTL-03 safe area: a level started with a bottom inset has its buttons 
   test.skip(!isMobile, 'touch device only');
   const cdp = await page.context().newCDPSession(page);
   await insetsTo(cdp, { left: 47, right: 47, top: 0, bottom: 21 }); // before the game starts: it starts in that state (L-023)
-  const errors = await boot(page);
+  const errors = await bootWithButtons(page);
   const touch = await touchState(page);
   expect(touch.insets).toEqual({ left: 0, right: 0, top: 0, bottom: 15 });
   // The safe area is 47 to 797 across and 0 to 369 down (844 x 390): the buttons are placed from its side and top edges, in CSS px.
@@ -1169,7 +1169,7 @@ test('GDD-CTL-03 safe area: a bottom inset deeper than 28 px raises the row to k
   test.skip(!isMobile, 'touch device only');
   const cdp = await page.context().newCDPSession(page);
   await insetsTo(cdp, { bottom: 40 }); // before the game starts (L-023)
-  const errors = await boot(page);
+  const errors = await bootWithButtons(page);
   // The safe area ends at 390 - 40 = 350: Jump's circle (radius 46) is raised to end there, so its centre is 304; 74 up from the screen's
   // bottom would be 316, which reaches 12 px into the inset.
   await expectButton(page, 'jump', 780, 304, 92); // no side inset: 64 in from the right edge (844)
@@ -1181,7 +1181,7 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
   test.skip(!isMobile, 'touch device only');
   await page.setViewportSize({ width: 800, height: 450 }); // a 16:9 screen: no bars, 800 / 480 CSS px per game px
   const cdp = await page.context().newCDPSession(page);
-  await boot(page);
+  await bootWithButtons(page);
 
   // 800 x 450 and no insets: Left and Right 58 and 146 in from the left edge, Jump 64 and Claw 157 in from the right, the row 74 up from the bottom.
   await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
@@ -1298,12 +1298,12 @@ test('GDD-CTL-03 the button layer is hidden on the title screen and shown in pla
       drawn: [...svg.querySelectorAll('[data-layer="buttons"] > g')].map((g) => g.getAttribute('data-id')),
     };
   });
-  expect(layer).toEqual({ pointer: 'none', aria: 'true', position: 'fixed', zIndex: '1', groups: ['buttons', 'tip'], drawn: ['left', 'right', 'claw', 'jump', 'pause'] });
+  expect(layer).toEqual({ pointer: 'none', aria: 'true', position: 'fixed', zIndex: '1', groups: ['buttons', 'tip'], drawn: ['stick', 'claw', 'jump', 'pause'] });
 });
 
 test('GDD-CTL-03 the buttons are drawn where they were laid out on a screen with bars above and below the picture', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   const layouts = (await api(page, () => window.__PONCHO__!.touch())).layouts;
   await page.setViewportSize({ width: 800, height: 600 }); // a 4:3 screen: the picture is 800 x 450 with 75 CSS px of bar above and below
   await page.waitForFunction((n) => window.__PONCHO__!.touch().layouts > n, layouts);
@@ -1385,7 +1385,7 @@ test('GDD-CTL-03 a finger held on the bar inside the Jump circle presses Jump an
 
 test('GDD-CTL-03 a finger held on the left bar inside the Left circle presses Left and Poncho moves left', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page);
+  await bootWithButtons(page);
   await page.evaluate(() => window.__PONCHO__!.teleport(280, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);

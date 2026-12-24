@@ -955,8 +955,9 @@ Retired IDs: L-046
 - **Recurrence 2 (2026-11-09, PR #89, found by the review):** after the fix commit for the first review the description still said the backdrop stays still and there were no screenshots, and listed 49 mutants; the replies on the threads were updated, the description was not.
 - **Recurrence 3 (2026-11-17, PR #88, found by the review):** after the merge of main was pushed, the description still described the rsync deploy, GDD 0.11.0 and lessons L-075 to L-077. The reminder never showed: the session ran on the user's server, where no `node` was on the PATH that hooks run with, and every hook fails open (L-089).
 - **Recurrence 4 (2026-11-27, PR #135, found by the pr-reviewer on bbab979):** the description was held back while a probe round still ran, so it could be written once with that round's results, and the review was launched on the push anyway; it still described the guard bbab979 had deleted. The hook's reminder came after the push and was put off, not missed.
-- **Recurrence:** 4
-- **Promoted:** scripts/hooks/after-push.mjs (the reminder after every push now says to rewrite the description's Scope, checks, Screenshots and Notes to match the head before the re-review; tested in scripts/hooks/after-push.test.mjs). Guard: `scripts/hooks/after-push.mjs`
+- **Recurrence 5 (2026-12-24, PR #178, found by the pr-reviewer on 7f29003, optional):** the description's Harness bullet named six of the branch's nine lessons and two of its three changed skills. The others came with the branch's earlier commits, and I wrote the list from what the last two had changed. The reminder had come and was followed; it did not say what the branch holds.
+- **Recurrence:** 5
+- **Promoted:** scripts/hooks/after-push.mjs (the reminder after every push now says to rewrite the description's Scope, checks, Screenshots and Notes to match the head before the re-review; since recurrence 5 it also lists, from the branch's diff since `origin/main`, the lessons the branch bumps, adds and edits and the harness files it changes; tested in scripts/hooks/after-push.test.mjs and scripts/lessons.test.mjs). Guard: `scripts/hooks/after-push.mjs`
 
 ## L-071 The implementer unstaged a deleted file with `git reset`
 

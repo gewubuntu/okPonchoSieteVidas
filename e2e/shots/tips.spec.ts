@@ -1,6 +1,6 @@
 // Screenshots of the tutorial tips of 0-1 for visual review (GDD-UI-05). Run with `npm run shots`; images land in shots/ (not committed).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { start } from '../helpers';
+import { seedSettings, start } from '../helpers';
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(250); // let the frame render
@@ -20,7 +20,8 @@ async function showTip(page: Page, x: number, y: number, index: number): Promise
   expect(await page.evaluate(() => window.__PONCHO__!.phase())).toBe('playing');
 }
 
-test('GDD-UI-05 tips: run (the move buttons outlined on touch)', async ({ page, isMobile }, info) => {
+test('GDD-UI-05 tips: run (the slide stick outlined on touch)', async ({ page, isMobile }, info) => {
+  await seedSettings(page, { stickTaught: true }); // learned, so the tip outlines the stick and no demonstration plays (GDD-CTL-03)
   await start(page, isMobile); // a tap on a phone, so the words and outlines are the touch ones
   await showTip(page, 56, 224, 0);
   expect((await page.evaluate(() => window.__PONCHO__!.tip())).device).toBe(isMobile ? 'touch' : 'keyboard');

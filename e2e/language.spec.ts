@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TIPS_0_1 } from '../src/levels/level0-1';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, openGame, start, waitForResults } from './helpers';
+import { boot, BUTTONS, openGame, seedSettings, start, waitForResults } from './helpers';
 
 // GDD-UI-02 (the Language row, the first language), GDD-UI-05 (the tips in each language), GDD-PRG-02 (the language is saved).
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -10,8 +10,8 @@ const settingsDrawn = (page: Page) => api(page, () => window.__PONCHO__!.setting
 const SAVE_KEY = 'poncho-siete-vidas';
 
 /** A save in the browser's storage, before the page loads (it is written again on a reload, so tests that reload do not use it). */
-const seed = (page: Page, language: string, movement = 'buttons') =>
-  page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, `{"version":1,"settings":{"master":10,"effects":10,"language":"${language}","movement":"${movement}"},"progress":{"tutorialPlayed":false}}`]);
+const seed = (page: Page, language: string) =>
+  page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, `{"version":1,"settings":{"master":10,"effects":10,"language":"${language}"},"progress":{"tutorialPlayed":false}}`]);
 
 /** A bare browser key event, like the settings specs, so the phone project takes the same path as the desktop one. */
 const KEYS = { Escape: 27, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 } as const;
@@ -63,6 +63,7 @@ const languageRow = async (page: Page) => (await api(page, () => window.__PONCHO
 const shownRows = <T>(rows: T[], isMobile: boolean): T[] => rows.slice(0, isMobile ? 6 : 7);
 
 test('GDD-UI-02 the Language row switches every settings text at once', async ({ page, isMobile }) => {
+  await seedSettings(page, BUTTONS); // the Movement row's value that each language names in its own word: Stick is Stick in all three
   await openGame(page);
   await languageRowFromTitle(page);
   expect(await settingsDrawn(page)).toMatchObject({ title: 'Settings', chosen: 'language' });
@@ -163,7 +164,7 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
       await page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, '{"version":1,"settings":{"master":4,"effects":6,"language":"es"}}']);
       await openGame(page);
       expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
-      expect(await api(page, () => window.__PONCHO__!.settings())).toEqual({ master: 4, effects: 6, language: 'es', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
+      expect(await api(page, () => window.__PONCHO__!.settings())).toEqual({ master: 4, effects: 6, language: 'es', buttonOpacity: 'medium', layout: 'standard', movement: 'stick', shake: 'on' });
     });
   });
   test.describe('es-MX', () => {
@@ -265,7 +266,7 @@ test('GDD-UI-05 the tips in the chosen language', async ({ page, isMobile }) => 
   await start(page, isMobile);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
   expect(await api(page, () => window.__PONCHO__!.tip())).toMatchObject(
-    isMobile ? { text: 'Mantén izquierda o derecha para correr', device: 'touch' } : { text: 'Flechas o A/D para correr', device: 'keyboard' },
+    isMobile ? { text: 'Desliza a izquierda o derecha para correr', device: 'touch' } : { text: 'Flechas o A/D para correr', device: 'keyboard' }, // the slide stick's words, the default (GDD-CTL-03)
   );
 });
 
@@ -338,7 +339,7 @@ test('GDD-UI-02 a tap on the Language row\'s halves', async ({ page, isMobile })
 
 test('GDD-UI-02 a finger held on the Language row moves the language once and steers nothing after the resume', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await seed(page, 'de', 'stick'); // and the Movement row at Stick (GDD-UI-02)
+  await seed(page, 'de'); // and the slide stick, the default (GDD-CTL-03)
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
   const cdp = await page.context().newCDPSession(page);

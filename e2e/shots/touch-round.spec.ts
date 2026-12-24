@@ -1,7 +1,8 @@
-// Screenshots of the round touch buttons on the bars (GDD-CTL-03, "The second step") for visual review. Run with `npm run shots`; images land in
+// Screenshots of the round touch buttons on the bars (GDD-CTL-03, "The second step") for visual review, Left and Right among them, as a player who
+// picked Buttons on the Movement row sees them (the slide stick's are in touch-stick.spec.ts). Run with `npm run shots`; images land in
 // shots/ (not committed). Phone only, every screen reached by taps (L-045), each shot taken after asserting the state it is named for (L-016).
 import { expect, test, type CDPSession, type Page, type TestInfo } from '@playwright/test';
-import { start } from '../helpers';
+import { BUTTONS, seedSettings, start } from '../helpers';
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(150); // L-042: only lets the frame render before the picture; every state it shows is asserted before the call, in steps
@@ -30,8 +31,9 @@ const tapButton = async (page: Page, id: string) => {
 const fingerDown = (cdp: CDPSession, points: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
 const fingerUp = (cdp: CDPSession) => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-/** Starts 0-1 the phone's way and waits for Poncho to stand on the ground. */
+/** Starts 0-1 the phone's way, with the arrow buttons, and waits for Poncho to stand on the ground. */
 async function startLevel(page: Page): Promise<void> {
+  await seedSettings(page, BUTTONS);
   await start(page, true, '/');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
 }
