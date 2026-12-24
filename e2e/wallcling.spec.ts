@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, pixelsAt, resultsRowCentre, start, stepUntil, waitForResults } from './helpers';
+import { TOUCH_STICK } from '../src/config/tuning';
+import { boot, BUTTONS, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
@@ -77,31 +78,40 @@ test('GDD-MOV-08 real keys: hold left against the wall, then Space kicks off it'
 });
 
 /** Real touch events through the browser, so a button can be held while another is tapped. */
-const fingers = async (cdp: CDPSession, type: 'touchStart' | 'touchEnd', points: { x: number; y: number; id: number }[]) =>
-  cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? points : [] });
+const fingers = async (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]) =>
+  cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : points });
 
-test('GDD-MOV-08 touch: hold the left button against the wall, then a Jump tap kicks off it', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'touch device only');
-  await boot(page);
-  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
-  // Everything slow is set up before he is put by the wall, so the finger is down within his fall however slow the frames are.
-  const buttons = (await api(page, () => window.__PONCHO__!.touch())).buttons;
-  const box = (await page.locator('canvas').boundingBox())!;
-  const k = box.width / 480;
-  const at = (id: string) => {
-    const b = buttons.find((x) => x.id === id)!;
-    return { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k };
-  };
-  const cdp = await page.context().newCDPSession(page);
-  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), WALL);
-  await fingers(cdp, 'touchStart', [{ ...at('left'), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.state().clinging === true);
-  // The wait polls from before the touch, as in the real-keys test above (L-042).
-  const kicked = page.waitForFunction(() => window.__PONCHO__!.state().vx > 0 && window.__PONCHO__!.state().vy < 0);
-  await fingers(cdp, 'touchStart', [{ ...at('left'), id: 1 }, { ...at('jump'), id: 2 }]);
-  await kicked;
-  await fingers(cdp, 'touchEnd', []);
-});
+for (const control of ['slide stick', 'left button'] as const) {
+  test(`GDD-MOV-08 touch: hold left against the wall with the ${control}, then a Jump tap kicks off it`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch device only');
+    if (control === 'left button') await seedSettings(page, BUTTONS);
+    await boot(page);
+    await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
+    const buttons = (await api(page, () => window.__PONCHO__!.touch())).buttons;
+    const box = (await page.locator('canvas').boundingBox())!;
+    const k = box.width / 480;
+    const at = (id: string) => {
+      const b = buttons.find((x) => x.id === id)!;
+      return { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k };
+    };
+    // On the button's middle, or landed on the stick's and slid left to full speed (GDD-CTL-03).
+    const landing = { ...at(control === 'left button' ? 'left' : 'stick'), id: 1 };
+    const held = control === 'left button' ? landing : { ...landing, x: landing.x - TOUCH_STICK.fullCss };
+    const cdp = await page.context().newCDPSession(page);
+    // Left is held, and seen to be, before he is put by the wall: the fall there takes 27 steps, and a push sent after it was read 21 to 29
+    // steps in, on a slow machine after he had landed (L-042).
+    await fingers(cdp, 'touchStart', [landing]);
+    if (control === 'slide stick') await fingers(cdp, 'touchMove', [held]);
+    await page.waitForFunction(() => window.__PONCHO__!.state().vx < 0);
+    await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), WALL);
+    await page.waitForFunction(() => window.__PONCHO__!.state().clinging === true);
+    // The wait polls from before the touch, as in the real-keys test above (L-042).
+    const kicked = page.waitForFunction(() => window.__PONCHO__!.state().vx > 0 && window.__PONCHO__!.state().vy < 0);
+    await fingers(cdp, 'touchStart', [held, { ...at('jump'), id: 2 }]);
+    await kicked;
+    await fingers(cdp, 'touchEnd', []);
+  });
+}
 
 // GDD-PRG-01: a save with 3-4 cleared, as `CLEARED_24` in `e2e/glide.spec.ts` (3-4 has no hilos, so its text is empty).
 const SAVE_KEY = 'poncho-siete-vidas';

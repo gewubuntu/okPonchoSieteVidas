@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, resultsRowCentre, waitForResults } from './helpers';
+import { boot, BUTTONS, openGame, resultsRowCentre, seedSettings, waitForResults } from './helpers';
 
 // L-006: a tap whose press and release land in one frame must still reach a simulation step. The events are dispatched in
 // one task, so the browser cannot show a frame in between.
@@ -233,6 +233,7 @@ for (const [code, keyCode] of [['ArrowLeft', 37], ['ArrowRight', 39], ['KeyX', 8
 for (const id of ['left', 'right', 'claw'] as const) {
   test(`GDD-LIFE-05 a touch tap on ${id} inside one frame ends the Siete vidas gastadas screen`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'touch device only');
+    await seedSettings(page, BUTTONS); // Left and Right are there for a player who picked them (GDD-UI-02)
     await onGameOver(page);
     await tapTouch(page, await buttonCentre(page, id));
     await page.waitForFunction(() => window.__PONCHO__!.phase() !== 'gameover');
@@ -242,6 +243,7 @@ for (const id of ['left', 'right', 'claw'] as const) {
 
 test('GDD-LIFE-05 a touch tap in the move zone, off the buttons, inside one frame ends the Siete vidas gastadas screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS);
   await onGameOver(page);
   const right = await buttonBox(page, 'right');
   // GDD-CTL-03: 20 px right of the Right box, at its middle height: the move zone, right of the line between Left and Right, a press of Right.

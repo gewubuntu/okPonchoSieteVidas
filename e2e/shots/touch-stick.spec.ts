@@ -1,12 +1,12 @@
 // Screenshots of the slide stick (GDD-CTL-03, "Slide stick" under "The second step") for visual review. Run with `npm run shots`; images land in
 // shots/ (not committed). Phone only, every screen reached by taps (L-045), each shot taken after asserting the state it is named for (L-016). The
-// Movement row at Stick is seeded as a player's own earlier save, with the stick learned (`stickTaught`) where no demonstration is wanted (GDD-PRG-02).
+// stick is what the game opens with; where no demonstration is wanted, the save of a player who has learned it (`stickTaught`) is seeded (GDD-PRG-02).
 import { expect, test, type CDPSession, type Page, type TestInfo } from '@playwright/test';
 import { holdDemo, seedSettings, start } from '../helpers';
 
 test.use({ deviceScaleFactor: 2 }); // the stick's lines as sharp as a phone draws them
 
-const LEARNED = { movement: 'stick', stickTaught: true };
+const LEARNED = { stickTaught: true };
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(150); // L-042: only lets the frame render before the picture; every state it shows is asserted before the call, and most are held
@@ -52,7 +52,6 @@ async function thumb(page: Page, cdp: CDPSession, from: { x: number; y: number }
 
 test('GDD-CTL-03 touch stick: 1 the start of 0-1, the running tip and the demonstration at full speed', async ({ page, isMobile }, info) => {
   test.skip(!isMobile, 'touch device only');
-  await seedSettings(page, { movement: 'stick' });
   await startLevel(page);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
   const demo = await holdDemo(page, 72, 113);
@@ -63,7 +62,6 @@ test('GDD-CTL-03 touch stick: 1 the start of 0-1, the running tip and the demons
 
 test('GDD-CTL-03 touch stick: 2 the demonstration of the other way, wherever the thumb lands', async ({ page, isMobile }, info) => {
   test.skip(!isMobile, 'touch device only');
-  await seedSettings(page, { movement: 'stick' });
   await startLevel(page);
   const g = await places(page);
   await holdDemo(page, 160, 201);
@@ -165,4 +163,18 @@ test('GDD-CTL-03 touch stick: 11 Button opacity at Low, half speed', async ({ pa
   await thumb(page, await page.context().newCDPSession(page), g.at(120), g.at(120, 34), 0.49965);
   expect((await touch(page)).opacity).toBe('low');
   await shot(page, info, 'touch-stick-11-low');
+});
+
+test('GDD-CTL-03 GDD-PRG-02 touch stick: 12 a player with a save from before the stick was the default, in 1-1', async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, 'touch device only');
+  // The tutorial played, so Start plays 1-1 (GDD-UI-02), and Buttons, as a save from before GDD 0.14.19 said wherever Stick had not been picked.
+  await page.addInitScript(
+    ([key, text]) => localStorage.setItem(key!, text!),
+    ['poncho-siete-vidas', '{"version":1,"settings":{"master":10,"effects":10,"language":"en","buttonOpacity":"medium","layout":"standard","movement":"buttons","shake":"on"},"progress":{"tutorialPlayed":true}}'],
+  );
+  await startLevel(page);
+  const demo = await holdDemo(page, 72, 113);
+  expect(await touch(page)).toMatchObject({ mode: 'stick', demo, stick: 0, claims: [] });
+  expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('1-1');
+  await shot(page, info, 'touch-stick-12-old-save');
 });

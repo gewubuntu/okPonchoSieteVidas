@@ -33,7 +33,7 @@ test('GDD-CTL-03 in the menus: the pause menu and the settings screen with its b
   test.skip(!isMobile, 'the desktop draws no touch buttons');
   await start(page, isMobile, '/?level=sandbox');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
-  expect(await drawn(page)).toEqual(['claw', 'jump', 'left', 'pause', 'right']);
+  expect(await drawn(page)).toEqual(['claw', 'jump', 'pause', 'stick']);
   await shot(page, info, 'menus-1-play');
 
   await tapPause(page);
@@ -49,15 +49,15 @@ test('GDD-CTL-03 in the menus: the pause menu and the settings screen with its b
 
   await tapRow(page, 'buttonOpacity', 0.75);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'buttonOpacity' && window.__PONCHO__!.touch().opacity === 'high');
-  expect(await drawn(page)).toEqual(['claw', 'jump', 'left', 'pause', 'right']);
+  expect(await drawn(page)).toEqual(['claw', 'jump', 'pause', 'stick']);
   await shot(page, info, 'menus-4-settings-opacity-high');
 
   await tapRow(page, 'layout', 0.75);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'layout' && window.__PONCHO__!.touch().layout === 'mirrored');
-  expect(await drawn(page)).toEqual(['claw', 'jump', 'left', 'pause', 'right']);
+  expect(await drawn(page)).toEqual(['claw', 'jump', 'pause', 'stick']);
   await shot(page, info, 'menus-5-settings-layout-mirrored');
 
-  await tapRow(page, 'movement', 0.75);
+  await tapRow(page, 'movement', 0.75); // at Stick its right half only chooses the row
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'movement' && window.__PONCHO__!.touch().mode === 'stick');
   expect(await drawn(page)).toEqual(['claw', 'jump', 'pause', 'stick']);
   await holdDemo(page, 72, 113); // the row plays the stick's demonstration (GDD-CTL-03 "Preview"): held at full speed
@@ -74,9 +74,9 @@ test('GDD-CTL-03 in the menus: the settings screen opened from the title preview
   expect(await drawn(page)).toEqual([]);
   await shot(page, info, 'menus-7-title-settings-master');
   await tapRow(page, 'layout', 0.25); // at Standard its left half only chooses the row
-  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'layout' && window.__PONCHO__!.touch().drawn.length === 4);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'layout' && window.__PONCHO__!.touch().drawn.length === 3);
   expect(await page.evaluate(() => window.__PONCHO__!.touch())).toMatchObject({ visible: true, layout: 'standard' });
-  expect(await drawn(page)).toEqual(['claw', 'jump', 'left', 'right']);
+  expect(await drawn(page)).toEqual(['claw', 'jump', 'stick']);
   await shot(page, info, 'menus-8-title-settings-layout');
 });
 
@@ -91,7 +91,7 @@ test('GDD-CTL-03 in the menus: the level clear screen before and with its result
   await page.evaluate(() => window.__PONCHO__!.step(1));
   expect(await page.evaluate(() => window.__PONCHO__!.phase())).toBe('clear');
   await page.evaluate(() => window.__PONCHO__!.step(30));
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().lines >= 1 && window.__PONCHO__!.touch().drawn.length === 5);
+  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().lines >= 1 && window.__PONCHO__!.touch().drawn.length === 4);
   await shot(page, info, 'menus-9-clear-before-menu');
   await page.evaluate(() => window.__PONCHO__!.step(30));
   await waitForResults(page);

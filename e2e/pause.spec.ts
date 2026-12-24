@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, openGame, pixelsAt, seedSettings } from './helpers';
+import { boot, BUTTONS, openGame, pixelsAt, seedSettings } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -845,6 +845,7 @@ test('GDD-UI-02 the Right key that starts the level from the title screen does n
 
 test('GDD-UI-02 the touch Right button held as the tap that resumes does not run until pressed again', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS); // the arrow buttons, picked on the Movement row
   await started(page);
   const cdp = await page.context().newCDPSession(page);
   await tapButton(page, 'pause');
