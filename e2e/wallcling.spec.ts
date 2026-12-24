@@ -87,7 +87,6 @@ for (const control of ['slide stick', 'left button'] as const) {
     if (control === 'left button') await seedSettings(page, BUTTONS);
     await boot(page);
     await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
-    // Everything slow is set up before he is put by the wall, so the finger is down within his fall however slow the frames are.
     const buttons = (await api(page, () => window.__PONCHO__!.touch())).buttons;
     const box = (await page.locator('canvas').boundingBox())!;
     const k = box.width / 480;
@@ -99,9 +98,12 @@ for (const control of ['slide stick', 'left button'] as const) {
     const landing = { ...at(control === 'left button' ? 'left' : 'stick'), id: 1 };
     const held = control === 'left button' ? landing : { ...landing, x: landing.x - TOUCH_STICK.fullCss };
     const cdp = await page.context().newCDPSession(page);
-    await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), WALL);
+    // Left is held, and seen to be, before he is put by the wall: the fall there takes 27 steps, and a push sent after it was read 21 to 29
+    // steps in, on a slow machine after he had landed (L-042).
     await fingers(cdp, 'touchStart', [landing]);
     if (control === 'slide stick') await fingers(cdp, 'touchMove', [held]);
+    await page.waitForFunction(() => window.__PONCHO__!.state().vx < 0);
+    await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), WALL);
     await page.waitForFunction(() => window.__PONCHO__!.state().clinging === true);
     // The wait polls from before the touch, as in the real-keys test above (L-042).
     const kicked = page.waitForFunction(() => window.__PONCHO__!.state().vx > 0 && window.__PONCHO__!.state().vy < 0);
