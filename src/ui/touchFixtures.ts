@@ -2,6 +2,7 @@
 import { BASE_HEIGHT, BASE_WIDTH, TOUCH } from '../config/tuning';
 import type { TouchLayout } from '../sim/settings';
 import type { Box } from './safeArea';
+import type { SvgElement } from './touchSvg';
 import { touchScreen, type TouchButton, type TouchButtonId, type TouchMode, type TouchScreen } from './touchLayout';
 
 /** A `width` x `height` viewport with the 16:9 canvas fitted into it and centred, and the safe area `inset` CSS px in from each side. */
@@ -78,4 +79,38 @@ function mirror(standard: readonly TouchButton[]): TouchButton[] {
     const from = b.id === 'left' ? box('right') : b.id === 'right' ? box('left') : b;
     return { ...b, x: BASE_WIDTH - from.x - from.w };
   });
+}
+
+/**
+ * The box round everything `els` draw, in their CSS px, the strokes included (half a stroke's width past the shape). A path, the slide stick's
+ * ring arc, is left out: it lies on the ring's own circle, its line (at most 5 wide) inside the ring's casing (7 wide).
+ */
+export function drawnBounds(els: readonly SvgElement[]): { x0: number; y0: number; x1: number; y1: number } {
+  if (els.length === 0) throw new Error('drawnBounds: nothing drawn');
+  const out = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const add = (x: number, y: number, half: number) => {
+    out.x0 = Math.min(out.x0, x - half);
+    out.y0 = Math.min(out.y0, y - half);
+    out.x1 = Math.max(out.x1, x + half);
+    out.y1 = Math.max(out.y1, y + half);
+  };
+  for (const e of els) {
+    const at = (name: string) => Number(e.attrs[name]);
+    const half = (e.attrs['stroke'] ?? 'none') === 'none' ? 0 : at('stroke-width') / 2;
+    if (e.tag === 'circle') {
+      add(at('cx') - at('r'), at('cy') - at('r'), half);
+      add(at('cx') + at('r'), at('cy') + at('r'), half);
+    } else if (e.tag === 'rect') {
+      add(at('x'), at('y'), half);
+      add(at('x') + at('width'), at('y') + at('height'), half);
+    } else if (e.tag === 'polygon' || e.tag === 'polyline') {
+      for (const point of e.attrs['points']!.split(' ')) {
+        const [x, y] = point.split(',');
+        add(Number(x), Number(y), half);
+      }
+    } else if (e.tag !== 'path') {
+      throw new Error(`drawnBounds: a ${e.tag}`);
+    }
+  }
+  return out;
 }

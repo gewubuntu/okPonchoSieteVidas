@@ -128,7 +128,7 @@ export function readSave(raw: string | null, fallback: Language = 'en', hiloCoun
   if (typeof data !== 'object' || data === null) return defaults;
   const { version, settings, progress, levels, run } = data as { version?: unknown; settings?: unknown; progress?: unknown; levels?: unknown; run?: unknown };
   if (version !== 1 || typeof settings !== 'object' || settings === null) return defaults;
-  const saved = settings as { master?: unknown; effects?: unknown; language?: unknown; buttonOpacity?: unknown; layout?: unknown; movement?: unknown; shake?: unknown };
+  const saved = settings as { master?: unknown; effects?: unknown; language?: unknown; buttonOpacity?: unknown; layout?: unknown; movement?: unknown; shake?: unknown; stickTaught?: unknown };
   const tutorialPlayed = typeof progress === 'object' && progress !== null && (progress as { tutorialPlayed?: unknown }).tutorialPlayed === true;
   // GDD-LIFE-05: the lives of each world in `worlds`, a whole number from 0 to LIVES_MAX; anything else is left out (none kept).
   const kept = typeof progress === 'object' && progress !== null ? (progress as { worldLives?: unknown }).worldLives : undefined;
@@ -162,7 +162,7 @@ export function readSave(raw: string | null, fallback: Language = 'en', hiloCoun
     if (one) read[id] = one;
   }
   return {
-    settings: { master: volume(saved.master, DEFAULT_SETTINGS.master), effects: volume(saved.effects, DEFAULT_SETTINGS.effects), language: language(saved.language, fallback), buttonOpacity: buttonOpacity(saved.buttonOpacity), layout: layout(saved.layout), movement: movement(saved.movement), shake: shake(saved.shake) },
+    settings: { master: volume(saved.master, DEFAULT_SETTINGS.master), effects: volume(saved.effects, DEFAULT_SETTINGS.effects), language: language(saved.language, fallback), buttonOpacity: buttonOpacity(saved.buttonOpacity), layout: layout(saved.layout), movement: movement(saved.movement), shake: shake(saved.shake), ...(saved.stickTaught === true ? { stickTaught: true } : {}) },
     tutorialPlayed,
     worldLives,
     worldAt,
@@ -201,7 +201,7 @@ export const runToJson = (run: SavedRun | null) =>
 export const saveText = (data: SaveData): string =>
   JSON.stringify({
     version: 1,
-    settings: { master: data.settings.master, effects: data.settings.effects, language: data.settings.language, buttonOpacity: data.settings.buttonOpacity, layout: data.settings.layout, movement: data.settings.movement, shake: data.settings.shake },
+    settings: { master: data.settings.master, effects: data.settings.effects, language: data.settings.language, buttonOpacity: data.settings.buttonOpacity, layout: data.settings.layout, movement: data.settings.movement, shake: data.settings.shake, ...(data.settings.stickTaught ? { stickTaught: true } : {}) },
     progress: { tutorialPlayed: data.tutorialPlayed, worldLives: data.worldLives, worldAt: data.worldAt, worldSavedAt: data.worldSavedAt },
     levels: levelsToJson(data.levels),
     run: runToJson(data.run),

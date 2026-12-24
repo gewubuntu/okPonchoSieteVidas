@@ -1,6 +1,6 @@
 // Screenshots of the settings screen for visual review. Run with `npm run shots`; images land in shots/ (not committed).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { boot, openGame, start, stepUntil } from '../helpers';
+import { boot, holdDemo, openGame, start, stepUntil } from '../helpers';
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(150);
@@ -311,6 +311,7 @@ test('GDD-CTL-03 the mirrored layout in play', async ({ page, isMobile }, info) 
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.pauseDrawn().menu.shown);
   await tapPause(page);
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
+  await holdDemo(page, 72, 113); // a stick not learned yet shows its demonstration (GDD-CTL-03): held at full speed
   expect(await page.evaluate(() => window.__PONCHO__!.touch())).toMatchObject({ visible: true, layout: 'mirrored', mode: 'stick' });
   await shot(page, info, 'touch-mirrored-2-stick');
 });
@@ -324,7 +325,10 @@ test('GDD-UI-02 the Movement row at Buttons and at Stick, from the pause menu', 
   await shot(page, info, 'movement-buttons');
   await stepMovement(page, isMobile, 'stick');
   expect(await movementRow(page)).toMatchObject({ value: 'Stick', color: '#fff3dc' });
-  if (isMobile) expect(await ids()).toContain('stick');
+  if (isMobile) {
+    expect(await ids()).toContain('stick');
+    await holdDemo(page, 72, 113); // the row plays the stick's demonstration (GDD-CTL-03 "Preview"): held at full speed
+  }
   await shot(page, info, 'movement-stick');
 });
 

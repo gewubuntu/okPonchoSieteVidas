@@ -7,7 +7,8 @@
 // (a piece of state set or reset), and it puts 0 for each argument on a changed line, other than a literal, of a method named `set...`
 // (a drawn object's state: a crop's rows, a position, an origin), and for each regular expression on a changed line it widens the
 // pattern a step: a negated class under `*` or `+` becomes `.`, a `+` becomes `*`, and the `^` that opens it or the `$` that closes
-// it is dropped. Each mutant comes with no test: the author names the one test
+// it is dropped, and each function on a changed line that is handed to a call and gives one expression gives back its first
+// parameter instead (`remap((x) => x + left, (y) => y + top)`). Each mutant comes with no test: the author names the one test
 // that must kill it, or says why the mutant changes nothing. It lists where a test may be missing; it cannot tell which
 // GDD clause has no code at all.
 import { createRequire } from 'node:module';
@@ -190,6 +191,14 @@ export function suggest(path, text, lines, parse = viteParse) {
         const shown = text.slice(arg.start, arg.end).replace(/\s+/g, ' ');
         add(arg.start, arg.start, arg.end, '0', `argument ${k + 1} of ${setter} becomes 0: ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
       });
+    }
+    // A function handed to a call that gives one expression (`find((f) => f.key === key)`) gives back its first parameter, so each function a call
+    // takes needs its own test (L-010, recurrence 76: of the two that carry a finger to a resized picture, x and y, the y one had none). A
+    // parameter taken apart or with a default has no one name to give back.
+    const given = node.type === 'ArrowFunctionExpression' && node.expression && parent.arguments?.includes(node) ? node.params[0] : undefined;
+    if (given?.type === 'Identifier' && lines.has(lineOf(node.body.start))) {
+      const shown = text.slice(node.body.start, node.body.end).replace(/\s+/g, ' ');
+      if (shown !== given.name) add(node.body.start, node.body.start, node.body.end, given.name, `function gives back ${given.name}, not ${shown.length > 60 ? `${shown.slice(0, 59)}…` : shown}`);
     }
     // A regular expression on a changed line: its pattern, which stands in the source as written after the opening `/`, a step wider
     // each way (L-010, recurrence 69: a class of a pattern made greedy passed every test).

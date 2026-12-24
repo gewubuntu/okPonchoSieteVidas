@@ -32,7 +32,7 @@ test('GDD-CTL-03 touch: buttons idle, then right and jump held', async ({ page, 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 });
 
-test('GDD-CTL-03 touch: slide stick idle, then pushed right with jump held', async ({ page, isMobile }, info) => {
+test('GDD-CTL-03 touch: the slide stick set by taps, then pushed right with jump held', async ({ page, isMobile }, info) => {
   if (!isMobile) return; // no touch buttons on the desktop
   // Started, and the Movement row set to Stick, by touch as a phone player does (L-045): the pause button, the pause menu's Settings row,
   // the row's right half, Back (two taps on the down arrow bring it into view) and the pause button again to resume.
@@ -69,10 +69,9 @@ test('GDD-CTL-03 touch: slide stick idle, then pushed right with jump held', asy
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.pauseDrawn().menu.shown);
   await tap(pause.x + pause.w / 2, pause.y + pause.h / 2);
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  await shot(page, info, 'touch-stick-idle');
   await page.evaluate(() => window.__PONCHO__!.teleport(290, 224));
   await page.waitForFunction(() => window.__PONCHO__!.state().grounded);
-  // The stick's centre is where the thumb landed (GDD-CTL-03): the finger lands at the rail's idle centre with Jump, then slides right by `fullCss` CSS px.
+  // The stick's centre is where the thumb landed (GDD-CTL-03): the finger lands at the ring's idle place with Jump, then slides right by `fullCss` CSS px.
   const [thumb, jump] = [await at('stick'), await at('jump')];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...thumb, id: 1 }, { ...jump, id: 2 }] });
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move,jump');

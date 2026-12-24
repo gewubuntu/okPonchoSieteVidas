@@ -5,7 +5,7 @@ import { hypot } from '../sim/detmath';
 import type { PlayerInput } from '../sim/movement';
 import type { TouchLayout, TouchMovement } from '../sim/settings';
 import type { Box } from './safeArea';
-import { stickHeldY, stickMirrored, stickPush } from './slideStick';
+import { stickHeldY } from './slideStick';
 
 export type TouchButtonId = 'left' | 'right' | 'jump' | 'claw' | 'fuego' | 'stick' | 'pause';
 
@@ -154,7 +154,7 @@ export type FingerClaim = 'move' | 'jump' | 'claw' | 'fuego' | 'pause' | 'none';
 
 /**
  * A finger with what it claimed where it went down and where it is now (game px from the picture's top-left corner), `anchorX` where the slide
- * stick's centre is for it and `downY` the height it went down at.
+ * stick's centre is for it, `downY` the height it went down at and `push` the slide stick's push for it (`stickPush`).
  */
 export interface ClaimedFinger {
   readonly claim: FingerClaim;
@@ -162,6 +162,7 @@ export interface ClaimedFinger {
   readonly y: number;
   readonly anchorX: number;
   readonly downY: number;
+  readonly push: number;
 }
 
 const isMove = (id: TouchButtonId) => id === 'left' || id === 'right' || id === 'stick';
@@ -204,10 +205,10 @@ export function claimFinger(buttons: readonly TouchButton[], at: { x: number; y:
 /**
  * GDD-CTL-03 "Touch zones": what the fingers press, oldest first, each by its claim, never by where it is now except on the move control.
  * With the arrow buttons a move finger presses Left left of the line midway between the two boxes and Right on it or right of it, by where
- * it is now; with the slide stick the first move finger steers by how far left or right of its centre (`anchorX`, which `Fingers.move` keeps
- * with the follow) it is, `stickPush`: nothing inside the dead zone, then speed grows to full and stays full past it (analog speed,
- * GDD-MOV-01). `held` is where the stick is drawn while a finger steers it (that centre, and the height it landed at kept in the drawing's
- * range, `stickHeldY`), null with no move finger or no stick. A claimed button that is not in the layout (Fuego once gone) presses nothing.
+ * it is now; with the slide stick the first move finger steers, by its push, which `Fingers.move` keeps with the follow (analog speed,
+ * GDD-MOV-01): `TouchControls.read` hands over the one that does (`stickFinger`). `held` is where the stick is drawn while a finger steers it
+ * (its centre, and the height it landed at kept in the drawing's range, `stickHeldY`), null with no move finger or no stick. A claimed button
+ * that is not in the layout (Fuego once gone) presses nothing.
  */
 export function touchState(buttons: readonly TouchButton[], fingers: readonly ClaimedFinger[], screen: TouchScreen): { pressed: Set<TouchButtonId>; stick: number; held: { x: number; y: number } | null } {
   const pressed = new Set<TouchButtonId>();
@@ -222,10 +223,9 @@ export function touchState(buttons: readonly TouchButton[], fingers: readonly Cl
     const id = f.claim;
     if (buttons.some((b) => b.id === id)) pressed.add(id);
   }
-  const rest = buttons.find((b) => b.id === 'stick');
-  const steer = fingers.find((f) => f.claim === 'move');
-  if (!rest || !steer) return { pressed, stick: 0, held: null };
-  return { pressed, stick: stickPush(steer.anchorX, steer.x, screen, stickMirrored(rest)), held: { x: steer.anchorX, y: stickHeldY(steer.downY, screen) } };
+  const steer = buttons.some((b) => b.id === 'stick') ? fingers.find((f) => f.claim === 'move') : undefined;
+  if (!steer) return { pressed, stick: 0, held: null };
+  return { pressed, stick: steer.push, held: { x: steer.anchorX, y: stickHeldY(steer.downY, screen) } };
 }
 
 /** GDD-CTL-03: a place on the page (CSS px) in game px from the picture's top-left corner, outside 0..480 / 0..270 on a bar. */

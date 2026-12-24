@@ -357,7 +357,7 @@ test('GDD-CTL-03 touch zones: a finger that goes down in a zone while paused res
 
 test("GDD-CTL-03 touch zones: in stick mode a finger landing on the bar does not move him; sliding toward the page's edge runs", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
+  await seedSettings(page, { movement: 'stick', stickTaught: true }); // the Movement row at Stick, saved (GDD-UI-02), and learned (GDD-CTL-03)
   await boot(page);
   const cdp = await page.context().newCDPSession(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
@@ -365,7 +365,7 @@ test("GDD-CTL-03 touch zones: in stick mode a finger landing on the bar does not
   const { box, b, css } = await page2(page);
   const row = b('stick').y + b('stick').h / 2;
   // On the bar 40 CSS px from the page's left edge (no inset, so the safe edge is the page's): the stick's centre is the landing. From the glass
-  // e is 40, so full speed outward comes at 36 (e - 4) and the dead zone shrinks to 18 * 36 / 50 = 12.96 (GDD-CTL-03 "Slide stick").
+  // the landing is 40 from the edge, so full speed outward comes at 0.8 * 40 = 32 and the dead zone stays 14 (GDD-CTL-03 "Slide stick").
   expect(box.x).toBeGreaterThan(40); // there is a bar left of the picture, wider than that
   const at = { x: 40, y: css(0, row).y };
   await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
@@ -388,9 +388,16 @@ test("GDD-CTL-03 touch zones: in stick mode a finger landing on the bar does not
       }),
   );
   expect(still).toEqual({ stick: 0, vx: 0, pressed: 0 });
-  // Slid to 4 CSS px from the edge, 36 outward: full speed left.
-  await touch(cdp, 'touchMove', [{ x: 4, y: at.y, id: 1 }]);
-  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.touch().stick + 1) < 1e-6 && window.__PONCHO__!.state().vx < 0); // 36 of 36, to the float's last digits
+  // Slid to 9 CSS px from the edge, 31 outward: 17 of the 18 from the dead zone to full speed.
+  await touch(cdp, 'touchMove', [{ x: 9, y: at.y, id: 1 }]);
+  const near = await page.waitForFunction(() => {
+    const push = window.__PONCHO__!.touch().stick;
+    return push !== 0 ? { push } : null;
+  });
+  expect((await near.jsonValue())!.push).toBeCloseTo(-0.774925, 3);
+  // Slid to 8, 32 outward: full speed left.
+  await touch(cdp, 'touchMove', [{ x: 8, y: at.y, id: 1 }]);
+  await page.waitForFunction(() => Math.abs(window.__PONCHO__!.touch().stick + 1) < 1e-6 && window.__PONCHO__!.state().vx < 0); // 32 of 32, to the float's last digits
   // Back to the landing: the stick is 0 again.
   await touch(cdp, 'touchMove', [{ ...at, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().stick === 0);

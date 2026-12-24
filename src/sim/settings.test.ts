@@ -366,3 +366,17 @@ describe('GDD-UI-02 the first language', () => {
     expect(browserLanguage(['esperanto'])).toBe('en');
   });
 });
+
+describe('GDD-PRG-02 the slide stick learned', () => {
+  it('GDD-PRG-02 a change of a settings row leaves what the player has learned alone', () => {
+    // No value is at its row's right end, so Right changes each.
+    const before: Settings = { master: 5, effects: 5, language: 'es', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on', stickTaught: true };
+    const rows = SETTINGS_ROWS.filter((row) => row !== 'back');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const { settings } = on(row, before, 'menuRight');
+      expect(settings[row], row).not.toBe(before[row]);
+      expect(settings.stickTaught, row).toBe(true);
+    }
+  });
+});

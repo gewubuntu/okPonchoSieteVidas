@@ -3,6 +3,7 @@ import { Fingers } from './fingers';
 
 const places = (f: Fingers<string>) => f.live.map((x) => ({ claim: x.claim, x: x.x, y: x.y }));
 const downs = (f: Fingers<string>) => f.live.map((x) => ({ anchorX: x.anchorX, downY: x.downY }));
+const steering = (f: Fingers<string>) => f.live.map((x) => ({ anchorX: x.anchorX, push: x.push }));
 
 describe('GDD-CTL-03 fingers on the page', () => {
   it('a finger is live from down to up, with its claim and where it is now', () => {
@@ -90,42 +91,73 @@ describe('GDD-CTL-03 fingers on the page', () => {
     expect(downs(f)).toEqual([{ anchorX: 7, downY: 8 }]);
   });
 
-  it("GDD-CTL-03 a move can carry the finger's centre along", () => {
+  it('GDD-CTL-03 a finger goes down with no push', () => {
+    const f = new Fingers<string>();
+    expect(f.down(1, 'move', 100, 200).push).toBe(0);
+    // A move with no callback leaves the centre where it is; that it keeps a push is in the next test.
+    f.move(1, 150, 200);
+    expect(steering(f)).toEqual([{ anchorX: 100, push: 0 }]);
+  });
+
+  it("GDD-CTL-03 a move can carry the finger's centre and its push along", () => {
     const f = new Fingers<string>();
     f.down(1, 'move', 100, 200);
     f.down(2, 'move', 300, 200);
-    f.move(1, 170, 200, (finger) => finger.x - 60);
-    expect(downs(f)).toEqual([
-      { anchorX: 110, downY: 200 },
-      { anchorX: 300, downY: 200 },
+    f.move(1, 170, 200, (g) => ({ anchorX: g.x - 60, push: 0.5 }));
+    expect(steering(f)).toEqual([
+      { anchorX: 110, push: 0.5 },
+      { anchorX: 300, push: 0 },
     ]);
+    expect(downs(f).map((x) => x.downY)).toEqual([200, 200]);
     // The function reads the finger after it moved: its place is the new one.
-    f.move(2, 340, 190, (finger) => finger.x + finger.y);
-    expect(f.live.map((x) => x.anchorX)).toEqual([110, 530]);
+    f.move(2, 340, 190, (g) => ({ anchorX: g.x + g.y, push: g.push - 1 }));
+    expect(steering(f)).toEqual([
+      { anchorX: 110, push: 0.5 },
+      { anchorX: 530, push: -1 },
+    ]);
+    // Each sample goes by the last one's push.
+    f.move(1, 170, 200, (g) => ({ anchorX: g.anchorX, push: g.push / 2 }));
+    expect(steering(f)[0]).toEqual({ anchorX: 110, push: 0.25 });
+    // A move with no callback leaves the centre and the push as they are.
+    f.move(1, 180, 200);
+    expect(steering(f)[0]).toEqual({ anchorX: 110, push: 0.25 });
     // A pointer id that is not down: nothing, and the function is not asked.
     let asked = 0;
-    f.move(9, 5, 5, () => ++asked);
+    f.move(9, 5, 5, () => ({ anchorX: ++asked, push: 1 }));
     expect(asked).toBe(0);
-    expect(f.live.map((x) => x.anchorX)).toEqual([110, 530]);
+    expect(steering(f)).toEqual([
+      { anchorX: 110, push: 0.25 },
+      { anchorX: 530, push: -1 },
+    ]);
   });
 
-  it('GDD-CTL-03 reanchor puts the centre where the finger is', () => {
+  it('GDD-CTL-03 reanchor puts the centre where the finger is, with no push', () => {
     const f = new Fingers<string>();
     const a = f.down(1, 'move', 100, 200).key;
-    f.down(2, 'move', 300, 200);
-    f.move(1, 150, 200);
-    f.move(2, 340, 200);
+    const b = f.down(2, 'move', 300, 200).key;
+    f.move(1, 150, 200, (g) => ({ anchorX: g.anchorX, push: 0.5 }));
+    f.move(2, 340, 200, (g) => ({ anchorX: g.anchorX, push: -1 }));
     f.reanchor(a);
-    expect(f.live.map((x) => x.anchorX)).toEqual([150, 300]);
+    const then = [
+      { anchorX: 150, push: 0 },
+      { anchorX: 300, push: -1 },
+    ];
+    expect(steering(f)).toEqual(then);
     f.reanchor('9:99');
-    expect(f.live.map((x) => x.anchorX)).toEqual([150, 300]);
+    expect(steering(f)).toEqual(then);
+    // By its own key, whichever finger it is.
+    f.reanchor(b);
+    expect(steering(f)).toEqual([
+      { anchorX: 150, push: 0 },
+      { anchorX: 340, push: 0 },
+    ]);
   });
 
-  it("GDD-CTL-03 remap moves every finger's place, centre and landing height, and keeps its key and claim", () => {
+  it("GDD-CTL-03 remap moves every finger's place, centre and landing height, and keeps its key, claim and push", () => {
     const f = new Fingers<string>();
     const a = f.down(1, 'move', 100, 200);
     const b = f.down(2, 'jump', 300, 50);
-    f.move(1, 170, 180, (finger) => finger.x - 60); // its centre (110) is no longer where it is (170)
+    f.move(1, 170, 180, (g) => ({ anchorX: g.x - 60, push: 0.5 })); // its centre (110) is no longer where it is (170)
     const keys = f.live.map((x) => x.key);
     f.remap((x) => 2 * x + 1, (y) => y - 3);
     expect(f.live.map((x) => ({ x: x.x, y: x.y, anchorX: x.anchorX, downY: x.downY }))).toEqual([
@@ -134,6 +166,7 @@ describe('GDD-CTL-03 fingers on the page', () => {
     ]);
     expect(f.live.map((x) => x.key)).toEqual(keys);
     expect(f.live.map((x) => x.claim)).toEqual(['move', 'jump']);
+    expect(f.live.map((x) => x.push)).toEqual([0.5, 0]);
     // The finger objects are the same ones, kept in order: a later move still reaches them.
     expect(f.live[0]).toBe(a);
     expect(f.live[1]).toBe(b);

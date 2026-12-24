@@ -108,89 +108,6 @@ test('GDD-CTL-03 touch round: 3 in Fuego, the Fuego button drawn', async ({ page
   await shot(page, info, 'touch-round-3-fuego');
 });
 
-/**
- * The slide stick's rest box centre and the picture on the page, read before anything timed: `at(gx, css)` is the finger's place for game x `gx` slid
- * `css` CSS px right of it, on the stick's row (a slide is CSS px, as `TOUCH_STICK` is, GDD-CTL-03 "Slide stick").
- */
-async function stickPlaces(page: Page) {
-  const box = (await page.locator('canvas').boundingBox())!;
-  const k = box.width / 480;
-  const track = (await touch(page)).buttons.find((x) => x.id === 'stick')!;
-  const row = track.y + track.h / 2;
-  return { box, k, rest: track.x + track.w / 2, at: (gx: number, css = 0) => ({ x: box.x + gx * k + css, y: box.y + row * k }) };
-}
-/** A finger goes to a point (CSS px): `touchMove` lists every finger down after the event. */
-const fingerMove = (cdp: CDPSession, points: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points });
-/** The slide stick's drawing (rail, ring and chevrons): its centre in game px and what the game reads, in one frame (L-033), once the stick reads `want` (within 0.005). */
-const stickDrawnAt = async (page: Page, want: number) => {
-  const read = await page.waitForFunction((w) => {
-    const t = window.__PONCHO__!.touch();
-    const body = t.drawnBoxes.find((b) => b.id === 'stick')!;
-    return Math.abs(t.stick - w) < 0.005 ? { centre: body.x + body.w / 2, stick: t.stick } : null;
-  }, want);
-  return (await read.jsonValue())!;
-};
-/** The Movement row at Stick (and the Layout row at `layout`) by taps on the settings rows, then back to play. */
-async function stickByTaps(page: Page, layout: 'standard' | 'mirrored'): Promise<void> {
-  await startLevel(page);
-  await openSettings(page);
-  if (layout === 'mirrored') {
-    await tapRow(page, 'layout', 'right');
-    await page.waitForFunction(() => window.__PONCHO__!.touch().layout === 'mirrored');
-  }
-  await tapRow(page, 'movement', 'right');
-  await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick');
-  await backToPlay(page);
-  expect((await touch(page)).drawn).toEqual(['stick', 'claw', 'jump', 'pause']);
-}
-
-test('GDD-CTL-03 touch round: 4 the slide stick held under the thumb, steering left', async ({ page, isMobile }, info) => {
-  test.skip(!isMobile, 'touch device only');
-  await stickByTaps(page, 'standard');
-  const cdp = await page.context().newCDPSession(page);
-  const g = await stickPlaces(page);
-  await fingerDown(cdp, [{ ...g.at(150), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await fingerMove(cdp, [{ ...g.at(150, -34), id: 1 }]); // 34 CSS px left: half speed
-  const seen = await stickDrawnAt(page, -0.5);
-  expect(seen.centre).toBeCloseTo(150, 0); // the rail under where the finger landed
-  expect(seen.stick).toBeCloseTo(-0.5, 2);
-  await shot(page, info, 'touch-round-4-stick');
-  await fingerUp(cdp);
-});
-
-test("GDD-CTL-03 touch round: 4b the slide stick held on the bar, landed and slid to the page's edge", async ({ page, isMobile }, info) => {
-  test.skip(!isMobile, 'touch device only');
-  await stickByTaps(page, 'standard');
-  const cdp = await page.context().newCDPSession(page);
-  const g = await stickPlaces(page);
-  expect(g.box.x).toBeGreaterThan(40); // a bar left of the picture: CSS 40 is on it
-  const landing = (40 - g.box.x) / g.k;
-  await fingerDown(cdp, [{ x: 40, y: g.at(0).y, id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await fingerMove(cdp, [{ x: 4, y: g.at(0).y, id: 1 }]); // 36 CSS px outward, 4 from the page's edge: full speed (40 from the edge, so full at 36)
-  const seen = await stickDrawnAt(page, -1);
-  expect(seen.centre).toBeCloseTo(landing, 0); // the rail's centre is the landing, on the bar, not held back from the edge
-  expect(seen.stick).toBeCloseTo(-1, 3);
-  await shot(page, info, 'touch-round-4b-stick-edge');
-  await fingerUp(cdp);
-});
-
-test('GDD-CTL-03 touch round: 4c the slide stick past full speed, its centre following', async ({ page, isMobile }, info) => {
-  test.skip(!isMobile, 'touch device only');
-  await stickByTaps(page, 'standard');
-  const cdp = await page.context().newCDPSession(page);
-  const g = await stickPlaces(page);
-  await fingerDown(cdp, [{ ...g.at(150), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await fingerMove(cdp, [{ ...g.at(150, 100), id: 1 }]); // the centre follows on the event itself, so the first frame that reads full speed has it moved
-  const seen = await stickDrawnAt(page, 1);
-  expect(seen.centre).toBeCloseTo(150 + 40 / g.k, 0); // 100 CSS px slid, the centre 60 behind the finger: 40 CSS px right of the landing
-  expect(seen.stick).toBe(1);
-  await shot(page, info, 'touch-round-4c-stick-follow');
-  await fingerUp(cdp);
-});
-
 test('GDD-CTL-03 touch round: 5 the mirrored layout in play', async ({ page, isMobile }, info) => {
   test.skip(!isMobile, 'touch device only');
   await startLevel(page);
@@ -211,23 +128,6 @@ test('GDD-CTL-03 touch round: 6 the pause menu, the pause button drawn alone', a
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
   expect((await touch(page)).drawn).toEqual(['pause']);
   await shot(page, info, 'touch-round-6-pause');
-});
-
-test('GDD-CTL-03 touch round: 6 the mirrored slide stick held under the thumb', async ({ page, isMobile }, info) => {
-  test.skip(!isMobile, 'touch device only');
-  await stickByTaps(page, 'mirrored');
-  expect((await touch(page)).layout).toBe('mirrored');
-  const cdp = await page.context().newCDPSession(page);
-  const g = await stickPlaces(page);
-  expect(g.rest).toBeGreaterThan(240); // the stick is on the right
-  await fingerDown(cdp, [{ ...g.at(330), id: 1 }]);
-  await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move');
-  await fingerMove(cdp, [{ ...g.at(330, 34), id: 1 }]); // 34 CSS px right (outward here): half speed
-  const seen = await stickDrawnAt(page, 0.5);
-  expect(seen.centre).toBeCloseTo(330, 0);
-  expect(seen.stick).toBeCloseTo(0.5, 2);
-  await shot(page, info, 'touch-round-6-stick-mirrored');
-  await fingerUp(cdp);
 });
 
 test('GDD-CTL-03 touch round: 7 the settings screen in Fuego, the Layout row chosen, the buttons as a preview', async ({ page, isMobile }, info) => {

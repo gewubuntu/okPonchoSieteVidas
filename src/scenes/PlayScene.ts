@@ -132,6 +132,7 @@ import rattleOgg from '../../assets/audio/sfx/rattle.ogg';
 import rattleMp3 from '../../assets/audio/sfx/rattle.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
+import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
 import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, LIANA_ART, ROCK } from '../config/tuning';
 import { catorcePlate, catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
@@ -415,7 +416,7 @@ export interface PonchoDebug {
    * Read from what was drawn, one entry per triangle stroked; the 1 px line itself is too thin to sample on the phone (L-017).
    */
   hudOutlines(): { index: number; filled: boolean; points: number[]; colour: number; px: number }[];
-  /** Freezes the simulation and the animations on the current frame, for screenshots and pixel tests. Not the player's pause. */
+  /** Freezes the simulation and the animations, the slide stick's demonstration with them, on the current frame, for screenshots and pixel tests. Not the player's pause. */
   pause(on: boolean): void;
   /** The player's pause (GDD-UI-02): whether the level is paused, whether because the phone is upright, and the chosen menu item. */
   playerPause(): PauseState;
@@ -1247,6 +1248,9 @@ export class PlayScene extends Phaser.Scene {
   private clearMedalDiscX = 0;
   /** What `clearReveal()` reports: the run's `wait` and the lines visible, one entry per frame the screen was drawn. */
   private clearRevealLog: { wait: number; lines: number }[] = [];
+  /** GDD-CTL-03: how long the player has steered with the slide stick and when it was last held, and the step of the scene's clock its lesson is at. */
+  private lesson = NEW_LESSON;
+  private lessonStep = 0;
   /** GDD-UI-05: the device used last, the tip's fade, the tips whose thing is done, the steps for the highlight's pulse, and what was drawn. */
   private device: Device = 'keyboard';
   private tipFade: TipFade = NO_TIP;
@@ -3157,6 +3161,26 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
+   * GDD-CTL-03 "Slide stick": the slide stick's lesson. Its demonstration plays until the player has steered long enough, which is saved with the
+   * settings, and over the settings screen's Movement row; once learned, the idle stick fades while nothing holds it. In steps of the scene's
+   * clock, since the simulation stands still under a menu.
+   */
+  private teachStick(): void {
+    const menu = this.title.shown ? this.title : this.pauseState.paused ? this.pauseState : null;
+    const inPlay = menu === null;
+    if (!this.paused) this.lessonStep = Math.floor((this.time.now * 60) / 1000);
+    const step = this.lessonStep;
+    this.lesson = stickLesson(this.lesson, { step, push: this.touch.stickPushed, held: this.touch.stickHeld, inPlay });
+    if (!this.settings.stickTaught && stickLearned(this.lesson)) {
+      this.settings = { ...this.settings, stickTaught: true };
+      this.writeSettings();
+    }
+    const taught = this.settings.stickTaught === true;
+    this.touch.demo(demoPlays({ row: menu?.settings ?? null, inPlay, taught, device: this.device }) ? step : null);
+    this.touch.rest(taught && stickRests(this.lesson, step));
+  }
+
+  /**
    * GDD-UI-05: the tutorial tip. A dark box with its text at the top middle of the screen, and its thing in the level outlined with a
    * dashed line that grows and shrinks with a small arrow above it, all at the fade's opacity; the touch button it names is outlined
    * too. Nothing is drawn at opacity 0.
@@ -3603,6 +3627,8 @@ export class PlayScene extends Phaser.Scene {
     // above, the quit to title too), before `drawTip()` asks for a tip's outline, which is drawn only round live buttons (L-033).
     // `resultsShown` alone: the results menu is opened at the clear's first step, a second before it shows.
     this.touch.setDrawn(touchDrawn(this.title, this.pauseState, resultsShown(this.run)));
+    // GDD-CTL-03: after `setDrawn`, which says whether the stick is live, and before `drawTip()`, whose outline gives way to the demonstration (L-033).
+    this.teachStick();
     this.drawGameOver();
     this.drawClear();
     this.drawTip();

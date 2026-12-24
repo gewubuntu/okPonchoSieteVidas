@@ -8,7 +8,7 @@ import type { ButtonOpacity, TouchLayout, TouchMovement } from '../sim/settings'
 import { Fingers } from './fingers';
 import { effectiveHeld, InputLatch } from './inputLatch';
 import { canvasInsets, NO_INSETS, readSafeRect, readViewportBottom, readViewportRight, type Insets } from './safeArea';
-import { stickLeash } from './slideStick';
+import { DEMO_STEPS, stickFinger, stickLeash, stickPush, stickShown } from './slideStick';
 import type { TouchDrawn } from './touchDrawn';
 import { claimFinger, layoutTouchButtons, pagePoint, pressedButtons, sameScreen, touchInput, touchScreen, touchState, type FingerClaim, type TouchButton, type TouchButtonId, type TouchMode, type TouchScreen } from './touchLayout';
 import { buttonsSvg, tipSvg } from './touchSvg';
@@ -25,6 +25,10 @@ export interface TouchDebug {
   /** Whether the left thumb zone holds buttons or the slide stick, and the stick's last analog move (-1 to 1). */
   mode: TouchMode;
   stick: number;
+  /** GDD-CTL-03 "Slide stick": where the stick's ring is on the page, its centre in game px from the canvas's top-left corner, null with no stick drawn; the step of the demonstration's cycle, null while it does not play; and whether the idle stick is drawn faded. */
+  ring: { x: number; y: number } | null;
+  demo: number | null;
+  faded: boolean;
   /** GDD-CTL-03 "Touch zones": what each finger down now claimed where it went down, oldest first, held-back fingers included. */
   claims: readonly FingerClaim[];
   /** GDD-UI-05: the button outlined by a tutorial tip, as drawn: 'move' for the left and right buttons or the stick, or null. */
@@ -34,7 +38,7 @@ export interface TouchDebug {
   alphas: { idleOutline: number; pressedOutline: number };
   /** GDD-CTL-03: the Layout in use: 'mirrored' puts every button but pause at its mirror image. */
   layout: TouchLayout;
-  /** Every `fill-opacity` and then `stroke-opacity` of every element in the buttons' layer, in document order, as drawn, so a playtest can compare them across the steps. */
+  /** Every `opacity`, `fill-opacity` and then `stroke-opacity` of every element in the buttons' layer, in document order, as drawn, so a playtest can compare them across the steps. */
   styleAlphas: readonly number[];
   /** GDD-UI-05: the `stroke-opacity` of a tutorial tip's dashed outline in the layer, 0 while there is none; the Button opacity does not change it. */
   highlightAlpha: number;
@@ -88,11 +92,16 @@ export class TouchControls {
   /** GDD-CTL-03: the Movement row's step, buttons or the slide stick; the scene sets it from the settings every frame. */
   private mode: TouchMode = 'buttons';
   private stick = 0;
-  /** GDD-CTL-03: where the slide stick is held (its centre and the drawing's height, game px) while a finger steers it; null otherwise. */
+  /** GDD-CTL-03: where the slide stick is held (its centre and the drawing's height, game px) while a finger is on it; null otherwise. */
   private held: { x: number; y: number } | null = null;
-  /** GDD-CTL-03: the key of the finger that steered at the last read, and the keys of every finger down then. */
+  /** GDD-CTL-03: the key of the finger that has pushed the slide stick, which keeps it until it lifts, and the keys of every finger down at the last read. */
   private steerKey: string | null = null;
   private readKeys = new Set<string>();
+  /** GDD-CTL-03: the clock's step the demonstration's cycle started at, and the step of the cycle drawn; null while it does not play. */
+  private demoFrom: number | null = null;
+  private demoStep: number | null = null;
+  /** GDD-CTL-03: whether the idle slide stick is faded (`TOUCH_STICK.rest`). */
+  private resting = false;
   /** GDD-CTL-03: the Button opacity step, which scales every alpha `draw()` uses, and the outline alphas the last `draw()` used. */
   private opacity: ButtonOpacity = 'medium';
   private drawnAlphas = { idleOutline: 0, pressedOutline: 0 };
@@ -134,9 +143,10 @@ export class TouchControls {
     scene.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     // GDD-CTL-03 "Touch zones": every finger on the game's page counts, on the picture and on the bars beside it, so the fingers are read
     // from the browser's own pointer events on the window (Phaser starts a pointer only on the canvas, and stops following it off it).
-    // A place is in game px from the picture's top-left corner.
+    // A place is in game px from the picture's top-left corner as the buttons were last laid out, the frame the fingers are kept in and
+    // `relayout` moves them from: where the page moves the picture between two frames, a finger read before the next layout moves with the rest (L-133).
     const canvas = scene.game.canvas;
-    const at = (e: PointerEvent) => pagePoint(canvas.getBoundingClientRect(), e.clientX, e.clientY);
+    const at = (e: PointerEvent) => pagePoint({ ...this.origin, width: BASE_WIDTH * this.screen.k, height: BASE_HEIGHT * this.screen.k }, e.clientX, e.clientY);
     const onDown = (e: PointerEvent) => {
       // The browser's first finger goes down only with no other finger on the screen, wherever on the page. One still held here lost
       // its lift (the browser reported neither an up nor a cancel), and would press for ever: touches get a new pointer id each, so no
@@ -158,7 +168,7 @@ export class TouchControls {
       if (claim === 'claw') this.clawLatch.press();
       if (claim === 'fuego') this.fuegoLatch.press();
       if (claim === 'move') {
-        const side = touchState(this.buttons, [{ claim, ...p, anchorX: p.x, downY: p.y }], this.screen).pressed;
+        const side = touchState(this.buttons, [{ claim, ...p, anchorX: p.x, downY: p.y, push: 0 }], this.screen).pressed;
         if (side.has('left')) this.leftLatch.press();
         if (side.has('right')) this.rightLatch.press();
       }
@@ -167,13 +177,16 @@ export class TouchControls {
       // GDD-CTL-03: the slide stick's centre follows a finger pushed past `TOUCH_STICK.leashCss` on every sample of it, not once a move event
       // or once a frame: a browser aligns a touch move to the frame and coalesces the samples between, so after a hitch one event stands for a
       // whole stroke, and `getCoalescedEvents` lists them in order (none for a move with no others: the event alone). Every finger keeps its
-      // own centre and only the steering one is read; no clause for the claim or the mode (L-025): no other finger's centre is ever read.
+      // own centre and push, with no clause for the claim or the mode (L-025): only a move finger's are read, and only with the stick.
       // A page that is not a secure context (the dev server opened on a phone over the network, plain http) has no `getCoalescedEvents`:
       // there the event alone is read.
       const coalesced = e.getCoalescedEvents?.() ?? [];
       for (const sample of coalesced.length > 0 ? coalesced : [e]) {
         const p = at(sample);
-        this.fingers.move(e.pointerId, p.x, p.y, (f) => stickLeash(f.anchorX, f.x, this.screen));
+        this.fingers.move(e.pointerId, p.x, p.y, (f) => {
+          const anchorX = stickLeash(f.anchorX, f.x, this.screen);
+          return { anchorX, push: stickPush(anchorX, f.x, this.screen, this.layout === 'mirrored', f.push) };
+        });
       }
     };
     const onUp = (e: PointerEvent) => this.fingers.up(e.pointerId);
@@ -213,13 +226,18 @@ export class TouchControls {
     const keys = new Set(fingers.map((f) => f.key));
     for (const k of this.heldBack) if (!keys.has(k)) this.heldBack.delete(k);
     const active = fingers.filter((f) => !this.heldBack.has(f.key));
-    // GDD-CTL-03: when the steering finger lifts, the next move finger takes over with the centre where it is now (no push), if it was down at
-    // the last read; a finger that landed since steers from its landing (a slide inside its first frame counts).
-    const steer = active.find((f) => f.claim === 'move');
-    if (steer && steer.key !== this.steerKey && this.readKeys.has(steer.key)) this.fingers.reanchor(steer.key);
-    this.steerKey = steer?.key ?? null;
+    // GDD-CTL-03: the first move finger to push the slide stick steers until it lifts (`stickFinger`). When it lifts, the others start again from
+    // where they are now (no push), if they were down at the last read; a finger that landed since steers from its landing (a slide inside its
+    // first frame counts).
+    const moves = active.filter((f) => f.claim === 'move');
+    if (this.steerKey !== null && !moves.some((f) => f.key === this.steerKey)) {
+      for (const f of moves) if (this.readKeys.has(f.key)) this.fingers.reanchor(f.key);
+      this.steerKey = null;
+    }
     this.readKeys = keys;
-    const { pressed, stick, held } = touchState(this.buttons, active, this.screen);
+    const steer = stickFinger(moves, this.steerKey);
+    if (steer && steer.push !== 0) this.steerKey = steer.key;
+    const { pressed, stick, held } = touchState(this.buttons, this.mode === 'stick' ? active.filter((f) => f.claim !== 'move' || f === steer) : active, this.screen);
     if (pressed.size !== this.pressed.size || [...pressed].some((id) => !this.pressed.has(id)) || stick !== this.stick || held?.x !== this.held?.x || held?.y !== this.held?.y) {
       this.pressed = pressed;
       this.stick = stick;
@@ -298,13 +316,14 @@ export class TouchControls {
 
   /**
    * GDD-UI-05: outlines `button` with the tip's dashed line, `grow` (0 to 1) of the way to its widest, at `alpha`. 'move' is the left
-   * and right buttons together, or the slide stick's track. Nothing without touch, for null, while the tip is faded out or while the
-   * buttons are not live (GDD-CTL-03 "In the menus": not drawn, or drawn as the settings screen's preview).
+   * and right buttons together, or the slide stick, while no finger holds it and its demonstration does not play. Nothing without touch,
+   * for null, while the tip is faded out or while the buttons are not live (GDD-CTL-03 "In the menus": not drawn, or drawn as the settings
+   * screen's preview).
    */
   highlight(button: TouchButtonId | 'move' | null, grow: number, alpha: number): void {
     // No clause for null or a faded-out tip (L-025): `tipSvg` draws nothing for null, and the scene asks for an outline only while the tip is
     // shown, at an alpha above 0 (`drawTip`).
-    const markup = tipSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, button, grow, alpha, held: this.held !== null });
+    const markup = tipSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, button, grow, alpha, held: this.demoStep !== null || this.liveHeld() !== null });
     this.highlighted = markup === '' ? null : button;
     // Called every frame: the layer is written only when the outline changed.
     if (markup !== this.tipMarkup) {
@@ -319,14 +338,14 @@ export class TouchControls {
   }
 
   debug(): TouchDebug {
-    return { visible: this.enabled && this.layer.svg.style.display !== 'none', buttons: this.buttons, pressed: this.drawnPressed, drawn: this.drawnIds, mode: this.mode, stick: this.stick, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.drawnStyleAlphas(), highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, drawnBoxes: this.drawnBoxes() };
+    return { visible: this.enabled && this.layer.svg.style.display !== 'none', buttons: this.buttons, pressed: this.drawnPressed, drawn: this.drawnIds, mode: this.mode, stick: this.stick, ring: this.drawnRing(), demo: this.demoStep, faded: this.resting, claims: this.fingers.live.map((f) => f.claim), highlighted: this.highlighted, opacity: this.opacity, layout: this.layout, alphas: this.drawnAlphas, styleAlphas: this.drawnStyleAlphas(), highlightAlpha: this.drawnHighlightAlpha(), insets: this.insets, layouts: this.layouts, drawnBoxes: this.drawnBoxes() };
   }
 
-  /** Every `fill-opacity`, then `stroke-opacity`, of each element in the buttons' group, in document order, as the layer holds them. */
+  /** Every `opacity`, `fill-opacity`, then `stroke-opacity`, of each element in the buttons' group, in document order, as the layer holds them. */
   private drawnStyleAlphas(): number[] {
     const out: number[] = [];
     for (const el of this.layer.buttons.querySelectorAll('*')) {
-      for (const name of ['fill-opacity', 'stroke-opacity']) if (el.hasAttribute(name)) out.push(Number(el.getAttribute(name)));
+      for (const name of ['opacity', 'fill-opacity', 'stroke-opacity']) if (el.hasAttribute(name)) out.push(Number(el.getAttribute(name)));
     }
     return out;
   }
@@ -345,6 +364,55 @@ export class TouchControls {
       const rect = this.layer.buttons.querySelector(`g[data-id="${id}"]`)!.getBoundingClientRect();
       return { id, x: (rect.left - canvas.left) / k, y: (rect.top - canvas.top) / k, w: rect.width / k, h: rect.height / k };
     });
+  }
+
+  /** Where the slide stick's ring is drawn on the page, its centre in game px from the canvas's top-left corner; null with no stick drawn. */
+  private drawnRing(): { x: number; y: number } | null {
+    const ring = this.layer.buttons.querySelector('g[data-id="stick"] [data-body]')?.getBoundingClientRect();
+    if (!ring) return null;
+    const canvas = this.scene.game.canvas.getBoundingClientRect();
+    const k = canvas.width / BASE_WIDTH;
+    return { x: (ring.left + ring.width / 2 - canvas.left) / k, y: (ring.top + ring.height / 2 - canvas.top) / k };
+  }
+
+  /** Where a finger holds the slide stick while the controls are live; `held` itself keeps its last value while they are hidden. */
+  private liveHeld(): { x: number; y: number } | null {
+    return this.drawn.controls === 'live' ? this.held : null;
+  }
+
+  /** GDD-CTL-03: the slide stick's push now, -1 to 1, and whether a finger holds it in play, for the lesson (`stickLesson`). */
+  get stickPushed(): number {
+    return this.stick;
+  }
+  get stickHeld(): boolean {
+    return this.liveHeld() !== null;
+  }
+
+  /**
+   * GDD-CTL-03: plays the slide stick's demonstration, at the clock's `step`, its cycle starting on the first call, or stops it (null). There is
+   * none with the left and right buttons, nor from a finger's first push in play until it lifts: a finger that only rests on the stick has the shown thumb slide out from under it.
+   */
+  demo(step: number | null): void {
+    if (step === null || this.mode !== 'stick' || (this.stickHeld && this.steerKey !== null)) {
+      this.demoFrom = null;
+      this.showDemo(null);
+      return;
+    }
+    this.demoFrom ??= step;
+    this.showDemo((step - this.demoFrom) % DEMO_STEPS);
+  }
+
+  private showDemo(step: number | null): void {
+    if (step === this.demoStep) return;
+    this.demoStep = step;
+    this.draw();
+  }
+
+  /** GDD-CTL-03: whether the idle slide stick is faded; drawn again when it changes. */
+  rest(on: boolean): void {
+    if (on === this.resting) return;
+    this.resting = on;
+    this.draw();
   }
 
   /** GDD-CTL-03: the Button opacity step; the buttons are drawn again when it changes. */
@@ -410,7 +478,9 @@ export class TouchControls {
 
   /** The buttons' markup written into the layer, as `buttonsSvg` draws them, and what it says it drew. */
   private draw(): void {
-    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick: this.stick, held: this.held, opacity: this.opacity });
+    const track = this.buttons.find((b) => b.id === 'stick');
+    const stick = track ? stickShown(track, this.screen, this.layout === 'mirrored', { live: this.drawn.controls === 'live', held: this.liveHeld(), stick: this.stick, demo: this.demoStep }) : null;
+    const out = buttonsSvg({ buttons: this.buttons, origin: this.origin, k: this.screen.k, drawn: this.drawn, pressed: this.pressed, stick, rest: this.resting, opacity: this.opacity });
     this.layer.buttons.innerHTML = out.markup;
     this.drawnIds = out.drawnIds;
     this.drawnPressed = out.drawnPressed;

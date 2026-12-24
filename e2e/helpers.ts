@@ -88,10 +88,70 @@ export async function tapAt(page: Page, x: number, y: number, touch: boolean): P
 /**
  * GDD-PRG-02: a save with these settings (the rest read as the defaults), put in the browser's storage before the page loads, as a player's
  * own earlier save would be; on every load of the page, a reload too. `{ movement: 'stick' }` starts with the slide stick (GDD-CTL-03,
- * GDD-UI-02, the Movement row).
+ * GDD-UI-02, the Movement row), whose demonstration plays until the player has learned it; with `stickTaught: true` they have.
  */
-export async function seedSettings(page: Page, settings: Record<string, string | number>): Promise<void> {
+export async function seedSettings(page: Page, settings: Record<string, string | number | boolean>): Promise<void> {
   await page.addInitScript(([key, text]) => localStorage.setItem(key, text), ['poncho-siete-vidas', JSON.stringify({ version: 1, settings })] as const);
+}
+
+/**
+ * GDD-CTL-03: waits until the slide stick's demonstration is drawn at a step of its cycle from `from` to `to`, and freezes the game on it in the
+ * same look (`pause(true)`), for a picture or a reading of it; returns the step. `pause(false)` lets it go on. Give it a stretch longer than a
+ * slow frame (the thumb's 42 steps at full speed), not one step (L-042).
+ */
+export async function holdDemo(page: Page, from: number, to: number): Promise<number> {
+  const held = await page.waitForFunction(
+    ([a, b]) => {
+      const at = window.__PONCHO__!.touch().demo;
+      if (at === null || at < a || at > b) return null;
+      window.__PONCHO__!.pause(true);
+      return { at };
+    },
+    [from, to] as const,
+  );
+  return (await held.jsonValue())!.at;
+}
+
+/** What `flicks` read on each frame. */
+export type FlickFrame = { demo: number | null; stick: number; highlighted: string | null };
+
+/**
+ * GDD-CTL-03: a finger that lands on the page at `down` (CSS px), slides to `to` in the same task and lifts on the first frame that shows its push,
+ * once for each of `gaps`, with that many frames after its lift. Returns every frame's reading, from two frames before the first landing on. The
+ * push is seen on one frame alone, so it teaches the player nothing (`stickLesson`), however slow the frames are (L-042).
+ */
+export function flicks(page: Page, down: { x: number; y: number }, to: { x: number; y: number }, gaps: number[]): Promise<FlickFrame[]> {
+  return page.evaluate(
+    ({ down: from, to: end, gaps: waits }) =>
+      new Promise<FlickFrame[]>((done) => {
+        const canvas = document.querySelector('canvas')!;
+        const send = (type: string, p: { x: number; y: number }) =>
+          canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y }));
+        const out: FlickFrame[] = [];
+        let landAt = 2; // the frame read on which the finger lands next
+        let lifts = 0;
+        let held = false;
+        const tick = () => {
+          const t = window.__PONCHO__!.touch();
+          out.push({ demo: t.demo, stick: t.stick, highlighted: t.highlighted });
+          if (out.length >= 600) return done(out);
+          if (held && t.stick !== 0) {
+            send('pointerup', end);
+            held = false;
+            landAt = out.length + waits[lifts]!;
+            lifts++;
+          } else if (!held && out.length === landAt) {
+            if (lifts === waits.length) return done(out);
+            send('pointerdown', from);
+            send('pointermove', end);
+            held = true;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { down, to, gaps },
+  );
 }
 
 /** Starts the level the way the device does: Enter on a desktop, a tap off the menu rows on a phone. Returns the console errors seen from the load on, as `openGame` does. */

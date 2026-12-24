@@ -31,6 +31,8 @@ export interface Settings {
   readonly layout: TouchLayout;
   readonly movement: TouchMovement;
   readonly shake: ScreenShake;
+  /** Whether the player has learned the slide stick, so it is no longer demonstrated in play (GDD-CTL-03). */
+  readonly stickTaught?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { master: VOLUME.default, effects: VOLUME.default, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' };
