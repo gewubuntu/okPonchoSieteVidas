@@ -237,11 +237,11 @@ test('GDD-CTL-03 speeds: a walk at 24, half at 34 and full at 41 CSS px, none in
   // A walk, half speed, full speed, a slide inside the dead zone and full speed to the left, in CSS px from the landing.
   const slides = [24, 34, TOUCH_STICK.fullCss, 13, -41];
   // All of them in one page loop with the page's own pointer events, so no speed pays a round trip however slow the frames are (L-073).
-  const tops = await page.evaluate(
+  const rounds = await page.evaluate(
     async ({ down, moves, deadCss }) => {
       const d = window.__PONCHO__!;
       const canvas = document.querySelector('canvas')!;
-      const out: number[] = [];
+      const out: { claims: string; top: number }[] = [];
       for (const [i, move] of moves.entries()) {
         const send = (type: string, p: { x: number; y: number }) =>
           canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 9 + i, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y }));
@@ -263,7 +263,7 @@ test('GDD-CTL-03 speeds: a walk at 24, half at 34 and full at 41 CSS px, none in
           const v = d.state().vx;
           if (sign === 0 ? Math.abs(v) > Math.abs(top) : sign * v > sign * top) top = v;
         }
-        out.push(top);
+        out.push({ claims: d.touch().claims.join(), top });
         send('pointerup', move.to);
         // The lift has been read before the next finger goes down.
         while (d.touch().stick !== 0 || d.state().vx !== 0) await new Promise((r) => requestAnimationFrame(r));
@@ -272,7 +272,9 @@ test('GDD-CTL-03 speeds: a walk at 24, half at 34 and full at 41 CSS px, none in
     },
     { down: g.at(landing), moves: slides.map((css) => ({ css, to: g.at(landing, css) })), deadCss: TOUCH_STICK.deadCss },
   );
-  expect(tops).toEqual([
+  // Each was the move finger, the one that stays in the dead zone too.
+  expect(rounds.map((r) => r.claims)).toEqual(slides.map(() => 'move'));
+  expect(rounds.map((r) => r.top)).toEqual([
     expect.closeTo(32.1, 0), // a walk: 0.267578 of 120 px/s
     expect.closeTo(60, 0), // 0.49965 of full speed
     expect.closeTo(120, 0),
