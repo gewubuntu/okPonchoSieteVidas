@@ -1779,7 +1779,7 @@ The screens and states the Poncho on Base proposal needs (section 16). They foll
 
 ### GDD-UI-07 World map
 
-Status: Decided (the look of the three worlds' maps as drawn, seven lives in a replay, the current game left alone, and Map in the place of Tutorial and Quit to title: user, 2026-12-28, "Build it as shown", on drawings of the three worlds and the option's words "A replay has seven lives and never touches your current game. Map takes the place of Tutorial and Quit to title. You see real screenshots before it goes live."; everything else here is Proposed)
+Status: Decided (the look of the three worlds' maps as drawn, seven lives in a replay, the current game left alone, and Map in the place of Tutorial and Quit to title: user, 2026-12-28, "Build it as shown", on drawings of the three worlds and the option's words "A replay has seven lives and never touches your current game. Map takes the place of Tutorial and Quit to title. You see real screenshots before it goes live."; its real screenshots approved, user, 2026-12-28: "Live now, then add Continue", "merge the map", `docs/screenshots/world-map/`; everything else here is Proposed)
 
 One screen for each world: its levels are pieces of its own ground in a row, strung on a red hilo, and Poncho walks from one to the next. It shows what each level still holds and lets the player play any level cleared again.
 
