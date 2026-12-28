@@ -23,7 +23,7 @@ export function mergeQuestion(input) {
   const merge = new RegExp(String.raw`(?:^\s*|[;&|\n(]\s*)(?:[A-Za-z_]\w*=(?:${WORD})?\s+)*gh\s+(?:pr\s+merge\b|api\b[^\n]*\/pulls\/\d+\/merge\b)`);
   if (!input || !(MERGE_TOOL.test(input.tool_name ?? '') || merge.test(raw))) return null;
   return (
-    'L-043: a pull request is merged only after the pr-reviewer subagent has posted its review on its current head commit. ' +
+    'L-043: a pull request is merged only after the pr-reviewer subagent has posted its review (AGENTS.md, Pull requests, says which later commits need another). ' +
     'Approve if that review is posted, or if you choose to merge without it.'
   );
 }

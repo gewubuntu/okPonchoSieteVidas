@@ -1,6 +1,6 @@
 # Levels
 
-Rules for step 5 of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change places things in a level by a rule, claims where things are or what a path costs, or drives a level in a test.
+Rules of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change places things in a level by a rule, claims where things are or what a path costs, or drives a level in a test.
 
 ## Placement rules (L-014)
 

@@ -127,7 +127,7 @@ export function testsRun(output) {
   return total;
 }
 
-// The forms a mutant's test is written in (L-026, harness-feature step 7): one Vitest test of one file, under the default config or
+// The forms a mutant's test is written in (L-026, harness-feature, Full step 3): one Vitest test of one file, under the default config or
 // one of the three the gate runs too (a rule only every ability on, the glide or the sight sweep tests); one playtest in one
 // project; the server's check, which rebuilds the bundle (server/main.ts is tested only there, L-010); or a check script with plain
 // arguments. A name is in single quotes, which the shell reads as written; anything else of the shell (a redirect, a pipe, a second

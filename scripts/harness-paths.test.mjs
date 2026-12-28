@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { changelogRange, gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors, pathsIn, presentWhen, realIn } from './harness-paths.mjs';
+import { gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors, pathsIn, presentWhen, realIn } from './harness-paths.mjs';
 
 describe('harness-paths (L-013)', () => {
   const have = new Set(['src/sim/run.ts', 'docs/GDD.md', 'assets/sprites/', 'e2e/boot.spec.ts']);
@@ -70,29 +70,6 @@ describe('harness-paths (L-013)', () => {
   it('ignores the planned mark in a harness file: a missing path fails there, an existing one passes', () => {
     expect(pathErrors('CLAUDE.md', '`assets/pals/` (planned)', exists)).toEqual(['CLAUDE.md:1: `assets/pals/` does not exist; fix the text that names it']);
     expect(pathErrors('CLAUDE.md', '`assets/sprites/` (planned)', exists)).toEqual([]);
-  });
-
-  it('leaves skipped lines alone and counts line numbers through them', () => {
-    const text = '`src/gone1.ts`\n`src/gone2.ts`\n`src/gone3.ts`';
-    expect(pathErrors('docs/GDD.md', text, exists, { skip: (i) => i === 1 })).toEqual([
-      'docs/GDD.md:1: `src/gone1.ts` does not exist; fix the text that names it',
-      'docs/GDD.md:3: `src/gone3.ts` does not exist; fix the text that names it',
-    ]);
-  });
-
-  it('finds the changelog list: from its heading to the line before the next heading or rule', () => {
-    expect(changelogRange(['# GDD', '## Changelog', '', '- **0.1.1** a', '- **0.1.0** b', '', '---', '## 1. Vision'])).toEqual({ start: 1, end: 5 });
-    expect(changelogRange(['## Changelog', '- a', '## 1. Vision', '- b'])).toEqual({ start: 0, end: 1 });
-    expect(changelogRange(['## Changelog', '- a', '# Top'])).toEqual({ start: 0, end: 1 });
-    expect(changelogRange(['## Changelog', '### not an end', '- a'])).toEqual({ start: 0, end: 2 });
-    expect(changelogRange(['## Changelog', '- a', '- b'])).toEqual({ start: 0, end: 2 });
-    expect(changelogRange(['## Changelog  ', '- a', '---  ', '- b'])).toEqual({ start: 0, end: 1 });
-    expect(changelogRange(['## Changelog', '- a', '--- a dash line that is no rule', '- b'])).toEqual({ start: 0, end: 3 });
-  });
-
-  it('finds no changelog where there is none, and not one whose heading only starts that way', () => {
-    expect(changelogRange(['# GDD', '## 1. Vision'])).toBeNull();
-    expect(changelogRange(['## Changelog of the art', '- a'])).toBeNull();
   });
 
   describe('a path git ignores counts as missing (L-083)', () => {

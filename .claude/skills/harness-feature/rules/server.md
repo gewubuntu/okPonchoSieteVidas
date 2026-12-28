@@ -1,6 +1,6 @@
 # The game server, wallets and the chain
 
-Rules for step 5 of the `harness-feature` skill, one to a line, each with where it comes from: the GDD, `docs/decisions/0004-game-server.md`, or a lesson. Of the ADR the user decided the four points its Status names; the rest of it is how the server is built so far, a placeholder until decided, and a plan that leans on such a rule names it as one. Read when the change touches `server/`, or builds a wallet, token or chain feature of the GDD's section 16.
+Rules of the `harness-feature` skill, one to a line, each with where it comes from: the GDD, `docs/decisions/0004-game-server.md`, or a lesson. Of the ADR the user decided the four points its Status names; the rest of it is how the server is built so far, a placeholder until decided, and a plan that leans on such a rule names it as one. Read when the change touches `server/`, or builds a wallet, token or chain feature of the GDD's section 16.
 
 ## What is decided, and what is not (GDD-CHAIN-01, GDD-TEC-10)
 
@@ -8,7 +8,7 @@ Rules for step 5 of the `harness-feature` skill, one to a line, each with where 
 - The chain is the mock: tests and local runs use the chain interface's in-memory one. A call to a real chain, a contract address, or anything in `Dockerfile`, `deploy/` or `.github/workflows/deploy.yml` is a later step the user approves, never part of a feature's plan.
 - What a player could reach of the lives, wallet and Pal features stays off in the production build until the user turns it on, and no build holds the stand-in Pals. A plan that adds such a thing puts it behind the switch `CHAIN_FEATURES` (`src/chain/switch.ts`) and adds a text only its code puts into a bundle to `MARKERS` in `scripts/switch-check.mjs`, the test that shows it off in a production build (`npm run switch:check`, a CI step): one from each of its modules the off build could keep on its own (its texts, its logic, its view), in what that module would keep and in no text (a test says so), and no call at a module's top level left unmarked, since the bundler keeps a module for one (a call that builds an export is marked `/* @__PURE__ */` or written as a literal); the plan shows the check failing on the off build without that before it passes (L-114).
 - Where the build meets a conflict of section 16 that is not decided, it builds what GDD-CHAIN-01's "Placeholders" sentence names for that conflict, and nothing else: the recommended resolution for C3, C4, C10, C11 and C13 only; nothing of C5 and of C6; C8 and C12 as that sentence words them. A conflict it does not name, and an Open Question, stop the plan and go to the user (step 3). A placeholder is named as one in a comment at its code, in the GDD section that says what is built, and in the pull request; changing it later is that conflict's decision.
-- A sentence that says a thing is built, named or tested is checked against the diff (the function, the test's name) before it goes into the GDD, the changelog or the pull request, never taken from the plan (L-097).
+- A sentence that says a thing is built, named or tested is checked against the diff (the function, the test's name) before it goes into the GDD or the pull request, never taken from the plan (L-097).
 
 ## How server code is written (`docs/decisions/0004-game-server.md`)
 
