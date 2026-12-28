@@ -119,13 +119,6 @@ describe('gdd-hunt (L-013, L-053)', () => {
     ]);
   });
 
-  it('leaves skipped lines out', () => {
-    expect(at(hunt({ ids: ['GDD-WLD-02'], files: [{ name: 'docs/GDD.md', text: gdd, skip: (i) => i === 1 || i === 3 }] }))).toEqual([
-      ' 6 The menus of GDD-WLD-01 to GDD-WLD-03 list 3-1.',
-      ' 8 Is GDD-WLD-02 final?',
-    ]);
-  });
-
   it('writes a result as one line: its mark, place, owner and text, cut to the width', () => {
     const f = { file: 'docs/GDD.md', line: 4, owner: 'GDD-WLD-02', text: 'It has no boss yet.', status: true };
     expect(reportLine(f)).toBe('! docs/GDD.md:4 [GDD-WLD-02] It has no boss yet.');

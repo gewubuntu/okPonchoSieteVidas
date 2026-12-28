@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// PostToolUse hook for `git push` (see .claude/settings.json), the automated reminder for L-043: a review covers only the
-// head commit it saw, so commits pushed after it need a re-review before the PR is reported ready or merged, and a pushed
-// branch with no open PR gets a draft PR (CLAUDE.md); and for L-070, the PR description is rewritten to match the head first, for which
+// PostToolUse hook for `git push` (see .claude/settings.json), the automated reminder that a pushed branch with no open PR gets a draft
+// PR and of what is reviewed again after its one review (AGENTS.md, Pull requests; L-043); and for L-070, the PR description is rewritten to match the head first, for which
 // it names the lessons and the harness files the whole branch changes. It never blocks and never fails: any problem prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
@@ -20,10 +19,10 @@ export function buildContext(input) {
   // A rejected push, local or remote, always ends with "error: failed to push", so that line covers it (L-025).
   if (r.interrupted || /^fatal:|^error: failed to push|Everything up-to-date/m.test(out)) return null;
   return (
-    'The branch was just pushed. Under AGENTS.md / CLAUDE.md (Pull requests): a branch with no open PR gets a draft PR now, and a PR ' +
-    'that already has a pr-reviewer review gets a re-review of the new commits (the pr-reviewer subagent with the PR number), ' +
-    'because a review covers only the head commit it saw (L-043). The PR is not reported ready or merged before that review. ' +
-    "Before launching it, rewrite the PR description's Scope, checks, Screenshots and Notes to match the head (L-070)."
+    'The branch was just pushed. Under AGENTS.md / CLAUDE.md (Pull requests): a branch with no open PR gets a draft PR now. A PR gets one ' +
+    'pr-reviewer review, launched when its work is done and its CI is green. A push that only fixes what that review found needs no other; ' +
+    'new work pushed after it, or any later push to a full-process change, gets a re-review of the new commits (L-043). ' +
+    "Before the review, rewrite the PR description's Scope, checks, Screenshots and Notes to match the head (L-070)."
   );
 }
 

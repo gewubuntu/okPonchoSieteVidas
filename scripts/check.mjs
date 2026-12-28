@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // The harness gate. Zero dependencies. Run before every commit and in CI.
-//   node scripts/check.mjs                 run all checks
+//   node scripts/check.mjs                 the harness checks, lint, typecheck and the quick tests: what a commit waits for
+//   node scripts/check.mjs --static        without the tests (CI, which runs every test in jobs of their own)
+//   node scripts/check.mjs --full          with every unit test, about half an hour (CI runs the same tests on every pull request)
 //   node scripts/check.mjs --backlog-stub  print backlog rows for GDD IDs missing from the backlog
 //   node scripts/check.mjs --lessons [a,b]  print each lesson's title and rule, only those areas' if named
 // See docs/HARNESS.md. When a lesson in docs/LESSONS.md is promoted to a check, name it in a comment here.
@@ -9,10 +11,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { changedSections, changelogSectionErrors, gddVersionErrors } from './gdd-version.mjs';
+import { atMergeBase, changedSections } from './gdd-sections.mjs';
 import { hunt, huntArgs, reportLine } from './gdd-hunt.mjs';
 import { lessonBrief, lessonEntry } from './lessons.mjs';
-import { changelogRange, gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors, pathsIn, presentWhen, realIn } from './harness-paths.mjs';
+import { gitCheckIgnore, gitHoldsFiles, ignoredAmong, pathErrors, pathsIn, presentWhen, realIn } from './harness-paths.mjs';
 import { sheetsOf, spriteFitErrors } from './sprite-fit.mjs';
 import { determinismErrors } from './sim-determinism.mjs';
 import { serverImportErrors } from './server-one-way.mjs';
@@ -76,13 +78,7 @@ function parseGdd() {
 function checkGdd() {
   const errors = [];
   if (!exists('docs/GDD.md')) return ['docs/GDD.md is missing'];
-  const { text, defs } = parseGdd();
-
-  const v = /^Version:\s*(\d+\.\d+\.\d+)\s*$/m.exec(text);
-  if (!v) errors.push('GDD: missing "Version: x.y.z" line');
-  else if (!new RegExp(`^- \\*\\*${v[1].replace(/\./g, '\\.')}\\*\\*`, 'm').test(text)) {
-    errors.push(`GDD: changelog has no entry "- **${v[1]}** (date) ..." for the current version`);
-  }
+  const { defs } = parseGdd();
 
   const seen = new Map();
   for (const d of defs) {
@@ -97,25 +93,11 @@ function checkGdd() {
   return errors;
 }
 
-// L-057: one GDD version per pull request (scripts/gdd-version.mjs): the working tree's GDD against the one at the merge
-// base with origin/main. Without that base it passes, except under CI, where it fails.
-// The GDD is near Node's default output limit of 1 MB, past which `git show` fails and both checks would pass unseen.
+// The GDD is near Node's default output limit of 1 MB, past which `git show` fails and the hunt would not know the changed sections.
 const gitText = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
 
-function checkOneGddVersion() {
-  if (!exists('docs/GDD.md')) return [];
-  return gddVersionErrors(gitText, read('docs/GDD.md'), Boolean(process.env['CI']));
-}
-
-// L-013: the branch's changelog line names every section its diff changes and no other (scripts/gdd-version.mjs), against the
-// same merge base. Without that base it passes, under CI too: gdd-one-version has failed there already.
-function checkChangelogSections() {
-  if (!exists('docs/GDD.md')) return [];
-  return gddVersionErrors(gitText, read('docs/GDD.md'), false, changelogSectionErrors);
-}
-
 // Open Questions are a numbered list, so removing one renumbers the ones after it. A reference past the end of the list is
-// stale (GDD 0.7.0 kept "Open Question 16" after question 15 was removed; fixed in 0.7.1). The changelog keeps old numbers.
+// stale (GDD 0.7.0 kept "Open Question 16" after question 15 was removed; fixed in 0.7.1). The changelog, a file of its own, keeps old numbers.
 function checkOpenQuestionRefs() {
   if (!exists('docs/GDD.md')) return [];
   const lines = read('docs/GDD.md').split('\n');
@@ -123,20 +105,16 @@ function checkOpenQuestionRefs() {
   if (start < 0) return ['GDD: no "## Open Questions" section'];
   let count = 0;
   for (let i = start + 1; i < lines.length && !/^#{1,2}\s/.test(lines[i]); i++) if (/^\d+\.\s/.test(lines[i])) count++;
-  const log = lines.findIndex((l) => /^## Changelog\s*$/.test(l));
-  let logEnd = log;
-  while (log >= 0 && logEnd + 1 < lines.length && !/^(#{1,2}\s|---\s*$)/.test(lines[logEnd + 1])) logEnd++;
   const errors = [];
-  const scan = (file, fileLines, skip) => fileLines.forEach((line, i) => {
-    if (skip(i)) return;
+  const scan = (file, fileLines) => fileLines.forEach((line, i) => {
     for (const m of line.matchAll(/Open Questions? (\d+(?:(?:, | and | to | or )\d+)*)/g)) {
       for (const n of m[1].match(/\d+/g)) {
         if (Number(n) < 1 || Number(n) > count) errors.push(`${file}:${i + 1}: "Open Question ${n}", but the GDD lists ${count}: renumbered?`);
       }
     }
   });
-  scan('docs/GDD.md', lines, (i) => log >= 0 && i > log && i <= logEnd);
-  if (exists('docs/BACKLOG.md')) scan('docs/BACKLOG.md', read('docs/BACKLOG.md').split('\n'), () => false);
+  scan('docs/GDD.md', lines);
+  if (exists('docs/BACKLOG.md')) scan('docs/BACKLOG.md', read('docs/BACKLOG.md').split('\n'));
   return errors;
 }
 
@@ -448,12 +426,8 @@ function checkHarnessPaths() {
     return real !== null && present(real);
   };
   const errors = files.flatMap((f) => pathErrors(f.split(sep).join('/'), read(f), there));
-  // L-013: the design documents too, where a file designed and not built yet is marked " (planned)". The GDD's changelog is
-  // history and keeps the paths of its day.
-  for (const f of documents) {
-    const log = changelogRange(read(f).split('\n'));
-    errors.push(...pathErrors(f, read(f), there, { planned: true, skip: (i) => log !== null && i > log.start && i <= log.end }));
-  }
+  // L-013: the design documents too, where a file designed and not built yet is marked " (planned)".
+  for (const f of documents) errors.push(...pathErrors(f, read(f), there, { planned: true }));
   return errors;
 }
 
@@ -481,14 +455,19 @@ function checkNoModelIds() {
   return errors;
 }
 
-// Toolchain slots: run the project's own lint/typecheck/test once package.json defines them.
+// Toolchain slots: run the project's own lint, typecheck and tests once package.json defines them. A commit waits for the quick tests
+// only (user, 2026-12-28); CI runs all of `npm test` and the reruns below on every pull request, split over jobs (.github/workflows/check.yml).
+// test:abilities reruns the simulation tests with every progression ability on (L-024); test:glide reruns the level tests of Worlds 0
+// to 2 with the glide unlocked, and test:cling those of Worlds 0 to 3 with the wall cling unlocked as well (GDD-PRG-01); test:sight flies GDD-WLD-03's sight sweep over World 3's levels (L-014).
+const STATIC = ['lint', 'typecheck'];
+const TOOLCHAIN = process.argv.includes('--static') ? STATIC
+  : process.argv.includes('--full') ? [...STATIC, 'test', 'test:abilities', 'test:glide', 'test:cling', 'test:sight']
+    : [...STATIC, 'test:quick', 'test:abilities'];
 function checkToolchain() {
   if (!exists('package.json')) return [];
   const scripts = JSON.parse(read('package.json')).scripts ?? {};
   const errors = [];
-  // test:abilities reruns the simulation tests with every progression ability on (L-024); test:glide reruns the level tests of Worlds 0
-  // to 2 with the glide unlocked, and test:cling those of Worlds 0 to 3 with the wall cling unlocked as well (GDD-PRG-01); test:sight flies GDD-WLD-03's sight sweep over World 3's levels (L-014).
-  for (const name of ['lint', 'typecheck', 'test', 'test:abilities', 'test:glide', 'test:cling', 'test:sight']) {
+  for (const name of TOOLCHAIN) {
     if (!scripts[name]) continue;
     console.log(`  running npm run ${name} ...`);
     const r = spawnSync('npm', ['run', name, '--silent'], { cwd: ROOT, stdio: 'inherit' });
@@ -645,8 +624,6 @@ const checks = [
   ['sim-determinism', checkSimDeterminism],
   ['server-one-way', checkServerOneWay],
   ['gdd', checkGdd],
-  ['gdd-one-version', checkOneGddVersion],
-  ['gdd-changelog-sections', checkChangelogSections],
   ['gdd-open-questions', checkOpenQuestionRefs],
   ['gdd-references', checkReferences],
   ['backlog', checkBacklog],
@@ -693,15 +670,14 @@ if (huntArg !== -1) {
   const { ids: named, terms } = huntArgs(process.argv.slice(huntArg + 1));
   const gdd = read('docs/GDD.md');
   let compared = false;
-  const changed = gddVersionErrors(gitText, gdd, false, (base, head) => { compared = true; return changedSections(base, head); });
+  const changed = atMergeBase(gitText, gdd, (base, head) => { compared = true; return changedSections(base, head); });
   const ids = [...new Set([...changed, ...named])];
-  const log = changelogRange(gdd.split('\n'));
   const harness = ['AGENTS.md', 'CLAUDE.md', ...[join('.claude', 'skills'), join('.claude', 'agents'), join('.agents', 'agents')].filter(exists).flatMap((d) => walk(d))].filter((f) => f.endsWith('.md') && exists(f));
   const found = hunt({
     ids,
     terms,
     files: [
-      { name: 'docs/GDD.md', text: gdd, skip: (i) => log !== null && i > log.start && i <= log.end },
+      { name: 'docs/GDD.md', text: gdd },
       ...['docs/BACKLOG.md', 'docs/HARNESS.md', ...harness].filter(exists).map((f) => ({ name: f.split(sep).join('/'), text: read(f) })),
     ],
   });
@@ -727,7 +703,7 @@ if (process.argv.includes('--backlog-stub')) {
 
 let failed = 0;
 for (const [name, fn] of checks) {
-  // L-099: the toolchain is the last check and takes half an hour; with a harness check already failed nothing can be
+  // L-099: the toolchain is the last check and the slow one; with a harness check already failed nothing can be
   // committed, so it is not run until those are fixed.
   if (name === 'toolchain' && failed > 0) {
     console.log('skip  toolchain: lint, typecheck and the tests are not run until the problem(s) above are fixed');
@@ -742,5 +718,5 @@ for (const [name, fn] of checks) {
     for (const e of errors) console.log(`      ${e}`);
   }
 }
-console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} problem(s) found.`);
+console.log(failed === 0 ? `\nAll checks passed${process.argv.includes('--full') ? '' : ' (the slow tests run in CI)'}.` : `\n${failed} problem(s) found.`);
 process.exit(failed === 0 ? 0 : 1);

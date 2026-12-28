@@ -1,5 +1,7 @@
 # Lessons
 
+A reference: read the areas you need, and write here only in a `harness-retro`, which runs when the user asks for one or a mistake reached `main` (user, 2026-12-28: "Faster checks and lighter rules"), not after each task.
+
 Append-only. Never rewrite history; add a new entry or update `Recurrence`, `Promoted` and `Area` of an existing one. A `Rule` that a later user decision outdates is updated too, with the decision dated and the old rule kept in brackets (L-053).
 `node scripts/check.mjs --lessons` prints every lesson's title and rule; `--lessons input,playtest` only those areas'.
 
@@ -752,11 +754,11 @@ Retired IDs: L-046
 - **Area:** process
 - **What went wrong:** The results-screen branch was planned and built on one `main`; while its screenshots waited for approval, two PRs merged (the Language row, then the Mexican Spanish wording). The branch's new texts did not follow the new text table, and only the user's "check main again" caught it, twice.
 - **Root cause:** The work loop checks `main` at the start of a task (L-030) but not before the push, and a branch can wait a long time for the user's screenshot approval.
-- **Rule:** Right before pushing a PR, `git fetch origin main`; if it moved, merge it (user, 2026-11-01: a draft PR opens after every push, so the branch is always pushed and is never rebased; `harness-feature`, Push and pull request) [before that: if it moved, rebase], read the new commits' GDD changelog lines for conventions the branch's new code must follow, rerun the gate and the touched playtests, and retake screenshots that the merged change affects.
+- **Rule:** Since 2026-12-28 (user: "Faster checks and lighter rules") a branch merges `main` only when the two conflict: CI tests a PR merged with `main`, and unrelated PRs go side by side. [Before that: Right before pushing a PR, `git fetch origin main`; if it moved, merge it (user, 2026-11-01: a draft PR opens after every push, so the branch is always pushed and is never rebased; `harness-feature`, Push and pull request) [before that: if it moved, rebase], read the new commits' GDD changelog lines for conventions the branch's new code must follow, rerun the gate and the touched playtests, and retake screenshots that the merged change affects.]
 - **Recurrence 2 (2026-12-07, PR #160, GDD-PRG-01):** main took PR #159 during the 21 minutes of the gate behind the screenshots' commit; `git fetch origin main` and the push were then sent as two commands of one batch, so the push went out before the fetch's answer was read, and the pushed head lacked main (merged right after, with its GDD version and lesson renumbered). The rule says "right before pushing", not "read the fetch's answer first", and the hook that asks before such a push did not stop it in this session; why is not known (its question may have been answered by the session's permission mode). From now on the fetch is a command of its own, read before the push is sent.
 - **Recurrence 3 (2026-12-08, the branch after PR #161, GDD-BOS-01):** `git fetch origin main`, a `git log HEAD..origin/main` and the push were one command, so the push went out before I read that main had taken PRs #152 and #160; `stale-main.mjs` only asked, and in the session's automatic permission mode the ask let the push through. Merged right after, with the GDD version renumbered to 0.14.6 and the touched playtests and screenshots run again. Escalated: the hook now refuses the push or new PR (`deny`) while the branch lacks `origin/main` (`staleDecision`, tested in `scripts/hooks/stale-main.test.mjs`).
 - **Recurrence:** 3
-- **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and, since L-052's recurrence 3, refuses the call when the branch lacks some of it) Guard: `scripts/hooks/stale-main.mjs` (refuses the push since recurrence 3; `scripts/hooks/stale-main.test.mjs`).
+- **Promoted:** .claude/skills/harness-feature (Push and pull request step; it merges `origin/main` rather than rebasing a pushed branch); `scripts/hooks/stale-main.mjs` (before a push or a new PR it fetches `main` and, since L-052's recurrence 3, refuses the call when the branch lacks some of it) Guard: `scripts/hooks/stale-main.mjs` (refuses the push since recurrence 3, and since 2026-12-28 only one that conflicts with `main`; `scripts/hooks/stale-main.test.mjs`).
 
 ## L-053 A changed process rule left other harness files stating the old one
 
@@ -812,9 +814,9 @@ Retired IDs: L-046
 - **Area:** gdd, process
 - **What went wrong:** The lift fix (GDD-WLD-05) and level 1-3 (GDD-WLD-09) were built as two commits on a staging branch while the 1-2 PR waited to merge. Each commit went through `harness-gdd-update` and bumped the version, so PR #73 carried both 0.9.3 and 0.9.4. The `pr-reviewer` found it; the gate did not.
 - **Root cause:** Step 2's "once per PR" was applied per commit: the commits were made before their PR existed, so there was no PR to count against, and nothing compared the GDD with `origin/main`'s.
-- **Rule:** A branch adds one changelog version since `origin/main`; the second GDD commit on it amends that version's line. The gate compares the working tree's GDD with the one at the merge base (`gdd-one-version`, `scripts/gdd-version.mjs`). CI's gate job fetches the full history so the base exists there, and under CI a missing base fails the check rather than skipping it.
+- **Rule:** Retired on 2026-12-28 (user: "Faster checks and lighter rules"): the GDD has no version and no changelog line to bump. [Before that: A branch adds one changelog version since `origin/main`; the second GDD commit on it amends that version's line. The gate compares the working tree's GDD with the one at the merge base (`gdd-one-version`, `scripts/gdd-version.mjs`). CI's gate job fetches the full history so the base exists there, and under CI a missing base fails the check rather than skipping it.]
 - **Recurrence:** 1
-- **Promoted:** `scripts/check.mjs` (`gdd-one-version`, Guard: `scripts/gdd-version.mjs`)
+- **Promoted:** retired with its check `gdd-one-version` (2026-12-28)
 
 ## L-058 A staged feature was replayed onto the PR branch before its GDD text was ready
 
@@ -1173,7 +1175,7 @@ Retired IDs: L-046
 - **Rule:** a gate check that compares with a merge base takes the one the commit being made will have: during a merge, `git merge-base origin/main HEAD MERGE_HEAD`.
 - **Recurrence 2 and 3 (2026-11-09 and 2026-11-10, PR #88):** the same check failed before the merge commits b2af575 and e7923e8; the PR description noted it ("before each merge commit it was the only failing check") and both merges were committed anyway, so nothing changed until this third time (found in the review of PR #88).
 - **Recurrence:** 3
-- **Promoted:** scripts/gdd-version.mjs (reads MERGE_HEAD). Guard: `scripts/gdd-version.test.mjs`
+- **Promoted:** scripts/gdd-sections.mjs (reads MERGE_HEAD; `gdd-version.mjs` until 2026-12-28). Guard: `scripts/gdd-sections.test.mjs`
 
 ## L-089 Every project hook did nothing on a machine without node on the PATH
 
@@ -1280,7 +1282,7 @@ Retired IDs: L-046
 - **Recurrence 7 (2026-11-29, PR #138, GDD-TEC-10, found by the pr-reviewer):** I wrote that a device on the developer's network has its POSTs refused through the dev server. I took the sentence from the local audit's optional note and never sent the request: a client that sends no Origin is answered, which the bullet's own next sentence says. The audit ran, so the new hook would not have stopped it; a sentence about what a request gets is measured by sending it, whoever proposes the sentence.
 - **Recurrence 8 (2026-12-24, PR #178, GDD-CTL-03, found by the pr-reviewer, optional):** I wrote, in the GDD, in the pull request and to the user, that the slide stick differs in two places from the trial build the user had played and approved. The reviewer ran the two against each other and found three more, all corrections: the tip's outline half a CSS px wider and 1 taller, one frame of it less as the demonstration comes back, and a finger read in the last layout's frame while the page moves the picture. I listed the changes I remembered making, though both builds lay side by side on the disk; the local GDD audit read the sentence but was not told where the trial was.
 - **Recurrence:** 8
-- **Promoted:** `harness-gdd-update` Rules ("Record each decision where it applies"), which now says that a decision is named in its section's status line and that a Decided paragraph or an ADR's Status holds only the clauses the user's words carry (L-097); since recurrence 8 also that a sentence which counts or lists what differs between two versions is written from a diff of the two. Guard: `scripts/hooks/gdd-audit.mjs` (since Recurrence 6; user, 2026-11-29: "yes, build the hook for L-097"): a `git commit` that changes the version, a status line or a changelog entry of `docs/GDD.md` is denied until the `pr-reviewer` has been launched with "local GDD audit" for that GDD version. It makes the audit impossible to skip; whether a sentence says more than the user said is still the audit's reading.
+- **Promoted:** `harness-gdd-update` Rules ("Record each decision where it applies"), which now says that a decision is named in its section's status line and that a Decided paragraph or an ADR's Status holds only the clauses the user's words carry (L-097); since recurrence 8 also that a sentence which counts or lists what differs between two versions is written from a diff of the two. Guard: `scripts/hooks/gdd-audit.mjs` (since Recurrence 6; user, 2026-11-29: "yes, build the hook for L-097"): a `git commit` that changes the status line of a full-process section of `docs/GDD.md` (any section's, the version or a changelog entry until 2026-12-28) is denied until the `pr-reviewer` has been launched with "local GDD audit" on that text. It makes the audit impossible to skip; whether a sentence says more than the user said is still the audit's reading.
 
 ## L-098 A skill grew by one promotion at a time until its rules were missed
 

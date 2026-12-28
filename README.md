@@ -11,9 +11,9 @@ A pixel-art platformer starring **Poncho**, a cat in a Mexican poncho. Seven liv
 ```
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests
+npm test           # every unit test (minutes; CI runs them on each pull request)
 npm run test:e2e   # browser playtests (needs Chromium)
-node scripts/check.mjs   # the gate: run before every commit
+node scripts/check.mjs   # the gate: run before every commit (about a minute)
 ```
 
 Stack: Phaser 4, TypeScript 7, Vite 8, Vitest 5, Playwright, Oxlint. Targets desktop and mobile browsers (landscape).

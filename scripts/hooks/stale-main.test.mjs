@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { isPush, publishes, staleDecision, staleReason } from './stale-main.mjs';
+import { conflictsIn, isPush, publishes, staleReason } from './stale-main.mjs';
 
 describe('L-052 stale-main hook', () => {
   it('sees a push, also with git options or after cd', () => {
@@ -57,19 +57,20 @@ describe('L-052 stale-main hook', () => {
     expect(publishes(null)).toBe(false);
   });
 
-  it('gives a reason only when origin/main has commits the branch lacks', () => {
-    expect(staleReason(0)).toBeNull();
-    expect(staleReason(Number.NaN)).toBeNull();
-    expect(staleReason(3)).toMatch(/L-052: origin\/main has 3 commit/);
+  it('gives a reason only when files conflict, and names them', () => {
+    expect(staleReason([])).toBeNull();
+    expect(staleReason(['docs/GDD.md', 'src/a.ts'])).toMatch(/L-052: origin\/main conflicts with this branch in docs\/GDD\.md, src\/a\.ts\./);
   });
 
-  it('refuses the push while the branch lacks origin/main, and lets it through once it has it (L-052, recurrence 3)', () => {
-    expect(staleDecision(staleReason(3))).toBe('deny');
-    expect(staleDecision(staleReason(0))).toBeNull();
+  it('reads the conflicted files from a merge that conflicts, and none from a clean one or a git that failed', () => {
+    expect(conflictsIn({ status: 1, stdout: '4f1e\na.txt\ndocs/b c.md\n\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\n' })).toEqual(['a.txt', 'docs/b c.md']);
+    expect(conflictsIn({ status: 0, stdout: '4f1e\n' })).toEqual([]);
+    expect(conflictsIn({ status: 128, stdout: 'x\ny\n' })).toEqual([]);
+    expect(conflictsIn({ status: null, stdout: null })).toEqual([]);
   });
 
-  it('refuses a push from a clone whose main moved on, end to end, and lets the same push through once it is merged', () => {
-    // A bare origin, a clone that pushed main's first commit, and a second clone that adds a commit to main the first lacks.
+  it('end to end: lets a push through while main merges cleanly, refuses it once main conflicts, and lets it through again once merged', () => {
+    // A bare origin, a clone that pushed main's first commit, and a second clone that adds commits to main the first lacks.
     const root = mkdtempSync(join(tmpdir(), 'stale-main-'));
     const git = (cwd, ...args) => {
       const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8' });
@@ -84,21 +85,28 @@ describe('L-052 stale-main hook', () => {
       git(work, 'commit', '-q', '-m', 'a');
       git(work, 'push', '-q', 'origin', 'HEAD:main');
       git(root, 'clone', '-q', join(root, 'origin.git'), 'other');
-      writeFileSync(join(root, 'other', 'b.txt'), 'b');
-      git(join(root, 'other'), 'add', 'b.txt');
-      git(join(root, 'other'), 'commit', '-q', '-m', 'b');
-      git(join(root, 'other'), 'push', '-q', 'origin', 'HEAD:main');
+      const onMain = (file, text) => {
+        writeFileSync(join(root, 'other', file), text);
+        git(join(root, 'other'), 'add', file);
+        git(join(root, 'other'), 'commit', '-q', '-m', file);
+        git(join(root, 'other'), 'push', '-q', 'origin', 'HEAD:main');
+      };
       const hook = () =>
         spawnSync(process.execPath, [fileURLToPath(new URL('./stale-main.mjs', import.meta.url))], {
           input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push -u origin work' }, cwd: work }),
           encoding: 'utf8',
           env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
         });
-      const behind = JSON.parse(hook().stdout).hookSpecificOutput;
-      expect(behind.permissionDecision).toBe('deny');
-      expect(behind.permissionDecisionReason).toMatch(/L-052: origin\/main has 1 commit/);
-      git(work, 'merge', '-q', 'origin/main');
-      expect(hook().stdout).toBe('');
+      writeFileSync(join(work, 'a.txt'), "the branch's");
+      git(work, 'commit', '-q', '-am', 'mine');
+      onMain('b.txt', 'b');
+      expect(hook().stdout, 'main moved, no conflict').toBe('');
+      onMain('a.txt', "main's");
+      const stale = JSON.parse(hook().stdout).hookSpecificOutput;
+      expect(stale.permissionDecision).toBe('deny');
+      expect(stale.permissionDecisionReason).toMatch(/L-052: origin\/main conflicts with this branch in a\.txt\./);
+      git(work, 'merge', '-q', '-X', 'ours', 'origin/main');
+      expect(hook().stdout, 'merged').toBe('');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

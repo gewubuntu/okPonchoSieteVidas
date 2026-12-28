@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // PreToolUse hook for `git push` and for creating a pull request (see .claude/settings.json), the automated check for L-030
-// and L-052: work published on an old main. Before the branch is published it fetches main and, when the branch does not
-// contain it, refuses the call (it asked the user until L-052's third recurrence, when an ask approved in an automatic permission
-// mode let a stale push through). It never fails: any problem (no network, no git) prints nothing and exits 0.
+// and L-052: work published on an old main. Before the branch is published it fetches main and, when main no longer merges into the
+// branch without a conflict, refuses the call. A main that merges cleanly is let through since 2026-12-28 (user: "Faster checks and
+// lighter rules"; pull requests go side by side): CI tests a pull request merged with main. It never fails: any problem (no network, no
+// git) prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -37,19 +38,19 @@ export function publishes(input) {
   return isPush(cmd) || isCreatePr(cmd);
 }
 
-/** Why the branch may not be published yet, or null when it already contains origin/main. */
-export function staleReason(behind) {
-  if (!(behind > 0)) return null;
-  return (
-    `L-052: origin/main has ${behind} commit(s) this branch does not contain. Merge it first, read its new GDD changelog ` +
-    'lines for conventions this branch must follow, rerun the gate and the touched playtests, and retake the screenshots ' +
-    'the merged change affects (harness-feature, Push and pull request), then publish. A user who wants it published without main pushes it themselves.'
-  );
+/** The files `git merge-tree --write-tree --name-only` says conflict, from its exit status and output: none unless it exits 1. */
+export function conflictsIn({ status, stdout }) {
+  // The first line is the merged tree's hash; the conflicted files follow, up to a blank line.
+  return status === 1 ? stdout.split('\n\n')[0].split('\n').slice(1).filter(Boolean) : [];
 }
 
-/** The hook's decision for a publishing call: refused while the branch lacks origin/main (a `staleReason`), else none (L-052, recurrence 3). */
-export function staleDecision(reason) {
-  return reason ? 'deny' : null;
+/** Why the branch may not be published yet, or null when origin/main merges into it without a conflict. */
+export function staleReason(files) {
+  if (files.length === 0) return null;
+  return (
+    `L-052: origin/main conflicts with this branch in ${files.join(', ')}. Merge it first, keep what both sides meant, rerun ` +
+    '`node scripts/check.mjs` and the tests of the conflicted files, then publish. A user who wants it published without main pushes it themselves.'
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -63,10 +64,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (publishes(input)) {
         const cwd = hookCwd(input);
         spawnSync('git', ['fetch', '--quiet', 'origin', 'main'], { cwd, timeout: 15000 });
-        const r = spawnSync('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd, encoding: 'utf8', timeout: 5000 });
-        reason = r.status === 0 ? staleReason(Number(r.stdout.trim())) : null;
+        reason = staleReason(conflictsIn(spawnSync('git', ['merge-tree', '--write-tree', '--name-only', 'HEAD', 'origin/main'], { cwd, encoding: 'utf8', timeout: 10000 })));
       }
-      const out = preToolOutput(input, staleDecision(reason), reason);
+      const out = preToolOutput(input, reason ? 'deny' : null, reason);
       if (out) process.stdout.write(out);
     } catch {
       // Never break the session over a malformed input or a failed fetch.
