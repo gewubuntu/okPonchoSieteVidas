@@ -1,24 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { WORLD_MAP } from '../config/tuning';
-import type { LevelProgress } from '../sim/save';
+import type { LevelProgress, SavedRun } from '../sim/save';
 import { levelById, worldLevels } from './index';
-import { gameStop, mapFrame, mapPick, mapStart, MAP_STOPS, nextPick, retryPick, stopCard, stopOpen, worldHilos, worldOf, worldOpen, type MapEvent, type MapSave } from './worldMap';
+import { gameStop, leftOn, mapFrame, mapPick, mapStart, MAP_STOPS, nextPick, retryPick, stopCard, stopOpen, worldHilos, worldOf, worldOpen, type MapEvent, type MapSave } from './worldMap';
 
 const cleared = (hilos = 0, medal: LevelProgress['medal'] = 'bronze', bestSteps = 3600): LevelProgress => ({ hilos: Array.from({ length: 50 }, (_, i) => i < hilos), medal, bestSteps, cleared: true });
-const NEW: MapSave = { tutorialPlayed: false, levels: {}, worldLives: {}, worldAt: {} };
+const NEW: MapSave = { tutorialPlayed: false, levels: {}, worldLives: {}, worldAt: {}, run: null };
 /** The tutorial cleared, the game at 1-1. */
 const START: MapSave = { ...NEW, tutorialPlayed: true, levels: { '0-1': cleared(27) } };
 const WORLD1 = { '0-1': cleared(50), '1-1': cleared(50), '1-2': cleared(50, 'silver', 11220), '1-3': cleared(38), '1-4': { ...cleared(), hilos: [] } };
 /** World 1 and 2-1 cleared, the game at 2-2 with 5 lives, 17 hilos saved there. */
 const MIDDLE: MapSave = {
-  tutorialPlayed: true, worldLives: { 1: 6, 2: 5 }, worldAt: { 1: '1-1', 2: '2-2' },
+  tutorialPlayed: true, worldLives: { 1: 6, 2: 5 }, worldAt: { 1: '1-1', 2: '2-2' }, run: null,
   levels: { ...WORLD1, '2-1': cleared(50, 'silver'), '2-2': { ...cleared(17), medal: null, bestSteps: null, cleared: false } },
 };
 /** Every level cleared: World 3's run is back at 3-1. */
 const DONE: MapSave = {
-  tutorialPlayed: true, worldLives: { 1: 6, 2: 5, 3: 4 }, worldAt: { 1: '1-1', 2: '2-1', 3: '3-1' },
+  tutorialPlayed: true, worldLives: { 1: 6, 2: 5, 3: 4 }, worldAt: { 1: '1-1', 2: '2-1', 3: '3-1' }, run: null,
   levels: Object.fromEntries(MAP_STOPS.flat().map((id) => [id, cleared(10)])),
 };
+/** A run saved at 2-2's second ofrenda with 3 lives, where MIDDLE's game stands. */
+const RUN: SavedRun = { level: '2-2', checkpoint: 1, lives: 3, livesIn: 5, used: ['ofrenda:2-2-1'], hilos: Array.from({ length: 50 }, () => false), clock: 1800 };
+/** The same in 0-1, which the current game has left. */
+const OLD: SavedRun = { ...RUN, level: '0-1' };
 const openIds = (save: MapSave) => MAP_STOPS.flat().filter((id) => stopOpen(save, id));
 /** Where the events lead from `at`, and what comes out. */
 const go = (save: MapSave, at: string, events: readonly MapEvent[], portrait = false) => {
@@ -63,6 +67,14 @@ describe('GDD-UI-07 the stops', () => {
     expect(mapStart(MIDDLE, '1-3')).toBe('1-3');
     expect(mapStart(START, '1-3')).toBe('1-1'); // locked in this save
   });
+
+  it('GDD-UI-07 the map opens on the level just left after a replay or with a run saved in it, else where the current game stands', () => {
+    expect(leftOn(OLD, '0-1', false)).toBe('0-1');
+    expect(leftOn(OLD, '1-1', false)).toBeNull(); // left before its first ofrenda, an older run saved elsewhere
+    expect(leftOn(null, '1-1', false)).toBeNull();
+    expect(leftOn(OLD, '1-3', true)).toBe('1-3');
+    expect(leftOn(null, '1-3', true)).toBe('1-3');
+  });
 });
 
 describe('GDD-PRG-02 replays: what a pick plays', () => {
@@ -79,6 +91,30 @@ describe('GDD-PRG-02 replays: what a pick plays', () => {
     expect(mapPick(MIDDLE, '0-1')).toEqual({ entry: levelById('0-1'), lives: 7, replay: true });
     expect(mapPick(MIDDLE, '2-3')).toBeNull();
     expect(mapPick(DONE, '2-1')).toEqual({ entry: levelById('2-1'), lives: 7, replay: true });
+  });
+
+  it("GDD-PRG-02 a run saved in the level the current game stands at is what its stop plays, with the run's lives", () => {
+    expect(mapPick({ ...MIDDLE, run: RUN }, '2-2')).toEqual({ entry: levelById('2-2'), lives: 3, replay: false, resume: RUN });
+  });
+
+  it('GDD-PRG-02 a run saved in a level the current game has left goes on too, and changes no other pick', () => {
+    const save: MapSave = { ...MIDDLE, run: OLD };
+    expect(mapPick(save, '0-1')).toEqual({ entry: levelById('0-1'), lives: 3, replay: false, resume: OLD });
+    expect(mapPick(save, '2-2')).toStrictEqual({ entry: levelById('2-2'), lives: 5, replay: false });
+    expect(mapPick(save, '2-1')).toStrictEqual({ entry: levelById('2-1'), lives: 7, replay: true });
+  });
+
+  it('GDD-PRG-02 a run saved in a level the map keeps locked is no way into it', () => {
+    const save: MapSave = { ...MIDDLE, run: { ...RUN, level: '2-3' } };
+    expect(mapPick(save, '2-3')).toBeNull();
+    expect(mapStart(save, leftOn(save.run, '2-3', false))).toBe('2-2');
+  });
+
+  it('GDD-PRG-02 Next level after a replay goes on with the saved run where the current game has one', () => {
+    const save: MapSave = { ...MIDDLE, run: RUN };
+    expect(nextPick(save, levelById('2-1')!, 3, true)).toEqual({ entry: levelById('2-2'), lives: 3, replay: false, resume: RUN });
+    // In the current game it is a fresh run of the next level with the lives at the clear: the clear has dropped the run.
+    expect(nextPick(save, levelById('2-1')!, 3, false)).toStrictEqual({ entry: levelById('2-2'), lives: 3, replay: false });
   });
 
   it('GDD-UI-02 Next level in the current game carries the lives within a world and gives seven in the next', () => {
@@ -166,17 +202,24 @@ describe('GDD-UI-07 what a press does', () => {
 
 describe('GDD-UI-07 the panel', () => {
   it('GDD-UI-07 a cleared level shows what is saved and says Replay, with seven lives', () => {
-    expect(stopCard(MIDDLE, '1-2')).toEqual({ hilos: { have: 50, of: 50 }, bestSteps: 11220, medal: 'silver', lives: 7, again: true });
+    expect(stopCard(MIDDLE, '1-2')).toEqual({ hilos: { have: 50, of: 50 }, bestSteps: 11220, medal: 'silver', lives: 7, again: true, continues: false });
   });
 
   it('GDD-UI-07 where the current game stands it says Play with its lives, cleared before or not', () => {
-    expect(stopCard(MIDDLE, '2-2')).toEqual({ hilos: { have: 17, of: 50 }, bestSteps: null, medal: null, lives: 5, again: false });
+    expect(stopCard(MIDDLE, '2-2')).toEqual({ hilos: { have: 17, of: 50 }, bestSteps: null, medal: null, lives: 5, again: false, continues: false });
     expect(stopCard(DONE, '3-1')).toMatchObject({ lives: 7, again: false, medal: 'bronze' });
   });
 
   it('GDD-UI-07 an arena has no hilos, and 0-1 never cleared says Play', () => {
     expect(stopCard(MIDDLE, '1-4').hilos).toBeNull();
-    expect(stopCard({ ...NEW, tutorialPlayed: true }, '0-1')).toEqual({ hilos: { have: 0, of: 50 }, bestSteps: null, medal: null, lives: 7, again: false });
+    expect(stopCard({ ...NEW, tutorialPlayed: true }, '0-1')).toEqual({ hilos: { have: 0, of: 50 }, bestSteps: null, medal: null, lives: 7, again: false, continues: false });
+  });
+
+  it("GDD-UI-07 the panel says Continue, with the run's lives, where a run is saved in the current game's level", () => {
+    expect(stopCard({ ...MIDDLE, run: RUN }, '2-2')).toEqual({ hilos: { have: 17, of: 50 }, bestSteps: null, medal: null, lives: 3, again: false, continues: true });
+    // And in a level the current game has left, which has no Replay then; the game's own stop is as before.
+    expect(stopCard({ ...MIDDLE, run: OLD }, '0-1')).toMatchObject({ lives: 3, again: false, continues: true });
+    expect(stopCard({ ...MIDDLE, run: OLD }, '2-2')).toMatchObject({ lives: 5, continues: false });
   });
 
   it("GDD-UI-07 a world's hilos are the saved ones out of all it has, 0-1's in World 1", () => {

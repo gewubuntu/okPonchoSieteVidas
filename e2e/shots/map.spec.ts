@@ -1,7 +1,7 @@
 // Screenshots of the world map for visual review (GDD-UI-07). Run with `npm run shots`; images land in shots/ (not committed). The saves are seeded
 // before the page loads, since the pictures show games far on; the map is opened from the title the device's way (L-045).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { openGame, openMap, seedMapSave, twoFrames, walkTo, type MAP_SAVES } from '../helpers';
+import { MAP_SAVES, openGame, openMap, seedMapSave, twoFrames, walkTo } from '../helpers';
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForFunction(() => !window.__PONCHO_MAP__!.moving().walking && window.__PONCHO_MAP__!.moving().stageX === 0);
@@ -26,6 +26,20 @@ test('GDD-UI-07 the map of a game in the Mercado, with the lives left', async ({
   expect((await page.evaluate(() => window.__PONCHO_MAP__!.panel())).lives).toBe(5);
   await shot(page, info, 'map-current-game');
 });
+
+/** A run saved at 2-2's second ofrenda with 3 lives, where the game of `MAP_SAVES.middle` stands. */
+const RUN = { level: '2-2', checkpoint: 1, lives: 3, livesIn: 5, used: ['ofrenda:2-2-1', 'ofrenda:2-2-2'], hilos: '1'.repeat(17) + '0'.repeat(33), clock: 1800 };
+
+for (const [language, word, name] of [['en', 'Continue', 'map-continue'], ['es', 'Continuar', 'map-continue-es']] as const)
+  test(`GDD-UI-07 the map with a run saved where the game stands: ${language}`, async ({ page, isMobile }, info) => {
+    test.skip(language === 'es' && !isMobile, 'the longest word, on the phone');
+    const text = JSON.stringify({ version: 1, settings: { language }, ...MAP_SAVES.middle, run: RUN });
+    await page.addInitScript(([key, value]) => localStorage.getItem(key!) ?? localStorage.setItem(key!, value!), ['poncho-siete-vidas', text]);
+    await openGame(page, '/');
+    await openMap(page, isMobile);
+    expect(await page.evaluate(() => window.__PONCHO_MAP__!.panel())).toMatchObject({ play: word, lives: 3 });
+    await shot(page, info, name);
+  });
 
 test('GDD-UI-07 a cleared level of the Desierto chosen: Replay', async ({ page, isMobile }, info) => {
   await map(page, isMobile, 'middle');

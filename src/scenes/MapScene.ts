@@ -35,8 +35,8 @@ export interface MapOptions {
   readonly save: () => MapSave;
   readonly stamp: () => string;
   readonly language: Language;
-  /** The level a replay was left in, where the map then opens. */
-  readonly replayed: string | null;
+  /** The level just left, where the map is to open on it (`leftOn`). */
+  readonly on: string | null;
   /** Plays a pick in this scene's place. */
   readonly play: (from: Phaser.Scene, pick: MapPick) => void;
   /** Brings the title in this scene's place; `held` are the game buttons down on the gamepads (`buttonsDown`). */
@@ -136,7 +136,7 @@ export class MapScene extends Phaser.Scene {
   create(): void {
     this.stamp = this.options.stamp();
     this.save = this.options.save();
-    this.state = { at: mapStart(this.save, this.options.replayed), portrait: false };
+    this.state = { at: mapStart(this.save, this.options.on), portrait: false };
     this.cameras.main.setBackgroundColor(UI_LOOK.night).setOrigin(0, 0).setZoom(ART_SCALE);
     this.drawParts();
     this.showWorld();
@@ -353,7 +353,7 @@ export class MapScene extends Phaser.Scene {
     if (card.medal !== null) this.medal.setColor(MEDAL_ART.shades[card.medal][0]);
     this.lives.forEach((life, i) => life.setFrame(i < card.lives ? 0 : 1));
     this.back.label.setText(t.back);
-    this.play.label.setText(card.again ? t.replay : t.play);
+    this.play.label.setText(card.continues ? t.continue : card.again ? t.replay : t.play);
   }
 
   private debug(): MapDebug {

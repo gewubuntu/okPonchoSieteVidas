@@ -17,7 +17,7 @@ import { defeatLook, stepDefeats, type DefeatFx } from '../ui/defeatFx';
 import { frameLook, sheetOf, sheetsFor, type EnemyLook, type Sheet } from '../ui/enemyLooks';
 import { enemyPose, stepRang } from '../ui/enemyPose';
 import { levelById, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
-import { nextPick, retryPick, type MapPick } from '../levels/worldMap';
+import { leftOn, nextPick, retryPick, type MapPick } from '../levels/worldMap';
 import { FixedStepper } from '../sim/fixedStep';
 import { RunRecorder, writeRecord } from '../sim/replay';
 import { stateHash } from '../sim/stateHash';
@@ -988,14 +988,14 @@ function swapScene(from: Phaser.Scene, to: Phaser.Scene): void {
   scenes.add(to.sys.settings.key, to, true);
 }
 
-/** GDD-UI-07: the world map, open on the level `replayed` or, with null, where the current game stands. Its "Back" is the title over the level "Start" plays. */
-const mapScene = (language: Settings['language'], replayed: string | null): MapScene =>
+/** GDD-UI-07: the world map, open on the level `on` or, with null, where the current game stands. Its "Back" is the title over the level "Start" plays. */
+const mapScene = (language: Settings['language'], on: string | null): MapScene =>
   new MapScene({
     save: activeSlot,
     stamp: slotStamp,
     language,
-    replayed,
-    play: (from, { entry, lives, replay }) => swapScene(from, new PlayScene({ entry, direct: true, lives, replay })),
+    on,
+    play: (from, pick) => swapScene(from, new PlayScene({ ...pick, direct: true })),
     back: (from, held) => {
       const slot = activeSlot();
       swapScene(from, new PlayScene({ ...startLevel(window.location.search, slot), title: titleAfterMap(held, slot.run !== null) }));
@@ -4066,7 +4066,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** GDD-UI-02, GDD-PRG-02: what "Next level" plays (`nextPick`), or null where there is none (3-4, World 3's last level, or a test level). */
   private nextLevel(): MapPick | null {
-    return nextPick(this.startSave(), this.entry, this.run.lives.lives, this.replay);
+    return nextPick({ ...this.startSave(), run: this.savedRun }, this.entry, this.run.lives.lives, this.replay);
   }
 
   /** GDD-UI-02: whether the results menu's "Next level" row can be chosen. */
@@ -4088,9 +4088,9 @@ export class PlayScene extends Phaser.Scene {
     swapScene(this, new PlayScene(options));
   }
 
-  /** GDD-UI-07: the world map takes this scene's place, open on the level replayed, or where the current game stands. */
+  /** GDD-UI-07: the world map takes this scene's place, open on the level left where `leftOn` says so, else where the current game stands. */
   private openMap(): void {
-    swapScene(this, mapScene(this.settings.language, this.replay ? this.entry.id : null));
+    swapScene(this, mapScene(this.settings.language, leftOn(this.savedRun, this.entry.id, this.replay)));
   }
 
   /** GDD-UI-02, GDD-PRG-02: 0-1 counts as played from the moment it starts, by "Start", "Continue" or the world map, and that is saved. */
