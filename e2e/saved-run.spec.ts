@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, clearToTitle, openGame, playFromMap, quitToTitle, stepUntil, tapAt } from './helpers';
+import { WORLD_MAP } from '../src/config/tuning';
+import { layoutStops } from '../src/ui/mapLayout';
+import { boot, clearToTitle, leaveForMap, openGame, openMap, playFromMap, quitToTitle, stepUntil, tapAt } from './helpers';
 
 // GDD-PRG-02: the run is saved when the checkpoint moves to a later ofrenda and resumed by the title's "Continue" row (GDD-UI-02). These
 // play 0-1, whose ofrendas stand on the floor at x 376, 792 and 1224 (y 224), and whose first spikes are at x 712. Things are timed in
@@ -269,7 +271,7 @@ test('GDD-PRG-02 a used ofrenda gives no life after Continue, an unused one does
 
 // ---- When the saved run is kept or dropped ----
 
-test('GDD-PRG-02 quitting keeps the saved run, Start and a replay from the map keep it, the clear drops it', async ({ page, isMobile }) => {
+test('GDD-PRG-02 quitting keeps the saved run and Start keeps it, its pick on the map goes on and the clear drops it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await play(page);
   await touchAt(page, OFRENDA_X[0]!);
@@ -287,20 +289,12 @@ test('GDD-PRG-02 quitting keeps the saved run, Start and a replay from the map k
   expect(await stored(page)).toEqual(saved);
   await quitToTitle(page);
   expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Map', 'Settings']);
-  // 0-1 from the map: a replay, since the tutorial has started. The saved run stays, through its clear too.
+  // 0-1 from the map goes on with the run, at its ofrenda (GDD-UI-07).
   await playFromMap(page, '0-1');
-  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  expect(await stored(page)).toEqual(saved);
-  await api(page, () => window.__PONCHO__!.pause(true));
-  await api(page, () => window.__PONCHO__!.teleport(1400, 224));
-  await stepUntil(page, { phase: 'clear' }, 30);
-  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
-  expect(await stored(page)).toEqual(saved);
-  // Continue plays that run on: reaching the exit in it clears the level and drops it.
-  await page.reload();
-  await page.waitForFunction(() => window.__PONCHO__ !== undefined && window.__PONCHO__.titleDrawn().menu.chosen === 'continue');
-  await page.keyboard.press('Enter');
   await playing(page);
+  expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: OFRENDA_X[0], y: 224 });
+  expect(await stored(page)).toEqual(saved);
+  // Reaching the exit in it clears the level and drops it.
   await api(page, () => window.__PONCHO__!.pause(true));
   await api(page, () => window.__PONCHO__!.teleport(1400, 224));
   await stepUntil(page, { phase: 'clear' }, 30);
@@ -309,6 +303,23 @@ test('GDD-PRG-02 quitting keeps the saved run, Start and a replay from the map k
   await page.reload();
   await page.waitForFunction(() => window.__PONCHO__ !== undefined && window.__PONCHO__.titleDrawn().shown);
   expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
+});
+
+test("GDD-UI-07 leaving a new game's tutorial at its ofrenda, the map opens on it and Enter goes on from there", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await play(page);
+  await touchAt(page, OFRENDA_X[0]!);
+  await leaveForMap(page);
+  // The current game is at 1-1 already: the tutorial has started.
+  expect(await api(page, () => window.__PONCHO_MAP__!.state())).toMatchObject({ at: '0-1', game: '1-1' });
+  expect((await api(page, () => window.__PONCHO_MAP__!.panel())).play).toBe('Continue');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && window.__PONCHO__.phase() === 'playing' && window.__PONCHO__.ticks() > 2);
+  expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: OFRENDA_X[0], y: 224 });
+  await api(page, () => window.__PONCHO__!.pause(true));
+  await api(page, () => window.__PONCHO__!.teleport(1400, 224));
+  await stepUntil(page, { phase: 'clear' }, 30);
+  expect(await stored(page)).toBeNull();
 });
 
 test('GDD-PRG-02 a resumed run that is cleared drops the saved run', async ({ page, isMobile }) => {
@@ -411,6 +422,24 @@ test('GDD-UI-02 on a phone a tap on the Continue row resumes', async ({ page, is
   expect(last.y + last.h).toBe(248);
   await tapAt(page, row.x + row.w / 2, row.y + row.h / 2, true);
   await playing(page);
+  expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: OFRENDA_X[1], y: 224 });
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(4);
+});
+
+test("GDD-UI-07 on a phone a tap on the map's Continue plate goes on from the last ofrenda", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seed(page, savedRun(), true);
+  await openGame(page, '/');
+  await openMap(page, true);
+  // From the title the map opens where the current game stands.
+  expect(await api(page, () => ({ at: window.__PONCHO_MAP__!.state().at, play: window.__PONCHO_MAP__!.panel().play }))).toEqual({ at: '1-1', play: 'Play' });
+  const stop = layoutStops(0)[0]!;
+  await tapAt(page, stop.stand, stop.top, true);
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.state().at === '0-1' && !window.__PONCHO_MAP__!.moving().walking);
+  expect(await api(page, () => window.__PONCHO_MAP__!.panel())).toMatchObject({ play: 'Continue', lives: 4 });
+  const { x, y, w, h } = WORLD_MAP.play;
+  await tapAt(page, x + w / 2, y + h / 2, true);
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && window.__PONCHO__.phase() === 'playing' && window.__PONCHO__.ticks() > 2);
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: OFRENDA_X[1], y: 224 });
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(4);
 });

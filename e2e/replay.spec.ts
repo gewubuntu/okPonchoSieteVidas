@@ -46,14 +46,24 @@ const stored = async (page: Page): Promise<Saved> => {
   const data: Saved = JSON.parse(text!);
   return data;
 };
-/** The current game of `GAME` as it was, in the storage and in the scene: the world's lives, place and time, and the saved run. */
-async function untouched(page: Page): Promise<void> {
+/** The current game of `game` as it was, in the storage and in the scene: the world's lives, place and time, and the saved run. */
+async function untouched(page: Page, game: Saved = GAME): Promise<void> {
   const { progress, run } = await stored(page);
-  expect(progress.worldLives).toEqual(GAME.progress.worldLives);
-  expect(progress.worldAt).toEqual(GAME.progress.worldAt);
-  expect(progress.worldSavedAt).toEqual(GAME.progress.worldSavedAt);
-  expect(run).toEqual(GAME.run);
-  expect(await api(page, () => window.__PONCHO__!.savedRun())).toMatchObject({ level: '1-3', checkpoint: 0, lives: 4, clock: 1800 });
+  expect(progress.worldLives).toEqual(game.progress.worldLives);
+  expect(progress.worldAt).toEqual(game.progress.worldAt);
+  expect(progress.worldSavedAt).toEqual(game.progress.worldSavedAt);
+  expect(run).toEqual(game.run);
+  const inScene = await api(page, () => window.__PONCHO__!.savedRun());
+  if (game.run === null) expect(inScene).toBeNull();
+  else expect(inScene).toMatchObject({ level: '1-3', checkpoint: 0, lives: 4, clock: 1800 });
+}
+/** Poncho in 1-3 as `GAME`'s saved run has him: at its first ofrenda with 4 lives, the clock going on, the run still saved. */
+async function goneOn(page: Page): Promise<void> {
+  const { x, y } = LEVEL_1_3.ofrendas[0]!;
+  expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x, y });
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(4);
+  expect(await api(page, () => window.__PONCHO__!.clock())).toBeGreaterThanOrEqual(1800);
+  expect((await stored(page)).run).toEqual(GAME.run);
 }
 
 /** Waits until the level is playing in a scene of `level` that has run a few steps. */
@@ -102,6 +112,27 @@ async function pressThrough(page: Page): Promise<{ phase: string; level: string 
     return { phase: window.__PONCHO__!.phase(), level: window.__PONCHO__!.level() };
   });
 }
+test('GDD-UI-07, GDD-PRG-02 Continue on the map goes on from the last ofrenda', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await seed(page, GAME);
+  await openGame(page, '/');
+  await openMap(page, false);
+  expect(await api(page, () => window.__PONCHO_MAP__!.panel())).toMatchObject({ play: 'Continue', lives: 4 });
+  await page.keyboard.press('Enter');
+  await playingIn(page, '1-3');
+  await goneOn(page);
+});
+
+test('GDD-PRG-02 Next level after a replay goes on with the saved run where that level has one', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await seed(page, GAME);
+  await replayOf(page, '1-2');
+  await toExit(page);
+  await page.keyboard.press('Enter', { delay: 30 }); // Next level
+  await playingIn(page, '1-3');
+  await goneOn(page);
+});
+
 test('GDD-PRG-02 a replay starts with seven lives and its clear keeps its hilos, medal and time but leaves the current game alone', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await seed(page, GAME);
@@ -175,7 +206,9 @@ test('GDD-PRG-02 Retry after a replay is a replay again with seven lives', async
 
 test('GDD-PRG-02 Next level after a replay plays the map\'s next stop: a replay, then the current game with its lives, which moves on', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  await seed(page, GAME);
+  // No saved run: with one in 1-3 the last "Next level" would go on with it.
+  const game: Saved = { ...GAME, run: null };
+  await seed(page, game);
   await replayOf(page, '1-1');
   await loseLives(page, 2);
   await toExit(page);
@@ -184,7 +217,7 @@ test('GDD-PRG-02 Next level after a replay plays the map\'s next stop: a replay,
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
   await toExit(page);
   // So 1-2 was a replay too.
-  await untouched(page);
+  await untouched(page, game);
   await page.keyboard.press('Enter', { delay: 30 }); // Next level
   await playingIn(page, '1-3');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
