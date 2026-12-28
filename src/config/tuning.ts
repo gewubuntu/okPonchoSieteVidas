@@ -395,11 +395,11 @@ export const GAMEPAD = {
 } as const;
 
 /** GDD-UI-02: the pause menu's rows, in game pixels; each grows so it is never under TOUCH.minCssPx tall. */
-export const PAUSE_MENU = { width: 160, rowHeight: 28, top: 136, textSize: 12 } as const;
+export const PAUSE_MENU = { width: 160, rowHeight: 28, top: 136 } as const;
 
 /**
  * GDD-UI-02: the title menu's rows ("Continue" while a run is saved, "Start", "Tutorial", "Settings"), in game pixels; each grows like the pause
- * menu's. The text size is `PAUSE_MENU.textSize`. The first row's top is 112, right under "Siete Vidas", so the four rows end above the bottom of
+ * menu's. The first row's top is 112, right under "Siete Vidas", so the four rows end above the bottom of
  * a landscape phone (34 px each, at 248).
  */
 export const TITLE_MENU = { width: 160, rowHeight: 28, top: 112 } as const;
@@ -511,12 +511,12 @@ export const UI_ART = {
 /**
  * GDD-ART-07: the panels the screens stand on, in game px: each `w` wide, centred, its top at `top`, hung between serape bands `band` px tall
  * whose fringe hangs `fringe` px into it and which reach `overhang` px past its sides. A panel with rows ends `band + fringe` px under the last
- * one; the pause's on an upright phone, which shows a prompt in place of the rows, ends at `uprightBottom`. `dim` is how far the level behind
+ * one; the pause's on an upright phone, which shows a prompt in place of the rows, ends as far under the prompt's `gap`. `dim` is how far the level behind
  * is dimmed, in the panel's own colour. `plate` is a menu row's plate's height, centred on its row.
  */
 export const UI_PANEL = {
   band: 14, fringe: 7, overhang: 4, dim: 0.5, plate: 24,
-  pause: { w: 200, top: 85, uprightBottom: 218 }, results: { w: 248, top: 36 }, settings: { w: 268, top: 0 }, gameOver: { w: 260, top: 60, bottom: 210 },
+  pause: { w: 200, top: 85, prompt: { top: 146, wrap: 184, gap: 11 } }, results: { w: 248, top: 36 }, settings: { w: 268, top: 0 }, gameOver: { w: 260, top: 60, bottom: 210 },
 } as const;
 
 /** GDD-ART-07: each medal's three shades, light, base and dark; the base is its colour in `MEDAL.colours`. */

@@ -18,6 +18,9 @@ export const panelBox = (panel: { readonly w: number; readonly top: number }, bo
   h: bottom - panel.top,
 });
 
+/** Where the pause panel's prompt, `h` px tall, ends on an upright phone, with the room under it: a box for `bottomUnder`. */
+export const promptBox = (h: number): { y: number; h: number } => ({ y: UI_PANEL.pause.prompt.top, h: h + UI_PANEL.pause.prompt.gap });
+
 /** Where a panel with menu rows ends: its lower band, fringe and all, starts right under the last row. */
 export const bottomUnder = (rows: readonly { readonly y: number; readonly h: number }[]): number =>
   Math.max(...rows.map((r) => r.y + r.h)) + UI_PANEL.band + UI_PANEL.fringe;

@@ -218,7 +218,7 @@ import { activeTip, highlightBox, initialDevice, NO_TIP, pulse, stepTipFade, tip
 import { preloadUi, RowPlates, uiBand, uiColour, uiImage, UiPanel } from '../ui/UiPanel';
 import { PixelText } from '../ui/PixelText';
 import { textSize } from '../ui/pixelFont';
-import { bottomUnder, panelBox } from '../ui/uiParts';
+import { bottomUnder, panelBox, promptBox } from '../ui/uiParts';
 import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
@@ -1772,7 +1772,7 @@ export class PlayScene extends Phaser.Scene {
     this.pauseTitle = new PixelText(this, BASE_WIDTH / 2, 111, 'Paused', SCREEN_TITLE).setOrigin(0.5, 0);
     // Upright, the whole level is drawn small, so the prompts are set at twice the text size.
     const uprightPrompt = { size: 2, align: 'center' } as const;
-    this.pausePrompt = new PixelText(this, BASE_WIDTH / 2, 146, '', { ...uprightPrompt, wrap: 184 }).setOrigin(0.5, 0);
+    this.pausePrompt = new PixelText(this, BASE_WIDTH / 2, UI_PANEL.pause.prompt.top, '', { ...uprightPrompt, wrap: UI_PANEL.pause.prompt.wrap }).setOrigin(0.5, 0);
     const rowText = (text: string) => new PixelText(this, 0, 0, text, { color: UI_LOOK.dim });
     this.pausePlates = new RowPlates(this, 'row', 3);
     this.pauseItems = {
@@ -4066,7 +4066,7 @@ export class PlayScene extends Phaser.Scene {
     const upright = this.pauseState.portrait;
     this.pausePrompt.setText(upright ? TEXT[this.settings.language].sideways : '');
     this.pauseRows = layoutPauseMenu(this.scale.displaySize.width / BASE_WIDTH);
-    this.pausePanel.place(panelBox(UI_PANEL.pause, upright ? UI_PANEL.pause.uprightBottom : bottomUnder(this.pauseRows)));
+    this.pausePanel.place(panelBox(UI_PANEL.pause, bottomUnder(upright ? [promptBox(this.pausePrompt.textHeight)] : this.pauseRows)));
     for (const row of this.pauseRows) {
       const chosen = row.item === this.pauseState.choice;
       this.pauseItems[row.item].setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? UI_LOOK.cream : UI_LOOK.dim).setVisible(!upright);

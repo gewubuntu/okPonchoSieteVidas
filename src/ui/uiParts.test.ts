@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bottomUnder, panelBox, plateAt } from './uiParts';
+import { bottomUnder, panelBox, plateAt, promptBox } from './uiParts';
+import { textLines, textSize } from './pixelFont';
+import { TEXT } from './text';
 import { layoutPauseMenu, layoutResultsMenu } from './pauseMenu';
-import { UI_ART, UI_PANEL } from '../config/tuning';
+import { BASE_HEIGHT, UI_ART, UI_PANEL } from '../config/tuning';
 
 describe('GDD-ART-07 panels and row plates', () => {
   it('GDD-ART-07 a panel is centred, from its top to the bottom given', () => {
@@ -12,6 +14,20 @@ describe('GDD-ART-07 panels and row plates', () => {
   it('GDD-ART-07 the lower band starts right under the last row', () => {
     expect(bottomUnder([{ y: 136, h: 28 }, { y: 164, h: 28 }, { y: 192, h: 28 }])).toBe(241); // 220 + 14 + 7
     expect(bottomUnder([{ y: 192, h: 28 }, { y: 136, h: 28 }])).toBe(241);
+  });
+
+  it('GDD-ART-07 the upright pause panel ends under its prompt, on the screen, in every language', () => {
+    const { top, wrap, gap } = UI_PANEL.pause.prompt;
+    const lines = Object.entries(TEXT).map(([language, t]) => {
+      const wrapped = textLines(t.sideways, wrap, 2);
+      const { w, h } = textSize(wrapped, 2);
+      expect(w, language).toBeLessThanOrEqual(wrap);
+      const bottom = bottomUnder([promptBox(h)]);
+      expect(bottom - UI_PANEL.band - UI_PANEL.fringe - (top + h), language).toBe(gap);
+      expect(bottom, language).toBeLessThanOrEqual(BASE_HEIGHT);
+      return [language, wrapped.length];
+    });
+    expect(Object.fromEntries(lines)).toEqual({ en: 2, es: 3, de: 2 });
   });
 
   it('GDD-ART-07 a plate is centred in its row', () => {
