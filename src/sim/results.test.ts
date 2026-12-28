@@ -227,28 +227,27 @@ describe('GDD-UI-02 results menu', () => {
     let m = at('next');
     const down = () => (m = { choice: chosen(m, ['menuDown']) });
     const up = () => (m = { choice: chosen(m, ['menuUp']) });
-    expect([down(), down(), down()].map((x) => x.choice)).toEqual(['retry', 'quit', 'quit']);
+    expect([down(), down(), down()].map((x) => x.choice)).toEqual(['retry', 'map', 'map']);
     expect([up(), up(), up()].map((x) => x.choice)).toEqual(['retry', 'next', 'next']);
   });
 
   it('GDD-UI-02 results menu: the greyed Next level cannot be chosen', () => {
     expect(chosen(at('retry'), ['menuUp'], false)).toBe('retry');
-    expect(chosen(at('quit'), ['menuUp', 'menuUp'], false)).toBe('retry');
-    expect(chosen(at('retry'), ['menuUp', 'menuDown'], false)).toBe('quit');
+    expect(chosen(at('map'), ['menuUp', 'menuUp'], false)).toBe('retry');
+    expect(chosen(at('retry'), ['menuUp', 'menuDown'], false)).toBe('map');
   });
 
   it('GDD-UI-02 results menu: pick picks the chosen row', () => {
-    for (const item of ['next', 'retry', 'quit'] as const) {
+    for (const item of ['next', 'retry', 'map'] as const) {
       const r = frame(at(item), ['pick']);
       expect(r.pick, item).toBe(item);
-      expect(r.quit).toBe(false);
     }
   });
 
   it('GDD-UI-02 results menu: a tap picks its row at once, whichever is chosen', () => {
-    expect(frame(at('next'), [tap({ results: 'quit' })]).pick).toBe('quit');
+    expect(frame(at('next'), [tap({ results: 'map' })]).pick).toBe('map');
     expect(frame(at('next'), [tap({ results: 'retry' })]).pick).toBe('retry');
-    expect(frame(at('quit'), [tap({ results: 'next' })]).pick).toBe('next');
+    expect(frame(at('map'), [tap({ results: 'next' })]).pick).toBe('next');
   });
 
   it('GDD-UI-02 results menu: a tap on the greyed Next level does nothing, nor one off the rows', () => {
@@ -265,12 +264,12 @@ describe('GDD-UI-02 results menu', () => {
   it('GDD-UI-02 results menu: Left and Right do nothing', () => {
     for (const e of ['menuLeft', 'menuRight'] as const) {
       const r = frame(at('retry'), [e]);
-      expect(r).toMatchObject({ menu: at('retry'), pick: null, quit: false, pause: PLAYING });
+      expect(r).toMatchObject({ menu: at('retry'), pick: null, pause: PLAYING });
     }
   });
 
   it('GDD-UI-02 results menu: the presses of one frame count in order', () => {
-    expect(frame(at('next'), ['menuDown', 'menuDown', 'pick']).pick).toBe('quit');
+    expect(frame(at('next'), ['menuDown', 'menuDown', 'pick']).pick).toBe('map');
     // Nothing after a pick counts.
     const r = frame(at('next'), ['pick', 'menuDown']);
     expect(r.pick).toBe('next');
@@ -280,7 +279,7 @@ describe('GDD-UI-02 results menu', () => {
 
   it('GDD-UI-02 results menu: Escape pauses, picks nothing, and resume keeps the choice', () => {
     const paused = frame(at('next'), ['menuDown', 'key']);
-    expect(paused).toMatchObject({ pick: null, quit: false, menu: at('retry') });
+    expect(paused).toMatchObject({ pick: null, menu: at('retry') });
     expect(paused.pause.paused).toBe(true);
     const resumed = frame(paused.menu, ['key'], true, paused.pause);
     expect(resumed.pause.paused).toBe(false);
@@ -290,15 +289,14 @@ describe('GDD-UI-02 results menu', () => {
 
   it('GDD-UI-02 results menu: while paused the menu keys go to the pause menu', () => {
     const r = frame(at('next'), ['menuDown', 'menuDown', 'pick'], true, PAUSED);
-    expect(r.quit).toBe(true);
-    expect(r.pick).toBeNull();
+    expect(r.pick).toBe('map'); // the pause menu's Map row is the same pick
     expect(r.menu).toEqual(at('next'));
     // Resume is the pause menu's first row: a pick resumes, and picks nothing here.
-    const resumed = frame(at('quit'), ['pick'], true, PAUSED);
-    expect(resumed).toMatchObject({ pick: null, quit: false, menu: at('quit') });
+    const resumed = frame(at('map'), ['pick'], true, PAUSED);
+    expect(resumed).toMatchObject({ pick: null, menu: at('map') });
     expect(resumed.pause.paused).toBe(false);
     // A tap on a results row while paused resumes, as a tap anywhere does, and picks nothing.
-    const tapped = frame(at('next'), [tap({ results: 'quit' })], true, PAUSED);
+    const tapped = frame(at('next'), [tap({ results: 'map' })], true, PAUSED);
     expect(tapped.pick).toBeNull();
     expect(tapped.pause.paused).toBe(false);
   });
@@ -309,11 +307,9 @@ describe('GDD-UI-02 results menu', () => {
     expect(blurred.pause.portrait).toBe(false);
     const upright = frame(at('retry'), ['portrait']);
     expect(upright.pause).toMatchObject({ paused: true, portrait: true });
-    expect(upright.portrait).toBe(true);
     // Upright, a pick picks nothing.
     const stuck = frame(at('retry'), ['pick'], true, upright.pause);
     expect(stuck.pick).toBeNull();
-    expect(stuck.quit).toBe(false);
     expect(stuck.pause).toEqual(upright.pause);
   });
 
@@ -323,13 +319,10 @@ describe('GDD-UI-02 results menu', () => {
     expect(r.pick).toBeNull();
   });
 
-  it('GDD-UI-02 results menu: after a pick the frame only tracks the orientation', () => {
-    expect(frame(at('next'), ['pick', 'portrait'])).toMatchObject({ pick: 'next', portrait: true });
-    expect(frame(at('next'), ['pick', 'portrait', 'landscape'])).toMatchObject({ pick: 'next', portrait: false });
-    expect(frame(at('next'), ['pick'])).toMatchObject({ pick: 'next', portrait: false });
-    // The same after the pause menu's Quit to title.
-    expect(frame(at('next'), ['menuDown', 'menuDown', 'pick'], true, PAUSED)).toMatchObject({ quit: true, portrait: false });
-    expect(frame(at('next'), ['menuDown', 'menuDown', 'pick', 'portrait'], true, PAUSED)).toMatchObject({ quit: true, portrait: true });
+  it('GDD-UI-02 results menu: after a pick nothing else in the frame counts', () => {
+    expect(frame(at('next'), ['pick', 'portrait', 'menuDown'])).toMatchObject({ pick: 'next', pause: PLAYING, menu: at('next') });
+    // The same after the pause menu's Map.
+    expect(frame(at('next'), ['menuDown', 'menuDown', 'pick', 'portrait', 'menuDown'], true, PAUSED)).toMatchObject({ pick: 'map', pause: PLAYING, menu: at('next') });
   });
 });
 

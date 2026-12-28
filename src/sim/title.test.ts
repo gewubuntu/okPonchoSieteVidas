@@ -3,15 +3,15 @@ import { TITLE_LOGO, TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent, type Tap } from './pause';
 import { playerEvent } from '../chain/player';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleState } from './title';
+import { TITLE, titleAfterMap, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleState } from './title';
 
 // Bits of `buttonsDown` (src/sim/run.ts): jump 1, left 2, right 4, claw 8, Fuego 16.
 /** One frame, the state only. */
 const frame = (s: TitleState, events: readonly PauseEvent[], down = 0, settings: Settings = DEFAULT_SETTINGS) => titleFrame(s, events, down, settings).state;
 const tap = (t: Partial<Tap>): Tap => ({ ...TAP_OFF, ...t });
 const UPRIGHT = frame(TITLE, ['portrait']);
-/** The title with Tutorial chosen, with Settings chosen, and with the settings screen open on Master volume. */
-const TUTORIAL = frame(TITLE, ['menuDown']);
+/** The title with Map chosen, with Settings chosen, and with the settings screen open on Master volume. */
+const MAP = frame(TITLE, ['menuDown']);
 const CHOSEN = frame(TITLE, ['menuDown', 'menuDown']);
 const OPEN = frame(TITLE, ['menuDown', 'menuDown', 'pick']);
 /** Whether and what a frame starts. */
@@ -98,65 +98,65 @@ describe('GDD-UI-02 title menu', () => {
     expect(TITLE.choice).toBe('start');
   });
 
-  it('GDD-UI-02 title: Down from Start chooses Tutorial, Down again Settings, and Down on Settings stays', () => {
-    expect(frame(TITLE, ['menuDown']).choice).toBe('tutorial');
+  it('GDD-UI-02 title: Down from Start chooses Map, Down again Settings, and Down on Settings stays', () => {
+    expect(frame(TITLE, ['menuDown']).choice).toBe('map');
     expect(frame(TITLE, ['menuDown', 'menuDown']).choice).toBe('settings');
     expect(frame(TITLE, ['menuDown', 'menuDown', 'menuDown']).choice).toBe('settings');
     expect(frame(CHOSEN, ['menuDown']).choice).toBe('settings');
     expect(frame(CHOSEN, ['menuDown']).shown).toBe(true); // choosing starts nothing
   });
 
-  it('GDD-UI-02 title: Up from Settings chooses Tutorial, then Start, and Up on Start stays', () => {
-    expect(frame(CHOSEN, ['menuUp']).choice).toBe('tutorial');
+  it('GDD-UI-02 title: Up from Settings chooses Map, then Start, and Up on Start stays', () => {
+    expect(frame(CHOSEN, ['menuUp']).choice).toBe('map');
     expect(frame(CHOSEN, ['menuUp', 'menuUp']).choice).toBe('start');
     expect(frame(CHOSEN, ['menuUp', 'menuUp', 'menuUp']).choice).toBe('start');
     expect(frame(TITLE, ['menuUp']).choice).toBe('start');
-    expect(frame(TUTORIAL, ['menuUp']).choice).toBe('start');
-    expect(frame(TUTORIAL, ['menuUp']).shown).toBe(true);
+    expect(frame(MAP, ['menuUp']).choice).toBe('start');
+    expect(frame(MAP, ['menuUp']).shown).toBe(true);
   });
 
-  it('GDD-UI-02 title: picking Tutorial starts with the tutorial', () => {
-    const r = titleFrame(TUTORIAL, ['pick'], 0);
+  it('GDD-UI-02 title: picking Map leaves for the map', () => {
+    const r = titleFrame(MAP, ['pick'], 0);
     expect(r.state.shown).toBe(false);
-    expect(r.start).toBe('tutorial');
-    expect(startOf(TITLE, ['menuDown', 'pick'])).toBe('tutorial');
+    expect(r.start).toBe('map');
+    expect(startOf(TITLE, ['menuDown', 'pick'])).toBe('map');
   });
 
   it('GDD-UI-02 title: picking Start starts with Start', () => {
     const r = titleFrame(TITLE, ['pick'], 0);
     expect(r.state.shown).toBe(false);
     expect(r.start).toBe('start');
-    expect(startOf(TUTORIAL, ['menuUp', 'pick'])).toBe('start');
+    expect(startOf(MAP, ['menuUp', 'pick'])).toBe('start');
   });
 
-  it('GDD-UI-02 title: a tap on the Tutorial row starts with the tutorial, a tap off the rows with Start', () => {
-    expect(startOf(TITLE, [tap({ title: 'tutorial' })])).toBe('tutorial');
-    expect(startOf(CHOSEN, [tap({ title: 'tutorial' })])).toBe('tutorial');
+  it('GDD-UI-02 title: a tap on the Map row leaves for the map, a tap off the rows with Start', () => {
+    expect(startOf(TITLE, [tap({ title: 'map' })])).toBe('map');
+    expect(startOf(CHOSEN, [tap({ title: 'map' })])).toBe('map');
     expect(startOf(TITLE, [tap({ title: 'start' })])).toBe('start');
-    expect(startOf(TUTORIAL, [tap({ title: 'start' })])).toBe('start');
-    expect(startOf(TUTORIAL, [TAP_OFF])).toBe('start');
-    expect(startOf(TUTORIAL, ['button'])).toBe('start');
-    expect(startOf(TITLE, [tap({ pause: 'quit' })])).toBe('start');
+    expect(startOf(MAP, [tap({ title: 'start' })])).toBe('start');
+    expect(startOf(MAP, [TAP_OFF])).toBe('start');
+    expect(startOf(MAP, ['button'])).toBe('start');
+    expect(startOf(TITLE, [tap({ pause: 'map' })])).toBe('start');
   });
 
-  it('GDD-UI-02 title: a new press of claw starts with Start, even with Tutorial chosen', () => {
-    expect(startOf(TUTORIAL, [], 8)).toBe('start');
-    for (const bit of [2, 4, 8, 16]) expect(startOf(TUTORIAL, [], bit), `bit ${bit}`).toBe('start');
+  it('GDD-UI-02 title: a new press of claw starts with Start, even with Map chosen', () => {
+    expect(startOf(MAP, [], 8)).toBe('start');
+    for (const bit of [2, 4, 8, 16]) expect(startOf(MAP, [], bit), `bit ${bit}`).toBe('start');
   });
 
   it('GDD-UI-02 title: the last start event of a frame decides', () => {
-    expect(startOf(TITLE, [tap({ title: 'tutorial' }), 'start'])).toBe('start');
-    expect(startOf(TITLE, ['start', 'menuDown', 'pick'])).toBe('tutorial');
-    expect(startOf(TITLE, [tap({ title: 'tutorial' }), TAP_OFF])).toBe('start');
-    expect(startOf(TITLE, [TAP_OFF, tap({ title: 'tutorial' })])).toBe('tutorial');
+    expect(startOf(TITLE, [tap({ title: 'map' }), 'start'])).toBe('start');
+    expect(startOf(TITLE, ['start', 'menuDown', 'pick'])).toBe('map');
+    expect(startOf(TITLE, [tap({ title: 'map' }), TAP_OFF])).toBe('start');
+    expect(startOf(TITLE, [TAP_OFF, tap({ title: 'map' })])).toBe('map');
     // A new game-button press counts as Start only when no start event came in the frame.
-    expect(startOf(TITLE, [tap({ title: 'tutorial' })], 8)).toBe('tutorial');
-    expect(startOf(TUTORIAL, ['pick'], 8)).toBe('tutorial');
+    expect(startOf(TITLE, [tap({ title: 'map' })], 8)).toBe('map');
+    expect(startOf(MAP, ['pick'], 8)).toBe('map');
     expect(startOf(TITLE, [], 8)).toBe('start');
   });
 
-  it('GDD-UI-02 title: a tap upright starts with Start, even on the Tutorial row, once turned sideways', () => {
-    expect(startOf(UPRIGHT, [tap({ title: 'tutorial' }), 'landscape'])).toBe('start');
+  it('GDD-UI-02 title: a tap upright starts with Start, even on the Map row, once turned sideways', () => {
+    expect(startOf(UPRIGHT, [tap({ title: 'map' }), 'landscape'])).toBe('start');
     expect(startOf(UPRIGHT, [TAP_OFF, 'landscape'])).toBe('start');
   });
 
@@ -166,7 +166,7 @@ describe('GDD-UI-02 title menu', () => {
     expect(titleFrame(TITLE, [], 1).start).toBeNull();
     expect(titleFrame(CHOSEN, ['pick'], 0).start).toBeNull();
     expect(titleFrame(UPRIGHT, [TAP_OFF], 0).start).toBeNull();
-    expect(titleFrame(TITLE, [tap({ title: 'tutorial' }), 'portrait'], 0).start).toBeNull();
+    expect(titleFrame(TITLE, [tap({ title: 'map' }), 'portrait'], 0).start).toBeNull();
     // Once started it stays gone, with no start.
     expect(titleFrame(frame(TITLE, ['pick']), ['pick'], 0).start).toBeNull();
   });
@@ -189,8 +189,8 @@ describe('GDD-UI-02 title menu', () => {
     expect(frame(CHOSEN, [tap({ title: 'start' })]).shown).toBe(false);
     expect(frame(TITLE, [tap({ title: 'start' })]).shown).toBe(false);
     expect(frame(TITLE, [TAP_OFF]).shown).toBe(false);
-    // A tap on the Quit row's or the Settings row's place of the pause menu is a plain spot here.
-    expect(frame(TITLE, [tap({ pause: 'quit' })]).shown).toBe(false);
+    // A tap on the Map row's or the Settings row's place of the pause menu is a plain spot here.
+    expect(frame(TITLE, [tap({ pause: 'map' })]).shown).toBe(false);
   });
 
   it('the jump button alone does not start the level', () => {
@@ -280,9 +280,9 @@ describe('GDD-UI-02 title menu', () => {
     expect(frame(TITLE, ['menuDown', 'menuDown', 'pick', 'portrait'])).toMatchObject({ settings: 'master', portrait: true, shown: true });
   });
 
-  it('quitting to the title opens on Start with the settings screen closed', () => {
-    expect(titleAfterQuit(false, 2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false, player: null });
-    expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null });
+  it('GDD-UI-07 the title after the map opens on Start, or on Continue with a saved run, the settings screen closed', () => {
+    expect(titleAfterMap(2, false)).toEqual({ shown: true, portrait: false, buttonsHeld: 2, choice: 'start', settings: null, hasContinue: false, player: null });
+    expect(titleAfterMap(0, true)).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true, player: null });
   });
 
   it('GDD-ART-07 the title prompt is empty sideways and asks to turn sideways upright', () => {
@@ -292,24 +292,23 @@ describe('GDD-UI-02 title menu', () => {
   });
 });
 
-describe('GDD-UI-02 title screen after quitting from the pause menu', () => {
+describe('GDD-UI-02 title screen after the world map', () => {
   it('a tap on a pause menu row place starts the level like any tap off the title rows', () => {
-    expect(frame(TITLE, [tap({ pause: 'quit' })]).shown).toBe(false);
+    expect(frame(TITLE, [tap({ pause: 'map' })]).shown).toBe(false);
   });
 
   it('up, down, left, right and pick on Settings do not start the level', () => {
     expect(frame(TITLE, ['menuUp', 'menuDown', 'menuDown', 'menuLeft', 'menuRight', 'pick']).shown).toBe(true);
   });
 
-  it('after a quit the title waits for a new press: the button that picked counts as held', () => {
-    const quit = titleAfterQuit(false, 2, false);
-    expect(frame(quit, [], 2).shown).toBe(true);
-    expect(frame(frame(quit, [], 0), [], 2).shown).toBe(false);
+  it('after the map the title waits for a new press: a button held there counts as held', () => {
+    const back = titleAfterMap(2, false);
+    expect(frame(back, [], 2).shown).toBe(true);
+    expect(frame(frame(back, [], 0), [], 2).shown).toBe(false);
   });
 
-  it('after a quit upright, nothing starts until sideways', () => {
-    const quit = titleAfterQuit(true, 0, false);
-    expect(frame(quit, [TAP_OFF]).shown).toBe(true);
+  it('after the map, on a phone turned upright there, nothing starts until sideways', () => {
+    expect(frame(titleAfterMap(0, false), ['portrait', TAP_OFF]).shown).toBe(true);
   });
 });
 
@@ -354,17 +353,16 @@ describe('GDD-UI-02 Continue', () => {
   it('GDD-UI-02 Continue: with a saved run the title opens on Continue, without one on Start', () => {
     expect(WITH).toEqual({ shown: true, portrait: false, buttonsHeld: 0, choice: 'continue', settings: null, hasContinue: true, player: null });
     expect(titleOpen(false)).toEqual(TITLE);
-    expect(titleAfterQuit(false, 2, true)).toEqual({ ...WITH, buttonsHeld: 2 });
-    expect(titleAfterQuit(true, 0, true)).toEqual({ ...WITH, portrait: true });
+    expect(titleAfterMap(2, true)).toEqual({ ...WITH, buttonsHeld: 2 });
   });
 
-  it('GDD-UI-02 Continue: Up from Continue stays, Down goes Start, Tutorial, Settings and stays there', () => {
+  it('GDD-UI-02 Continue: Up from Continue stays, Down goes Start, Map, Settings and stays there', () => {
     expect(frame(WITH, ['menuUp']).choice).toBe('continue');
     expect(frame(WITH, ['menuDown']).choice).toBe('start');
-    expect(frame(WITH, ['menuDown', 'menuDown']).choice).toBe('tutorial');
+    expect(frame(WITH, ['menuDown', 'menuDown']).choice).toBe('map');
     expect(DOWN3.choice).toBe('settings');
     expect(frame(DOWN3, ['menuDown']).choice).toBe('settings');
-    expect(frame(DOWN3, ['menuUp']).choice).toBe('tutorial');
+    expect(frame(DOWN3, ['menuUp']).choice).toBe('map');
     expect(frame(DOWN3, ['menuUp', 'menuUp', 'menuUp']).choice).toBe('continue');
     expect(frame(DOWN3, ['menuUp', 'menuUp', 'menuUp', 'menuUp']).choice).toBe('continue');
     expect(frame(DOWN1, ['menuUp']).choice).toBe('continue');
@@ -374,7 +372,7 @@ describe('GDD-UI-02 Continue', () => {
   it('GDD-UI-02 Continue: without a saved run Up from Start stays and Continue cannot be chosen', () => {
     expect(frame(TITLE, ['menuUp']).choice).toBe('start');
     expect(frame(TITLE, ['menuUp', 'menuUp', 'menuUp']).choice).toBe('start');
-    expect(frame(TUTORIAL, ['menuUp', 'menuUp', 'menuUp']).choice).toBe('start');
+    expect(frame(MAP, ['menuUp', 'menuUp', 'menuUp']).choice).toBe('start');
     expect(frame(CHOSEN, ['menuUp', 'menuUp', 'menuUp', 'menuUp']).choice).toBe('start');
   });
 
@@ -382,9 +380,9 @@ describe('GDD-UI-02 Continue', () => {
     const r = titleFrame(WITH, ['pick'], 0);
     expect(r.state.shown).toBe(false);
     expect(r.start).toBe('continue');
-    // Start and Tutorial still start what they start, with a saved run.
+    // Start and Map still do what they do, with a saved run.
     expect(startOf(WITH, ['menuDown', 'pick'])).toBe('start');
-    expect(startOf(WITH, ['menuDown', 'menuDown', 'pick'])).toBe('tutorial');
+    expect(startOf(WITH, ['menuDown', 'menuDown', 'pick'])).toBe('map');
     expect(startOf(WITH, ['menuDown', 'menuUp', 'pick'])).toBe('continue');
   });
 
@@ -392,7 +390,7 @@ describe('GDD-UI-02 Continue', () => {
     expect(startOf(WITH, [tap({ title: 'continue' })])).toBe('continue');
     expect(startOf(DOWN3, [tap({ title: 'continue' })])).toBe('continue');
     expect(startOf(WITH, [tap({ title: 'start' })])).toBe('start');
-    expect(startOf(WITH, [tap({ title: 'tutorial' })])).toBe('tutorial');
+    expect(startOf(WITH, [tap({ title: 'map' })])).toBe('map');
     expect(frame(WITH, [tap({ title: 'settings' })])).toMatchObject({ shown: true, settings: 'master' });
   });
 
@@ -401,7 +399,7 @@ describe('GDD-UI-02 Continue', () => {
     expect(startOf(WITH, [TAP_OFF])).toBe('start');
     expect(startOf(WITH, ['button'])).toBe('start');
     expect(startOf(WITH, ['start'])).toBe('start');
-    expect(startOf(WITH, [tap({ pause: 'quit' })])).toBe('start');
+    expect(startOf(WITH, [tap({ pause: 'map' })])).toBe('start');
     // A pick wins over a game button in the same frame, as for the other rows.
     expect(startOf(WITH, ['pick'], 8)).toBe('continue');
   });
@@ -445,8 +443,8 @@ describe('GDD-UI-06 the player chip on the title', () => {
   it('Up from the first row chooses the chip', () => {
     expect(chipFrame(CHIP, ['menuUp']).choice).toBe('chip');
     expect(chipFrame(CHIP_WITH, ['menuUp']).choice).toBe('chip');
-    // Only from the first row: from Tutorial Up goes to Start.
-    expect(chipFrame({ ...CHIP, choice: 'tutorial' }, ['menuUp']).choice).toBe('start');
+    // Only from the first row: from Map Up goes to Start.
+    expect(chipFrame({ ...CHIP, choice: 'map' }, ['menuUp']).choice).toBe('start');
   });
 
   it('Up from the first row stays there without the chip', () => {
@@ -467,7 +465,7 @@ describe('GDD-UI-06 the player chip on the title', () => {
   });
 
   it('A tap on the chip opens it from any row', () => {
-    const next = framePlayer({ ...CHIP, choice: 'tutorial' }, [{ ...TAP_OFF, title: 'chip' }]);
+    const next = framePlayer({ ...CHIP, choice: 'map' }, [{ ...TAP_OFF, title: 'chip' }]);
     expect(next.state).toMatchObject({ shown: true, player: 'account' });
     expect(next.start).toBeNull();
   });
@@ -484,14 +482,14 @@ describe('GDD-UI-06 the player chip on the title', () => {
   });
 
   it('Back from the player screen chooses the chip', () => {
-    const next = framePlayer({ ...CHIP, choice: 'tutorial', player: 'back' }, ['pick']);
+    const next = framePlayer({ ...CHIP, choice: 'map', player: 'back' }, ['pick']);
     expect(next.state).toMatchObject({ shown: true, player: null, choice: 'chip' });
     expect(next.start).toBeNull();
   });
 
   it("Escape and the pad's start leave the player screen, and start nothing", () => {
     for (const e of ['key', 'start'] as const) {
-      const next = framePlayer({ ...CHIP, choice: 'tutorial', player: 'hero' }, [e]);
+      const next = framePlayer({ ...CHIP, choice: 'map', player: 'hero' }, [e]);
       expect(next.state, e).toMatchObject({ shown: true, player: null, choice: 'chip' });
       expect(next.start, e).toBeNull();
     }
@@ -583,16 +581,16 @@ describe('GDD-PRG-02 titleWithContinue', () => {
   it('GDD-PRG-02 titleWithContinue moves choice from continue to start when saved run disappears', () => {
     const withRun = titleOpen(true);
     expect(titleWithContinue(withRun, false)).toEqual({ ...withRun, hasContinue: false, choice: 'start' });
-    const onTutorial = { ...withRun, choice: 'tutorial' as const };
-    expect(titleWithContinue(onTutorial, false)).toEqual({ ...onTutorial, hasContinue: false, choice: 'tutorial' });
+    const onMap = { ...withRun, choice: 'map' as const };
+    expect(titleWithContinue(onMap, false)).toEqual({ ...onMap, hasContinue: false, choice: 'map' });
   });
 
-  it('GDD-PRG-02 titleWithContinue moves choice from start to continue on boot restore when no sub-screen is open, and leaves chip/player/settings/tutorial alone', () => {
+  it('GDD-PRG-02 titleWithContinue moves choice from start to continue on boot restore when no sub-screen is open, and leaves chip/player/settings/map alone', () => {
     expect(titleWithContinue(TITLE, true)).toEqual({ ...TITLE, hasContinue: true, choice: 'continue' });
     const chipChosen = { ...TITLE, choice: 'chip' as const };
     expect(titleWithContinue(chipChosen, true)).toEqual({ ...chipChosen, hasContinue: true, choice: 'chip' });
-    const onTutorial = { ...TITLE, choice: 'tutorial' as const };
-    expect(titleWithContinue(onTutorial, true)).toEqual({ ...onTutorial, hasContinue: true, choice: 'tutorial' });
+    const onMap = { ...TITLE, choice: 'map' as const };
+    expect(titleWithContinue(onMap, true)).toEqual({ ...onMap, hasContinue: true, choice: 'map' });
     const playerOpen = { ...TITLE, choice: 'start' as const, player: 'account' as const };
     expect(titleWithContinue(playerOpen, true)).toEqual({ ...playerOpen, hasContinue: true, choice: 'start' });
     const settingsOpen = { ...TITLE, choice: 'start' as const, settings: 'master' as const };

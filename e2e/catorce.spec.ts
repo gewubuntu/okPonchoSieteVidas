@@ -7,7 +7,7 @@ import { catorceFxLook, type CatorceFx } from '../src/ui/catorceFx';
 import { cartPose } from '../src/ui/cartPose';
 import { hoistPose } from '../src/ui/hoist';
 import { mineGroundFrame } from '../src/ui/groundTiles';
-import { boot, clearOfButtons, nearHex, openGame, pixelsAt, stepUntil, tapAt, waitForResults } from './helpers';
+import { boot, clearOfButtons, mapToTitle, nearHex, onMap, openGame, pixelsAt, quitToTitle, stepUntil, tapAt, waitForResults } from './helpers';
 
 // GDD-BOS-04: La Catorce in her arena, level 3-4, World 3's last level after 3-3 (GDD-UI-02, user, 2026-11-21: "Link 3-3 to 3-4 now"; 3-3's
 // Next level into it is played in `e2e/level3-3.spec.ts`), opened here by its address, drawn from her sheet
@@ -1057,11 +1057,11 @@ test('GDD-BOS-04 3-4 a lost life clears her effects', async ({ page }) => {
   expect(seen.back).toEqual({ phase: 'playing', particles: [] });
 });
 
-test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, isMobile }) => {
+test('GDD-BOS-04 3-4 the map and back to the title clear her effects', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await arena(page);
   // Her slam's burst on screen (the sparks last 20 steps, the dust 24), both wheel stops broken and the cart of her last hit held, the game left paused by
-  // the debug pause for the quit to start from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), her slam
+  // the debug pause for the pause menu's Map to be picked from. Phase 3 from its start at x 448: the right stop breaks at once, the left at charge age 148 (x 78), her slam
   // at the left wall (x 32) is step 197 and the cart set rolling at step 143 breaks on her the step after it (her third hit, 198: stepped by hand, so the
   // cart it held is held). Poncho is kept out of her lane (her slams drop the home tile he stands on).
   const onScreen = await page.evaluate(() => {
@@ -1080,7 +1080,7 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
   expect(onScreen.run).toMatchObject({ x: 32, hits: 3, mode: 'defeated' });
   expect(onScreen.particles).toBeGreaterThanOrEqual(8);
   expect(onScreen.impact).toBe(1);
-  // Her plate is on screen, at its start on her cab on the hit's step (GDD-BOS-04): the quit below must take it away.
+  // Her plate is on screen, at its start on her cab on the hit's step (GDD-BOS-04): the map below must take it away.
   expect(onScreen.plate).toMatchObject({ x: 9.75, y: 214, look: 'plate0' });
   expect(onScreen.cart).toMatchObject({ phase: 'gone', held: true });
   expect(onScreen.stops).toEqual(['stopBroken', 'stopBroken']);
@@ -1103,28 +1103,32 @@ test('GDD-BOS-04 3-4 quitting to the title clears her effects', async ({ page, i
     const menuRun = d.catorce()!;
     const menuCart = d.carts()[0]!;
     for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) io.press(code, keyCode);
-    for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
-    await io.frame();
-    await io.frame();
-    return { menu, menuPlate, menuRun, menuCart, title: d.titleDrawn().shown, run: d.catorce()!, plate: d.catorcePlateDrawn(), particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), cart: d.carts()[0]! };
+    return { menu, menuPlate, menuRun, menuCart };
+  });
+  await onMap(page);
+  await mapToTitle(page);
+  await frames(page);
+  const back = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    return { title: d.titleDrawn().shown, run: d.catorce()!, plate: d.catorcePlateDrawn(), particles: d.catorceFxDrawn()!.particles, stops: d.catorceFxDrawn()!.stops.map((s) => s.look), cart: d.carts()[0]! };
   });
   expect(seen.menu).toBeGreaterThan(0);
-  // The pause menu opens in her defeat's first steps (before the clear screen, her age 60): her plate is still drawn, where the logic has it, when the quit starts.
+  // The pause menu opens in her defeat's first steps (before the clear screen, her age 60): her plate is still drawn, where the logic has it, when Map is picked.
   expect(seen.menuRun).toMatchObject({ mode: 'defeated', hits: 3 });
   expect(seen.menuRun.age).toBeLessThan(60);
   expect(seen.menuPlate).not.toBeNull();
   expect(seen.menuPlate!.x).toBeCloseTo(plateAt(seen.menuRun).x, 6);
   // The hold keeps its cart through the pause menu (no step runs); the fresh run's own cart shows under the title, held no more.
   expect(seen.menuCart).toMatchObject({ phase: 'gone', held: true });
-  expect(seen.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
-  expect(seen.cart.held).toBeUndefined();
+  expect(back.cart).toMatchObject({ phase: 'waiting', look: 'standing' });
+  expect(back.cart.held).toBeUndefined();
   // The title over a fresh run: her phase 1 at its start, none of the burst, and both wheel stops whole again.
-  expect(seen.title).toBe(true);
-  expect(seen.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
-  expect(seen.particles).toEqual([]);
-  expect(seen.stops).toEqual(['stop', 'stop']);
+  expect(back.title).toBe(true);
+  expect(back.run).toMatchObject({ x: 400, mode: 'telegraph', age: 0, hits: 0 });
+  expect(back.particles).toEqual([]);
+  expect(back.stops).toEqual(['stop', 'stop']);
   // Her plate follows the run, which has no defeat now: none under the title.
-  expect(seen.plate).toBeNull();
+  expect(back.plate).toBeNull();
   // And none once the fight starts again from the title (Enter), nor her steam: her phase 1 in its first steps.
   const again = await page.evaluate(async () => {
     const d = window.__PONCHO__!;
@@ -1850,12 +1854,8 @@ test("GDD-BOS-04 3-4 her armour's hiss stops when the game quits to the title, a
   });
   await frames(page);
   expect((await loops(page))[0]!.playing).toBe(true);
-  // Quit to the title from the pause menu (Escape, Down, Down, Enter), as `GDD-BOS-04 3-4 quitting to the title clears her effects`: the address names 3-4, so "Start" plays it
-  // again and the scene is kept with the title over a fresh run, her armour on and the level not in play: no loop plays.
-  await tapKey(page, 'Escape', 27);
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
-  for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) await tapKey(page, code, keyCode);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  // Back to the title by the map: the address names 3-4, so "Start" plays it again and the title is over a fresh run, her armour on and the level not in play: no loop plays.
+  await quitToTitle(page);
   await frames(page);
   const title = await page.evaluate(() => ({ run: window.__PONCHO__!.catorce()!, phase: window.__PONCHO__!.phase(), loops: window.__PONCHO__!.sfxLoops() }));
   expect(title.run).toMatchObject({ armoured: true, hits: 0 });
@@ -1863,7 +1863,7 @@ test("GDD-BOS-04 3-4 her armour's hiss stops when the game quits to the title, a
   expect(title.loops).toEqual([expect.objectContaining({ key: 'sfx-armour', playing: false, loop: true, volume: 1 })]);
 });
 
-test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that a quit replaces", async ({ page, isMobile }) => {
+test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that the map replaces", async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   test.setTimeout(90_000);
   await arena(page);
@@ -1873,7 +1873,7 @@ test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that a quit re
   });
   await frames(page);
   expect((await loops(page))[0]!.playing).toBe(true);
-  // "Quit to title" where "Start" no longer plays this level (the address now names the sandbox) takes this scene away and puts a fresh one in its place (`backToTitle`, `replaceWith`).
+  // "Map" takes this scene away and puts the map in its place, and the title it goes back to is over the sandbox, which the address now names.
   // Escape and the picks of the menu come in one frame, so no frame stops the loop before the scene goes (L-109): only its leaving does.
   await page.evaluate(() => {
     history.replaceState(null, '', '/?level=sandbox');
@@ -1882,7 +1882,9 @@ test("GDD-BOS-04 3-4 her armour's hiss does not outlive the scene that a quit re
       window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
     }
   });
-  await page.waitForFunction(() => window.__PONCHO__!.level() === 'sandbox');
+  await onMap(page);
+  await mapToTitle(page);
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('sandbox');
   await frames(page, 5);
   // Only the new scene's own hiss is in the sound manager, and it is not playing: the old one was stopped and removed.
   expect(await loops(page)).toEqual([{ key: 'sfx-armour', playing: false, loop: true, volume: 1, starts: 0 }]);

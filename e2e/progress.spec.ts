@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt, stepUntil, waitForResults } from './helpers';
+import { boot, clearToTitle, openGame, pixelsAt, playFromMap, quitToTitle, stepUntil, waitForResults } from './helpers';
 
 // GDD-PRG-02: the saved progress of a level (each hilo once, the best medal, the best time, cleared), written at the level clear; GDD-WLD-04:
 // a saved hilo is drawn faded and counts from the start; GDD-UI-02: the best time and "New best!" on the clear screen. These play 0-1, whose
@@ -148,13 +148,7 @@ test('GDD-PRG-02 a run that quits keeps nothing', async ({ page }) => {
   await walkOnto(page, FLOOR[1]!);
   expect(await api(page, () => window.__PONCHO__!.hilos())).toMatchObject({ taken: 2, faded: 1 });
   await api(page, () => window.__PONCHO__!.pause(false));
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await quitToTitle(page);
   // The save has only what it had, and the fresh run behind the title starts from it: the saved hilo counts, the one taken is back.
   expect(await savedLevels(page)).toEqual({ '0-1': seeded });
   expect(await api(page, () => window.__PONCHO__!.hilos())).toEqual({ taken: 1, total: 50, drawn: 49, faded: 1 });
@@ -164,17 +158,13 @@ test('GDD-PRG-02 a run that quits keeps nothing', async ({ page }) => {
   expect(await savedLevels(page)).toEqual({ '0-1': seeded });
 });
 
-test('GDD-PRG-02 quitting to the title after a clear brings the hilos the clear saved back faded', async ({ page }) => {
+test('GDD-PRG-02 going back to the title after a clear brings the hilos the clear saved back faded', async ({ page }) => {
   await seed(page, {});
   await play(page);
   await walkOnto(page, FLOOR[1]!);
   await clearIt(page);
-  // Down twice to Quit to title, then Enter: a fresh run behind the title, from what the clear saved.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter', { delay: 30 });
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  // Map, then back to the title: a fresh run behind it, from what the clear saved.
+  await clearToTitle(page);
   await page.waitForFunction(() => window.__PONCHO__!.hilos().faded === 1, undefined, { timeout: 5000 });
   expect(await api(page, () => window.__PONCHO__!.hilos())).toEqual({ taken: 1, total: 50, drawn: 49, faded: 1 });
   expect((await api(page, () => window.__PONCHO__!.hudHilos())).text).toBe('1/50');
@@ -320,17 +310,10 @@ test('GDD-PRG-02 where storage is refused, the next level and a title over anoth
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.ticks() > 2);
   expect(await api(page, () => window.__PONCHO__!.hilos())).toMatchObject({ taken: 0, faded: 0 });
   expect(Object.keys(await api(page, () => window.__PONCHO__!.progress()))).toEqual(['0-1']);
-  // Quit to title, then Tutorial on it: a scene of 0-1 takes the title's place, with the hilo faded.
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
+  // Back to the title over 1-1, then 0-1 from the map: a scene of its own, with the hilo faded.
+  await quitToTitle(page);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 2);
+  await playFromMap(page, '0-1');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 2);
   expect(await api(page, () => window.__PONCHO__!.hilos())).toMatchObject({ taken: 1, faded: 1, drawn: 49 });
 });

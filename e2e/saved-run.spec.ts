@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, stepUntil, tapAt } from './helpers';
+import { boot, clearToTitle, openGame, playFromMap, quitToTitle, stepUntil, tapAt } from './helpers';
 
 // GDD-PRG-02: the run is saved when the checkpoint moves to a later ofrenda and resumed by the title's "Continue" row (GDD-UI-02). These
 // play 0-1, whose ofrendas stand on the floor at x 376, 792 and 1224 (y 224), and whose first spikes are at x 712. Things are timed in
@@ -55,17 +55,6 @@ const touchAt = (page: Page, x: number) =>
     window.__PONCHO__!.teleport(px, 224);
     window.__PONCHO__!.step(1);
   }, x);
-/** Takes the paused game back to the title with the pause menu: Escape, then Down, Down and Enter on "Quit to title". */
-async function quitToTitle(page: Page): Promise<void> {
-  await api(page, () => window.__PONCHO__!.pause(false));
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-}
 const titleItems = (page: Page) => api(page, () => window.__PONCHO__!.titleDrawn().menu.items);
 /** Waits until the resumed run has flipped in and plays. */
 const playing = (page: Page) => page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.phase() === 'playing');
@@ -125,9 +114,9 @@ test('GDD-UI-02 Continue is on the title after a reload, chosen first', async ({
   await page.reload();
   await page.waitForFunction(() => window.__PONCHO__ !== undefined && window.__PONCHO__.titleDrawn().shown);
   const title = await api(page, () => window.__PONCHO__!.titleDrawn());
-  expect(title.menu).toMatchObject({ shown: true, items: ['Continue', 'Start', 'Tutorial', 'Settings'], chosen: 'continue' });
+  expect(title.menu).toMatchObject({ shown: true, items: ['Continue', 'Start', 'Map', 'Settings'], chosen: 'continue' });
   const rows = await api(page, () => window.__PONCHO__!.titleMenu());
-  expect(rows.map((r) => [r.item, r.y, r.h])).toEqual([['continue', 112, 28], ['start', 140, 28], ['tutorial', 168, 28], ['settings', 196, 28]]);
+  expect(rows.map((r) => [r.item, r.y, r.h])).toEqual([['continue', 112, 28], ['start', 140, 28], ['map', 168, 28], ['settings', 196, 28]]);
   expect(title.menu.markerY).toBe(rows[0]!.y + rows[0]!.h / 2);
 });
 
@@ -144,7 +133,7 @@ test('GDD-UI-02 Poncho stands beside the title with the Continue row too, clear 
 test('GDD-UI-02 there is no Continue row without a saved run, and an unreadable run shows none', async ({ page }) => {
   await seed(page, savedRun({ checkpoint: 3 })); // 0-1 has three ofrendas
   await openGame(page, '/');
-  expect(await titleItems(page)).toEqual(['Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('start');
   expect(await api(page, () => window.__PONCHO__!.savedRun())).toBeNull();
 });
@@ -157,13 +146,13 @@ test('GDD-UI-02 Up and Down move over the four rows, with no wrap-around', async
   // GDD-UI-06: Up from the first row, Continue, chooses the player chip; Down goes back to Continue.
   await page.keyboard.press('ArrowUp');
   await chosen('chip');
-  for (const item of ['continue', 'start', 'tutorial', 'settings']) {
+  for (const item of ['continue', 'start', 'map', 'settings']) {
     await page.keyboard.press('ArrowDown');
     await chosen(item);
   }
   await page.keyboard.press('KeyS');
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('settings');
-  for (const item of ['tutorial', 'start', 'continue', 'chip']) {
+  for (const item of ['map', 'start', 'continue', 'chip']) {
     await page.keyboard.press('KeyW');
     await chosen(item);
   }
@@ -181,12 +170,12 @@ test('GDD-UI-02 Continue is in the chosen language', async ({ page, isMobile }) 
   await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'es');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  expect(await titleItems(page)).toEqual(['Continuar', 'Jugar', 'Tutorial', 'Configuración']);
+  expect(await titleItems(page)).toEqual(['Continuar', 'Jugar', 'Mapa', 'Configuración']);
   for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowDown', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key);
   await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'de');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  expect(await titleItems(page)).toEqual(['Weiter', 'Spielen', 'Tutorial', 'Einstellungen']);
+  expect(await titleItems(page)).toEqual(['Weiter', 'Spielen', 'Karte', 'Einstellungen']);
 });
 
 // ---- Resuming ----
@@ -237,7 +226,7 @@ test('GDD-PRG-02 Continue from the title over another level starts that level at
   await seed(page, savedRun(), true); // the tutorial was played: the title is over 1-1
   await openGame(page, '/');
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-1');
-  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Map', 'Settings']);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.phase() === 'playing');
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: OFRENDA_X[1], y: 224 });
@@ -280,7 +269,7 @@ test('GDD-PRG-02 a used ofrenda gives no life after Continue, an unused one does
 
 // ---- When the saved run is kept or dropped ----
 
-test('GDD-PRG-02 quitting keeps the saved run, Start and Tutorial keep it, the clear drops it', async ({ page, isMobile }) => {
+test('GDD-PRG-02 quitting keeps the saved run, Start and a replay from the map keep it, the clear drops it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await play(page);
   await touchAt(page, OFRENDA_X[0]!);
@@ -288,7 +277,7 @@ test('GDD-PRG-02 quitting keeps the saved run, Start and Tutorial keep it, the c
   expect(saved).not.toBeNull();
   await quitToTitle(page);
   expect(await stored(page)).toEqual(saved);
-  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Map', 'Settings']);
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('continue');
   // Start: a fresh run (the tutorial has started, so it is 1-1); quitting from it keeps the saved run of 0-1.
   await page.keyboard.press('ArrowDown');
@@ -297,14 +286,21 @@ test('GDD-PRG-02 quitting keeps the saved run, Start and Tutorial keep it, the c
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
   expect(await stored(page)).toEqual(saved);
   await quitToTitle(page);
-  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Tutorial', 'Settings']);
-  // Tutorial: a fresh run of 0-1 (touching nothing new); the saved run stays.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5);
+  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Map', 'Settings']);
+  // 0-1 from the map: a replay, since the tutorial has started. The saved run stays, through its clear too.
+  await playFromMap(page, '0-1');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
   expect(await stored(page)).toEqual(saved);
-  // Reaching the exit clears the level and drops the run.
+  await api(page, () => window.__PONCHO__!.pause(true));
+  await api(page, () => window.__PONCHO__!.teleport(1400, 224));
+  await stepUntil(page, { phase: 'clear' }, 30);
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
+  expect(await stored(page)).toEqual(saved);
+  // Continue plays that run on: reaching the exit in it clears the level and drops it.
+  await page.reload();
+  await page.waitForFunction(() => window.__PONCHO__ !== undefined && window.__PONCHO__.titleDrawn().menu.chosen === 'continue');
+  await page.keyboard.press('Enter');
+  await playing(page);
   await api(page, () => window.__PONCHO__!.pause(true));
   await api(page, () => window.__PONCHO__!.teleport(1400, 224));
   await stepUntil(page, { phase: 'clear' }, 30);
@@ -312,7 +308,7 @@ test('GDD-PRG-02 quitting keeps the saved run, Start and Tutorial keep it, the c
   expect(await stored(page)).toBeNull();
   await page.reload();
   await page.waitForFunction(() => window.__PONCHO__ !== undefined && window.__PONCHO__.titleDrawn().shown);
-  expect(await titleItems(page)).toEqual(['Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
 });
 
 test('GDD-PRG-02 a resumed run that is cleared drops the saved run', async ({ page, isMobile }) => {
@@ -380,10 +376,10 @@ test('GDD-PRG-02 where storage is refused, the saved run lasts for the visit, ac
   await touchAt(page, OFRENDA_X[1]!);
   const saved = await api(page, () => window.__PONCHO__!.savedRun());
   expect(saved).toMatchObject({ level: '0-1', checkpoint: 1, lives: 7 });
-  // Quit to title: "Start" now plays 1-1, so a scene of 1-1 takes the title's place and must still have the run.
+  // Back to the title by the map: "Start" now plays 1-1, so a scene of 1-1 takes the title's place and must still have the run.
   await quitToTitle(page);
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1');
-  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Continue', 'Start', 'Map', 'Settings']);
   expect(await api(page, () => window.__PONCHO__!.savedRun())).toEqual(saved);
   // Continue: another new scene, of 0-1, resumes it at the ofrenda.
   await page.keyboard.press('Enter');
@@ -398,12 +394,8 @@ test('GDD-PRG-02 where storage is refused, the saved run lasts for the visit, ac
   await api(page, () => window.__PONCHO__!.step(61));
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'clear' && window.__PONCHO__!.clearDrawn().menu.shown);
   await api(page, () => window.__PONCHO__!.pause(false));
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  expect(await titleItems(page)).toEqual(['Start', 'Tutorial', 'Settings']);
+  await clearToTitle(page);
+  expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
 });
 
 // ---- Touch ----

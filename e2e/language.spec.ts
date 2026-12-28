@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TIPS_0_1 } from '../src/levels/level0-1';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, BUTTONS, openGame, seedSettings, start, waitForResults } from './helpers';
+import { boot, BUTTONS, leaveForMap, mapToTitle, openGame, seedSettings, start, waitForResults } from './helpers';
 
 // GDD-UI-02 (the Language row, the first language), GDD-UI-05 (the tips in each language), GDD-PRG-02 (the language is saved).
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -131,24 +131,24 @@ test('GDD-UI-02 the title and pause menus in the chosen language', async ({ page
   await change(page, 'ArrowRight', 'de');
   await press(page, 'Escape'); // back to the title, Settings chosen
   await page.waitForFunction(() => !window.__PONCHO__!.settingsDrawn().shown && window.__PONCHO__!.titleDrawn().shown);
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ title: 'PONCHO', subtitle: 'Siete Vidas', menu: { items: ['Spielen', 'Tutorial', 'Einstellungen'] } });
+  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ title: 'PONCHO', subtitle: 'Siete Vidas', menu: { items: ['Spielen', 'Karte', 'Einstellungen'] } });
   await press(page, 'ArrowUp', 2);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await press(page, 'Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5);
   await press(page, 'Escape');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  expect(await api(page, () => window.__PONCHO__!.pauseDrawn())).toMatchObject({ title: 'Pause', menu: { items: ['Weiter', 'Einstellungen', 'Zurück zum Titel'] } });
+  expect(await api(page, () => window.__PONCHO__!.pauseDrawn())).toMatchObject({ title: 'Pause', menu: { items: ['Weiter', 'Einstellungen', 'Karte'] } });
 });
 
 test('GDD-UI-02 the saved language is used on the next visit', async ({ page }) => {
   await openGame(page);
-  expect(await titleItems(page)).toEqual(['Start', 'Tutorial', 'Settings']);
+  expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
   await languageRowFromTitle(page);
   await change(page, 'ArrowRight', 'es');
   await page.reload();
   await page.waitForFunction(() => window.__PONCHO__ !== undefined);
-  expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
+  expect(await titleItems(page)).toEqual(['Jugar', 'Mapa', 'Configuración']);
 });
 
 // The first visit: the browser's languages decide (Playwright's `locale` sets navigator.languages), until something is saved.
@@ -157,13 +157,13 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
     test.use({ locale: 'de-DE' });
     test('GDD-UI-02 a German browser opens in Deutsch', async ({ page }) => {
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+      expect(await titleItems(page)).toEqual(['Spielen', 'Karte', 'Einstellungen']);
       expect(await language(page)).toBe('de');
     });
     test('GDD-UI-02 a saved language wins over the browser\'s', async ({ page }) => {
       await page.addInitScript(([key, text]) => localStorage.setItem(key!, text!), [SAVE_KEY, '{"version":1,"settings":{"master":4,"effects":6,"language":"es"}}']);
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
+      expect(await titleItems(page)).toEqual(['Jugar', 'Mapa', 'Configuración']);
       expect(await api(page, () => window.__PONCHO__!.settings())).toEqual({ master: 4, effects: 6, language: 'es', buttonOpacity: 'medium', layout: 'standard', movement: 'stick', shake: 'on' });
     });
   });
@@ -171,7 +171,7 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
     test.use({ locale: 'es-MX' });
     test('GDD-UI-02 a Mexican Spanish browser opens in Español', async ({ page }) => {
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
+      expect(await titleItems(page)).toEqual(['Jugar', 'Mapa', 'Configuración']);
     });
   });
   // GDD-UI-02: the browser's languages, in its order (navigator.languages), else its one language.
@@ -179,7 +179,7 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
     test('GDD-UI-02 the first of the browser\'s languages that is en, es or de decides', async ({ page }) => {
       await page.addInitScript(() => Object.defineProperty(navigator, 'languages', { value: ['fr-FR', 'de-AT', 'es'], configurable: true }));
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+      expect(await titleItems(page)).toEqual(['Spielen', 'Karte', 'Einstellungen']);
     });
     test('GDD-UI-02 with no list of languages the browser\'s one language decides', async ({ page }) => {
       await page.addInitScript(() => {
@@ -187,7 +187,7 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
         Object.defineProperty(navigator, 'language', { value: 'es-ES', configurable: true });
       });
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Jugar', 'Tutorial', 'Configuración']);
+      expect(await titleItems(page)).toEqual(['Jugar', 'Mapa', 'Configuración']);
     });
   });
   test.describe('de-DE with storage refused', () => {
@@ -198,14 +198,14 @@ test.describe('GDD-UI-02 the first visit takes the browser\'s language', () => {
         Storage.prototype.setItem = () => { throw new Error('storage refused'); };
       });
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+      expect(await titleItems(page)).toEqual(['Spielen', 'Karte', 'Einstellungen']);
     });
   });
   test.describe('fr-FR', () => {
     test.use({ locale: 'fr-FR' });
     test('GDD-UI-02 a French browser opens in English', async ({ page }) => {
       await openGame(page);
-      expect(await titleItems(page)).toEqual(['Start', 'Tutorial', 'Settings']);
+      expect(await titleItems(page)).toEqual(['Start', 'Map', 'Settings']);
       expect(await language(page)).toBe('en');
     });
   });
@@ -226,7 +226,7 @@ test('GDD-UI-02 the texts are in the saved language from the moment the scene is
     });
   });
   await openGame(page);
-  expect(await page.evaluate(() => Reflect.get(window, '__firstItems'))).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+  expect(await page.evaluate(() => Reflect.get(window, '__firstItems'))).toEqual(['Spielen', 'Karte', 'Einstellungen']);
 });
 
 test('GDD-UI-02 the game over and level clear screens in the chosen language', async ({ page }) => {
@@ -254,7 +254,7 @@ test('GDD-UI-02 the game over and level clear screens in the chosen language', a
   const clear = await api(page, () => window.__PONCHO__!.clearDrawn());
   expect(clear).toMatchObject({ shown: true, title: 'Level geschafft!' });
   // The results menu's rows too.
-  expect(clear.menu).toMatchObject({ shown: true, items: ['Nächstes Level', 'Nochmal', 'Zurück zum Titel'] });
+  expect(clear.menu).toMatchObject({ shown: true, items: ['Nächstes Level', 'Nochmal', 'Karte'] });
   // The time and medal lines too: 0-1 cleared with no hilo gives bronze (GDD-PRG-03).
   expect(clear.time).toMatch(/^\d+:\d\d$/);
   expect(clear.medal).toBe('Bronzemedaille');
@@ -460,10 +460,10 @@ test('GDD-UI-02 the next level keeps the language where storage is refused', asy
   expect(await language(page)).toBe('de');
   await press(page, 'Escape');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  expect((await api(page, () => window.__PONCHO__!.pauseDrawn())).menu.items).toEqual(['Weiter', 'Einstellungen', 'Zurück zum Titel']);
+  expect((await api(page, () => window.__PONCHO__!.pauseDrawn())).menu.items).toEqual(['Weiter', 'Einstellungen', 'Karte']);
 });
 
-test('GDD-UI-02 a title over another level keeps the language where storage is refused', async ({ page }) => {
+test('GDD-UI-02 the map and a title over another level keep the language where storage is refused', async ({ page }) => {
   await refuseStorage(page);
   await openGame(page, '/');
   await languageRowFromTitle(page);
@@ -474,13 +474,11 @@ test('GDD-UI-02 a title over another level keeps the language where storage is r
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await press(page, 'Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5);
-  await press(page, 'Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await press(page, 'ArrowDown', 2);
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await press(page, 'Enter');
-  // The tutorial has started, so the title comes back over 1-1, a new scene.
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
+  await leaveForMap(page);
+  expect(await api(page, () => window.__PONCHO_MAP__!.panel())).toMatchObject({ play: 'Spielen', back: 'Zurück' });
+  await mapToTitle(page);
+  // The tutorial has started, so the title comes back over 1-1.
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-1');
   expect(await language(page)).toBe('de');
-  expect(await titleItems(page)).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+  expect(await titleItems(page)).toEqual(['Spielen', 'Karte', 'Einstellungen']);
 });

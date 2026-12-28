@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, bootWithButtons, buttonCss, drawnGap, flicks, holdDemo, nearHex, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
+import { boot, bootWithButtons, buttonCss, drawnGap, flicks, holdDemo, mapToTitle, nearHex, onMap, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
@@ -1277,7 +1277,7 @@ test('GDD-CTL-03 safe area: a desktop draws no touch buttons whatever the insets
 });
 
 // GDD-CTL-03: the buttons are drawn on an SVG layer over the page, made with the controls and removed with the scene.
-test('GDD-CTL-03 one button layer on the page after the next level and after a quit to the title', async ({ page, isMobile }) => {
+test('GDD-CTL-03 one button layer on the page after the next level, and none on the map until a level is back', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   const layers = () => api(page, () => document.querySelectorAll('svg.touch-buttons').length);
   await boot(page, '/');
@@ -1290,15 +1290,17 @@ test('GDD-CTL-03 one button layer on the page after the next level and after a q
   await page.touchscreen.tap(next.x, next.y);
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.phase() === 'playing' && !window.__PONCHO__!.titleDrawn().shown);
   expect(await layers()).toBe(1);
-  // The pause menu's Quit to title row, by taps: the title shows, with no layer left over.
+  // The pause menu's Map row, by taps: the map has no buttons, and the title it goes back to has one layer.
   const pause = await buttonAt(page, 'pause');
   await page.touchscreen.tap(pause.x, pause.y);
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
-  const quit = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((r) => r.item === 'quit')!;
+  const map = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((r) => r.item === 'map')!;
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
-  await page.touchscreen.tap(box.x + (quit.x + quit.w / 2) * k, box.y + (quit.y + quit.h / 2) * k);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await page.touchscreen.tap(box.x + (map.x + map.w / 2) * k, box.y + (map.y + map.h / 2) * k);
+  await onMap(page);
+  expect(await layers()).toBe(0);
+  await mapToTitle(page);
   expect(await layers()).toBe(1);
 });
 

@@ -3,7 +3,7 @@ import { SANDBOX_LEVEL } from '../levels/sandbox';
 import { loseLife } from './lives';
 import { startRun, stepRun, type RunState } from './run';
 
-describe('GDD-UI-02 quit to title: the run is fresh', () => {
+describe('GDD-UI-02 leaving a level: the run after is fresh', () => {
   it('starting a run again after a played one gives the state of the first start', () => {
     const level = SANDBOX_LEVEL;
     const fresh = startRun(level);

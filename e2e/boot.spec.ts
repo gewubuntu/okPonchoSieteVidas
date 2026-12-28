@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, nearHex, openGame, pixelsAt } from './helpers';
+import { boot, nearHex, openGame, openMap, pixelsAt } from './helpers';
 
 /** The two bars beside the picture, as the page holds them: whether each is drawn. */
 const bars = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('body > div[aria-hidden="true"]')].map((el) => getComputedStyle(el).display !== 'none'));
@@ -77,12 +77,12 @@ test('GDD-ART-07 the bars beside a wide picture have a bright serape edge on the
   expect(errors).toEqual([]);
 });
 
-test('GDD-ART-07 the bars go with their scene: a level that replaces it has its own two', async ({ page }) => {
+test('GDD-ART-07 the bars go with their scene: the map and the level that take its place have their own two', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   const errors = await openGame(page);
-  // "Tutorial", under "Start": 0-1 is another level than the sandbox behind the title, so a new scene takes this one's place.
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
+  // The map takes the title's place, and 0-1 the map's.
+  await openMap(page, false);
+  expect(await bars(page)).toEqual([true, true]);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && window.__PONCHO__.ticks() > 5);
   expect(await bars(page)).toEqual([true, true]);

@@ -14,18 +14,18 @@ test('GDD-UI-02 the title screen on a first visit, over 0-1', async ({ page }, i
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('0-1');
   expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).shown).toBe(true);
-  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ shown: true, items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' });
+  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ shown: true, items: ['Start', 'Map', 'Settings'], chosen: 'start' });
   await shot(page, info, 'title');
 });
 
-test('GDD-UI-02 the title screen with Tutorial chosen, over 1-1 after the tutorial was played', async ({ page }, info) => {
+test('GDD-UI-02 the title screen with Map chosen, over 1-1 after the tutorial was played', async ({ page }, info) => {
   // A saved game whose tutorial was started: the title is over 1-1 (GDD-PRG-02).
   await page.addInitScript(() => localStorage.setItem('poncho-siete-vidas', '{"version":1,"settings":{"master":10,"effects":10},"progress":{"tutorialPlayed":true}}'));
   await openGame(page, '/');
   expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('1-1');
   await down(page);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
-  await shot(page, info, 'title-tutorial-chosen');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'map');
+  await shot(page, info, 'title-map-chosen');
 });
 
 test('GDD-UI-02 the title screen with Settings chosen', async ({ page }, info) => {
@@ -64,7 +64,7 @@ test('GDD-UI-02 the title screen with a saved run, Continue chosen, over 0-1', a
   await openGame(page, '/');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.shown);
   expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('0-1');
-  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ shown: true, items: ['Continue', 'Start', 'Tutorial', 'Settings'], chosen: 'continue' });
+  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ shown: true, items: ['Continue', 'Start', 'Map', 'Settings'], chosen: 'continue' });
   await shot(page, info, 'title-continue');
 });
 
@@ -74,7 +74,7 @@ test('GDD-UI-02 the title screen with a saved run and Settings chosen, over 1-1 
   expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('1-1');
   for (let i = 0; i < 3; i++) await down(page);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
-  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu.items).toEqual(['Continue', 'Start', 'Tutorial', 'Settings']);
+  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu.items).toEqual(['Continue', 'Start', 'Map', 'Settings']);
   await shot(page, info, 'title-continue-settings-chosen');
 });
 
@@ -104,6 +104,6 @@ test('GDD-UI-02 the title screen over 1-2 once 1-1 is cleared', async ({ page },
   expect(await page.evaluate(() => window.__PONCHO__!.level())).toBe('1-2');
   expect(await page.evaluate(() => window.__PONCHO__!.lives())).toBe(5);
   expect(await page.evaluate(() => window.__PONCHO__!.hudFilled())).toBe(5);
-  expect(await page.evaluate(() => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { shown: true, items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' } });
+  expect(await page.evaluate(() => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { shown: true, items: ['Start', 'Map', 'Settings'], chosen: 'start' } });
   await shot(page, info, 'title-over-1-2');
 });

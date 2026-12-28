@@ -16,7 +16,8 @@ import { centre, enemyPhase, feetOf, type Box, type EnemyKind } from '../sim/ene
 import { defeatLook, stepDefeats, type DefeatFx } from '../ui/defeatFx';
 import { frameLook, sheetOf, sheetsFor, type EnemyLook, type Sheet } from '../ui/enemyLooks';
 import { enemyPose, stepRang } from '../ui/enemyPose';
-import { levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
+import { levelById, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
+import { nextPick, retryPick, type MapPick } from '../levels/worldMap';
 import { FixedStepper } from '../sim/fixedStep';
 import { RunRecorder, writeRecord } from '../sim/replay';
 import { stateHash } from '../sim/stateHash';
@@ -156,7 +157,7 @@ import type { TileGrid } from '../sim/tilemap';
 import { isPortrait, pauseFrame, PLAYING, resumeHeld, type MenuItem, type PauseEvent, type PauseState } from '../sim/pause';
 import { checkpointRun, DEFAULT_SAVE, mergeLevels, readSave, recordClear, recordHilos, SAVE_KEY, saveText, type LevelProgress, type SavedRun } from '../sim/save';
 import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, sfxVolume, type Language, type Settings, type SettingsRow } from '../sim/settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
+import { TITLE, titleAfterMap, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
 import { hilosCollected } from '../sim/hilo';
 import { hitStopSteps } from '../sim/hitStop';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake } from '../sim/shake';
@@ -167,7 +168,7 @@ import { stepVibration } from '../sim/vibration';
 import type { Power } from '../sim/taco';
 import { cameraDrawY, cameraLimits, cameraScroll, cartLeadDraw, cutCameraY, followCamera, ponchoShown, stepCameraY, stepCartLead, type CameraLimits, type CameraY } from '../ui/camera';
 import { dashedRect } from '../ui/dashed';
-import { GamepadReader } from '../ui/gamepad';
+import { GamepadReader, readGamepads } from '../ui/gamepad';
 import { sceneryFor, type Scenery } from '../ui/scenery/scenery';
 import { artSetFor, textureKey } from '../ui/scenery/looks';
 import { crumbleLook } from '../ui/crumbleLook';
@@ -223,6 +224,7 @@ import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
+import { MapScene } from './MapScene';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
 const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, poof: poofPng };
@@ -242,14 +244,6 @@ type LoopSound = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phas
 type LoopRead = Phaser.Sound.BaseSound & { loop: boolean; currentConfig: { volume: number } };
 /** How many times each looping sound was started (Phaser's play event), for `sfxLoops`: playing a sound that plays starts it again from its beginning. */
 const STARTS = new WeakMap<Phaser.Sound.BaseSound, number>();
-/** GDD-CTL-02: the pads the browser reports now. `getGamepads` can throw where a permissions policy forbids it. */
-const readGamepads = () => {
-  try {
-    return navigator.getGamepads?.() ?? [];
-  } catch {
-    return [];
-  }
-};
 /** How many ofrendas an `usedKey` string marks as used. */
 const countUsed = (key: string) => key.split('1').length - 1;
 const down = (keys: Phaser.Input.Keyboard.Key[]) => keys.some((k) => k.isDown);
@@ -881,6 +875,8 @@ interface PlayOptions {
   readonly lives?: number | undefined;
   /** GDD-LIFE-05: the run is the restart after the last life, lost in another level of the world: Poncho flips in at the level start. */
   readonly restart?: boolean;
+  /** GDD-PRG-02: a level replayed from the world map, which leaves the current game alone. */
+  readonly replay?: boolean;
 }
 
 /** Scenes made so far: the first is 'play', the others need keys of their own, since a removed scene's key is free only after the frame. */
@@ -969,6 +965,43 @@ function opening(): PlayOptions {
   return startLevel(window.location.search, save);
 }
 
+/** GDD-PRG-02: the progress in use: the signed-in wallet's (GDD-CHAIN-02), else the guest's. */
+function activeSlot(): WalletSlot {
+  if (CHAIN_FEATURES) {
+    const session = walletSession();
+    if (session.status === 'wallet') return readWalletSlotCached(session.wallet, safeStorage(), SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLDS, SAVED_WORLD_LEVELS);
+  }
+  return guestVisitSlot();
+}
+
+/** GDD-CHAIN-02: which progress `activeSlot` gives now; it changes as a wallet signs in or out and as the server's save is merged in. */
+function slotStamp(): string {
+  if (!CHAIN_FEATURES) return '';
+  const session = walletSession();
+  return `${session.status === 'wallet' ? session.wallet : ''} ${walletSaveRevision()}`;
+}
+
+/** `from` is removed and `to`, with a key of its own, takes its place and starts. */
+function swapScene(from: Phaser.Scene, to: Phaser.Scene): void {
+  const scenes = from.game.scene;
+  scenes.remove(from.scene.key);
+  scenes.add(to.sys.settings.key, to, true);
+}
+
+/** GDD-UI-07: the world map, open on the level `replayed` or, with null, where the current game stands. Its "Back" is the title over the level "Start" plays. */
+const mapScene = (language: Settings['language'], replayed: string | null): MapScene =>
+  new MapScene({
+    save: activeSlot,
+    stamp: slotStamp,
+    language,
+    replayed,
+    play: (from, { entry, lives, replay }) => swapScene(from, new PlayScene({ entry, direct: true, lives, replay })),
+    back: (from, held) => {
+      const slot = activeSlot();
+      swapScene(from, new PlayScene({ ...startLevel(window.location.search, slot), title: titleAfterMap(held, slot.run !== null) }));
+    },
+  });
+
 export class PlayScene extends Phaser.Scene {
   private readonly stepper = new FixedStepper();
   // GDD-UI-02: the level played, 0-1, 1-1, 1-2, 1-3, the boss arena 1-4 or a test level. GDD-MOV-06: Poncho collides with its tile grid.
@@ -985,7 +1018,7 @@ export class PlayScene extends Phaser.Scene {
   private recorder: RunRecorder | null = null;
   /**
    * GDD-TEC-09: the abilities `this.level` was built with in `create`. A record's header takes these, not the progress now: a clear later
-   * in the same scene (2-4's, then Quit to title) changes the progress but not the level the next run is played on.
+   * in the same scene (2-4's) changes the progress but not the level the run is played on.
    */
   private unlocked: SceneStart['abilities'] = {};
   /** The step count when the run's phase last changed (`PonchoDebug.phaseSince`). */
@@ -1179,8 +1212,10 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-LIFE-05: the lives this scene's run starts with (undefined: seven), and whether it is the restart after the last life lost in another level. */
   private readonly startLives: number | undefined;
   private readonly restartsWorld: boolean;
-  /** GDD-LIFE-05: set on the press that ends the Siete vidas gastadas screen in a level that is not its world's first: that level, which `update` starts. */
+  /** GDD-LIFE-05: set on the press that ends the Siete vidas gastadas screen in a level that is not its world's first, unless in a replay: that first level, which `update` starts. */
   private restartIn: LevelEntry | null = null;
+  /** GDD-PRG-02: whether this is a replay: the current game is left alone. */
+  private readonly replay: boolean;
   /** GDD-LIFE-05, GDD-PRG-02: the lives saved per world (read when the scene was made, with this visit's). */
   private worldLives: Readonly<Record<string, number>> = {};
   /** GDD-UI-02, GDD-PRG-02: the level each world's run has reached (read when the scene was made, with this visit's). */
@@ -1344,7 +1379,7 @@ export class PlayScene extends Phaser.Scene {
    * another level is the next level or this one again, played at once after a pick on the results menu or on the title, the world's first
    * level after the last life was lost in another (GDD-LIFE-05), or the title over the level "Start" now plays.
    */
-  constructor({ entry, direct = false, title, resume, lives, restart = false }: PlayOptions = opening()) {
+  constructor({ entry, direct = false, title, resume, lives, restart = false, replay = false }: PlayOptions = opening()) {
     super(scenesMade++ === 0 ? 'play' : `play-${entry.id}-${scenesMade}`);
     this.entry = entry;
     this.level = entry.level;
@@ -1360,6 +1395,7 @@ export class PlayScene extends Phaser.Scene {
     this.opensTitle = !direct && !title;
     this.startLives = lives;
     this.restartsWorld = restart;
+    this.replay = replay;
     this.run = startRun(this.level);
     this.prevPlayer = this.run.player;
     this.pose = startPose(this.run.player.x);
@@ -1513,6 +1549,9 @@ export class PlayScene extends Phaser.Scene {
     this.unlocked = unlockedAbilities(this.progress);
     this.level = withUnlocks(this.entry.level, this.unlocked);
     if (this.opensTitle) this.title = titleOpen(this.savedRun !== null);
+    // GDD-CTL-02, GDD-UI-07: what the gamepads hold as the title comes back was pressed on the map.
+    else if (this.title.shown) this.pad.poll(readGamepads());
+    if (!this.title.shown) this.markTutorial();
     // GDD-PRG-02, GDD-UI-02: if boot session restore finished before `create()`, `this.startLives` came from guest `opening()`.
     let initialLives = this.startLives;
     if (this.opensTitle && wallet !== null) {
@@ -1708,7 +1747,7 @@ export class PlayScene extends Phaser.Scene {
     this.resultsItems = {
       next: new PixelText(this, 0, 0, 'Next level'),
       retry: new PixelText(this, 0, 0, 'Retry'),
-      quit: new PixelText(this, 0, 0, 'Quit to title'),
+      map: new PixelText(this, 0, 0, 'Map'),
     };
     this.clearScreen = this.add
       .container(0, 0, [
@@ -1795,9 +1834,9 @@ export class PlayScene extends Phaser.Scene {
     this.pauseItems = {
       resume: rowText('Resume'),
       settings: rowText('Settings'),
-      quit: rowText('Quit to title'),
+      map: rowText('Map'),
     };
-    this.pauseScreen = this.add.container(0, 0, [dim, ...this.pausePanel.objects, this.pauseTitle, this.pausePrompt, ...this.pausePlates.objects, this.pauseItems.resume, this.pauseItems.settings, this.pauseItems.quit]).setScrollFactor(0).setDepth(9.5).setVisible(false);
+    this.pauseScreen = this.add.container(0, 0, [dim, ...this.pausePanel.objects, this.pauseTitle, this.pausePrompt, ...this.pausePlates.objects, this.pauseItems.resume, this.pauseItems.settings, this.pauseItems.map]).setScrollFactor(0).setDepth(9.5).setVisible(false);
 
     // GDD-UI-02: the settings screen, opened from the pause menu (under the HUD and the touch buttons, like the pause screen) or
     // from the title menu (over everything, like the title screen, but the touch buttons' preview, GDD-CTL-03). It replaces the menu it
@@ -1945,11 +1984,11 @@ export class PlayScene extends Phaser.Scene {
     this.titleItems = {
       continue: rowText('Continue'),
       start: rowText('Start'),
-      tutorial: rowText('Tutorial'),
+      map: rowText('Map'),
       settings: rowText('Settings'),
     };
     this.titleScreen = this.add
-      .container(0, 0, [bandTop, bandBottom, logo, this.titleSubtitle, this.titlePoncho, this.titlePromptText, ...this.titlePlates.objects, this.titleItems.continue, this.titleItems.start, this.titleItems.tutorial, this.titleItems.settings])
+      .container(0, 0, [bandTop, bandBottom, logo, this.titleSubtitle, this.titlePoncho, this.titlePromptText, ...this.titlePlates.objects, this.titleItems.continue, this.titleItems.start, this.titleItems.map, this.titleItems.settings])
       .setScrollFactor(0)
       .setDepth(11);
     this.playerView = CHAIN_FEATURES ? new PlayerView(this) : null;
@@ -1981,8 +2020,8 @@ export class PlayScene extends Phaser.Scene {
             panel: drawnPanel(this.clearPanel, this.clearTitle, this.clearScreen.y),
             menu: {
               shown: this.clearScreen.visible && this.resultsItems.next.visible,
-              items: [this.resultsItems.next.text, this.resultsItems.retry.text, this.resultsItems.quit.text],
-              colors: [this.resultsItems.next, this.resultsItems.retry, this.resultsItems.quit].map((t) => t.color),
+              items: [this.resultsItems.next.text, this.resultsItems.retry.text, this.resultsItems.map.text],
+              colors: [this.resultsItems.next, this.resultsItems.retry, this.resultsItems.map].map((t) => t.color),
               chosen: resultsMarkerY !== null && this.results !== null ? this.results.choice : null,
               markerY: resultsMarkerY === null ? null : resultsMarkerY + this.clearScreen.y,
             },
@@ -2029,7 +2068,7 @@ export class PlayScene extends Phaser.Scene {
         },
         playerPause: () => this.pauseState,
         pauseDrawn: () => {
-          const { resume, settings, quit } = this.pauseItems;
+          const { resume, settings, map } = this.pauseItems;
           const markerY = this.pausePlates.chosenY();
           return {
             shown: this.pauseScreen.visible,
@@ -2039,8 +2078,8 @@ export class PlayScene extends Phaser.Scene {
             panel: drawnPanel(this.pausePanel, this.pauseTitle),
             menu: {
               shown: this.pauseScreen.visible && resume.visible,
-              items: [resume.text, settings.text, quit.text],
-              colors: [resume, settings, quit].map((t) => t.color),
+              items: [resume.text, settings.text, map.text],
+              colors: [resume, settings, map].map((t) => t.color),
               chosen: markerY === null ? null : this.pauseState.choice,
               markerY,
             },
@@ -2048,8 +2087,8 @@ export class PlayScene extends Phaser.Scene {
         },
         pauseMenu: () => this.pauseRows,
         titleDrawn: () => {
-          const { start, tutorial, settings } = this.titleItems;
-          const texts = (this.title.hasContinue ? [this.titleItems.continue, start, tutorial, settings] : [start, tutorial, settings]);
+          const { start, map, settings } = this.titleItems;
+          const texts = (this.title.hasContinue ? [this.titleItems.continue, start, map, settings] : [start, map, settings]);
           // GDD-UI-06: the player chip's own marker stands for the chip chosen.
           const chipMarked = this.playerView?.drawn().chip.marker === true;
           const markerY = chipMarked ? this.playerView!.drawn().chip.box!.textY : this.titlePlates.chosenY();
@@ -3100,7 +3139,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * GDD-TEC-09: a new record, where a run begins (`create`, "Continue" over this level, Quit to title). With the switch off there is none (GDD-CHAIN-01).
+   * GDD-TEC-09: a new record, where a run begins (`create`, "Continue" over this level). With the switch off there is none (GDD-CHAIN-01).
    * `lives` is a 'start''s; `resume` a 'resume''s saved run.
    */
   private beginRecord(how: SceneStart['how'], hilos: readonly boolean[] | undefined, lives?: number, resume?: SavedRun): void {
@@ -3396,8 +3435,9 @@ export class PlayScene extends Phaser.Scene {
     const before = this.run;
     const after = stepRun(before, input, this.level);
     // GDD-LIFE-05: the press that ends the Siete vidas gastadas screen restarts the world at its first level. Where that is another level
-    // (1-1, after 1-2), `update` starts it as a scene of its own, and this one keeps the screen up until then, its run unchanged.
-    const start = worldStart(this.entry);
+    // (1-1, after 1-2), `update` starts it as a scene of its own, and this one keeps the screen up until then, its run unchanged. A replay
+    // starts its own level again, in this scene (GDD-PRG-02).
+    const start = this.replay ? this.entry : worldStart(this.entry);
     if (restarts(before, after) && start.id !== this.entry.id) {
       this.restartIn = start;
       return;
@@ -3432,19 +3472,19 @@ export class PlayScene extends Phaser.Scene {
     if (this.run.phase !== before.phase) this.phaseSince = this.ticks;
     if (this.run.phase === 'clear' && before.phase !== 'clear') {
       this.results = openResults(this.hasNext());
-      this.saveRun(null); // GDD-PRG-02: the saved run is dropped at the level clear, and the clear writes the save (a test level has no exit, so never clears)
-      this.saveClear();
+      this.saveClear(); // a test level has no exit, so never clears
     } else if (!this.entry.test && this.run.phase === 'gameover' && before.phase !== 'gameover') {
-      // GDD-PRG-02, GDD-LIFE-05: the hilos the run collected are kept for good, the world's lives are spent (0: it restarts at its first
-      // level with seven, however that is reached), and the saved run is dropped. A test level touches none of them.
+      // GDD-PRG-02, GDD-LIFE-05: the hilos the run collected are kept for good, and the current game moves on (`moveGame`). A test level
+      // touches none of them.
       this.setProgress(recordHilos(this.progress[this.entry.id], this.run));
-      this.setWorldLives(worldLivesAfter(this.worldLives, this.entry, 0));
-      this.setWorldAt(worldAtAfter(this.worldAt, this.entry, 'gameover'));
-      this.setWorldSavedAt(worldSavedAtAfter(this.worldSavedAt, this.entry, Date.now()));
-      this.saveRun(null);
+      this.moveGame('gameover');
+      this.writeProgress();
       // `activeWallet` is only non-null with `CHAIN_FEATURES`, and `syncCurrentWalletSlot` gates its body on `CHAIN_FEATURES` (L-025).
       if (this.activeWallet !== null) this.syncCurrentWalletSlot(this.activeWallet);
-    } else if (!this.entry.test && this.run.checkpointIndex > before.checkpointIndex) this.saveRun(checkpointRun(this.run, this.entry.id)); // GDD-PRG-02: the checkpoint moved on
+    } else if (!this.entry.test && !this.replay && this.run.checkpointIndex > before.checkpointIndex) {
+      this.setSavedRun(checkpointRun(this.run, this.entry.id)); // GDD-PRG-02: the checkpoint moved on
+      this.writeProgress();
+    }
     // GDD-UI-05: the tutorial tips follow Poncho by steps, so they stand still with the game.
     const tips = this.entry.tips;
     if (tips) {
@@ -3598,24 +3638,22 @@ export class PlayScene extends Phaser.Scene {
         } else if (action === 'signOut') void startWalletSignOut();
       }
       if (!this.title.shown) {
-        // GDD-UI-02: "Tutorial" plays 0-1; "Start" plays what the address or the save says; "Continue" resumes the saved run in its
-        // level (GDD-PRG-02). 0-1 counts as played the moment it starts. A level other than the one behind the title starts at once as
-        // a scene of its own, the press held.
-        const saved = frame.start === 'continue' ? this.savedRun! : null;
-        const start = startLevel(window.location.search, this.startSave());
-        const level = saved ? levelById(saved.level)! : frame.start === 'tutorial' ? levelById(TUTORIAL_ID)! : start.entry;
-        const marks = level.id === TUTORIAL_ID && !this.tutorialPlayed;
-        if (marks) {
-          this.tutorialPlayed = true;
-          if (this.activeWallet === null) playedThisVisit = true;
-        }
-        if (marks) this.writeProgress();
         if (settingsChanged()) this.writeSettings();
-        if (level.id !== this.entry.id) {
-          if (saved) this.replaceWith({ entry: level, direct: true, resume: saved });
-          else this.startNext(level, frame.start === 'tutorial' ? undefined : start.lives);
+        if (frame.start === 'map') {
+          this.openMap();
           return;
         }
+        // GDD-UI-02: "Start" plays what the address or the save says; "Continue" resumes the saved run in its level (GDD-PRG-02). A level
+        // other than the one behind the title starts at once as a scene of its own, the press held.
+        const saved = frame.start === 'continue' ? this.savedRun! : null;
+        const start = startLevel(window.location.search, this.startSave());
+        const level = saved ? levelById(saved.level)! : start.entry;
+        if (level.id !== this.entry.id) {
+          if (saved) this.replaceWith({ entry: level, direct: true, resume: saved });
+          else this.startNext(level, start.lives);
+          return;
+        }
+        this.markTutorial();
         if (saved) this.resumeHere(saved);
         input = this.endPause();
       }
@@ -3626,37 +3664,35 @@ export class PlayScene extends Phaser.Scene {
 
     // GDD-UI-02: apply the pause events since the last frame, in order. While paused no step runs; on resume
     // every button down counts as already held, so a press made while paused does nothing until pressed again.
-    // Picking Quit to title ends the pause over a fresh run and the title screen.
+    // Picking Map leaves the level for the world map (GDD-UI-07).
     // GDD-UI-02: while the level clear screen shows its results menu, the events go to it (and through it to the pause).
     const wasPaused = this.pauseState.paused;
     let pick: ResultsItem | null = null;
-    let frame: { state: PauseState; quit: boolean; portrait: boolean; settings: Settings };
+    let frame: { state: PauseState; map: boolean; settings: Settings };
     if (this.results !== null && resultsShown(this.run)) {
       const shown = resultsFrame(this.pauseState, this.results, this.pauseEvents, this.hasNext(), this.settings);
       this.results = shown.menu;
       pick = shown.pick;
-      frame = { state: shown.pause, quit: shown.quit, portrait: shown.portrait, settings: shown.settings };
+      frame = { state: shown.pause, map: pick === 'map', settings: shown.settings };
     } else frame = pauseFrame(this.pauseState, this.pauseEvents, this.settings);
     this.pauseEvents = [];
     this.settings = frame.settings;
-    if (pick === 'next' || pick === 'retry') {
-      // The next level, or this one again, as a fresh scene at once with the press held (GDD-UI-02), with the lives at the clear if it is
-      // in the same world (GDD-LIFE-05).
+    if (frame.map) {
       if (settingsChanged()) this.writeSettings();
-      const next = pick === 'next' ? this.nextLevel()! : this.entry;
-      this.startNext(next, livesInto(this.entry, next, this.run.lives.lives));
+      this.openMap();
       return;
     }
-    if (frame.quit || pick === 'quit') {
-      if (this.backToTitle(input, frame.portrait)) {
-        if (settingsChanged()) this.writeSettings();
-        return;
-      }
-    } else {
-      this.pauseState = frame.state;
-      if (!wasPaused && this.pauseState.paused) this.notePause();
-      if (wasPaused && !this.pauseState.paused) input = this.endPause();
+    if (pick !== null) {
+      // The next level, or this one again, as a fresh scene at once with the press held (GDD-UI-02), with the lives at the clear if it is
+      // in the same world (GDD-LIFE-05), or with seven where it is a replay (GDD-PRG-02).
+      if (settingsChanged()) this.writeSettings();
+      if (pick === 'next') this.replaceWith({ ...this.nextLevel()!, direct: true });
+      else this.replaceWith({ ...retryPick(this.entry, this.run.lives.lives, this.replay), direct: true });
+      return;
     }
+    this.pauseState = frame.state;
+    if (!wasPaused && this.pauseState.paused) this.notePause();
+    if (wasPaused && !this.pauseState.paused) input = this.endPause();
 
     // GDD-PRG-02: a change is saved at once. GDD-UI-02: a volume change plays the jump sound at the new volume, so the player hears
     // it, and a language, Button opacity, Layout, Movement or Screen shake change plays nothing; a setting already at its end changes nothing, so nothing is saved or played.
@@ -3724,7 +3760,7 @@ export class PlayScene extends Phaser.Scene {
     // GDD-CTL-03, GDD-UI-02: with the left and right buttons or the slide stick, as the Movement in use from this frame says.
     this.touch.setMovement(this.settings.movement);
     // GDD-CTL-03 "In the menus": what of the touch buttons is drawn, from this frame's title, pause and results menu (all applied
-    // above, the quit to title too), before `drawTip()` asks for a tip's outline, which is drawn only round live buttons (L-033).
+    // above), before `drawTip()` asks for a tip's outline, which is drawn only round live buttons (L-033).
     // `resultsShown` alone: the results menu is opened at the clear's first step, a second before it shows.
     this.touch.setDrawn(touchDrawn(this.title, this.pauseState, resultsShown(this.run)));
     // GDD-CTL-03: after `setDrawn`, which says whether the stick is live, and before `drawTip()`, whose outline gives way to the demonstration (L-033).
@@ -3763,15 +3799,26 @@ export class PlayScene extends Phaser.Scene {
   private saveClear(): void {
     this.bestBefore = this.progress[this.entry.id];
     this.setProgress(recordClear(this.bestBefore, this.run, this.level));
-    // GDD-LIFE-05: the lives at the exit are the ones World 1 keeps ("Start" plays its next level not cleared with them).
-    this.setWorldLives(worldLivesAfter(this.worldLives, this.entry, this.run.lives.lives));
-    // GDD-UI-02, GDD-PRG-02: the run goes on to the next level of the world, or starts anew after its last.
-    this.setWorldAt(worldAtAfter(this.worldAt, this.entry, 'clear'));
-    // GDD-PRG-02, GDD-TEC-10: device time of this world run's save, in ms.
-    this.setWorldSavedAt(worldSavedAtAfter(this.worldSavedAt, this.entry, Date.now()));
+    this.moveGame('clear');
     this.writeProgress();
     // `activeWallet` is only non-null with `CHAIN_FEATURES`, and `syncCurrentWalletSlot` gates its body on `CHAIN_FEATURES` (L-025).
     if (this.activeWallet !== null) this.syncCurrentWalletSlot(this.activeWallet);
+  }
+
+  /**
+   * GDD-PRG-02, GDD-LIFE-05, GDD-UI-02: the current game after this run's clear or its Siete vidas gastadas screen: the world's lives (those
+   * at the exit, or 0: it restarts at its first level with seven, however that is reached), where its run goes on, the device time of that
+   * (GDD-TEC-10), and no saved run. A replay leaves all of it alone. The caller writes the save.
+   */
+  private moveGame(event: 'clear' | 'gameover'): void {
+    if (this.replay) return;
+    // GDD-LIFE-05: the lives at the exit are the ones the world keeps ("Start" plays its run's level with them); at the screen there are none left.
+    this.setWorldLives(worldLivesAfter(this.worldLives, this.entry, this.run.lives.lives));
+    // GDD-UI-02, GDD-PRG-02: the run goes on to the next level of the world, or starts anew after its last or at the screen.
+    this.setWorldAt(worldAtAfter(this.worldAt, this.entry, event));
+    // GDD-PRG-02, GDD-TEC-10: device time of this world run's save, in ms.
+    this.setWorldSavedAt(worldSavedAtAfter(this.worldSavedAt, this.entry, Date.now()));
+    this.setSavedRun(null);
   }
 
   /** GDD-PRG-02: this level's saved progress is now `now`, kept for the visit too (when guest) where the browser refuses storage; the caller writes the save. */
@@ -3803,11 +3850,10 @@ export class PlayScene extends Phaser.Scene {
     return { tutorialPlayed: this.tutorialPlayed, levels: this.progress, worldLives: this.worldLives, worldAt: this.worldAt };
   }
 
-  /** GDD-PRG-02: the saved run is now `run` (null drops it), written at once and kept for the visit (when guest) where the browser refuses storage. */
-  private saveRun(run: SavedRun | null): void {
+  /** GDD-PRG-02: the saved run is now `run` (null drops it), kept for the visit (when guest) where the browser refuses storage; the caller writes the save. */
+  private setSavedRun(run: SavedRun | null): void {
     this.savedRun = run;
     if (this.activeWallet === null) runThisVisit = run;
-    this.writeProgress();
   }
 
   /** Snapshot of the currently active progress slot (without settings). */
@@ -3902,7 +3948,7 @@ export class PlayScene extends Phaser.Scene {
       this.beginRecord('start', savedHilos, lives);
       this.prevPlayer = this.run.player;
       this.prevCarts = this.run.carts;
-      // No lianas' step before to set (`prevLianas`): no step runs under the title, and the ways to it (`create`, `backToTitle`) leave every liana at rest (L-025).
+      // No lianas' step before to set (`prevLianas`): no step runs under the title, and the way to it (`create`) leaves every liana at rest (L-025).
       this.drawnLives = this.run.lives.lives;
       this.cracks = [];
       this.pulseStart = null;
@@ -3919,12 +3965,12 @@ export class PlayScene extends Phaser.Scene {
     const t = TEXT[this.settings.language];
     this.titleItems.continue.setText(t.continue);
     this.titleItems.start.setText(t.start);
-    this.titleItems.tutorial.setText(t.tutorial);
+    this.titleItems.map.setText(t.map);
     this.titleItems.settings.setText(t.settings);
     this.pauseTitle.setText(t.paused);
     this.pauseItems.resume.setText(t.resume);
     this.pauseItems.settings.setText(t.settings);
-    this.pauseItems.quit.setText(t.quit);
+    this.pauseItems.map.setText(t.map);
     this.settingsTitle.setText(t.settings);
     this.settingsLabels.master.setText(t.master);
     this.settingsLabels.effects.setText(t.effects);
@@ -3942,11 +3988,11 @@ export class PlayScene extends Phaser.Scene {
     this.bossName.setText(boss === null ? '' : t[BOSS_NAMES[boss]]);
     this.resultsItems.next.setText(t.next);
     this.resultsItems.retry.setText(t.retryLevel);
-    this.resultsItems.quit.setText(t.quit);
+    this.resultsItems.map.setText(t.map);
     this.textLanguage = this.settings.language;
   }
 
-  /** Spends every latched press (L-006): a step has used them, or no step will (the title screen, quitting to it). */
+  /** Spends every latched press (L-006): a step has used them, or no step will (the title screen). */
   private consumeLatches(): void {
     this.jumpLatch.consume();
     this.clawLatch.consume();
@@ -4010,7 +4056,7 @@ export class PlayScene extends Phaser.Scene {
     this.beginRecord('resume', savedHilos, undefined, saved);
     this.prevCarts = this.run.carts;
     this.defeats = [];
-    // No effects of La Catorce to clear here, nor a held cart (`catorceHeld`), nor a liana swung on the step before (`prevLianas`; a resumed run's lianas are at rest): no step runs under the title, and the ways to it (`create`, `backToTitle`) leave none (L-025).
+    // No effects of La Catorce to clear here, nor a held cart (`catorceHeld`), nor a liana swung on the step before (`prevLianas`; a resumed run's lianas are at rest): no step runs under the title, and the way to it (`create`) leaves none (L-025).
     this.rangLeft = [];
     this.drawnLives = this.run.lives.lives;
     this.cracks = [];
@@ -4018,21 +4064,20 @@ export class PlayScene extends Phaser.Scene {
     this.drawOfrendas();
   }
 
-  /** GDD-UI-02: the level after this one (1-1 after 0-1, GDD-WLD-07, 1-2 after 1-1, GDD-WLD-08, 1-3 after 1-2, GDD-WLD-09, 1-4 after 1-3, GDD-BOS-02, 2-1 after 1-4 and on through World 2 and World 3 to 3-4), or undefined where the level names none (3-4, World 3's last level, or a test level). */
-  private nextLevel(): LevelEntry | undefined {
-    return this.entry.next === undefined ? undefined : levelById(this.entry.next);
+  /** GDD-UI-02, GDD-PRG-02: what "Next level" plays (`nextPick`), or null where there is none (3-4, World 3's last level, or a test level). */
+  private nextLevel(): MapPick | null {
+    return nextPick(this.startSave(), this.entry, this.run.lives.lives, this.replay);
   }
 
   /** GDD-UI-02: whether the results menu's "Next level" row can be chosen. */
   private hasNext(): boolean {
-    return this.nextLevel() !== undefined;
+    return this.nextLevel() !== null;
   }
 
   /**
-   * GDD-UI-02: a pick on the results menu ("Next level" or "Retry"), or a level picked over another on the title screen, starts that
-   * level at once: a fresh run in a scene of its own, which draws that level and takes the place of this one, with `lives` (carried from
-   * this level in the same world, GDD-LIFE-05; left out, seven). Its first frame counts the buttons down as already held, so the press
-   * does not jump, claw or spit there.
+   * GDD-UI-02: a level picked over another on the title screen starts at once: a fresh run in a scene of its own, which draws that level
+   * and takes the place of this one, with `lives` (GDD-LIFE-05; left out, seven). Its first frame counts the buttons down as already held,
+   * so the press does not jump, claw or spit there.
    */
   private startNext(next: LevelEntry, lives?: number): void {
     this.replaceWith({ entry: next, direct: true, lives });
@@ -4040,61 +4085,20 @@ export class PlayScene extends Phaser.Scene {
 
   /** This scene is removed and a fresh one, with its own key, takes its place and starts. */
   private replaceWith(options: PlayOptions): void {
-    const scenes = this.game.scene;
-    scenes.remove(this.scene.key);
-    const scene = new PlayScene(options);
-    scenes.add(scene.sys.settings.key, scene, true);
+    swapScene(this, new PlayScene(options));
   }
 
-  /**
-   * GDD-UI-02: Quit to title, from the pause menu or the results menu. A fresh run as when the game opens, behind the title screen
-   * waiting for a press. No step runs on the title, so every latched key press is spent here, or a quick tap that picked would stay
-   * latched and a new press would not be new. The buttons down now count as held on the title, so the one that picked does not start the
-   * level. When "Start" no longer plays this level (the tutorial has started, so it plays 1-1, or 1-1 has been cleared, so it plays 1-2, or 1-1 and 1-2 have been, so it plays 1-3, or 1-4 has been, so it plays World 2's run),
-   * a fresh scene of that level takes this one's place with the same title and this returns true: `update` must return at once.
-   */
-  private backToTitle(input: PlayerInput, portrait: boolean): boolean {
-    const start = startLevel(window.location.search, this.startSave());
-    if (start.entry.id !== this.entry.id) {
-      this.replaceWith({ entry: start.entry, lives: start.lives, title: titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null) });
-      return true;
-    }
-    const savedHilos = this.progress[this.entry.id]?.hilos;
-    this.run = startRun(this.level, savedHilos, start.lives);
-    this.beginRecord('start', savedHilos, start.lives);
-    this.prevCarts = this.run.carts;
-    this.prevLianas = this.run.lianas;
-    this.catorceHeld = null;
-    this.prevPlayer = this.run.player;
-    this.pose = startPose(this.run.player.x);
-    this.peak = 0;
-    this.hiloCombo = NO_COMBO;
-    this.defeats = [];
-    this.catorceFx = [];
-    this.catorceStops = stopsFresh; // the fresh run's fight starts whole
-    this.rangLeft = [];
-    this.tipFade = NO_TIP;
-    this.tipsDoneNow = (this.entry.tips ?? []).map(() => false);
-    this.tipStep = 0;
-    this.stepper.reset();
-    this.hold = 0; // GDD-BOS-01: the fresh run waits for no hit
-    this.shake = null; // and has no shake running
-    this.cutCamera(); // GDD-UI-04: and starts with a cut
-    // GDD-LIFE-05: the fresh run can have fewer lives than the one quit (World 1's saved lives, GDD-PRG-02): those are no lives just lost,
-    // so no triangle cracks, and a last life pulses from the level's start (GDD-LIFE-04).
-    this.drawnLives = this.run.lives.lives;
-    this.cracks = [];
-    this.pulseStart = null;
-    this.drawHud();
-    this.title = titleAfterQuit(portrait, buttonsDown(input), this.savedRun !== null);
-    this.pauseState = PLAYING;
-    this.consumeLatches();
-    // The finger that picked Quit is held back too, and the fingers and keys down at the pause are forgotten: on the title screen
-    // none was held before.
-    this.touch.holdBack();
-    this.pad.holdBack();
-    this.keysAtPause = new Map();
-    return false;
+  /** GDD-UI-07: the world map takes this scene's place, open on the level replayed, or where the current game stands. */
+  private openMap(): void {
+    swapScene(this, mapScene(this.settings.language, this.replay ? this.entry.id : null));
+  }
+
+  /** GDD-UI-02, GDD-PRG-02: 0-1 counts as played from the moment it starts, by "Start", "Continue" or the world map, and that is saved. */
+  private markTutorial(): void {
+    if (this.entry.id !== TUTORIAL_ID || this.tutorialPlayed) return;
+    this.tutorialPlayed = true;
+    if (this.activeWallet === null) playedThisVisit = true;
+    this.writeProgress();
   }
 
   /**

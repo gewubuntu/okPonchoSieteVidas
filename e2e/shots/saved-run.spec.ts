@@ -24,7 +24,7 @@ test('GDD-PRG-02 a resumed run right after the flip, at the second ofrenda with 
     ],
   );
   await openGame(page, '/');
-  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ items: ['Continue', 'Start', 'Tutorial', 'Settings'], chosen: 'continue' });
+  expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ items: ['Continue', 'Start', 'Map', 'Settings'], chosen: 'continue' });
   // Continue the way the device does: a tap on its row on a phone, Enter on a desktop (L-045).
   if (isMobile) {
     const row = (await page.evaluate(() => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'continue')!;

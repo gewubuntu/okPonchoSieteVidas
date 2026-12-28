@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, hideButtons, openGame, pixelsAt, waitForResults } from './helpers';
+import { layoutStops } from '../src/ui/mapLayout';
+import { boot, clearToTitle, hideButtons, openGame, openMap, pixelsAt, playFromMap, quitToTitle, tapAt, waitForResults, walkTo } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -61,11 +62,11 @@ test('GDD-UI-02 the game opens on the title screen with the level standing still
     promptSize: 16, // GDD-ART-07: the prompts' capitals, at twice the text size
     ponchoShown: true,
     ponchoBottom: 107,
-    menu: { shown: true, items: ['Start', 'Tutorial', 'Settings'], colors: [CREAM, DIM, DIM], chosen: 'start', markerY: middle(0) },
+    menu: { shown: true, items: ['Start', 'Map', 'Settings'], colors: [CREAM, DIM, DIM], chosen: 'start', markerY: middle(0) },
   });
   // GDD-ART-07: his middle at x 133, at twice his size in the level: his frame is 96 px wide.
   expect(ponchoRight).toBe(133 + 48);
-  expect(rows.map((r) => r.item)).toEqual(['start', 'tutorial', 'settings']);
+  expect(rows.map((r) => r.item)).toEqual(['start', 'map', 'settings']);
   expect(rows[0]).toMatchObject({ x: 160, y: 112, w: 160 });
   expect(await ticks(page)).toBe(0);
   await page.waitForTimeout(300);
@@ -153,17 +154,17 @@ test('GDD-UI-02 Up and W choose, they do not start the level', async ({ page, is
   expect(await titleShown(page)).toBe(true);
   expect(await ticks(page)).toBe(0);
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('chip');
-  // Down chooses Start again, then Tutorial and Settings (no start), Up chooses them back.
+  // Down chooses Start again, then Map and Settings (no start), Up chooses them back.
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'map');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
   expect(await titleShown(page)).toBe(true);
   await page.keyboard.press('KeyS'); // no wrap-around
   await page.keyboard.press('KeyW');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'map');
   await page.keyboard.press('KeyW');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
   await page.keyboard.press('ArrowUp');
@@ -257,7 +258,7 @@ test('GDD-UI-02 a phone turned upright on the title screen asks to turn sideways
   expect((await api(page, () => window.__PONCHO__!.playerPause())).paused).toBe(false);
 });
 
-// ---- GDD-UI-02, GDD-PRG-02: the tutorial is played once, or picked from the title menu ----
+// ---- GDD-UI-02, GDD-PRG-02: the tutorial is played once, or picked on the map ----
 const SAVE_KEY = 'poncho-siete-vidas';
 const SEEDED = '{"version":1,"settings":{"master":10,"effects":10},"progress":{"tutorialPlayed":true}}';
 /** Saves a game whose tutorial was started, before the page loads. */
@@ -273,24 +274,19 @@ const saved = async (page: Page): Promise<boolean | undefined> => {
 /** Poncho's highest point (lowest y) over the next `n` frames. */
 const topOver = (page: Page, n: number) =>
   page.evaluate((k) => new Promise<number>((r) => { let i = 0; let top = Infinity; const tick = () => { top = Math.min(top, window.__PONCHO__!.state().y); if (++i >= k) r(top); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }), n);
-/** Starts 0-1 with Enter, pauses and quits to the title through the pause menu (Down, Down, Enter). */
+/** Starts 0-1 with Enter and goes back to the title by the pause menu's Map. */
 async function playTutorialAndQuit(page: Page): Promise<string[]> {
   const errors = await boot(page, '/');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
+  await quitToTitle(page);
+  expect(await level(page)).toBe('1-1');
   return errors;
 }
 
-test('GDD-UI-02 the title menu shows Start, Tutorial and Settings', async ({ page }) => {
+test('GDD-UI-02 the title menu shows Start, Map and Settings', async ({ page }) => {
   await openGame(page);
   const menu = (await api(page, () => window.__PONCHO__!.titleDrawn())).menu;
-  expect(menu).toMatchObject({ shown: true, items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' });
+  expect(menu).toMatchObject({ shown: true, items: ['Start', 'Map', 'Settings'], chosen: 'start' });
   expect(menu.colors).toEqual([CREAM, DIM, DIM]);
 });
 
@@ -326,16 +322,15 @@ test('GDD-UI-02 a new visit after the tutorial opens on 1-1', async ({ page }) =
   expect(await titleShown(page)).toBe(true);
 });
 
-test('GDD-UI-02 Tutorial on the title over 1-1 plays 0-1 at once, the press held', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 0-1 picked on the map plays at once, the press held', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await seedPlayed(page);
   await openGame(page, '/');
   expect(await level(page)).toBe('1-1');
-  await page.keyboard.down('ArrowDown');
-  await page.keyboard.up('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
-  await page.keyboard.down('Space'); // picks Tutorial and stays held
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown);
+  await openMap(page, false);
+  await walkTo(page, '0-1', 'ArrowLeft');
+  await page.keyboard.down('Space'); // plays the stop and stays held
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
   await page.keyboard.down('Space'); // an auto-repeat keydown, the first this level sees
   expect(await topOver(page, 60)).toBe(224);
   await page.keyboard.up('Space');
@@ -345,23 +340,26 @@ test('GDD-UI-02 Tutorial on the title over 1-1 plays 0-1 at once, the press held
   await page.keyboard.up('Space');
 });
 
-test('GDD-UI-02 on a phone a tap on the Tutorial row plays 0-1', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 on a phone a tap on the Map row opens the map, and a tap on 0-1 and a second play it', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await seedPlayed(page);
   await openGame(page, '/');
   expect(await level(page)).toBe('1-1');
-  const row = (await api(page, () => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'tutorial')!;
+  await openMap(page, true);
+  const { stand, top } = layoutStops(0)[0]!;
+  await tapAt(page, stand, top, true);
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.state().at === '0-1');
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
   const cdp: CDPSession = await page.context().newCDPSession(page);
-  // A finger held on the row (L-032): a Playwright tap is shorter than a frame.
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: box.x + (row.x + row.w / 2) * k, y: box.y + (row.y + row.h / 2) * k }] });
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown);
+  // A finger held on the stop (L-032): a Playwright tap is shorter than a frame.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: box.x + stand * k, y: box.y + top * k }] });
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
   expect(await topOver(page, 60)).toBe(224);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 });
 
-test('GDD-UI-02 the sandbox by its address: Start plays it and does not mark the tutorial; Tutorial plays 0-1 and does', async ({ page }) => {
+test('GDD-UI-02 the sandbox by its address: Start plays it and does not mark the tutorial; 0-1 from the map does', async ({ page }) => {
   await openGame(page);
   await page.keyboard.press('Enter');
   await titleHidden(page);
@@ -371,10 +369,7 @@ test('GDD-UI-02 the sandbox by its address: Start plays it and does not mark the
   await page.reload();
   await page.waitForFunction(() => window.__PONCHO__ !== undefined);
   expect(await level(page)).toBe('sandbox');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'tutorial');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown);
+  await playFromMap(page, '0-1'); // where a new game stands: the address does not count there
   expect(await api(page, () => window.__PONCHO__!.tutorialPlayed())).toBe(true);
   expect(await saved(page)).toBe(true);
 });
@@ -418,13 +413,8 @@ test('GDD-PRG-02 where the browser refuses storage the tutorial still counts as 
   await page.keyboard.press('Enter');
   await titleHidden(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
+  await quitToTitle(page);
+  expect(await level(page)).toBe('1-1');
   expect(await api(page, () => window.__PONCHO__!.tutorialPlayed())).toBe(true); // the new scene knows, though nothing could be read
   expect((await api(page, () => window.__PONCHO__!.settings())).master).toBe(8); // and keeps the volumes
   await page.keyboard.press('Enter');
@@ -462,20 +452,18 @@ test('GDD-UI-02 with ?level=0-1, 1-1\'s results menu brings back the title over 
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.ticks() > 5);
   await page.evaluate(() => window.__PONCHO__!.teleport(2780, 224));
   await waitForResults(page);
-  await page.keyboard.press('ArrowDown'); // 1-1 names 1-2, so the menu opens on Next level: Down twice chooses Quit to title
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter', { delay: 30 });
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && window.__PONCHO__!.titleDrawn().shown);
+  await clearToTitle(page); // 1-1 names 1-2, so the menu opens on Next level
+  expect(await level(page)).toBe('0-1');
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('start');
   expect(errors).toEqual([]);
 });
 
-test('GDD-PRG-02 a volume changed in the same frame as Tutorial is picked is saved', async ({ page }) => {
+test('GDD-PRG-02 a volume changed in the same frame as Map is picked on the title is saved', async ({ page }) => {
   await seedPlayed(page);
   await openGame(page, '/');
-  // Settings opened, Left lowers Master, Escape comes back with Settings chosen, Up chooses Tutorial, Enter picks it.
+  // Settings opened, Left lowers Master, Escape comes back with Settings chosen, Up chooses Map, Enter picks it.
   await keysInOneTask(page, [DOWN, DOWN, ENTER, LEFT, ESCAPE, UP, ENTER]);
-  await page.waitForFunction(() => window.__PONCHO__!.level() === '0-1' && !window.__PONCHO__!.titleDrawn().shown);
+  await page.waitForFunction(() => window.__PONCHO_MAP__ !== undefined);
   expect((await savedGame(page))?.settings).toMatchObject({ master: 9 }); // L-054
 });
 
@@ -490,11 +478,11 @@ test('GDD-PRG-02 a volume changed in the same frame as a pick on the results men
   expect((await savedGame(page))?.settings).toMatchObject({ master: 9 }); // L-054
 });
 
-test('GDD-PRG-02 a volume changed in the same frame as Quit to title is saved', async ({ page }) => {
+test('GDD-PRG-02 a volume changed in the same frame as Map is picked in the pause menu is saved', async ({ page }) => {
   await boot(page, '/');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
-  // Paused, Settings opened, Left lowers Master, Escape comes back to the pause menu with Settings chosen, Down chooses Quit, Enter picks it.
+  // Paused, Settings opened, Left lowers Master, Escape comes back to the pause menu with Settings chosen, Down chooses Map, Enter picks it.
   await keysInOneTask(page, [ESCAPE, DOWN, ENTER, LEFT, ESCAPE, DOWN, ENTER]);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
+  await page.waitForFunction(() => window.__PONCHO_MAP__ !== undefined);
   expect((await savedGame(page))?.settings).toMatchObject({ master: 9 }); // L-054
 });

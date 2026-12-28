@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
+import type { MapDebug } from '../src/scenes/MapScene';
 import type { PonchoDebug } from '../src/scenes/PlayScene';
 import type { RunState } from '../src/sim/run';
 
 declare global {
   interface Window {
     __PONCHO__?: PonchoDebug;
+    __PONCHO_MAP__?: MapDebug;
   }
 }
 
@@ -200,7 +202,7 @@ export function stepUntil(page: Page, goal: StepGoal, max: number, input: { move
 export const waitForResults = (page: Page) => page.waitForFunction(() => window.__PONCHO__!.phase() === 'clear' && window.__PONCHO__!.clearDrawn().menu.shown);
 
 /** The middle of a results menu row on the page, in CSS px, for a tap, a click or a held finger. */
-export async function resultsRowCentre(page: Page, item: 'next' | 'retry' | 'quit'): Promise<{ x: number; y: number }> {
+export async function resultsRowCentre(page: Page, item: 'next' | 'retry' | 'map'): Promise<{ x: number; y: number }> {
   const row = (await page.evaluate(() => window.__PONCHO__!.resultsMenu())).find((r) => r.item === item)!;
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
@@ -382,3 +384,101 @@ export async function buttonCss(page: Page, id: string): Promise<{ left: number;
  * game says is drawn (`touch().visible`, `drawn`) stays as it was.
  */
 export const hideButtons = (page: Page) => page.evaluate(() => document.querySelector<SVGElement>('svg.touch-buttons')?.style.setProperty('visibility', 'hidden'));
+
+/** A level's saved progress (GDD-PRG-02): how many of its 50 hilos, or null for a level with none; its medal and best time in seconds, or neither where it was never cleared. */
+const saved = (hilos: number | null, medal: 'bronze' | 'silver' | 'gold' | null = null, best = 0) => ({
+  hilos: hilos === null ? '' : `${'1'.repeat(hilos)}${'0'.repeat(50 - hilos)}`, medal, bestSteps: medal === null ? null : best * 60, cleared: medal !== null,
+});
+const WORLD1 = { '0-1': saved(50, 'gold', 58), '1-1': saved(50, 'gold', 161), '1-2': saved(50, 'silver', 187), '1-3': saved(38, 'bronze', 232), '1-4': saved(null, 'gold', 46) };
+const WORLD2 = { '2-1': saved(50, 'silver', 200), '2-2': saved(44, 'bronze', 245), '2-3': saved(31, 'bronze', 288), '2-4': saved(null, 'silver', 72) };
+
+/**
+ * GDD-UI-07: saved games for the world map. `start`: the tutorial played, the game at 1-1. `middle`: World 1 cleared and 2-1, the game at 2-2 with
+ * 5 lives. `finished`: every level cleared, the game at 3-1 again.
+ */
+export const MAP_SAVES = {
+  start: { progress: { tutorialPlayed: true }, levels: { '0-1': saved(27, 'bronze', 96) } },
+  middle: { progress: { tutorialPlayed: true, worldLives: { 1: 6, 2: 5 }, worldAt: { 1: '1-1', 2: '2-2' } }, levels: { ...WORLD1, '2-1': WORLD2['2-1'], '2-2': saved(17) } },
+  finished: {
+    progress: { tutorialPlayed: true, worldLives: { 1: 6, 2: 5, 3: 4 }, worldAt: { 1: '1-1', 2: '2-1', 3: '3-1' } },
+    levels: { ...WORLD1, ...WORLD2, '3-1': saved(50, 'silver', 250), '3-2': saved(42, 'bronze', 276), '3-3': saved(29, 'bronze', 321), '3-4': saved(null, 'gold', 94) },
+  },
+} as const;
+
+/** Puts one of those games in the browser's storage before the page loads, unless a save is there already (a reload keeps what was played since). */
+export async function seedMapSave(page: Page, which: keyof typeof MAP_SAVES, settings: Record<string, string | number | boolean> = {}): Promise<void> {
+  const text = JSON.stringify({ version: 1, settings: { ...settings }, ...MAP_SAVES[which] });
+  await page.addInitScript(([key, value]) => localStorage.getItem(key!) ?? localStorage.setItem(key!, value!), ['poncho-siete-vidas', text]);
+}
+
+/** Two frames of the game's own loop: it has read what was pressed and drawn it. */
+export const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+/** GDD-UI-02, GDD-UI-07: picks "Map" on the title the way the device does, keys on a desktop and a tap on a phone, and waits for the world map. */
+export async function openMap(page: Page, isMobile: boolean): Promise<void> {
+  if (isMobile) {
+    const row = (await page.evaluate(() => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'map')!;
+    await tapAt(page, row.x + row.w / 2, row.y + row.h / 2, true);
+  } else {
+    while ((await page.evaluate(() => window.__PONCHO__!.titleDrawn().menu.chosen)) !== 'map') {
+      await page.keyboard.press('ArrowDown');
+      await twoFrames(page);
+    }
+    await page.keyboard.press('Enter');
+  }
+  await onMap(page);
+}
+
+/** GDD-UI-07: waits until the world map is up. */
+export const onMap = (page: Page) => page.waitForFunction(() => window.__PONCHO_MAP__ !== undefined);
+
+/** GDD-UI-07: goes along the open stops to `id` by the arrow key, a frame at a time, and waits until he has walked there. */
+export async function walkTo(page: Page, id: string, key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
+  const at = () => page.evaluate(() => window.__PONCHO_MAP__!.state().at);
+  for (let i = 0; i < 14 && (await at()) !== id; i++) {
+    await page.keyboard.press(key);
+    await twoFrames(page);
+  }
+  await page.waitForFunction((want) => window.__PONCHO_MAP__!.state().at === want && !window.__PONCHO_MAP__!.moving().walking && window.__PONCHO_MAP__!.moving().stageX === 0, id);
+}
+
+/** GDD-UI-02, GDD-UI-07: leaves the level with the pause menu: Escape, Down twice and Enter on "Map", and waits for the world map. It works under the debug pause too, which it leaves as it is. */
+export async function leaveForMap(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
+  await page.keyboard.press('Enter');
+  await onMap(page);
+}
+
+/** GDD-UI-07: from the world map back to the title, by Escape. */
+export async function mapToTitle(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__PONCHO_MAP__ === undefined && window.__PONCHO__?.titleDrawn().shown === true);
+}
+
+/** From a level by the pause menu's "Map" and the map's "Back" to the title. */
+export async function quitToTitle(page: Page): Promise<void> {
+  await leaveForMap(page);
+  await mapToTitle(page);
+}
+
+/** GDD-UI-02, GDD-UI-07: from a level's clear screen, its results menu open on "Next level", by "Map" and the map's "Back" to the title. */
+export async function clearToTitle(page: Page): Promise<void> {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'map');
+  await page.keyboard.press('Enter');
+  await onMap(page);
+  await mapToTitle(page);
+}
+
+/** GDD-UI-07: from the title, by "Map" and the arrow keys, to the level `id`, played there: the current game, or a replay (GDD-PRG-02). `key` is the way to it from where the map opens. */
+export async function playFromMap(page: Page, id: string, key: 'ArrowLeft' | 'ArrowRight' = 'ArrowLeft'): Promise<void> {
+  await openMap(page, false);
+  await walkTo(page, id, key);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((want) => window.__PONCHO__?.level() === want && !window.__PONCHO__.titleDrawn().shown, id);
+}

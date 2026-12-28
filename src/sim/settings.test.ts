@@ -83,7 +83,7 @@ describe('GDD-UI-02 settings screen', () => {
     expect(settingsEvent('master', DEFAULT_SETTINGS, { ...TAP_OFF, settings: { row: 'back', side: 'right' } })).toBe('back');
     expect(settingsEvent('effects', at(7, 8), TAP_OFF)).toEqual({ row: 'effects', settings: at(7, 8) });
     // A tap on a pause or title row's place is no settings tap.
-    expect(settingsEvent('effects', at(7, 8), { ...TAP_OFF, pause: 'quit' })).toEqual({ row: 'effects', settings: at(7, 8) });
+    expect(settingsEvent('effects', at(7, 8), { ...TAP_OFF, pause: 'map' })).toEqual({ row: 'effects', settings: at(7, 8) });
   });
 
   it('losing focus and turning changes nothing', () => {

@@ -23,12 +23,8 @@ test('GDD-UI-02 playing, with the touch pause button, then paused', async ({ pag
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'settings');
   await shot(page, info, 'pause-menu-settings');
   await press('ArrowDown', 40);
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await shot(page, info, 'pause-menu-quit');
-  await press('Enter', 13);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  expect(await page.evaluate(() => window.__PONCHO__!.lives())).toBe(7);
-  await shot(page, info, 'pause-quit-title');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
+  await shot(page, info, 'pause-menu-map');
 });
 
 test('GDD-UI-02 a phone turned upright', async ({ page, isMobile }, info) => {

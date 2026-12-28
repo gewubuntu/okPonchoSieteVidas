@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, BUTTONS, openGame, pixelsAt, seedSettings, tapAt } from './helpers';
+import { boot, BUTTONS, mapToTitle, onMap, openGame, pixelsAt, seedSettings, tapAt } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -308,17 +308,17 @@ test('GDD-UI-02 a narrow desktop window is not a phone: it does not pause', asyn
   expect(await paused(page)).toBe(false);
 });
 
-// ---- GDD-UI-02 the pause menu: Resume and Quit to title ----
+// ---- GDD-UI-02 the pause menu: Resume and Map ----
 
 const PALE = '#F1F3E3';
 const GREY = '#B9A9B8';
 const menuOf = async (page: Page) => (await api(page, () => window.__PONCHO__!.pauseDrawn())).menu;
-const chosenIs = (page: Page, item: 'resume' | 'settings' | 'quit') => page.waitForFunction((want) => window.__PONCHO__!.pauseDrawn().menu.chosen === want, item);
+const chosenIs = (page: Page, item: 'resume' | 'settings' | 'map') => page.waitForFunction((want) => window.__PONCHO__!.pauseDrawn().menu.chosen === want, item);
 const resumed = (page: Page) => page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
 const titleShown = (page: Page) => api(page, () => window.__PONCHO__!.titleDrawn().shown);
-/** Chooses Quit to title: Down twice, through Settings (GDD-UI-02). `raw` sends the key as a bare browser event. */
-const chooseQuit = async (page: Page, raw = false) => {
-  for (const want of ['settings', 'quit'] as const) {
+/** Chooses Map: Down twice, through Settings (GDD-UI-02). `raw` sends the key as a bare browser event. */
+const chooseMap = async (page: Page, raw = false) => {
+  for (const want of ['settings', 'map'] as const) {
     if (raw) await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown', keyCode: 40, bubbles: true })));
     else await page.keyboard.press('ArrowDown');
     await chosenIs(page, want);
@@ -329,13 +329,13 @@ const pauseWithEscape = async (page: Page) => {
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
 };
 /** The middle of a menu row on the page, in CSS px, read from the laid-out rows and the canvas. */
-async function rowCentre(page: Page, item: 'resume' | 'settings' | 'quit'): Promise<{ x: number; y: number }> {
+async function rowCentre(page: Page, item: 'resume' | 'settings' | 'map'): Promise<{ x: number; y: number }> {
   const row = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((r) => r.item === item)!;
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
   return { x: box.x + (row.x + row.w / 2) * k, y: box.y + (row.y + row.h / 2) * k };
 }
-const clickRow = async (page: Page, item: 'resume' | 'settings' | 'quit') => {
+const clickRow = async (page: Page, item: 'resume' | 'settings' | 'map') => {
   const at = await rowCentre(page, item);
   await page.mouse.click(at.x, at.y);
 };
@@ -345,22 +345,22 @@ const startAgain = async (page: Page) => {
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
 };
 
-test('GDD-UI-02 the pause menu shows Resume chosen, then Down chooses Settings and Quit to title and Up comes back', async ({ page, isMobile }) => {
+test('GDD-UI-02 the pause menu shows Resume chosen, then Down chooses Settings and Map and Up comes back', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   await pauseWithEscape(page);
   const rows = await api(page, () => window.__PONCHO__!.pauseMenu());
   const middle = (i: number) => rows[i]!.y + rows[i]!.h / 2;
-  expect(await menuOf(page)).toEqual({ shown: true, items: ['Resume', 'Settings', 'Quit to title'], colors: [PALE, GREY, GREY], chosen: 'resume', markerY: middle(0) });
+  expect(await menuOf(page)).toEqual({ shown: true, items: ['Resume', 'Settings', 'Map'], colors: [PALE, GREY, GREY], chosen: 'resume', markerY: middle(0) });
   await page.keyboard.press('ArrowDown');
   await chosenIs(page, 'settings');
   expect(await menuOf(page)).toMatchObject({ colors: [GREY, PALE, GREY], chosen: 'settings', markerY: middle(1) });
   await page.keyboard.press('ArrowDown');
-  await chosenIs(page, 'quit');
-  expect(await menuOf(page)).toMatchObject({ colors: [GREY, GREY, PALE], chosen: 'quit', markerY: middle(2) });
-  await page.keyboard.press('KeyS'); // already on Quit to title: no wrap-around
+  await chosenIs(page, 'map');
+  expect(await menuOf(page)).toMatchObject({ colors: [GREY, GREY, PALE], chosen: 'map', markerY: middle(2) });
+  await page.keyboard.press('KeyS'); // already on Map: no wrap-around
   await frames(page);
-  expect(await menuOf(page)).toMatchObject({ colors: [GREY, GREY, PALE], chosen: 'quit' });
+  expect(await menuOf(page)).toMatchObject({ colors: [GREY, GREY, PALE], chosen: 'map' });
   await page.keyboard.press('ArrowUp');
   await chosenIs(page, 'settings');
   await page.keyboard.press('ArrowUp');
@@ -380,8 +380,8 @@ test('GDD-UI-02 the pause menu opens on Resume every time', async ({ page, isMob
   test.skip(isMobile, 'keyboard test');
   await started(page);
   await pauseWithEscape(page);
-  await chooseQuit(page);
-  await page.keyboard.press('Escape'); // resumes with Quit to title chosen
+  await chooseMap(page);
+  await page.keyboard.press('Escape'); // resumes with Map chosen
   await resumed(page);
   await pauseWithEscape(page);
   expect((await menuOf(page)).chosen).toBe('resume');
@@ -411,7 +411,7 @@ test('GDD-UI-02 Enter, Space and Z pick Resume', async ({ page, isMobile }) => {
   await resumed(page);
 });
 
-test('GDD-UI-02 Down then Enter quits to the title screen over a fresh run', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 Down then Enter opens the map, and Back is the title screen over a fresh run', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page); // the real game, not paused through the debug hook (L-021)
   const spawn = await api(page, () => window.__PONCHO__!.checkpoint());
@@ -431,12 +431,12 @@ test('GDD-UI-02 Down then Enter quits to the title screen over a fresh run', asy
   await page.waitForFunction(() => window.__PONCHO__!.ofrendas()[0]!.used);
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
   expect(await api(page, () => window.__PONCHO__!.checkpoint())).toMatchObject({ x: 120 });
-  const sfxBefore = (await api(page, () => window.__PONCHO__!.sfx())).length;
 
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, prompt: '', menu: { chosen: 'start' } });
   expect(await api(page, () => window.__PONCHO__!.playerPause())).toEqual({ paused: false, portrait: false, choice: 'resume', settings: null });
   expect((await api(page, () => window.__PONCHO__!.pauseDrawn())).shown).toBe(false);
@@ -452,41 +452,42 @@ test('GDD-UI-02 Down then Enter quits to the title screen over a fresh run', asy
   expect(await api(page, () => window.__PONCHO__!.invulnerable())).toBe(0);
   expect(await api(page, () => window.__PONCHO__!.bodyPose())).toEqual(spawnPose);
   expect(await api(page, () => window.__PONCHO__!.bodyPose().rotation)).toBe(0);
-  // The Enter that picked does not also start the level: the title stands, and the level with it.
+  // The title stands, and the level with it.
   await standsStill(page);
   expect(await titleShown(page)).toBe(true);
-  expect(await api(page, () => window.__PONCHO__!.sfx())).toHaveLength(sfxBefore); // no sound for the quit
+  expect(await api(page, () => window.__PONCHO__!.sfx())).toEqual([]);
   await startAgain(page);
   const t = await ticks(page);
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() > t0 + 10, t);
 });
 
-test('GDD-UI-02 the Space that quits counts as held on the title screen, and a new Space press starts it', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 the Space that picks Map counts as held on the map, and a new Space press plays the stop', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await page.keyboard.down('Space');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await page.keyboard.down('Space'); // an auto-repeat
   await page.waitForTimeout(250);
-  expect(await titleShown(page)).toBe(true);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('0-1');
   await page.keyboard.up('Space');
   await frames(page);
   await page.keyboard.press('Space');
-  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
 });
 
 test('GDD-UI-02 each menu key counts once per press, and auto-repeat is no press', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   await pauseWithEscape(page);
-  await chooseQuit(page, true);
-  // A held key's auto-repeat is no new press: five repeats of Up leave Quit to title chosen.
+  await chooseMap(page, true);
+  // A held key's auto-repeat is no new press: five repeats of Up leave Map chosen.
   await page.evaluate(() => {
     for (let n = 0; n < 5; n++) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', keyCode: 38, repeat: true, bubbles: true }));
   });
   await frames(page);
-  expect((await menuOf(page)).chosen).toBe('quit');
+  expect((await menuOf(page)).chosen).toBe('map');
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', keyCode: 38, bubbles: true })));
   await chosenIs(page, 'settings'); // one press, one step up
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', keyCode: 38, bubbles: true })));
@@ -500,27 +501,28 @@ test('GDD-UI-02 each menu key counts once per press, and auto-repeat is no press
   await chosenIs(page, 'settings');
 });
 
-test('GDD-UI-02 a click on the Quit row quits, a click on the Resume row resumes, with either item chosen', async ({ page, isMobile }) => {
+test('GDD-UI-02 a click on the Map row opens the map, a click on the Resume row resumes, with either item chosen', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse test');
   await started(page);
   await pauseWithEscape(page);
-  await clickRow(page, 'quit');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await clickRow(page, 'map');
+  await onMap(page);
+  await mapToTitle(page);
   expect(await api(page, () => window.__PONCHO__!.playerPause())).toEqual({ paused: false, portrait: false, choice: 'resume', settings: null });
   await startAgain(page);
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await clickRow(page, 'resume');
   await resumed(page);
   expect(await titleShown(page)).toBe(false);
-  // With Quit to title chosen, a click on the Quit row quits too.
+  // With Map chosen, a click on the Map row opens the map too.
   await pauseWithEscape(page);
-  await chooseQuit(page);
-  await clickRow(page, 'quit');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await chooseMap(page);
+  await clickRow(page, 'map');
+  await onMap(page);
 });
 
-test('GDD-UI-02 a tap on the Quit row quits, a tap on the Resume row resumes', async ({ page, isMobile }) => {
+test('GDD-UI-02 a tap on the Map row opens the map, a tap on the Resume row resumes', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await started(page);
   await tapButton(page, 'pause');
@@ -531,13 +533,14 @@ test('GDD-UI-02 a tap on the Quit row quits, a tap on the Resume row resumes', a
   expect(await titleShown(page)).toBe(false);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
-  const quit = await rowCentre(page, 'quit');
-  await page.touchscreen.tap(quit.x, quit.y);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  const map = await rowCentre(page, 'map');
+  await page.touchscreen.tap(map.x, map.y);
+  await onMap(page);
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('0-1'); // the tap that opened it chose and played nothing there
+  await mapToTitle(page);
   expect((await api(page, () => window.__PONCHO__!.pauseDrawn())).shown).toBe(false);
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  await standsStill(page); // the tap that quit did not start the level
-  expect(await titleShown(page)).toBe(true);
 });
 
 test('GDD-UI-02 upright, the menu is hidden and a tap on its rows does nothing', async ({ page, isMobile }) => {
@@ -549,29 +552,30 @@ test('GDD-UI-02 upright, the menu is hidden and a tap on its rows does nothing',
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().prompt === 'Turn your device sideways');
   await frames(page);
   expect(await menuOf(page)).toMatchObject({ shown: false, chosen: null, markerY: null });
-  const quit = await rowCentre(page, 'quit');
-  await page.touchscreen.tap(quit.x, quit.y);
+  const map = await rowCentre(page, 'map');
+  await page.touchscreen.tap(map.x, map.y);
   await standsStill(page);
   expect(await api(page, () => window.__PONCHO__!.playerPause())).toEqual({ paused: true, portrait: true, choice: 'resume', settings: null });
   expect(await titleShown(page)).toBe(false);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown && document.querySelector('canvas')!.getBoundingClientRect().width > 600);
   await frames(page);
-  const again = await rowCentre(page, 'quit');
+  const again = await rowCentre(page, 'map');
   await page.touchscreen.tap(again.x, again.y);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
 });
 
-test('GDD-UI-02 quitting from the Siete vidas gastadas screen gives a fresh run', async ({ page, isMobile }) => {
+test('GDD-UI-02 the map from the Siete vidas gastadas screen, and back to the title over a fresh run', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   for (let i = 0; i < 6; i++) await page.evaluate(() => window.__PONCHO__!.loseLife());
   await page.evaluate(() => window.__PONCHO__!.teleport(248, 150));
   await page.waitForFunction(() => window.__PONCHO__!.gameOverDrawn().prompt);
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
   expect((await api(page, () => window.__PONCHO__!.gameOverDrawn())).shown).toBe(false);
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
@@ -581,7 +585,7 @@ test('GDD-UI-02 quitting from the Siete vidas gastadas screen gives a fresh run'
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
 });
 
-test('GDD-UI-02 quitting starts the hilo notes over from the first', async ({ page, isMobile }) => {
+test('GDD-UI-02 leaving by the map starts the hilo notes over from the first', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   const hiloNotes = () => api(page, () => window.__PONCHO__!.sfx().filter((s) => s.startsWith('hilo')));
@@ -595,18 +599,17 @@ test('GDD-UI-02 quitting starts the hilo notes over from the first', async ({ pa
   await toFirstHilo();
   expect(await hiloNotes()).toEqual(['hilo:0']);
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   await startAgain(page);
-  // Fresh run: the same walk, a few steps after the last hilo. Without a fresh combo this note would climb to hilo:2.
-  await page.evaluate(() => {
-    for (let i = 0; i < 80 && window.__PONCHO__!.hilos().taken < 1; i++) window.__PONCHO__!.step(1, { move: 1, jumpHeld: false });
-  });
-  expect(await hiloNotes()).toEqual(['hilo:0', 'hilo:0']);
+  // Fresh run: the same walk, few steps after the last hilo. Without a fresh combo this note would climb.
+  await toFirstHilo();
+  expect(await hiloNotes()).toEqual(['hilo:0']);
 });
 
-test('GDD-UI-02 quitting in mid-air starts a run with no jump behind it', async ({ page, isMobile }) => {
+test('GDD-UI-02 leaving in mid-air starts a run with no jump behind it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   // Paused through the debug hook so the steps are counted out: Poncho rises, off the floor, with no jump finished.
@@ -616,44 +619,41 @@ test('GDD-UI-02 quitting in mid-air starts a run with no jump behind it', async 
   });
   expect((await api(page, () => window.__PONCHO__!.state())).grounded).toBe(false);
   await pauseWithEscape(page);
-  await chooseQuit(page);
+  await chooseMap(page);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
+  await page.evaluate(() => window.__PONCHO__!.pause(true));
   await startAgain(page);
   await page.evaluate(() => window.__PONCHO__!.step(3));
   expect(await api(page, () => window.__PONCHO__!.state().grounded)).toBe(true);
   expect(await api(page, () => window.__PONCHO__!.peakRise())).toBe(0); // the jump quit in mid-air is not counted as a completed one
 });
 
-test('GDD-UI-02 a pick and a turn upright in one frame quit to a title that asks to turn sideways', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 a pick and a turn upright in one frame open a map that asks to turn sideways', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await started(page);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
-  await chooseQuit(page, true);
+  await chooseMap(page, true);
   // Enter and the turn upright land in one task, so in one frame; the pick came first.
   await page.evaluate(() => {
     Object.defineProperty(window.screen.orientation, 'type', { value: 'portrait-primary', configurable: true });
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', keyCode: 13, bubbles: true }));
     window.dispatchEvent(new Event('resize'));
   });
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().prompt === 'Turn your device sideways');
-  expect(await titleShown(page)).toBe(true);
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  await page.touchscreen.tap(195, 420);
-  await page.waitForTimeout(250);
-  expect(await titleShown(page)).toBe(true); // upright, nothing starts
+  await page.waitForFunction(() => window.__PONCHO_MAP__?.panel().prompt === 'Turn your device sideways');
   await page.evaluate(() => {
     Object.defineProperty(window.screen.orientation, 'type', { value: 'landscape-primary', configurable: true });
     window.dispatchEvent(new Event('resize'));
   });
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().prompt === '');
-  await page.touchscreen.tap(420, 100);
-  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.panel().prompt === null);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
 });
 
 for (const [code, keyCode] of [['KeyX', 88], ['ArrowLeft', 37], ['ArrowRight', 39], ['KeyC', 67]] as const) {
-  test(`GDD-UI-02 a ${code} tapped while paused is spent by the quit, so the next ${code} tap starts the level`, async ({ page, isMobile }) => {
+  test(`GDD-UI-02 a ${code} tapped while paused does nothing on the map or the title after it, and the next ${code} tap there starts the level`, async ({ page, isMobile }) => {
     test.skip(isMobile, 'keyboard test');
     await started(page);
     await pauseWithEscape(page);
@@ -664,9 +664,10 @@ for (const [code, keyCode] of [['KeyX', 88], ['ArrowLeft', 37], ['ArrowRight', 3
         window.dispatchEvent(new KeyboardEvent('keyup', { code: c, keyCode: k, bubbles: true }));
       }, [code, keyCode] as const);
     await tap();
-    await chooseQuit(page);
+    await chooseMap(page);
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+    await onMap(page);
+    await mapToTitle(page);
     await standsStill(page);
     expect(await titleShown(page)).toBe(true);
     await tap(); // a new press
@@ -735,7 +736,7 @@ test('GDD-UI-02 in slide-stick mode, a finger steering since before the pause st
   await touchAt(page, cdp, 'touchEnd', []);
 });
 
-test('GDD-UI-02 in slide-stick mode, a finger held through quitting and the start of the level does not steer', async ({ page, isMobile }) => {
+test('GDD-UI-02 in slide-stick mode, a finger held through the map and the start of the level does not steer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await startedWithStick(page);
   const cdp = await page.context().newCDPSession(page);
@@ -746,7 +747,8 @@ test('GDD-UI-02 in slide-stick mode, a finger held through quitting and the star
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   const x = await ponchoX(page);
   await page.keyboard.press('Enter'); // starts the level with the finger still down
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
@@ -868,7 +870,7 @@ test('GDD-UI-02 the touch Right button held as the tap that resumes does not run
   await touchAt(page, cdp, 'touchEnd', []);
 });
 
-test('GDD-UI-02 a Right key held through quitting and the start of the level does not run', async ({ page, isMobile }) => {
+test('GDD-UI-02 a Right key held through the map and the start of the level does not run', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await started(page);
   await page.keyboard.down('ArrowRight'); // running before the pause
@@ -877,7 +879,8 @@ test('GDD-UI-02 a Right key held through quitting and the start of the level doe
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   const x = await ponchoX(page);
   await page.keyboard.press('Enter'); // starts the level with Right still down
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
@@ -956,7 +959,7 @@ test('GDD-ART-07 on a low phone screen the pause panel rises with its rows, and 
   expect(drawn.panel).toEqual({ top: 78, bottom: 270, titleTop: 104 }); // 7 px up
   expect(drawn.menu).toMatchObject({ chosen: 'resume', markerY: 149 });
   await tapAt(page, 240, drawn.menu.markerY! + 80, true); // two rows under the one drawn red
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
 });
 
 test('GDD-ART-07 on a low phone screen the level clear panel rises with its rows, and a tap picks the row drawn', async ({ page, isMobile }) => {
@@ -970,5 +973,5 @@ test('GDD-ART-07 on a low phone screen the level clear panel rises with its rows
   expect(drawn.panel).toEqual({ top: 24, bottom: 270, titleTop: 50 }); // 12 px up
   expect(drawn.menu).toMatchObject({ chosen: 'next', markerY: 149 });
   await tapAt(page, 240, drawn.menu.markerY! + 80, true);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
 });

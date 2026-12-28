@@ -133,7 +133,7 @@ describe('GDD-ART-07 pixel font', () => {
   it('GDD-ART-07 every menu row and Back text fits inside its plate', () => {
     for (const lang of LANGUAGES) {
       const t = TEXT[lang];
-      for (const text of [t.resume, t.settings, t.quit, t.continue, t.start, t.tutorial, t.next, t.retryLevel, t.back]) {
+      for (const text of [t.resume, t.settings, t.map, t.play, t.replay, t.continue, t.start, t.tutorial, t.next, t.retryLevel, t.back]) {
         // A row plate is 160 px wide, less 8 at each end.
         expect(textWidth(text), text).toBeLessThanOrEqual(144);
       }

@@ -31,16 +31,16 @@ function raised<Item extends string>(rows: MenuRow<Item>[]): MenuRow<Item>[] {
   return rows.map((r) => ({ ...r, y: r.y - over }));
 }
 
-/** Three rows, "Resume", "Settings" and "Quit to title", the first's top at PAUSE_MENU.top, or higher on a low screen (`raised`). */
-export const layoutPauseMenu = (cssPerVirtualPx: number): MenuRow[] => raised(stackRows(['resume', 'settings', 'quit'] as const, PAUSE_MENU, cssPerVirtualPx));
+/** Three rows, "Resume", "Settings" and "Map", the first's top at PAUSE_MENU.top, or higher on a low screen (`raised`). */
+export const layoutPauseMenu = (cssPerVirtualPx: number): MenuRow[] => raised(stackRows(['resume', 'settings', 'map'] as const, PAUSE_MENU, cssPerVirtualPx));
 
-/** "Start", "Tutorial" and "Settings", with "Continue" on top while a run is saved (GDD-PRG-02), the first's top at TITLE_MENU.top. */
+/** "Start", "Map" and "Settings", with "Continue" on top while a run is saved (GDD-PRG-02), the first's top at TITLE_MENU.top. */
 export const layoutTitleMenu = (cssPerVirtualPx: number, hasContinue: boolean): MenuRow<TitleRowItem>[] =>
   stackRows(titleItems(hasContinue), TITLE_MENU, cssPerVirtualPx);
 
-/** Three rows, "Next level", "Retry" and "Quit to title", the first's top at RESULTS_MENU.top, or higher on a low screen (`raised`), `shift` px right of the middle with their panel (GDD-ART-07). */
+/** Three rows, "Next level", "Retry" and "Map", the first's top at RESULTS_MENU.top, or higher on a low screen (`raised`), `shift` px right of the middle with their panel (GDD-ART-07). */
 export const layoutResultsMenu = (cssPerVirtualPx: number, shift = 0): MenuRow<ResultsItem>[] =>
-  raised(stackRows(['next', 'retry', 'quit'] as const, RESULTS_MENU, cssPerVirtualPx)).map((r) => ({ ...r, x: r.x + shift }));
+  raised(stackRows(['next', 'retry', 'map'] as const, RESULTS_MENU, cssPerVirtualPx)).map((r) => ({ ...r, x: r.x + shift }));
 
 /** The item whose row holds the point, or null. A row covers its left and top edge but not its right and bottom edge, like a touch button. */
 function itemAt<Item extends string>(rows: readonly MenuRow<Item>[], x: number, y: number): Item | null {

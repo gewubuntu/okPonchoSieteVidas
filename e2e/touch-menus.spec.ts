@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { SETTINGS_ROWS, type SettingsRow } from '../src/sim/settings';
-import { boot, BUTTONS, buttonCss, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
+import { boot, buttonCss, BUTTONS, mapToTitle, onMap, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
 
 // GDD-CTL-03 "In the menus": while a menu is open the move and action touch buttons are not drawn and the pause button stays; the settings
 // screen draws them as an idle preview while a row that changes them is chosen. Only the phone draws touch buttons. Fingers are held with
@@ -623,16 +623,18 @@ declare global {
   }
 }
 
-test('GDD-CTL-03 in the menus: quitting to the title from the results menu hides the pause button too', async ({ page, isMobile }) => {
+test('GDD-CTL-03 in the menus: Map on the results menu takes the pause button away, and the title has none', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  // 0-1 by its address, so Quit to title keeps this scene (the title plays 0-1 again) and its touch controls.
   await boot(page, '/?level=0-1');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
   await page.evaluate(() => window.__PONCHO__!.teleport(1400, 224));
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'clear');
   await waitForResults(page);
   await page.waitForFunction(() => window.__PONCHO__!.touch().drawn.join() === 'pause');
-  await tapAtCss(page, await resultsRowCentre(page, 'quit'));
+  await tapAtCss(page, await resultsRowCentre(page, 'map'));
+  await onMap(page);
+  expect(await page.locator('svg.touch-buttons').count()).toBe(0);
+  await mapToTitle(page);
   const title = await (
     await page.waitForFunction(() => {
       const d = window.__PONCHO__!;

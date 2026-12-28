@@ -62,7 +62,7 @@ test('GDD-WLD-06 0-1: start, the alacran pen, the pinata and spikes, the platfor
   await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().shown && window.__PONCHO__!.clearDrawn().menu.shown);
   expect(await page.evaluate(() => window.__PONCHO__!.phase())).toBe('clear');
   expect(await page.evaluate(() => window.__PONCHO__!.clearDrawn())).toMatchObject({ hilos: '3/50', lines: 3 });
-  expect((await page.evaluate(() => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
+  expect((await page.evaluate(() => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ items: ['Next level', 'Retry', 'Map'], chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   await shot(page, info, 'level0-1-clear');
   // GDD-UI-02: Down chooses Retry.
   await page.keyboard.press('ArrowDown');

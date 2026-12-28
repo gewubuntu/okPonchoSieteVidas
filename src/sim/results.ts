@@ -90,14 +90,14 @@ export function resultsShift(ponchoX: number): number {
   return Math.min(most, Math.ceil(ponchoX + half - left));
 }
 
-export type ResultsItem = 'next' | 'retry' | 'quit';
-const ITEMS: readonly ResultsItem[] = ['next', 'retry', 'quit'];
+export type ResultsItem = 'next' | 'retry' | 'map';
+const ITEMS: readonly ResultsItem[] = ['next', 'retry', 'map'];
 
 export interface ResultsMenu {
   readonly choice: ResultsItem;
 }
 
-/** GDD-UI-02: the menu opens on "Next level", or on "Retry" where the level names no next level (that row is greyed out). */
+/** GDD-UI-02: the menu opens on "Next level", or on "Retry" where no next level can be played (that row is greyed out). */
 export const openResults = (hasNext: boolean): ResultsMenu => ({ choice: hasNext ? 'next' : 'retry' });
 
 /** GDD-UI-02: whether the results menu is up: on the level clear screen from its first 1.0 s on. */
@@ -108,7 +108,7 @@ export const resultsShown = (run: RunState): boolean => run.phase === 'clear' &&
  * (`pauseEvent`). While not paused: menuUp and menuDown choose (no wrap-around; "Next level" cannot be chosen when `hasNext` is
  * false), `pick` picks the chosen row, a Tap on a row picks it at once (a tap on a greyed "Next level" does nothing); Escape, P, the
  * pause button, the gamepad's start, blur and a phone turned upright pause. While paused every event goes to the pause (resume, its
- * menu, its settings screen, Quit to title). After a pick or a quit the rest of the frame only tracks the orientation, like `pauseFrame`.
+ * menu, its settings screen, Map, which is a pick here too). After a pick the rest of the frame is dropped, like `pauseFrame`'s.
  */
 export function resultsFrame(
   pause: PauseState,
@@ -116,13 +116,12 @@ export function resultsFrame(
   events: readonly PauseEvent[],
   hasNext: boolean,
   settings: Settings,
-): { pause: PauseState; menu: ResultsMenu; settings: Settings; pick: ResultsItem | null; quit: boolean; portrait: boolean } {
+): { pause: PauseState; menu: ResultsMenu; settings: Settings; pick: ResultsItem | null } {
   const first = hasNext ? 0 : 1;
   let state = pause;
   let current = menu;
   let values = settings;
-  for (let i = 0; i < events.length; i++) {
-    const event = events[i]!;
+  for (const event of events) {
     if (!state.paused) {
       const at = ITEMS.indexOf(current.choice);
       if (event === 'menuUp' || event === 'menuDown') {
@@ -130,22 +129,12 @@ export function resultsFrame(
         continue;
       }
       const row = event === 'pick' ? current.choice : typeof event === 'object' ? event.results : null;
-      if (row !== null && (hasNext || row !== 'next')) return { pause: state, menu: current, settings: values, pick: row, quit: false, portrait: orientationAfter(events, i) };
+      if (row !== null && (hasNext || row !== 'next')) return { pause: state, menu: current, settings: values, pick: row };
     }
     const result = pauseEvent(state, event, values);
-    if (result === 'quit') return { pause: PLAYING, menu: current, settings: values, pick: null, quit: true, portrait: orientationAfter(events, i) };
+    if (result === 'map') return { pause: PLAYING, menu: current, settings: values, pick: 'map' };
     state = result.state;
     values = result.settings;
   }
-  return { pause: state, menu: current, settings: values, pick: null, quit: false, portrait: state.portrait };
-}
-
-/** Whether the phone is upright at the end of the frame, from the events after `i`: a pick needs the menu shown, so it was sideways when it came. */
-function orientationAfter(events: readonly PauseEvent[], i: number): boolean {
-  let portrait = false;
-  for (const e of events.slice(i + 1)) {
-    if (e === 'portrait') portrait = true;
-    else if (e === 'landscape') portrait = false;
-  }
-  return portrait;
+  return { pause: state, menu: current, settings: values, pick: null };
 }

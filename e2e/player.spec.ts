@@ -2,7 +2,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { privateKeyToAccount } from 'viem/accounts';
 import { layoutPlayerMenu } from '../src/chain/playerLayout';
 import { DEV_WALLET_KEY } from '../src/chain/wallet';
-import { boot, openGame, tapAt } from './helpers';
+import { boot, openGame, quitToTitle, tapAt } from './helpers';
 
 // GDD-UI-06, GDD-CHAIN-02: the player chip on the title and the player screen it opens, across guest, signingIn, wallet and noServer
 // states (the switch is on in the playtests, GDD-CHAIN-01). Nothing runs on the title, so things wait on the drawn state and on frames,
@@ -476,20 +476,9 @@ test('GDD-UI-06 On a phone with a notch the chip keeps clear of it', async ({ pa
   expect(errors).toEqual([]);
 });
 
-/** Pauses the level with Escape and quits to the title: Down, Down, Enter on "Quit to title". */
-async function quitToTitle(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-}
-
-test('GDD-UI-06 After Quit to title in the same scene the chip is still chosen by Up', async ({ page, isMobile }) => {
+test('GDD-UI-06 After the map and Back to the title over the same level the chip is still chosen by Up', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  // /?level=0-1 keeps the scene: "Start" still plays 0-1 (`backToTitle` finds the same entry).
+  // By /?level=0-1 "Start" still plays 0-1.
   await boot(page, '/?level=0-1');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
   await quitToTitle(page);
@@ -499,9 +488,9 @@ test('GDD-UI-06 After Quit to title in the same scene the chip is still chosen b
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.shown);
 });
 
-test('GDD-UI-06 After Quit to title into a new scene the chip is still chosen by Up', async ({ page, isMobile }) => {
+test('GDD-UI-06 After the map and Back to the title over another level the chip is still chosen by Up', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  // From `/` the tutorial 0-1 has started, so "Start" now plays 1-1: `backToTitle` replaces the scene with a fresh one (L-109).
+  // From `/` the tutorial 0-1 has started, so "Start" now plays 1-1.
   await boot(page, '/');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
   await quitToTitle(page);
@@ -800,9 +789,8 @@ test('GDD-UI-06 Signing-in labels follow the Language row', async ({ page, isMob
   expect(errors).toEqual([]);
 });
 
-test('GDD-UI-06 After Quit to title in the same scene the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
+test('GDD-UI-06 After the map and Back to the title over the same level the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  // Same-scene path: `/?level=0-1` keeps the scene in `backToTitle` (L-109).
   await openGame(page, '/?level=0-1');
   await openScreen(page);
   await page.keyboard.press('Enter');
@@ -819,9 +807,8 @@ test('GDD-UI-06 After Quit to title in the same scene the signed-in wallet stays
   expect(await drawn(page)).toMatchObject({ state: 'wallet', chip: { shown: true, text: DEV_SHORT } });
 });
 
-test('GDD-UI-06 After Quit to title into a new scene the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
+test('GDD-UI-06 After the map and Back to the title over another level the signed-in wallet stays on the chip', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  // New-scene path: `/` starts 0-1 and `backToTitle` replaces the scene with 1-1 (L-109).
   await openGame(page, '/');
   await openScreen(page);
   await page.keyboard.press('Enter');

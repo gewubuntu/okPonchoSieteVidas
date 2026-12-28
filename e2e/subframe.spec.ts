@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, BUTTONS, openGame, resultsRowCentre, seedSettings, waitForResults } from './helpers';
+import { layoutStops } from '../src/ui/mapLayout';
+import { boot, BUTTONS, onMap, openGame, openMap, resultsRowCentre, seedMapSave, seedSettings, waitForResults } from './helpers';
 
 // L-006: a tap whose press and release land in one frame must still reach a simulation step. The events are dispatched in
 // one task, so the browser cannot show a frame in between.
@@ -319,7 +320,7 @@ test('GDD-WLD-19 a touch tap on the Jump button shorter than one frame lets go o
   await left;
 });
 
-test('GDD-UI-02 a Space tapped inside one task picks Quit to title and does not block the next Space on the title', async ({ page, isMobile }) => {
+test('GDD-UI-02, GDD-UI-07 a Space tapped inside one task picks Map and does not play from it, and a second one plays the stop (L-006)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
@@ -327,14 +328,11 @@ test('GDD-UI-02 a Space tapped inside one task picks Quit to title and does not 
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
+  await tapKey(page, 'Space', 32, 1); // and 400 ms
+  expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('0-1'); // the tap that picked did not play the stop
   await tapKey(page, 'Space', 32, 1);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  await page.waitForTimeout(250);
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn().shown)).toBe(true); // the tap that picked did not start the level
-  // The latch the tap left is spent: a second tap is a new press and starts the level.
-  await tapKey(page, 'Space', 32, 1);
-  await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
 });
 
 test('GDD-UI-02 an Enter tap inside one task picks Continue (L-006)', async ({ page, isMobile }) => {
@@ -351,7 +349,7 @@ test('GDD-UI-02 an Enter tap inside one task picks Continue (L-006)', async ({ p
   expect(await api(page, () => window.__PONCHO__!.state())).toMatchObject({ x: 792, y: 224 });
 });
 
-test('GDD-UI-02 Down, Down then Enter, each tapped inside one task, quit to the title screen', async ({ page, isMobile }) => {
+test('GDD-UI-02 Down, Down then Enter, each tapped inside one task, open the map', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await boot(page);
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
@@ -363,9 +361,35 @@ test('GDD-UI-02 Down, Down then Enter, each tapped inside one task, quit to the 
       window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
     }
   });
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
   await page.waitForTimeout(250);
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn().shown)).toBe(true);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__ !== undefined)).toBe(true); // it stays: no key of the three did a second thing there
+});
+
+test('GDD-UI-07 on the map keys tapped inside one task, and a tap on a stop, each count (L-006)', async ({ page, isMobile }) => {
+  await seedMapSave(page, 'middle');
+  await openGame(page, '/');
+  await openMap(page, isMobile);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__!.state().at)).toBe('2-2');
+  if (isMobile) {
+    // A tap on 2-1's stop chooses it, a second one plays it, each down and up in one task.
+    const box = (await page.locator('canvas').boundingBox())!;
+    const { stand, top } = layoutStops(2)[0]!;
+    const at = { x: box.x + (stand * box.width) / 480, y: box.y + (top * box.height) / 270 };
+    await tapTouch(page, at);
+    await page.waitForFunction(() => window.__PONCHO_MAP__!.state().at === '2-1');
+    await tapTouch(page, at);
+    await page.waitForFunction(() => window.__PONCHO__?.level() === '2-1' && !window.__PONCHO__.titleDrawn().shown);
+    return;
+  }
+  // Left twice, past 2-1 to the world before, and Enter, down and up of each in one task together: no frame between them.
+  await page.evaluate(() => {
+    for (const [code, keyCode] of [['ArrowLeft', 37], ['ArrowLeft', 37], ['Enter', 13]] as const) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, keyCode, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
+    }
+  });
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '1-4' && !window.__PONCHO__.titleDrawn().shown);
 });
 
 test('GDD-UI-02 Down then Enter, each tapped inside one task, pick Retry on the results menu (L-006)', async ({ page, isMobile }) => {
@@ -381,7 +405,7 @@ test('GDD-UI-02 Down then Enter, each tapped inside one task, pick Retry on the 
       window.dispatchEvent(new KeyboardEvent('keyup', { code, keyCode, bubbles: true }));
     }
   });
-  // Retry: a fresh 0-1, playing at once (Next level would be 1-1, Quit to title the title screen).
+  // Retry: a fresh 0-1, playing at once (Next level would be 1-1, Map the world map).
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.ticks() > 2);
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('0-1');
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(false);

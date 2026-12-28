@@ -10,7 +10,8 @@ export interface UiText {
   readonly settings: string;
   readonly paused: string;
   readonly resume: string;
-  readonly quit: string;
+  /** GDD-UI-07: the menus' row that opens the world map. */
+  readonly map: string;
   readonly sideways: string;
   readonly master: string;
   readonly effects: string;
@@ -36,7 +37,7 @@ export interface UiText {
   readonly gameOver: string;
   readonly retry: string;
   readonly levelClear: string;
-  /** The results menu's rows besides `quit` (GDD-UI-02): "Next level" and "Retry" (`retry` is the game-over prompt). */
+  /** The results menu's rows besides `map` (GDD-UI-02): "Next level" and "Retry" (`retry` is the game-over prompt). */
   readonly next: string;
   readonly retryLevel: string;
   /** GDD-UI-02: the best time's word, as in "Best 1:58", and the mark of a new best. */
@@ -52,6 +53,10 @@ export interface UiText {
   readonly estrella: string;
   /** GDD-BOS-04, GDD-UI-01: La Catorce's name on the boss bar, the same in every language. */
   readonly catorce: string;
+  /** GDD-UI-07: the world map's pick, for the current game and for a level cleared before, and the word before the number of a level without a name. */
+  readonly play: string;
+  readonly replay: string;
+  readonly level: string;
 }
 
 /** GDD-UI-02: the table of texts. The Spanish and German are Proposed. */
@@ -63,7 +68,7 @@ export const TEXT: Record<Language, UiText> = {
     settings: 'Settings',
     paused: 'Paused',
     resume: 'Resume',
-    quit: 'Quit to title',
+    map: 'Map',
     sideways: 'Turn your device sideways',
     master: 'Master volume',
     effects: 'Effects volume',
@@ -95,6 +100,9 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    play: 'Play',
+    replay: 'Replay',
+    level: 'Level',
   },
   es: {
     continue: 'Continuar',
@@ -103,7 +111,7 @@ export const TEXT: Record<Language, UiText> = {
     settings: 'Configuración',
     paused: 'Pausa',
     resume: 'Continuar',
-    quit: 'Salir al título',
+    map: 'Mapa',
     sideways: 'Gira tu dispositivo de lado',
     master: 'Volumen general',
     effects: 'Volumen de efectos',
@@ -135,6 +143,9 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    play: 'Jugar',
+    replay: 'Repetir',
+    level: 'Nivel',
   },
   de: {
     continue: 'Weiter',
@@ -143,7 +154,7 @@ export const TEXT: Record<Language, UiText> = {
     settings: 'Einstellungen',
     paused: 'Pause',
     resume: 'Weiter',
-    quit: 'Zurück zum Titel',
+    map: 'Karte',
     sideways: 'Dreh dein Gerät quer',
     master: 'Gesamtlautstärke',
     effects: 'Effektlautstärke',
@@ -175,6 +186,9 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    play: 'Spielen',
+    replay: 'Nochmal',
+    level: 'Level',
   },
 };
 

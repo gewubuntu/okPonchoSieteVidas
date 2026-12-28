@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_1_2 } from '../src/levels/level1-2';
 import { LEVEL_2_1 } from '../src/levels/level2-1';
-import { boot, openGame, stepToBossMode, stepUntil, tapAt, waitForResults } from './helpers';
+import { boot, clearToTitle, openGame, quitToTitle, stepToBossMode, stepUntil, tapAt, waitForResults } from './helpers';
 
 // GDD-LIFE-05: the lives carried through World 1 (Next level, Retry), kept in the save, and the restart at 1-1 after the last life;
 // GDD-UI-02: what "Start" plays, and with how many lives, once World 1 has levels cleared; GDD-PRG-02: the hilos kept when the last life
@@ -83,26 +83,6 @@ async function pressThrough(page: Page): Promise<{ phase: string; level: string 
     return { phase: window.__PONCHO__!.phase(), level: window.__PONCHO__!.level() };
   });
 }
-/** The pause menu's keys to Quit to title, as in `e2e/saved-run.spec.ts`: Escape, Down twice, Enter. Pauses nothing and resumes nothing itself. */
-async function chooseQuit(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-}
-/** Takes the paused game back to the title with the pause menu, the debug pause turned off first. */
-async function quitToTitle(page: Page): Promise<void> {
-  await api(page, () => window.__PONCHO__!.pause(false));
-  await chooseQuit(page);
-}
-/**
- * The same, but with the debug pause still on: no step runs between the last check and the quit, so a crack or a pulse stands still
- * (L-042). The pause menu opens and takes keys under the debug pause, as the results menu does in `toExit`.
- */
-const quitPaused = chooseQuit;
 /** 0-1's exit and its clear screen with the results menu up, from a paused 0-1. */
 async function toExit01(page: Page): Promise<void> {
   await api(page, () => window.__PONCHO__!.pause(true));
@@ -202,7 +182,7 @@ test('GDD-PRG-02 a run of 1-2 begun with lives carried from 1-1 is saved and con
   expect((await stored(page))!.run).toMatchObject({ level: '1-2', checkpoint: 0, lives: 5, livesIn: 4 });
   // The title over 1-1, the address.
   await quitToTitle(page);
-  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ items: ['Continue', 'Start', 'Tutorial', 'Settings'], chosen: 'continue' });
+  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ items: ['Continue', 'Start', 'Map', 'Settings'], chosen: 'continue' });
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-2' && window.__PONCHO__!.phase() === 'playing');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
@@ -293,7 +273,7 @@ test('GDD-UI-02 with 1-1 cleared and World 1 keeping 5 lives, the game opens on 
   await openGame(page, '/');
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-2');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' } });
+  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { items: ['Start', 'Map', 'Settings'], chosen: 'start' } });
   // The device's way: Enter on a desktop, a tap off the rows on a phone (which starts the level as "Start" does).
   if (isMobile) await tapAt(page, 240, 60, true);
   else await page.keyboard.press('Enter');
@@ -321,10 +301,7 @@ test('GDD-UI-02 clearing 1-1 then quitting brings the title back over 1-2 with t
   for (let i = 0; i < 2; i++) await api(page, () => window.__PONCHO__!.loseLife());
   await toExit(page);
   expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu.chosen).toBe('next');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter', { delay: 30 });
+  await clearToTitle(page);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-2');
   expect((await api(page, () => window.__PONCHO__!.progress()))['1-1']!.cleared).toBe(true);
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
@@ -347,10 +324,7 @@ test('GDD-UI-02 where storage is refused, clearing 1-1 then quitting brings the 
   await api(page, () => window.__PONCHO__!.pause(true));
   for (let i = 0; i < 2; i++) await api(page, () => window.__PONCHO__!.loseLife());
   await toExit(page);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter', { delay: 30 });
+  await clearToTitle(page);
   // 1-1 cleared in this visit counts, and so do the lives kept in it.
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-2');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
@@ -431,7 +405,7 @@ test('GDD-LIFE-05 quitting from 1-2 with more lives than World 1 keeps brings ba
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(6);
   // The seventh triangle cracks, standing still while paused.
   await page.waitForFunction(() => window.__PONCHO__!.hudCracking().length === 1);
-  await quitPaused(page); // the same scene: "Start" plays 1-2
+  await quitToTitle(page); // under the debug pause: no step runs between the last check and the quit, so the crack stands still
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-2');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(5);
   expect(await api(page, () => window.__PONCHO__!.hudFilled())).toBe(5);
@@ -439,7 +413,7 @@ test('GDD-LIFE-05 quitting from 1-2 with more lives than World 1 keeps brings ba
   expect(await api(page, () => window.__PONCHO__!.hudCracking())).toEqual([]);
 });
 
-test('GDD-LIFE-04 a last life kept in the save pulses from the level start, also after quitting to the title', async ({ page, isMobile }) => {
+test('GDD-LIFE-04 a last life kept in the save pulses from the level start, also after the map and back to the title', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await seed(page, { '1-1': CLEARED_1_1 }, { '1': 1 });
   await openGame(page, '/');
@@ -454,7 +428,7 @@ test('GDD-LIFE-04 a last life kept in the save pulses from the level start, also
     return window.__PONCHO__!.hudPulse() ?? 1;
   });
   expect(grown).toBeGreaterThan(1.05);
-  await quitPaused(page);
+  await quitToTitle(page);
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-2');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(1);
   // The fresh run's pulse starts at its normal size (GDD-LIFE-04).
@@ -528,12 +502,9 @@ test('GDD-UI-02 where storage is refused, the run of this visit moves on: 1-1, 1
   await playingIn(page, '1-4');
   await api(page, () => window.__PONCHO__!.pause(true));
   await beatBoss(page);
-  // 1-4 ends World 1's run and names 2-1 (GDD-UI-02): the menu opens on Next level. Quit to title instead.
+  // 1-4 ends World 1's run and names 2-1 (GDD-UI-02): the menu opens on Next level. Map instead, and back to the title.
   expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu.chosen).toBe('next');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter', { delay: 30 });
+  await clearToTitle(page);
   // "Start" plays the latest world reached (user, 2026-11-04): World 2 from 2-1, with seven.
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '2-1');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
@@ -541,10 +512,7 @@ test('GDD-UI-02 where storage is refused, the run of this visit moves on: 1-1, 1
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5);
   // 2-1's exit, on its last rooftop.
   await toExit(page, LEVEL_2_1.exit!.y, LEVEL_2_1.exit!.x);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter', { delay: 30 });
+  await clearToTitle(page);
   // World 2's run moved on to 2-2, with the lives at the clear.
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '2-2');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
@@ -629,7 +597,7 @@ test('GDD-UI-02 with 1-1 and 1-2 cleared the game opens on the title over 1-3, a
   await seed(page, { '1-1': CLEARED_1_1, '1-2': CLEARED_1_1 });
   await openGame(page, '/');
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-3');
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' } });
+  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ shown: true, menu: { items: ['Start', 'Map', 'Settings'], chosen: 'start' } });
   await startFromTitle(page, isMobile);
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-3');
   // The seeded save holds no World 1 lives: the world's seven.

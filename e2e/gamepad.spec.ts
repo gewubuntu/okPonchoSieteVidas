@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame } from './helpers';
+import { boot, onMap, openGame, openMap, seedMapSave } from './helpers';
 
 // GDD-CTL-02: a fake standard gamepad the tests press and push. The game reads it once per frame, so a press is held for several
 // frames (a tap of ~100 ms), as a real press is.
@@ -138,16 +138,40 @@ test('GDD-CTL-02 GDD-UI-02 start pauses and resumes, the D-pad chooses and south
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
   await tap(page, DOWN);
   await tap(page, DOWN);
-  await page.waitForFunction(() => window.__PONCHO__!.playerPause().choice === 'quit');
+  await page.waitForFunction(() => window.__PONCHO__!.playerPause().choice === 'map');
   await tap(page, SOUTH);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+});
+
+test('GDD-CTL-02 GDD-UI-07 the world map by gamepad: the D-pad and the stick choose, south plays and start goes back', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'gamepad test');
+  await withPad(page);
+  await seedMapSave(page, 'middle');
+  await openGame(page, '/');
+  await tap(page, DOWN);
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'map');
+  await press(page, SOUTH, true);
+  await onMap(page);
+  await frames(page);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('2-2'); // south, still down, does not play it
+  await press(page, SOUTH, false);
+  await tap(page, LEFT);
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.state().at === '2-1');
+  await stick(page, 0, -0.8);
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.state().world === 1);
+  await stick(page, 0);
+  await tap(page, START);
+  await page.waitForFunction(() => window.__PONCHO__?.titleDrawn().shown === true);
+  await openMap(page, false);
+  await tap(page, SOUTH);
+  await page.waitForFunction(() => window.__PONCHO__?.level() === '2-2' && !window.__PONCHO__.titleDrawn().shown);
 });
 
 test('GDD-CTL-02 GDD-UI-02 the settings screen by gamepad', async ({ page, isMobile }) => {
   test.skip(isMobile, 'gamepad test');
   await withPad(page);
   await openGame(page);
-  await tap(page, DOWN); // Start, Tutorial, Settings: two Downs
+  await tap(page, DOWN); // Start, Map, Settings: two Downs
   await tap(page, DOWN);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
   await tap(page, SOUTH);
@@ -291,7 +315,7 @@ test('GDD-CTL-02 a pad without the standard mapping is ignored', async ({ page, 
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(true);
 });
 
-test('GDD-CTL-02 GDD-UI-02 a D-pad direction held through a quit to the title does not run when the level starts again', async ({ page, isMobile }) => {
+test('GDD-CTL-02 GDD-UI-02 a D-pad direction held through the map and back to the title does not run when the level starts again', async ({ page, isMobile }) => {
   test.skip(isMobile, 'gamepad test');
   await started(page);
   await press(page, RIGHT, true);
@@ -301,7 +325,9 @@ test('GDD-CTL-02 GDD-UI-02 a D-pad direction held through a quit to the title do
   await tap(page, DOWN);
   await tap(page, DOWN);
   await tap(page, SOUTH);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page); // right is still down, and chooses nothing on the map
+  await tap(page, START);
+  await page.waitForFunction(() => window.__PONCHO__?.titleDrawn().shown);
   await tap(page, START); // right is still down: it was down at the pause, but on the title nothing was held before
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
   await grounded(page);

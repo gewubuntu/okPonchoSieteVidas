@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, BUTTONS, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
+import { boot, BUTTONS, mapToTitle, onMap, openGame, pixelsAt, resultsRowCentre, seedSettings, waitForResults } from './helpers';
 
 // GDD-WLD-06: level 0-1, its camera (GDD-UI-04), its exit and the level clear screen (GDD-WLD-03, GDD-UI-02), its veladora
 // (GDD-LIFE-03), and the clear screen leading on to 1-1 (GDD-WLD-07). These open the game at "/", which plays 0-1; every other
@@ -113,7 +113,7 @@ test('GDD-WLD-03 reaching the exit shows the level clear screen', async ({ page 
   await api(page, () => window.__PONCHO__!.step(1));
   const drawn = await api(page, () => window.__PONCHO__!.clearDrawn());
   // GDD-UI-02: from 1.0 s on, the results menu, opened on Next level (0-1 names a next level).
-  expect(drawn.menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: [PALE, GREY, GREY] });
+  expect(drawn.menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Map'], chosen: 'next', colors: [PALE, GREY, GREY] });
   // GDD-ART-07: the chosen row is on the red plate, whose middle is the row's (game px).
   const next = (await api(page, () => window.__PONCHO__!.resultsMenu())).find((r) => r.item === 'next')!;
   expect(drawn.menu.markerY).toBe(next.y + next.h / 2);
@@ -314,22 +314,24 @@ test('GDD-UI-02 Retry starts 0-1 again fresh', async ({ page }) => {
   expect((await api(page, () => window.__PONCHO__!.clearDrawn())).time).toBe('0:00  New best!');
 });
 
-test('GDD-UI-02 Quit to title from the results menu', async ({ page }) => {
+test('GDD-UI-02, GDD-UI-07 Map from the results menu, and back to the title', async ({ page }) => {
   await atExit(page);
   await afterLockout(page);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'quit');
+  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.chosen === 'map');
   await page.keyboard.down('Enter');
-  // 0-1 has been started, so "Start" plays 1-1: the title over a fresh run of it.
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '1-1');
-  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  // The Enter that picked is still down, with its repeats, and starts nothing.
+  await onMap(page);
+  // 0-1 is cleared, so 1-1 is open and the game stands there. The Enter that picked is still down, with its repeats, and plays nothing.
   await page.keyboard.down('Enter');
   await frames(page, 20);
-  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(true);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__?.state())).toMatchObject({ at: '1-1', open: ['0-1', '1-1'] });
   await page.keyboard.up('Enter');
+  await mapToTitle(page);
+  // "Start" plays 1-1: the title over a fresh run of it.
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-1');
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
+  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
 });
