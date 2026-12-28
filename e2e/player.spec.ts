@@ -2,7 +2,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { privateKeyToAccount } from 'viem/accounts';
 import { layoutPlayerMenu } from '../src/chain/playerLayout';
 import { DEV_WALLET_KEY } from '../src/chain/wallet';
-import { boot, openGame, quitToTitle, tapAt } from './helpers';
+import { boot, openGame, pixelsAt, quitToTitle, tapAt } from './helpers';
 
 // GDD-UI-06, GDD-CHAIN-02: the player chip on the title and the player screen it opens, across guest, signingIn, wallet and noServer
 // states (the switch is on in the playtests, GDD-CHAIN-01). Nothing runs on the title, so things wait on the drawn state and on frames,
@@ -28,6 +28,13 @@ const titleDrawn = (page: Page) => api(page, () => window.__PONCHO__!.titleDrawn
 const GREYED = '#7D6E86'; // the greyed "Next level"'s colour (GDD-UI-02, GDD-ART-07), which the greyed wallet row is drawn in
 const CHOSEN = '#F1F3E3';
 const PALE = '#B9A9B8';
+// The tag's cloth and threads (GDD-UI-06, GDD-ART-07).
+const NAVY = '#2D1E39';
+const RED = '#D23F42';
+
+/** Whether a pixel is within 12 a channel of a '#RRGGBB' colour. */
+const close = (c: { r: number; g: number; b: number }, want: string) =>
+  [c.r, c.g, c.b].every((v, i) => Math.abs(v - parseInt(want.slice(1 + 2 * i, 3 + 2 * i), 16)) <= 12);
 
 /** Presses Up from the first row and waits for the chip to be chosen. */
 async function chooseChip(page: Page, key = 'ArrowUp'): Promise<void> {
@@ -85,12 +92,12 @@ test('GDD-UI-06 Up from the first row chooses the chip, Enter opens the player s
   test.skip(isMobile, 'keyboard test');
   const errors = await openGame(page);
   // The chip is on the title, not chosen, with Start the chosen row.
-  expect(await drawn(page)).toMatchObject({ chip: { shown: true, text: 'Guest', chosen: false, marker: false, faceShown: true }, screen: { shown: false, rows: [], chosen: null, noteShown: false, prompt: '' } });
+  expect(await drawn(page)).toMatchObject({ chip: { shown: true, text: 'Guest', chosen: false }, screen: { shown: false, rows: [], chosen: null, noteShown: false, prompt: '' } });
   expect((await titleDrawn(page)).menu.chosen).toBe('start');
   await page.keyboard.press('ArrowUp');
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
   const chip = await drawn(page);
-  expect(chip.chip).toMatchObject({ shown: true, chosen: true, marker: true });
+  expect(chip.chip).toMatchObject({ shown: true, chosen: true });
   expect((await titleDrawn(page)).menu.chosen).toBe('chip');
   expect((await titleDrawn(page)).menu.markerY).toBe(chip.chip.box!.textY);
   expect((await titleDrawn(page)).shown).toBe(true);
@@ -106,10 +113,25 @@ test('GDD-UI-06 Up from the first row chooses the chip, Enter opens the player s
   // The title screen gives way to it, as it does to the settings screen, and the chip goes with it.
   expect((await titleDrawn(page)).shown).toBe(false);
   expect((await api(page, () => window.__PONCHO__!.settingsDrawn())).shown).toBe(false);
-  // The chip is gone with the title screen: nothing of it is drawn, its marker and face included.
-  expect((await drawn(page)).chip).toMatchObject({ shown: false, chosen: false, marker: false, faceShown: false, box: null });
+  // The chip is gone with the title screen.
+  expect((await drawn(page)).chip).toMatchObject({ shown: false, chosen: false, box: null });
   expect(screen.prompt).toBe('');
   expect(await ticks(page)).toBe(0); // no level started
+  expect(errors).toEqual([]);
+});
+
+test('GDD-UI-06 the tag is navy, and red while it is chosen', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  const errors = await openGame(page);
+  const box = (await drawn(page)).chip.box!;
+  // The cloth, left of the name.
+  const cloth = async () => (await pixelsAt(page, [{ x: box.x + 4, y: box.y + 12 }]))[0]!;
+  expect(close(await cloth(), NAVY), 'with Start chosen').toBe(true);
+  await chooseChip(page);
+  expect(close(await cloth(), RED), 'chosen').toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => !window.__PONCHO__!.playerDrawn()!.chip.chosen);
+  expect(close(await cloth(), NAVY), 'left again').toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -176,7 +198,7 @@ test('GDD-UI-06 Down from the chip goes back to Start', async ({ page, isMobile 
   expect((await titleDrawn(page)).menu.chosen).toBe('chip');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'start');
-  expect((await drawn(page)).chip).toMatchObject({ shown: true, chosen: false, marker: false });
+  expect((await drawn(page)).chip).toMatchObject({ shown: true, chosen: false });
 });
 
 test('GDD-UI-06 Down from the chip goes back to Continue with a saved run', async ({ page, isMobile }) => {
@@ -233,7 +255,7 @@ test('GDD-UI-06 GDD-CTL-03 On a phone a tap just above the drawn chip still open
   const box = (await drawn(page)).chip.box!;
   const canvas = (await page.locator('canvas').boundingBox())!;
   const k = canvas.width / 480; // CSS px per game px
-  // The tap area is 48 CSS px about the box's middle, so it reaches (48 / k - h) / 2 game px above the drawn box: 6.6 on this phone.
+  // The tap area is 48 CSS px about the box's middle, so it reaches (48 / k - h) / 2 game px above the drawn box: 5.1 on this phone.
   const reach = (48 / k - box.h) / 2;
   expect(reach).toBeGreaterThan(4);
   await page.touchscreen.tap(canvas.x + (box.x + box.w / 2) * k, canvas.y + (box.y - 4) * k);
@@ -354,7 +376,7 @@ test('GDD-UI-06 The texts follow the Language row', async ({ page, isMobile }) =
   await settingsLanguageRow();
   // The settings screen takes the title's place: the title screen and the chip are hidden while it is open.
   expect((await titleDrawn(page)).shown).toBe(false);
-  expect((await drawn(page)).chip).toMatchObject({ shown: false, marker: false, faceShown: false });
+  expect((await drawn(page)).chip).toMatchObject({ shown: false });
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => window.__PONCHO__!.settings().language === 'es');
   await page.keyboard.press('Escape'); // back to the title, Settings chosen
@@ -414,7 +436,7 @@ test('GDD-UI-06 A game button pressed while the player screen is open starts not
   await page.keyboard.press('ArrowRight'); // a new press starts the level
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 0);
   // In play the chip and the screen are gone, and a click where the chip was does nothing (no error from a chip that is not there).
-  expect(await drawn(page)).toMatchObject({ chip: { shown: false, marker: false, faceShown: false, box: null }, screen: { shown: false } });
+  expect(await drawn(page)).toMatchObject({ chip: { shown: false, box: null }, screen: { shown: false } });
   await page.mouse.click(20, 16);
   await frames(page, 3);
   expect((await drawn(page)).screen.shown).toBe(false);
@@ -430,7 +452,7 @@ test('GDD-UI-06 Upright the chip and the player screen are hidden', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.prompt === 'Turn your device sideways');
   expect((await drawn(page)).screen).toMatchObject({ shown: true, rows: [], chosen: null, note: '', noteShown: false });
-  expect((await drawn(page)).chip).toMatchObject({ shown: false, box: null, marker: false, faceShown: false });
+  expect((await drawn(page)).chip).toMatchObject({ shown: false, box: null });
   // Sideways again: the rows are back, on the row it was on.
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.screen.rows.length === 3);
@@ -441,7 +463,7 @@ test('GDD-UI-06 Upright the chip and the player screen are hidden', async ({ pag
   await closed(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().prompt === 'Turn your device sideways');
-  expect((await drawn(page)).chip).toMatchObject({ shown: false, box: null, marker: false, faceShown: false });
+  expect((await drawn(page)).chip).toMatchObject({ shown: false, box: null });
   expect((await drawn(page)).screen).toMatchObject({ shown: false, prompt: '', rows: [], chosen: null });
   expect(await ticks(page)).toBe(0);
   expect(errors).toEqual([]);
@@ -459,12 +481,19 @@ test('GDD-UI-06 On a phone with a notch the chip keeps clear of it', async ({ pa
   // Read in one callback: the chip is placed by the insets of the frame (L-033).
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.box!.x === 16 + window.__PONCHO__!.touch().insets.left);
   let chip = (await drawn(page)).chip.box!;
-  expect(chip).toMatchObject({ x: 40, y: 22, faceX: 42, textX: 62 });
+  expect(chip).toMatchObject({ x: 40, y: 27 });
+  // The left thread's core, 8 to 9 px in from the cloth's side, at y 24, above the tag.
+  const thread = async () => (await pixelsAt(page, [{ x: chip.x + 8.5, y: 24 }]))[0]!;
+  expect(close(await thread(), RED), 'the thread with no top inset').toBe(true);
   // A top inset moves it down (30 CSS px are 18 game px), and clearing them puts it back.
   await insetsTo(cdp, { left: 40, top: 30 });
-  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.top === 18 && window.__PONCHO__!.playerDrawn()!.chip.box!.y === 22 + 18);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.top === 18 && window.__PONCHO__!.playerDrawn()!.chip.box!.y === 27 + 18);
   chip = (await drawn(page)).chip.box!;
-  expect(chip).toMatchObject({ x: 40, y: 40, faceY: 42, textY: 50 });
+  expect(chip).toMatchObject({ x: 40, y: 45, textY: 57 });
+  // The threads hang from the same place, longer, and the cloth is painted under them, lower (its pixel left of the name).
+  expect(close(await thread(), RED), 'the thread with a top inset').toBe(true);
+  const [cloth] = await pixelsAt(page, [{ x: chip.x + 4, y: chip.y + 12 }]);
+  expect(close(cloth!, NAVY), JSON.stringify(cloth)).toBe(true);
   // A tap on the chip where it is now opens the screen.
   const at = await chipMiddle(page);
   await page.touchscreen.tap(at.x, at.y);
@@ -472,7 +501,7 @@ test('GDD-UI-06 On a phone with a notch the chip keeps clear of it', async ({ pa
   await page.keyboard.press('Escape');
   await closed(page);
   await insetsTo(cdp, {});
-  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.left === 0 && window.__PONCHO__!.playerDrawn()!.chip.box!.x === 16 && window.__PONCHO__!.playerDrawn()!.chip.box!.y === 22);
+  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.left === 0 && window.__PONCHO__!.playerDrawn()!.chip.box!.x === 16 && window.__PONCHO__!.playerDrawn()!.chip.box!.y === 27);
   expect(errors).toEqual([]);
 });
 

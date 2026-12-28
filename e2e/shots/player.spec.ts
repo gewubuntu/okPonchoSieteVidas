@@ -93,7 +93,7 @@ async function switchToSpanish(page: Page, isMobile: boolean): Promise<void> {
 test('GDD-UI-06 the title with the player chip, not chosen', async ({ page }, info) => {
   await openGame(page);
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.shown);
-  expect(await drawn(page)).toMatchObject({ chip: { shown: true, text: 'Guest', chosen: false, marker: false, faceShown: true }, screen: { shown: false } });
+  expect(await drawn(page)).toMatchObject({ chip: { shown: true, text: 'Guest', chosen: false }, screen: { shown: false } });
   expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('start');
   await shot(page, info, 'title-chip');
 });
@@ -103,7 +103,7 @@ test('GDD-UI-06 the title with the player chip chosen', async ({ page, isMobile 
   await openGame(page);
   await page.keyboard.press('ArrowUp');
   await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.chip.chosen);
-  expect(await drawn(page)).toMatchObject({ chip: { shown: true, chosen: true, marker: true }, screen: { shown: false } });
+  expect(await drawn(page)).toMatchObject({ chip: { shown: true, chosen: true }, screen: { shown: false } });
   expect((await page.evaluate(() => window.__PONCHO__!.titleDrawn())).menu.chosen).toBe('chip');
   await shot(page, info, 'title-chip-chosen');
 });
@@ -204,4 +204,22 @@ test('GDD-UI-06 GDD-CHAIN-02 the player screen while signing in', async ({ page,
   expect(screen).toMatchObject({ shown: true, chosen: 'hero', noteShown: false, note: '' });
   expect(screen.rows[0]).toEqual({ item: 'account', label: 'Signing in\u2026', value: null, color: GREYED });
   await shot(page, info, 'player-signing-in');
+});
+
+test('GDD-UI-06 the title while signing in, in Spanish', async ({ page, isMobile }, info) => {
+  await openGame(page);
+  await switchToSpanish(page, isMobile);
+  await page.evaluate((address) => {
+    window.__PONCHO__!.setWalletSigner({
+      address,
+      signMessage: () => new Promise<string>(() => {}),
+    });
+  }, DEV_ADDRESS);
+  await openScreen(page, isMobile);
+  await pickAccount(page, isMobile);
+  await page.waitForFunction(() => window.__PONCHO__!.playerDrawn()!.state === 'signingIn');
+  await leaveScreen(page, isMobile);
+  // The widest label the tag shows.
+  expect(await drawn(page)).toMatchObject({ state: 'signingIn', chip: { shown: true, text: 'Iniciando sesión\u2026' }, screen: { shown: false } });
+  await shot(page, info, 'title-chip-signing-es');
 });

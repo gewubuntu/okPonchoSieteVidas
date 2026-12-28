@@ -9,7 +9,7 @@ export type { PixelTextLook } from './pixelFont';
 /** A texture key no other text has had. */
 let made = 0;
 
-function newTexture(scene: Phaser.Scene): Phaser.Textures.CanvasTexture {
+export function newTexture(scene: Phaser.Scene): Phaser.Textures.CanvasTexture {
   const key = `pixel-text-${made++}`;
   const texture = scene.textures.createCanvas(key, 1, 1);
   if (texture === null) throw new Error(`Texture ${key} is taken`);

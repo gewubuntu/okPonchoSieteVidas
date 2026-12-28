@@ -472,7 +472,7 @@ export interface PonchoDebug {
   titleMenu(): MenuRow<TitleItem>[];
   /**
    * GDD-UI-06: the player chip and the player screen as drawn (null with the switch off): the chip's shown state, text, whether it is chosen,
-   * its box in game px (null while hidden) and whether its `>` marker and Poncho's face are drawn; the screen's shown state, title line, rows
+   * its box in game px (null while hidden); the screen's shown state, title line, rows
    * (label, the hero's name as value, null for the others, colour), chosen row, the no-server line and whether it is shown, and the prompt
    * upright. The rows are empty and `chosen` null while the screen is hidden or upright.
    */
@@ -2089,9 +2089,9 @@ export class PlayScene extends Phaser.Scene {
         titleDrawn: () => {
           const { start, map, settings } = this.titleItems;
           const texts = (this.title.hasContinue ? [this.titleItems.continue, start, map, settings] : [start, map, settings]);
-          // GDD-UI-06: the player chip's own marker stands for the chip chosen.
-          const chipMarked = this.playerView?.drawn().chip.marker === true;
-          const markerY = chipMarked ? this.playerView!.drawn().chip.box!.textY : this.titlePlates.chosenY();
+          // GDD-UI-06: the tag, red, stands for the chip chosen.
+          const chipChosen = this.playerView?.drawn().chip.chosen === true;
+          const markerY = chipChosen ? this.playerView!.drawn().chip.box!.textY : this.titlePlates.chosenY();
           return {
             shown: this.titleScreen.visible,
             title: 'PONCHO', // GDD-ART-07: the logo is a picture
@@ -4140,7 +4140,7 @@ export class PlayScene extends Phaser.Scene {
       const chosen = row.item === this.title.choice;
       this.titleItems[row.item].setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? UI_LOOK.cream : UI_LOOK.dim).setVisible(!upright);
     }
-    // With the player chip chosen, which is no row of the menu and has a marker of its own, no plate is red.
+    // With the player chip chosen, which is no row of the menu and turns red itself, no plate is red.
     this.titlePlates.draw(this.titleRows, this.titleRows.findIndex((r) => r.item === this.title.choice), !upright);
     // GDD-UI-06: the chip and the player screen, with the safe-area insets and the language of this frame.
     this.playerView?.draw(this.title, this.settings.language, this.scale.displaySize.width / BASE_WIDTH, this.touch.safeInsets());
