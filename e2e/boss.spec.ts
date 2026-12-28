@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt, resultsRowCentre, stepToBossMode, stepUntil, tapAt, waitForResults } from './helpers';
+import { boot, nearHex, openGame, pixelsAt, resultsRowCentre, stepToBossMode, stepUntil, tapAt, waitForResults } from './helpers';
 
 // GDD-BOS-01, GDD-BOS-02: Don Zopilote in his arena, level 1-4, opened by its address (GDD-UI-02). Timed in simulation steps, never by
 // polling around an event (L-042): the stepped tests pause the game and step it in the page; one test runs through the game's own frames
@@ -41,7 +41,7 @@ test('GDD-BOS-02 level=1-4 opens the arena on the title screen and Start plays i
   const [pipDim] = await pixelsAt(page, [{ x: 240, y: 21 }]);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.bossBar().pips === 3);
-  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'Don Zopilote', stroke: ['#2a1f2e', 2], nameY: 10, pips: 3, outlines: 0 });
+  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'Don Zopilote', nameY: 10, pips: 3, outlines: 0 });
   expect(await api(page, () => window.__PONCHO__!.boss())).toMatchObject({ hits: 0, mode: 'lap' });
   // GDD-BOS-02: three points on his crown, a flap look, and his sprite facing the way he does (left at the start), read in one go.
   const start = await api(page, () => ({ boss: window.__PONCHO__!.boss()!, drawn: window.__PONCHO__!.bossDrawn()! }));
@@ -55,9 +55,15 @@ test('GDD-BOS-02 level=1-4 opens the arena on the title screen and Start plays i
     { x: 56, y: 176 },
     { x: 424, y: 176 },
   ]);
-  // The three pips are drawn filled: their middles show the HUD's red (#b94842), not the amber sky (#e39a48) behind them.
+  // The three pips are drawn filled: their middles show Poncho's red (GDD-ART-07), not the amber sky (#e39a48) behind them.
   const pips = await pixelsAt(page, [{ x: 230, y: 21 }, { x: 240, y: 21 }, { x: 250, y: 21 }]);
-  for (const c of pips) expect(c.g, JSON.stringify(c)).toBeLessThan(110);
+  for (const c of pips) expect(nearHex(c, '#D23F42', 8), JSON.stringify(c)).toBe(true);
+  if (!isMobile) {
+    // Its cream edge and the ink line outside it, 1 px each, too thin to sample on the phone (L-017).
+    const [edge, ink] = await pixelsAt(page, [{ x: 227.5, y: 21 }, { x: 226.5, y: 21 }]);
+    expect(nearHex(edge!, '#F1F3E3', 8), JSON.stringify(edge)).toBe(true);
+    expect(nearHex(ink!, '#070509', 8), JSON.stringify(ink)).toBe(true);
+  }
   expect(brightness(pipDim!), `${JSON.stringify(pipDim)} under the veil, ${JSON.stringify(pips[1])} in play`).toBeLessThan(brightness(pips[1]!) * 0.5);
   if (isMobile) {
     // The bar (x 227 to 253, y 6 to 24) keeps clear of the pause button in the top right (L-027).
@@ -96,7 +102,7 @@ test('GDD-BOS-02 he circles, dives and sticks in the sand, dazed, in real time',
   expect(errors).toEqual([]);
 });
 
-test('GDD-BOS-02 his body flashes red in his telegraph and white when a claw swipe hits him stuck, and the bar loses a pip', async ({ page }) => {
+test('GDD-BOS-02 his body flashes red in his telegraph and white when a claw swipe hits him stuck, and the bar loses a pip', async ({ page, isMobile }) => {
   await arena(page);
   expect(await stepToBossMode(page, 'telegraph')).toBeLessThan(1000);
   // GDD-AUD-02: the step his telegraph starts plays the hiss, once; the steps after it do not play it again.
@@ -117,7 +123,7 @@ test('GDD-BOS-02 his body flashes red in his telegraph and white when a claw swi
   // A press held for three steps: two of wind-up, then the swing that reaches him (GDD-CMB-02).
   const heardBefore = (await played(page)).length;
   await api(page, () => window.__PONCHO__!.step(3, { move: 0, jumpHeld: false, claw: true }));
-  // Two pips filled and the hit taken drawn as a grey outline (GDD-UI-01, GDD-UI-03), read with his flash in one read (L-033).
+  // Two pips filled and the hit taken drawn dark with a dimmed edge (GDD-UI-01, GDD-ART-07), read with his flash in one read (L-033).
   await page.waitForFunction(() => {
     const d = window.__PONCHO__!;
     return d.boss()!.mode === 'hurt' && d.bossDrawn()?.flash === 'white' && d.bossBar().pips === 2 && d.bossBar().outlines === 1;
@@ -128,8 +134,12 @@ test('GDD-BOS-02 his body flashes red in his telegraph and white when a claw swi
   // The flash's white is World 1's pale cream, fff6d0, sampled 1 px above his middle (232, 209), clear of his tucked wing's shaded fold.
   expect(Math.min(white!.r, white!.g), JSON.stringify(white)).toBeGreaterThan(230);
   expect(white!.b, JSON.stringify(white)).toBeGreaterThan(190);
-  expect(first!.g, JSON.stringify(first)).toBeLessThan(110); // still filled
-  expect(last!.g, JSON.stringify(last)).toBeGreaterThan(120); // an outline: the sky shows through
+  expect(nearHex(first!, '#D23F42', 8), JSON.stringify(first)).toBe(true); // still filled
+  expect(nearHex(last!, '#1D1428', 8), JSON.stringify(last)).toBe(true); // taken: dark
+  if (!isMobile) {
+    const [edge] = await pixelsAt(page, [{ x: 247.5, y: 21 }]); // with a dimmed edge, 1 px (L-017)
+    expect(nearHex(edge!, '#B9A9B8', 8), JSON.stringify(edge)).toBe(true);
+  }
   // GDD-AUD-02: the hit grunts, and no longer thuds like a stomp; the swing's own claw sound plays before it.
   const heard = (await played(page)).slice(heardBefore);
   expect(heard).toContain('sfx-grunt');
@@ -337,11 +347,11 @@ test('GDD-BOS-02 the third hit defeats him, and 1.0 s later the level clear scre
   await api(page, () => window.__PONCHO__!.pause(false));
   await waitForResults(page);
   const clear = await api(page, () => window.__PONCHO__!.clearDrawn());
-  expect(clear).toMatchObject({ shown: true, hilos: 'Hilos 0/0', medal: 'Gold medal' });
+  expect(clear).toMatchObject({ shown: true, hilos: '0/0', medal: 'Gold medal' });
   const saved: { levels: Record<string, unknown> } = JSON.parse((await page.evaluate(() => window.localStorage.getItem('poncho-siete-vidas')))!);
   expect(saved.levels['1-4']).toMatchObject({ hilos: '', medal: 'gold', cleared: true });
   // 1-4 names 2-1 (GDD-UI-02, user, 2026-11-04): "Next level" can be chosen and the menu opens on it.
-  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   // A tap or click on it starts World 2's first level at once, with seven lives (a new world, GDD-LIFE-05), in the Mercado's look.
   const row = await resultsRowCentre(page, 'next');
   if (isMobile) await page.touchscreen.tap(row.x, row.y);

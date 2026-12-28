@@ -1,6 +1,6 @@
 // GDD-UI-02, GDD-PRG-03: what the level clear screen says: the clear time, the medal, how many lines have appeared and the results
 // menu. Pure logic, no Phaser (GDD-TEC-02). The scene draws it.
-import { BASE_WIDTH, GAME_OVER, MEDAL, RESULTS, TICK_HZ } from '../config/tuning';
+import { BASE_WIDTH, GAME_OVER, MEDAL, RESULTS, RESULTS_BLOCK, SPRITE_FRAME, TICK_HZ, UI_PANEL } from '../config/tuning';
 import { hilosCollected } from './hilo';
 import { pauseEvent, PLAYING, type PauseEvent, type PauseState } from './pause';
 import type { Level, RunState } from './run';
@@ -17,8 +17,8 @@ function minutes(steps: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** GDD-UI-02: the clear time as "Time 2:14", `word` in the language in use, from the steps counted: minutes and whole seconds, rounded down, 99:59 at most. */
-export const clearTime = (steps: number, word: string): string => `${word} ${minutes(steps)}`;
+/** GDD-UI-02: the clear time as "2:14", from the steps counted: minutes and whole seconds, rounded down, 99:59 at most. */
+export const clearTime = (steps: number): string => minutes(steps);
 
 /**
  * GDD-UI-02: what the time line adds after the time: nothing for a level cleared the first time (`bestBefore` null), the new-best
@@ -57,10 +57,37 @@ export function revealedLines(run: RunState): number {
   return RESULTS.revealSteps.filter((s) => s <= run.wait).length;
 }
 
-/** GDD-UI-02: the medal line's disc (its middle) and its text (its left edge), `MEDAL.gapPx` apart, centred together on the screen. */
-export function medalLine(textWidth: number): { discX: number; textX: number } {
-  const left = BASE_WIDTH / 2 - (MEDAL.discPx + MEDAL.gapPx + textWidth) / 2;
-  return { discX: left + MEDAL.discPx / 2, textX: left + MEDAL.discPx + MEDAL.gapPx };
+/**
+ * GDD-ART-07: every x of the clear screen's block, from its texts' widths (0 for a line that adds nothing): the medal's left, the column of
+ * lines `columnPx` right of it, the hilo and time texts behind their icons, and what the time and medal lines add after their text. The medal
+ * and the widest line are centred together on `middle`.
+ */
+export function resultsBlock(
+  widths: { hilos: number; time: number; timeMore: number; medal: number; medalMore: number },
+  middle: number,
+): { medalX: number; columnX: number; textX: number; timeMoreX: number; medalMoreX: number } {
+  const { columnPx, iconPx, morePx } = RESULTS_BLOCK;
+  const more = (w: number) => (w > 0 ? morePx + w : 0);
+  const widest = Math.max(iconPx + widths.hilos, iconPx + widths.time + more(widths.timeMore), widths.medal + more(widths.medalMore));
+  const medalX = Math.round(middle - (columnPx + widest) / 2);
+  const columnX = medalX + columnPx;
+  const textX = columnX + iconPx;
+  return { medalX, columnX, textX, timeMoreX: textX + widths.time + morePx, medalMoreX: columnX + widths.medal + morePx };
+}
+
+/**
+ * GDD-ART-07: how far right of the middle the clear screen's panel stands so as not to lie over Poncho, whose frame is centred on screen x
+ * `ponchoX`: 0 while they are apart; else away from him until its edge is at his frame's, leftwards from the screen's middle on and rightwards
+ * short of it, but never closer than `panelEdgePx` to the screen's edge. Whole px.
+ */
+export function resultsShift(ponchoX: number): number {
+  const half = SPRITE_FRAME / 2;
+  const left = (BASE_WIDTH - UI_PANEL.results.w) / 2;
+  const right = left + UI_PANEL.results.w;
+  if (ponchoX + half <= left || ponchoX - half >= right) return 0;
+  const most = left - RESULTS_BLOCK.panelEdgePx; // the same room on either side, the panel being centred
+  if (ponchoX >= BASE_WIDTH / 2) return Math.max(-most, Math.floor(ponchoX - half - right));
+  return Math.min(most, Math.ceil(ponchoX + half - left));
 }
 
 export type ResultsItem = 'next' | 'retry' | 'quit';

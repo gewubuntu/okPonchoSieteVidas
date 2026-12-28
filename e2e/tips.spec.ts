@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, BUTTONS, flicks, openGame, seedSettings, start, stepUntil, tapAt } from './helpers';
+import { textWidth } from '../src/ui/pixelFont';
+import { boot, BUTTONS, flicks, nearHex, openGame, pixelsAt, seedSettings, start, stepUntil, tapAt } from './helpers';
 
 // GDD-UI-05: the tutorial tips of 0-1. These open the game at "/", which plays 0-1. Things are timed in simulation steps (L-042):
 // the game is paused with `pause(true)` and moved with `teleport` and `step`, except where the test is about real frames.
@@ -217,11 +218,48 @@ test('GDD-UI-05 the tip box sits under the HUD and clear of the pause button', a
   const touch = await api(page, () => window.__PONCHO__!.touch());
   const pause = touch.buttons.find((b) => b.id === 'pause')!;
   expect(apart(box, pause)).toBe(true);
-  // The hilo counter: its text and the skein left of it, from the top of the HUD row (y 8) 12 px down; the lives row ends at y 17.
+  // The hilo counter: the 12 px spool left of its text, from y 7 12 px down; the lives' sprites span x 6 to 101, y 5.5 to 18.5 (GDD-ART-07).
   const counter = await api(page, () => window.__PONCHO__!.hudHilos());
-  expect(apart(box, { x: counter.iconX - 5, y: counter.top, w: counter.right - counter.iconX + 5, h: 12 })).toBe(true);
-  expect(apart(box, { x: 8, y: 8, w: 7 * 13, h: 12 })).toBe(true);
+  expect(apart(box, { x: counter.iconX - 6, y: 7, w: counter.right - counter.iconX + 6, h: 12 })).toBe(true);
+  expect(apart(box, { x: 6, y: 5.5, w: 95, h: 13 })).toBe(true);
   expect(box.y).toBeGreaterThanOrEqual(26);
+});
+
+/** The box of a tip `lines` lines tall whose widest line is `line` (GDD-ART-07): 8 px past the text each side, 4 px above and below its capitals, 12 px a line. */
+const plate = (line: string, lines: number) => ({ x: 240 - textWidth(line) / 2 - 8, y: 26, w: textWidth(line) + 16, h: 16 + 12 * (lines - 1) });
+
+test('GDD-ART-07 the tip is a dark plate with a red strip at each end, and its highlight cream', async ({ page, isMobile }) => {
+  await start(page, isMobile); // by a tap on a phone, so the words are the device's (GDD-UI-05)
+  await standAt(page, 150);
+  await frames(page);
+  const shown = await tip(page);
+  const words = isMobile ? 'Tap the jump button. Hold it to jump higher' : 'Space to jump. Hold it to jump higher';
+  expect(shown.text).toBe(words);
+  expect(shown.box).toEqual(plate(words, 1));
+  const { x, w } = shown.box;
+  // The strips, 4 px wide inside the ends, at their middles; the night between a strip and the text, and above the capitals.
+  const [left, right, night, above] = await pixelsAt(page, [{ x: x + 2, y: 34 }, { x: x + w - 2, y: 34 }, { x: x + 6.5, y: 34 }, { x: 240, y: 28 }]);
+  for (const c of [left, right]) expect(nearHex(c!, '#D23F42', 8), JSON.stringify(c)).toBe(true);
+  // Opaque at the fade's end: the night itself, nothing of the sky through it.
+  for (const c of [night, above]) expect(nearHex(c!, '#1D1428', 8), JSON.stringify(c)).toBe(true);
+  // The arrow over the outline, its tip 6 px above it and both moved by the pulse: cream, 4 px above its tip, where it is 4 px wide.
+  const arrow = { x: shown.highlight!.x + shown.highlight!.w / 2, y: shown.highlight!.y - 2 * shown.grow - 6 - 4 };
+  const [head] = await pixelsAt(page, [arrow]);
+  expect(nearHex(head!, '#F1F3E3', 8), JSON.stringify(head)).toBe(true);
+  if (!isMobile) {
+    // The ink lines 1 px wide, too thin to sample on the phone (L-017): outside each strip, the box's edge, and between strip and night.
+    const lines = await pixelsAt(page, [{ x: x - 0.5, y: 34 }, { x: x + 4.5, y: 34 }, { x: x + w - 4.5, y: 34 }, { x: x + w + 0.5, y: 34 }, { x: 240, y: 26.5 }]);
+    for (const c of lines) expect(nearHex(c, '#070509', 8), JSON.stringify(c)).toBe(true);
+  }
+});
+
+test('GDD-ART-07 a two-line tip has a plate 28 px tall', async ({ page }) => {
+  await boot(page, '/');
+  await standAt(page, 360);
+  const shown = await tip(page);
+  expect(shown).toMatchObject({ index: 3, alpha: 1, text: 'Ofrendas are checkpoints. The first touch gives back a life' });
+  // The lines as even as they come: "The" stays on the first (GDD-UI-05).
+  expect(shown.box).toEqual(plate('Ofrendas are checkpoints. The', 2));
 });
 
 test('GDD-UI-05 a gamepad button switches the words to the pad', async ({ page }) => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TITLE_PONCHO } from '../config/tuning';
+import { TITLE_LOGO, TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent, type Tap } from './pause';
 import { playerEvent } from '../chain/player';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, titleWithContinue, type TitleState } from './title';
+import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleState } from './title';
 
 // Bits of `buttonsDown` (src/sim/run.ts): jump 1, left 2, right 4, claw 8, Fuego 16.
 /** One frame, the state only. */
@@ -285,10 +285,10 @@ describe('GDD-UI-02 title menu', () => {
     expect(titleAfterQuit(true, 0, false)).toEqual({ shown: true, portrait: true, buttonsHeld: 0, choice: 'start', settings: null, hasContinue: false, player: null });
   });
 
-  it('the title prompt is empty sideways and asks to turn upright', () => {
-    expect(titlePrompt(false, 'Turn your device sideways')).toEqual({ text: '', size: 12 });
-    expect(titlePrompt(true, 'Turn your device sideways')).toEqual({ text: 'Turn your device sideways', size: 12 });
-    expect(titlePrompt(true, 'Gira tu dispositivo de lado').text).toBe('Gira tu dispositivo de lado');
+  it('GDD-ART-07 the title prompt is empty sideways and asks to turn sideways upright', () => {
+    expect(titlePrompt(false, 'Turn your device sideways')).toBe('');
+    expect(titlePrompt(true, 'Turn your device sideways')).toBe('Turn your device sideways');
+    expect(titlePrompt(true, 'Gira tu dispositivo de lado')).toBe('Gira tu dispositivo de lado');
   });
 });
 
@@ -422,16 +422,13 @@ describe('GDD-UI-02 Continue', () => {
   });
 });
 
-describe('GDD-UI-02 Poncho beside the title', () => {
-  it('GDD-UI-02 titlePonchoX puts the right edge of the sprite 8 px left of the wider line', () => {
-    // 40 px wide: the middle is 20 + 8 = 28 px left of the line's left edge.
-    expect(titlePonchoX(182, 40)).toBe(154);
-    expect(titlePonchoX(100, 40)).toBe(72);
-    expect(titlePonchoX(182, 20)).toBe(164);
+describe('GDD-ART-07 Poncho and the logo on the title', () => {
+  it('GDD-ART-07 Poncho stands at twice his size, his middle at x 133 and his feet at y 107', () => {
+    expect(TITLE_PONCHO).toEqual({ x: 133, feetY: 107, scale: 2 });
   });
 
-  it('GDD-UI-02 his feet are level with the bottom of "Siete Vidas", 104 px from the top, 8 px from the line', () => {
-    expect(TITLE_PONCHO).toEqual({ feetY: 104, gap: 8 });
+  it('GDD-ART-07 the logo lies at 169, 21 with "Siete Vidas" centred on x 266 from y 89', () => {
+    expect(TITLE_LOGO).toEqual({ x: 169, y: 21, subtitleX: 266, subtitleTop: 89 });
   });
 });
 

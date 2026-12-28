@@ -2,7 +2,7 @@
 // Poncho is drawn from his sprite sheet (GDD-ART-02, GDD-ART-04), and the backdrop, the decor and the ground tiles are the level's
 // world's art (GDD-ART-06, `src/ui/scenery/`); the rest is placeholder until its art (GDD-ART-01), Tiled levels with GDD-TEC-04.
 import Phaser from 'phaser';
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, GAME_OVER, HILO, HITBOX, LIVES_MAX, MEDAL, PAUSE_MENU, PROPS_ART, RESULTS_MENU, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_PONCHO } from '../config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, BOSS_BAR, CART, ENEMY_ART, GAME_OVER, HILO, HITBOX, LIVES_MAX, MEDAL_ART, PROPS_ART, SETTINGS_MENU, SPIKE, SPRITE_FRAME, TILE, TIPS, TITLE_LOGO, TITLE_PONCHO, UI_LOOK, UI_PANEL } from '../config/tuning';
 import { accountAction, playerEvent, playerState } from '../chain/player';
 import { PlayerView, type PlayerDrawn } from '../chain/playerView';
 import { serverConfig } from '../chain/serverConfig';
@@ -156,11 +156,11 @@ import type { TileGrid } from '../sim/tilemap';
 import { isPortrait, pauseFrame, PLAYING, resumeHeld, type MenuItem, type PauseEvent, type PauseState } from '../sim/pause';
 import { checkpointRun, DEFAULT_SAVE, mergeLevels, readSave, recordClear, recordHilos, SAVE_KEY, saveText, type LevelProgress, type SavedRun } from '../sim/save';
 import { browserLanguage, DEFAULT_SETTINGS, SETTINGS_ROWS, sfxVolume, type Language, type Settings, type SettingsRow } from '../sim/settings';
-import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePonchoX, titlePrompt, titleWithContinue, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
+import { TITLE, titleAfterQuit, titleFrame, titleOpen, titlePrompt, titleWithContinue, type TitleItem, type TitleRowItem, type TitleState } from '../sim/title';
 import { hilosCollected } from '../sim/hilo';
 import { hitStopSteps } from '../sim/hitStop';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake } from '../sim/shake';
-import { bestTimeSuffix, clearTime, medal, medalLine, medalSuffix, openResults, resultsFrame, resultsShown, revealedLines, type ResultsItem, type ResultsMenu } from '../sim/results';
+import { bestTimeSuffix, clearTime, medal, medalSuffix, openResults, resultsBlock, resultsFrame, resultsShift, resultsShown, revealedLines, type ResultsItem, type ResultsMenu } from '../sim/results';
 import { veladoraUsed } from '../sim/veladora';
 import { NO_COMBO, noteRate, stepSounds, type HiloCombo, type SfxName } from '../sim/sfx';
 import { stepVibration } from '../sim/vibration';
@@ -174,7 +174,7 @@ import { crumbleLook } from '../ui/crumbleLook';
 import { effectiveHeld, InputLatch } from '../ui/inputLatch';
 import { crackFrame, crackLine, updateCracks, type Crack } from '../ui/lifeCrack';
 import { lastLifePulse, updatePulseStart } from '../ui/lastLife';
-import { HILO_HUD, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from '../ui/hiloCounter';
+import { HILO_HUD, hiloCounterRight, hiloCounterText, hiloPlace } from '../ui/hiloCounter';
 import {
   CRUMBLE_LOOKS,
   CRUSHER_LOOKS,
@@ -202,7 +202,7 @@ import {
   spikeFrame,
   veladoraFrame,
 } from '../ui/propPose';
-import { drawnLife, layoutLives, LIVES_HUD, type TrianglePoints } from '../ui/livesLayout';
+import { drawnLife, layoutLives, LIVES_HUD } from '../ui/livesLayout';
 import { gamePoint } from '../ui/gamePoint';
 import { ITEM_FRAMES } from '../ui/ponchoFrames';
 import { ITEM_LOOKS, ITEM_SHEETS, itemFrame, ponchoFrame, ponchoLookAt, type FxLook, type HeldLook, type ItemLook, type ItemSheet, type PonchoLook, type SwipeLook } from '../ui/ponchoLooks';
@@ -215,6 +215,11 @@ import { LANGUAGE_NAMES, TEXT } from '../ui/text';
 import { BOSS_NAMES, bossBar } from '../ui/bossBar';
 import { bossFrame, bossFrameInfo, bossPipBoxes, bossPose, type BossLook } from '../ui/bossPose';
 import { activeTip, highlightBox, initialDevice, NO_TIP, pulse, stepTipFade, tipsDone as nextTipsDone, tipText, type Device, type TipFade } from '../ui/tips';
+import { preloadUi, RowPlates, uiBand, uiColour, uiImage, UiPanel } from '../ui/UiPanel';
+import { PixelText } from '../ui/PixelText';
+import { textSize } from '../ui/pixelFont';
+import { bottomUnder, panelBox } from '../ui/uiParts';
+import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
@@ -253,8 +258,11 @@ const downExcept = (keys: Phaser.Input.Keyboard.Key[], held: ReadonlyMap<Phaser.
 /** Steps per half of the invulnerability blink (0.1 s). */
 const BLINK_STEPS = 6;
 
-/** The colour a text was last set to, as the string it was given. */
-const colorOf = (t: Phaser.GameObjects.Text): string => (typeof t.style.color === 'string' ? t.style.color : '');
+/** GDD-ART-07: the look of a screen's title. */
+const SCREEN_TITLE = { size: 2, shadow: UI_LOOK.red } as const;
+
+/** GDD-ART-07: a pixel text's capital height in game px as drawn: its box's height over that of its lines at size 1. */
+const capHeight = (t: PixelText): number => (t.textHeight / textSize(t.getWrappedText(t.text), 1).h) * textSize([''], 1).h;
 
 /** Dev-only hook for the `harness-playtest` skill. Exposed only by the Vite dev server (see PlayScene.create). */
 export interface PonchoDebug {
@@ -285,11 +293,12 @@ export interface PonchoDebug {
   /** The Siete vidas gastadas screen as drawn: whether it is shown, its title and "Game over" lines, and whether its prompt line is (GDD-LIFE-05). */
   gameOverDrawn(): { shown: boolean; title: string; subtitle: string; prompt: boolean; promptText: string };
   /**
-   * The level clear screen as drawn (GDD-UI-02): whether it is shown, its "Level clear!" line, its hilo line ("Hilos 31/50", read from
-   * the text drawn), its time line ("Time 2:14"), its medal line's text and the colour the text is drawn in ("#c7834a"), how many of
-   * the hilo, time and medal lines are visible (0 to 3, counted from the drawn objects), where the medal's disc has its middle and
-   * its text its left edge and how wide the text is (game px), and the results menu: whether it is shown (from 1.0 s on, not while
-   * paused), its three items' texts and colours, the item the ">" stands beside and the ">" 's y, both null while the menu is hidden.
+   * The level clear screen as drawn (GDD-UI-02, GDD-ART-07): whether it is shown, its "Level clear!" line, its hilo line ("31/50", read
+   * from the text drawn), its time line ("1:42  New best!", the two texts drawn), its medal line likewise and the colour the medal's name
+   * is drawn in ("#E39A5C"), how many of the hilo, time and medal lines are visible (0 to 3, counted from the drawn objects), where the
+   * medal's image has its middle and its name its left edge and how wide the name is (game px), and the results menu: whether it is shown
+   * (from 1.0 s on, not while paused), its three items' texts and colours, the item on the red plate and that plate's middle, both null
+   * while the menu is hidden.
    */
   clearDrawn(): {
     shown: boolean;
@@ -411,11 +420,10 @@ export interface PonchoDebug {
   /** The scale the last triangle was drawn at while one life is left, or null when it does not pulse (GDD-LIFE-04). */
   hudPulse(): number | null;
   /**
-   * GDD-UI-01: the dark outline the HUD last stroked round each life triangle, in the row's order: the triangle's place, whether it was
-   * drawn filled (a life kept) or not (lost, or cracking), the outline's three corners (game px, six numbers), its colour and line width.
-   * Read from what was drawn, one entry per triangle stroked; the 1 px line itself is too thin to sample on the phone (L-017).
+   * GDD-UI-01, GDD-ART-07: each life's sprite as the HUD last drew it, in the row's order: the life's place, whether it was drawn filled (a
+   * life kept) or not (lost, or cracking), and the sprite's top left (game px) and scale (1 at rest). Its dark outline is part of the drawing.
    */
-  hudOutlines(): { index: number; filled: boolean; points: number[]; colour: number; px: number }[];
+  hudOutlines(): { index: number; filled: boolean; x: number; y: number; scale: number }[];
   /** Freezes the simulation and the animations, the slide stick's demonstration with them, on the current frame, for screenshots and pixel tests. Not the player's pause. */
   pause(on: boolean): void;
   /** The player's pause (GDD-UI-02): whether the level is paused, whether because the phone is upright, and the chosen menu item. */
@@ -593,12 +601,8 @@ export interface PonchoDebug {
   hilos(): { taken: number; total: number; drawn: number; faded: number };
   /** GDD-PRG-02: the progress the scene holds for the levels, as saved at each level clear (and read when the scene was made). */
   progress(): Record<string, LevelProgress>;
-  /**
-   * GDD-UI-01: the hilo counter as drawn: its text, the right edge and top of the text's glyphs, the middle x of the skein icon, and the
-   * dark outline round the glyphs (its colour, and how far it lies outside them: half the text's stroke). Read from the text object as
-   * drawn, its box less the stroke's padding.
-   */
-  hudHilos(): { text: string; right: number; top: number; iconX: number; outline: { colour: number; px: number } };
+  /** GDD-UI-01: the hilo counter as drawn: its text, the right edge and top of the text's capitals, and the middle x of the spool icon. */
+  hudHilos(): { text: string; right: number; top: number; iconX: number };
   /** Whether the taco in Poncho's hand and the power-up icon on the HUD are drawn. Read from what was drawn. */
   heldTacoVisible(): boolean;
   /**
@@ -730,9 +734,9 @@ export interface PonchoDebug {
   rocksDrawn(): { x: number; y: number }[];
   /**
    * GDD-UI-01: the boss bar as drawn: whether its name is shown, the name and its middle's y (game px), how many pips were drawn filled
-   * and how many as a grey outline (a hit taken).
+   * and how many dark with a dimmed edge (a hit taken).
    */
-  bossBar(): { shown: boolean; name: string; stroke: [string, number]; nameY: number; pips: number; outlines: number };
+  bossBar(): { shown: boolean; name: string; nameY: number; pips: number; outlines: number };
   /** Test hook: Don Zopilote at the start of phase `hits + 1` (`bossStart`), with no fruit, as after a lost life. Nothing in a level without a boss. */
   setBoss(hits: number): void;
   /**
@@ -972,7 +976,11 @@ export class PlayScene extends Phaser.Scene {
   private phaseSince = 0;
   private peak = 0;
   private lastPeak = 0;
-  private hud!: Phaser.GameObjects.Graphics;
+  /** GDD-UI-01: the lives on the HUD: a sprite pair for each, and over them the crack lines' graphics, all in one container. */
+  private hud!: Phaser.GameObjects.Container;
+  private hudGfx!: Phaser.GameObjects.Graphics;
+  /** GDD-ART-07: each life's lost sprite, and the kept one over it. */
+  private lifeImages: { lost: Phaser.GameObjects.Image; kept: Phaser.GameObjects.Image }[] = [];
   private hudFilled = 0;
   /** GDD-LIFE-04: the scale the last triangle was drawn at, or null, and the step its pulse started on. */
   private pulseDrawn: number | null = null;
@@ -1031,10 +1039,9 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-WLD-04, GDD-PRG-02: one sprite per hilo in the level; saved ones stay visible at `HILO.savedAlpha`. */
   private hiloImages: Phaser.GameObjects.Image[] = [];
   /** GDD-UI-01: the hilo counter's text and its yellow spool icon sprite, and the text and right edge it was last drawn with. */
-  private hiloText!: Phaser.GameObjects.Text;
+  private hiloText!: PixelText;
   private hiloIcon!: Phaser.GameObjects.Image;
   private hiloHudKey = '';
-  private hiloIconX = 0;
   private tacosPainted = 0;
   /** GDD-WLD-05: one sprite per spike and per spring in the level. */
   private spikeImages: Phaser.GameObjects.Image[] = [];
@@ -1109,7 +1116,7 @@ export class PlayScene extends Phaser.Scene {
   private homeImages: Phaser.GameObjects.Image[] | null = null;
   private homePainted: ReturnType<PonchoDebug['homeDrawn']> = [];
   /** GDD-UI-01: the boss bar's name and pips, and how many pips were last drawn filled and how many as an outline. */
-  private bossName!: Phaser.GameObjects.Text;
+  private bossName!: PixelText;
   private bossBarGfx!: Phaser.GameObjects.Graphics;
   private bossPipsPainted = 0;
   private bossOutlinesPainted = 0;
@@ -1119,26 +1126,27 @@ export class PlayScene extends Phaser.Scene {
   private drawnLives = 0;
   private cracks: Crack[] = [];
   private cracksDrawn: { index: number; fillAlpha: number; crackAlpha: number }[] = [];
-  /** GDD-UI-01: the outline stroked round each life triangle in the last HUD drawing (`PonchoDebug.hudOutlines`). */
-  private outlinesDrawn: { index: number; filled: boolean; points: number[]; colour: number; px: number }[] = [];
+  /** GDD-UI-01: each life's sprite in the last HUD drawing (`PonchoDebug.hudOutlines`). */
+  private lifeSpritesDrawn: ReturnType<PonchoDebug['hudOutlines']> = [];
   private paused = false;
   /** GDD-UI-02: the player's pause, the events that change it since the last frame, and the pause screen. */
   private pauseState: PauseState = PLAYING;
   private pauseEvents: PauseEvent[] = [];
   private pauseScreen!: Phaser.GameObjects.Container;
-  private pauseTitle!: Phaser.GameObjects.Text;
-  private pausePrompt!: Phaser.GameObjects.Text;
-  /** GDD-UI-02: the pause menu's two item texts, the ">" in front of the chosen one, and the rows as last laid out. */
-  private pauseItems!: Record<MenuItem, Phaser.GameObjects.Text>;
-  private pauseMarker!: Phaser.GameObjects.Text;
+  private pauseTitle!: PixelText;
+  private pausePrompt!: PixelText;
+  /** GDD-UI-02, GDD-ART-07: the pause menu's panel, its item texts, the plates under them, and the rows as last laid out. */
+  private pausePanel!: UiPanel;
+  private pauseItems!: Record<MenuItem, PixelText>;
+  private pausePlates!: RowPlates;
   private pauseRows: MenuRow[] = layoutPauseMenu(1);
   /**
    * GDD-UI-02: the results menu on the level clear screen: the chosen row, null until the clear screen comes up (it is opened each time the
-   * run enters 'clear', so a fresh run needs no reset), the rows' texts, the ">" in front of the chosen one, and the rows as last laid out.
+   * run enters 'clear', so a fresh run needs no reset), the rows' texts, the plates under them, and the rows as last laid out.
    */
   private results: ResultsMenu | null = null;
-  private resultsItems!: Record<ResultsItem, Phaser.GameObjects.Text>;
-  private resultsMarker!: Phaser.GameObjects.Text;
+  private resultsItems!: Record<ResultsItem, PixelText>;
+  private resultsPlates!: RowPlates;
   private resultsRows: MenuRow<ResultsItem>[] = layoutResultsMenu(1);
   /** GDD-UI-02, GDD-AUD-01: the volumes, loaded from the browser's storage (GDD-PRG-02), and the settings screen. */
   private settings: Settings = DEFAULT_SETTINGS;
@@ -1168,18 +1176,18 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-PRG-02, GDD-CHAIN-02: last `walletSaveRevision()` applied to this scene. */
   private walletRevision = 0;
   private settingsScreen!: Phaser.GameObjects.Container;
-  private settingsVeil!: Phaser.GameObjects.Rectangle;
-  private settingsTitle!: Phaser.GameObjects.Text;
-  private settingsPrompt!: Phaser.GameObjects.Text;
-  private settingsLabels!: Record<SettingsRow, Phaser.GameObjects.Text>;
-  private settingsArrows!: Phaser.GameObjects.Text[];
-  private settingsLanguageValue!: Phaser.GameObjects.Text;
-  private settingsOpacityValue!: Phaser.GameObjects.Text;
-  private settingsLayoutValue!: Phaser.GameObjects.Text;
-  private settingsMovementValue!: Phaser.GameObjects.Text;
-  private settingsShakeValue!: Phaser.GameObjects.Text;
+  private settingsTitle!: PixelText;
+  private settingsPrompt!: PixelText;
+  private settingsLabels!: Record<SettingsRow, PixelText>;
+  private settingsArrows!: PixelText[];
+  private settingsLanguageValue!: PixelText;
+  private settingsOpacityValue!: PixelText;
+  private settingsLayoutValue!: PixelText;
+  private settingsMovementValue!: PixelText;
+  private settingsShakeValue!: PixelText;
   private settingsBars!: Phaser.GameObjects.Graphics;
-  private settingsMarker!: Phaser.GameObjects.Text;
+  /** GDD-ART-07: the plates under the settings rows shown. */
+  private settingsPlates!: RowPlates;
   private settingsRows: SettingsMenuRow[] = layoutSettingsMenu(1);
   /** GDD-UI-02: the index of the first row the list shows (0 with the list at its top, where it opens), kept by `drawSettings` from the chosen row. */
   private settingsFirst = 0;
@@ -1187,17 +1195,16 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-UI-02: the language every text was last set in, so a change is seen and the texts are set again. */
   private textLanguage: Language = DEFAULT_SETTINGS.language;
   private settingsPainted: ReturnType<PonchoDebug['settingsDrawn']> = { shown: false, title: '', prompt: '', from: null, rows: [], chosen: null };
-  /** GDD-UI-02: the title screen, and its menu's four item texts, the ">" in front of the chosen one, and the rows as last laid out. */
+  /** GDD-UI-02, GDD-ART-07: the title screen, and its menu's four item texts, the plates under them, and the rows as last laid out. */
   private title: TitleState = TITLE;
-  private titleItems!: Record<TitleRowItem, Phaser.GameObjects.Text>;
-  private titleMarker!: Phaser.GameObjects.Text;
+  private titleItems!: Record<TitleRowItem, PixelText>;
+  private titlePlates!: RowPlates;
   private titleRows: MenuRow<TitleRowItem>[] = layoutTitleMenu(1, false);
   private titleScreen!: Phaser.GameObjects.Container;
   /** GDD-UI-06: the player chip and the player screen, made only with the switch on (GDD-CHAIN-01). */
   private playerView: PlayerView | null = null;
-  private titleText!: Phaser.GameObjects.Text;
-  private titleSubtitle!: Phaser.GameObjects.Text;
-  private titlePromptText!: Phaser.GameObjects.Text;
+  private titleSubtitle!: PixelText;
+  private titlePromptText!: PixelText;
   private titlePoncho!: Phaser.GameObjects.Container;
   private titlePonchoSprite!: Phaser.GameObjects.Image;
   /** The last render interpolation factor, so a paused frame keeps the picture it had. */
@@ -1223,6 +1230,8 @@ export class PlayScene extends Phaser.Scene {
   private clingGfx!: Phaser.GameObjects.Graphics;
   private clingPainted: -1 | 0 | 1 = 0;
   private touch!: TouchControls;
+  /** GDD-ART-07: the bars beside the picture, on a screen wider than it. */
+  private sideBars!: SideBars;
   /** GDD-CTL-02: the gamepads, read once per frame at the top of `update`. */
   private readonly pad = new GamepadReader();
   private keys!: Record<'left' | 'right' | 'jump' | 'claw' | 'fuego', Phaser.Input.Keyboard.Key[]>;
@@ -1232,20 +1241,27 @@ export class PlayScene extends Phaser.Scene {
   private readonly jumpLatch = new InputLatch();
   /** GDD-LIFE-05: the Siete vidas gastadas screen and its prompt line. */
   private gameOver!: Phaser.GameObjects.Container;
-  private gameOverTitle!: Phaser.GameObjects.Text;
-  private gameOverSubtitle!: Phaser.GameObjects.Text;
-  private gameOverPrompt!: Phaser.GameObjects.Text;
+  private gameOverTitle!: PixelText;
+  private gameOverSubtitle!: PixelText;
+  private gameOverPrompt!: PixelText;
   /** GDD-UI-02: the level clear screen: its title, hilo, time and medal lines. */
   private clearScreen!: Phaser.GameObjects.Container;
-  /** The clear screen's dark veil: under Poncho (depth 9.1) while the screen's lines and menu (depth 9.2) are over him (GDD-UI-02). */
+  /** The clear screen's dim over the level: under Poncho (depth 9.1) while the screen's panel, lines and menu (depth 9.2) are over him (GDD-UI-02). */
   private clearVeil!: Phaser.GameObjects.Rectangle;
-  private clearTitle!: Phaser.GameObjects.Text;
-  private clearHilos!: Phaser.GameObjects.Text;
-  private clearTime!: Phaser.GameObjects.Text;
-  /** The medal line: a disc and its text, in the medal's colour. */
-  private clearMedalDisc!: Phaser.GameObjects.Graphics;
-  private clearMedalText!: Phaser.GameObjects.Text;
-  private clearMedalDiscX = 0;
+  private clearPanel!: UiPanel;
+  private clearTitle!: PixelText;
+  /** The hilo and time lines: each an icon and its text; the time line adds the best time or "New best!" (GDD-ART-07). */
+  private clearSpool!: Phaser.GameObjects.Image;
+  private clearHilos!: PixelText;
+  private clearClock!: Phaser.GameObjects.Image;
+  private clearTime!: PixelText;
+  private clearTimeMore!: PixelText;
+  /** The medal line: its name in the medal's colour and "New best!", beside the medal drawn at the block's left (GDD-ART-07). */
+  private clearMedal!: Phaser.GameObjects.Image;
+  private clearMedalText!: PixelText;
+  private clearMedalMore!: PixelText;
+  /** How far right of the middle the clear screen's panel and rows stand, off Poncho (`resultsShift`): set when the screen comes up. */
+  private clearShift = 0;
   /** What `clearReveal()` reports: the run's `wait` and the lines visible, one entry per frame the screen was drawn. */
   private clearRevealLog: { wait: number; lines: number }[] = [];
   /** GDD-CTL-03: how long the player has steered with the slide stick and when it was last held, and the step of the scene's clock its lesson is at. */
@@ -1257,8 +1273,10 @@ export class PlayScene extends Phaser.Scene {
   private tipsDoneNow: boolean[];
   private tipStep = 0;
   private tipBox!: Phaser.GameObjects.Container;
-  private tipBg!: Phaser.GameObjects.Rectangle;
-  private tipText!: Phaser.GameObjects.Text;
+  private tipBg!: Phaser.GameObjects.Graphics;
+  /** GDD-ART-07: the tip's plate as last drawn (`PonchoDebug.tip`). */
+  private tipPlate = { x: 0, y: 0, w: 0, h: 0 };
+  private tipText!: PixelText;
   private tipGfx!: Phaser.GameObjects.Graphics;
   private tipPainted: ReturnType<PonchoDebug['tip']> = { index: null, text: '', alpha: 0, device: 'keyboard', highlight: null, grow: 0, button: null, box: { x: 0, y: 0, w: 0, h: 0 } };
   private placeholderLines = false;
@@ -1351,6 +1369,8 @@ export class PlayScene extends Phaser.Scene {
     this.load.spritesheet('props-key', keyPropPng, { frameWidth: PROPS_ART.key.frame.w * ART_SCALE, frameHeight: PROPS_ART.key.frame.h * ART_SCALE });
     this.load.spritesheet('props-fragile', fragilePropPng, { frameWidth: PROPS_ART.fragile.frame.w * ART_SCALE, frameHeight: PROPS_ART.fragile.frame.h * ART_SCALE });
     this.load.spritesheet('props-crumble', crumblePropPng, { frameWidth: PROPS_ART.crumble.frame.w * ART_SCALE, frameHeight: PROPS_ART.crumble.frame.h * ART_SCALE });
+    // GDD-ART-07: the menus' and the HUD's drawn parts (always loaded).
+    preloadUi(this.load);
     // GDD-ART-06: the backdrop, the decor and the ground sheet of the level's world, and of no other.
     this.scenery.preload(this.load);
     // GDD-BOS-02: Don Zopilote's sheet (BOSS_ART.columns frames across, 35 in all), his cactus fruit (falling, lying) and the arena's rock.
@@ -1487,7 +1507,7 @@ export class PlayScene extends Phaser.Scene {
     this.run = this.resumeFrom ? resumeRun(this.level, this.resumeFrom, savedHilos) : this.restartsWorld ? restartRun(this.level, savedHilos) : startRun(this.level, savedHilos, initialLives);
     this.beginRecord(this.resumeFrom ? 'resume' : this.restartsWorld ? 'restart' : 'start', savedHilos, initialLives, this.resumeFrom);
     this.cutCamera(); // GDD-UI-04: the level start is a cut
-    this.cameras.main.setBackgroundColor('#1b2036');
+    this.cameras.main.setBackgroundColor(UI_LOOK.night);
     // GDD-ART-01: the canvas is ART_SCALE times larger than the game pixels everything is placed in, so the camera draws them zoomed in
     // from the top left corner, world objects and fixed ones alike.
     this.cameras.main.setOrigin(0, 0).setZoom(ART_SCALE);
@@ -1509,11 +1529,14 @@ export class PlayScene extends Phaser.Scene {
     }
 
     // GDD-UI-01: seven life triangles, top-left, above the camera so they stay put.
-    this.hud = this.add.graphics().setScrollFactor(0).setDepth(10);
+    this.lifeImages = Array.from({ length: LIVES_MAX }, () => ({ lost: uiImage(this, 'life', 1), kept: uiImage(this, 'life', 0) }));
+    this.hudGfx = this.add.graphics();
+    this.hud = this.add.container(0, 0).setScrollFactor(0).setDepth(10);
+    this.hud.add([...this.lifeImages.map((l) => l.lost), ...this.lifeImages.map((l) => l.kept), this.hudGfx]);
     this.hudPowerImage = this.add.image(0, 0, 'poncho-held', 0).setScale(1 / ART_SCALE).setScrollFactor(0).setDepth(10).setVisible(false);
     this.drawHud();
     // GDD-UI-01: the boss bar, top middle, in a boss level only: his name over one pip per hit he has left. Drawn with the HUD.
-    this.bossName = this.add.text(BASE_WIDTH / 2, BOSS_BAR.nameY, '', { fontFamily: 'monospace', fontSize: '8px', color: '#fff3dc', stroke: BOSS_BAR.nameStroke, strokeThickness: BOSS_BAR.nameStrokePx }).setOrigin(0.5).setScrollFactor(0).setDepth(10).setVisible(isBossLevel(this.level));
+    this.bossName = new PixelText(this, BASE_WIDTH / 2, BOSS_BAR.nameY, '').setOrigin(0.5).setScrollFactor(0).setDepth(10).setVisible(isBossLevel(this.level));
     this.bossBarGfx = this.add.graphics().setScrollFactor(0).setDepth(10);
 
     this.ofrendaImages = this.level.ofrendas.map((o) => this.add.image(o.x, o.y, 'props-ofrenda', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(2));
@@ -1634,50 +1657,64 @@ export class PlayScene extends Phaser.Scene {
     this.drawCrumbles();
 
     // GDD-LIFE-05: the Siete vidas gastadas screen, over the level and under the HUD and the touch buttons (so Jump stays
-    // pressable). Hidden until the last life is spent.
-    const g = this.add.graphics();
-    g.fillStyle(0x0d1020, 0.82).fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
-    // Seven empty triangles, the HUD's look for lost lives, larger and centred, with 2 px lines (L-017).
-    const size = { w: 14, h: 12, gap: 6 };
-    const left = (BASE_WIDTH - (7 * size.w + 6 * size.gap)) / 2;
-    g.lineStyle(2, 0x9ba3c4, 1);
-    for (let i = 0; i < 7; i++) {
-      const x = left + i * (size.w + size.gap);
-      g.strokeTriangle(x + size.w / 2, 138, x, 138 + size.h, x + size.w, 138 + size.h);
-    }
-    this.gameOverTitle = this.add.text(BASE_WIDTH / 2, 112, 'Siete vidas gastadas', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
-    // Below the triangles (user, 2026-10-22): "Game over", then the prompt.
-    this.gameOverSubtitle = this.add.text(BASE_WIDTH / 2, 168, 'Game over', { fontFamily: 'monospace', fontSize: '12px', color: '#fff3dc' }).setOrigin(0.5);
-    this.gameOverPrompt = this.add.text(BASE_WIDTH / 2, 186, 'Press any button to Retry', { fontFamily: 'monospace', fontSize: '8px', color: '#9ba3c4' }).setOrigin(0.5);
-    this.gameOver = this.add.container(0, 0, [g, this.gameOverTitle, this.gameOverSubtitle, this.gameOverPrompt]).setScrollFactor(0).setDepth(9).setVisible(false);
+    // pressable). Hidden until the last life is spent. GDD-ART-07: a panel over the dimmed level.
+    const gameOverDim = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0);
+    const gameOverPanel = new UiPanel(this, UI_PANEL.gameOver.w);
+    gameOverPanel.place(panelBox(UI_PANEL.gameOver, UI_PANEL.gameOver.bottom));
+    // The seven lives lost, the HUD's at twice their size (28 x 26 game px), 27 px apart and centred together.
+    const lostLeft = (BASE_WIDTH - ((LIVES_MAX - 1) * 27 + 28)) / 2;
+    const lost = Array.from({ length: LIVES_MAX }, (_, i) => uiImage(this, 'life', 1).setPosition(lostLeft + i * 27, 118).setScale(2 / ART_SCALE));
+    this.gameOverTitle = new PixelText(this, BASE_WIDTH / 2, 92, 'Siete vidas gastadas', SCREEN_TITLE).setOrigin(0.5, 0);
+    // Below the lives (user, 2026-10-22): "Game over", then the prompt.
+    this.gameOverSubtitle = new PixelText(this, BASE_WIDTH / 2, 156, 'Game over', { color: UI_LOOK.gold }).setOrigin(0.5, 0);
+    this.gameOverPrompt = new PixelText(this, BASE_WIDTH / 2, 172, 'Press any button to Retry', { color: UI_LOOK.dim }).setOrigin(0.5, 0);
+    this.gameOver = this.add.container(0, 0, [gameOverDim, ...gameOverPanel.objects, ...lost, this.gameOverTitle, this.gameOverSubtitle, this.gameOverPrompt]).setScrollFactor(0).setDepth(9).setVisible(false);
 
     // GDD-UI-02: the level clear screen, built like the game-over screen: over the level, under the HUD and the touch buttons.
     // Hidden until the exit is reached.
-    // The veil is its own object at depth 9, so Poncho (9.1) is drawn above it and under the lines and the menu (9.2), which are in the container.
-    this.clearVeil = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.82).setOrigin(0).setScrollFactor(0).setDepth(9).setVisible(false);
-    this.clearTitle = this.add.text(BASE_WIDTH / 2, 92, 'Level clear!', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
-    this.clearHilos = this.add.text(BASE_WIDTH / 2, 116, '', { fontFamily: 'monospace', fontSize: '12px', color: '#fff3dc' }).setOrigin(0.5);
-    this.clearTime = this.add.text(BASE_WIDTH / 2, 132, '', { fontFamily: 'monospace', fontSize: '12px', color: '#fff3dc' }).setOrigin(0.5);
-    // The medal line: a disc and its text, placed by `drawClear` once the text's width is known (GDD-UI-02).
-    this.clearMedalDisc = this.add.graphics();
-    this.clearMedalText = this.add.text(BASE_WIDTH / 2, 150, '', { fontFamily: 'monospace', fontSize: '12px', color: '#fff3dc' }).setOrigin(0, 0.5);
+    // The dim is its own object at depth 9, so Poncho (9.1) is drawn above it and under the panel, the lines and the menu (9.2), which are in the container.
+    this.clearVeil = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0).setScrollFactor(0).setDepth(9).setVisible(false);
+    this.clearPanel = new UiPanel(this, UI_PANEL.results.w);
+    this.clearTitle = new PixelText(this, BASE_WIDTH / 2, 62, 'Level clear!', SCREEN_TITLE).setOrigin(0.5, 0);
+    // GDD-ART-07: the medal and the lines beside it, `drawClear` placing their x once the widths are known. The capitals' tops are 92, 108
+    // and 124, the icons centred on their line's capitals and the medal's drawing from 87.
+    this.clearSpool = this.add.image(0, 96, 'props-hilo', hiloHudFrame()).setOrigin(0, 0.5).setScale(1 / ART_SCALE);
+    this.clearHilos = new PixelText(this, 0, 92, '').setOrigin(0, 0);
+    this.clearClock = uiImage(this, 'clock').setOrigin(0, 0.5).setPosition(0, 112);
+    this.clearTime = new PixelText(this, 0, 108, '').setOrigin(0, 0);
+    this.clearTimeMore = new PixelText(this, 0, 108, '').setOrigin(0, 0);
+    this.clearMedal = uiImage(this, 'medal').setPosition(0, 87);
+    this.clearMedalText = new PixelText(this, 0, 124, '').setOrigin(0, 0);
+    this.clearMedalMore = new PixelText(this, 0, 124, '', { color: UI_LOOK.gold }).setOrigin(0, 0);
     // The results menu, drawn like the pause menu; it shows from 1.0 s on, and not while the pause menu is over the screen.
-    const resultsStyle = { fontFamily: 'monospace', fontSize: `${PAUSE_MENU.textSize}px`, color: '#9ba3c4' };
+    this.resultsPlates = new RowPlates(this, 'row', 3);
     this.resultsItems = {
-      next: this.add.text(0, 0, 'Next level', resultsStyle).setOrigin(0.5),
-      retry: this.add.text(0, 0, 'Retry', resultsStyle).setOrigin(0.5),
-      quit: this.add.text(0, 0, 'Quit to title', resultsStyle).setOrigin(0.5),
+      next: new PixelText(this, 0, 0, 'Next level'),
+      retry: new PixelText(this, 0, 0, 'Retry'),
+      quit: new PixelText(this, 0, 0, 'Quit to title'),
     };
-    this.resultsMarker = this.add.text(0, 0, '>', resultsStyle).setOrigin(1, 0.5);
     this.clearScreen = this.add
-      .container(0, 0, [this.clearTitle, this.clearHilos, this.clearTime, this.clearMedalDisc, this.clearMedalText, ...Object.values(this.resultsItems), this.resultsMarker])
+      .container(0, 0, [
+        ...this.clearPanel.objects,
+        this.clearTitle,
+        this.clearSpool,
+        this.clearHilos,
+        this.clearClock,
+        this.clearTime,
+        this.clearTimeMore,
+        this.clearMedal,
+        this.clearMedalText,
+        this.clearMedalMore,
+        ...this.resultsPlates.objects,
+        ...Object.values(this.resultsItems),
+      ])
       .setScrollFactor(0)
       .setDepth(9.2)
       .setVisible(false);
 
     // GDD-UI-05: the tutorial tip's text box, top middle under the HUD, under the screens (depth 8), and its highlight in the level.
-    this.tipBg = this.add.rectangle(0, 0, 1, 1, 0x0d1020, 0.75).setOrigin(0);
-    this.tipText = this.add.text(BASE_WIDTH / 2, TIPS.boxTop + TIPS.boxPad, '', { fontFamily: 'monospace', fontSize: '8px', color: '#fff3dc', align: 'center', wordWrap: { width: TIPS.wrapPx } }).setOrigin(0.5, 0);
+    this.tipBg = this.add.graphics();
+    this.tipText = new PixelText(this, BASE_WIDTH / 2, TIPS.boxTop + TIPS.boxPad, '', { outline: null, wrap: TIPS.wrapPx, align: 'center' }).setOrigin(0.5, 0);
     this.tipBox = this.add.container(0, 0, [this.tipBg, this.tipText]).setScrollFactor(0).setDepth(8).setVisible(false);
     this.tipGfx = this.add.graphics().setDepth(6);
 
@@ -1716,62 +1753,70 @@ export class PlayScene extends Phaser.Scene {
       this.pauseEvents.push('button');
     });
 
+    // GDD-ART-07: the bars beside the picture, made with the scene and removed with it, as the touch buttons are.
+    this.sideBars = new SideBars();
+    const removeBars = () => this.sideBars.destroy();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeBars);
+    this.events.once(Phaser.Scenes.Events.DESTROY, removeBars);
+
     // GDD-UI-01: the hilo counter in the top right, left of the touch pause button where there is one.
     this.hiloIcon = this.add.image(0, 0, 'props-hilo', hiloHudFrame()).setScale(1 / ART_SCALE).setScrollFactor(0).setDepth(10);
-    this.hiloText = this.add
-      .text(0, HILO_HUD.top, '', { fontFamily: 'monospace', fontSize: '8px', color: '#fff3dc', stroke: `#${HILO_HUD.outline.colour.toString(16).padStart(6, '0')}`, strokeThickness: hiloStroke(HILO_HUD.outline.px) })
-      .setOrigin(1, 0)
-      .setScrollFactor(0)
-      .setDepth(10);
+    this.hiloText = new PixelText(this, 0, HILO_HUD.textTop, '').setOrigin(1, 0).setScrollFactor(0).setDepth(10);
     this.drawHiloCounter();
 
     // GDD-UI-02: the pause screen, over the level and the Siete vidas gastadas screen, under the HUD and the touch buttons
     // (so the pause button stays there to resume with).
-    const dim = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.75).setOrigin(0);
-    this.pauseTitle = this.add.text(BASE_WIDTH / 2, 120, 'Paused', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
-    // Upright, the whole level is drawn small, so the prompt is set larger than the 8 px prompts.
-    this.pausePrompt = this.add.text(BASE_WIDTH / 2, 146, '', { fontFamily: 'monospace', fontSize: '12px', color: '#9ba3c4' }).setOrigin(0.5);
-    const menuStyle = { fontFamily: 'monospace', fontSize: `${PAUSE_MENU.textSize}px`, color: '#9ba3c4' };
+    // GDD-ART-07: the level dimmed under a panel that holds the title and the menu.
+    const dim = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0);
+    this.pausePanel = new UiPanel(this, UI_PANEL.pause.w);
+    this.pauseTitle = new PixelText(this, BASE_WIDTH / 2, 111, 'Paused', SCREEN_TITLE).setOrigin(0.5, 0);
+    // Upright, the whole level is drawn small, so the prompts are set at twice the text size.
+    const uprightPrompt = { size: 2, align: 'center' } as const;
+    this.pausePrompt = new PixelText(this, BASE_WIDTH / 2, 146, '', { ...uprightPrompt, wrap: 184 }).setOrigin(0.5, 0);
+    const rowText = (text: string) => new PixelText(this, 0, 0, text, { color: UI_LOOK.dim });
+    this.pausePlates = new RowPlates(this, 'row', 3);
     this.pauseItems = {
-      resume: this.add.text(0, 0, 'Resume', menuStyle).setOrigin(0.5),
-      settings: this.add.text(0, 0, 'Settings', menuStyle).setOrigin(0.5),
-      quit: this.add.text(0, 0, 'Quit to title', menuStyle).setOrigin(0.5),
+      resume: rowText('Resume'),
+      settings: rowText('Settings'),
+      quit: rowText('Quit to title'),
     };
-    this.pauseMarker = this.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
-    this.pauseScreen = this.add.container(0, 0, [dim, this.pauseTitle, this.pausePrompt, this.pauseItems.resume, this.pauseItems.settings, this.pauseItems.quit, this.pauseMarker]).setScrollFactor(0).setDepth(9.5).setVisible(false);
+    this.pauseScreen = this.add.container(0, 0, [dim, ...this.pausePanel.objects, this.pauseTitle, this.pausePrompt, ...this.pausePlates.objects, this.pauseItems.resume, this.pauseItems.settings, this.pauseItems.quit]).setScrollFactor(0).setDepth(9.5).setVisible(false);
 
     // GDD-UI-02: the settings screen, opened from the pause menu (under the HUD and the touch buttons, like the pause screen) or
     // from the title menu (over everything, like the title screen, but the touch buttons' preview, GDD-CTL-03). It replaces the menu it
     // was opened from.
-    this.settingsVeil = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.75).setOrigin(0);
-    this.settingsTitle = this.add.text(BASE_WIDTH / 2, SETTINGS_MENU.titleY, 'Settings', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
-    this.settingsPrompt = this.add.text(BASE_WIDTH / 2, 146, '', { fontFamily: 'monospace', fontSize: '12px', color: '#9ba3c4' }).setOrigin(0.5);
+    const settingsDim = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0);
+    // GDD-ART-07: the rows fill the height, so this panel has only the top band and runs to the screen's bottom.
+    const settingsPanel = new UiPanel(this, UI_PANEL.settings.w, false);
+    settingsPanel.place(panelBox(UI_PANEL.settings, BASE_HEIGHT));
+    this.settingsTitle = new PixelText(this, BASE_WIDTH / 2, SETTINGS_MENU.titleY, 'Settings', SCREEN_TITLE);
+    this.settingsPrompt = new PixelText(this, BASE_WIDTH / 2, 146, '', { ...uprightPrompt, wrap: 260 }).setOrigin(0.5, 0);
+    this.settingsPlates = new RowPlates(this, 'row-wide', rowsThatFit(SETTINGS_MENU.rowHeight));
     this.settingsLabels = {
-      master: this.add.text(0, 0, 'Master volume', menuStyle).setOrigin(0, 0.5),
-      effects: this.add.text(0, 0, 'Effects volume', menuStyle).setOrigin(0, 0.5),
-      language: this.add.text(0, 0, 'Language', menuStyle).setOrigin(0, 0.5),
-      buttonOpacity: this.add.text(0, 0, 'Button opacity', menuStyle).setOrigin(0, 0.5),
-      layout: this.add.text(0, 0, 'Layout', menuStyle).setOrigin(0, 0.5),
-      movement: this.add.text(0, 0, 'Movement', menuStyle).setOrigin(0, 0.5),
-      shake: this.add.text(0, 0, 'Screen shake', menuStyle).setOrigin(0, 0.5),
-      back: this.add.text(0, 0, 'Back', menuStyle).setOrigin(0.5),
+      master: rowText('Master volume').setOrigin(0, 0.5),
+      effects: rowText('Effects volume').setOrigin(0, 0.5),
+      language: rowText('Language').setOrigin(0, 0.5),
+      buttonOpacity: rowText('Button opacity').setOrigin(0, 0.5),
+      layout: rowText('Layout').setOrigin(0, 0.5),
+      movement: rowText('Movement').setOrigin(0, 0.5),
+      shake: rowText('Screen shake').setOrigin(0, 0.5),
+      back: rowText('Back'),
     };
     // "<" and ">" for the two volume rows, the language row, the Button opacity row, the Layout row, the Movement row and the Screen shake row, left then right, row by row.
-    this.settingsArrows = ['<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>'].map((c) => this.add.text(0, 0, c, menuStyle).setOrigin(0.5));
+    this.settingsArrows = ['<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>', '<', '>'].map(rowText);
     // GDD-UI-02: the chosen language's own name, where a volume row's bars are.
-    this.settingsLanguageValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    this.settingsLanguageValue = rowText('');
     // GDD-CTL-03: the Button opacity step's name, in the same place.
-    this.settingsOpacityValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    this.settingsOpacityValue = rowText('');
     // GDD-CTL-03: the Layout step's name, in the same place.
-    this.settingsLayoutValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    this.settingsLayoutValue = rowText('');
     // GDD-CTL-03, GDD-UI-02: the Movement step's name (Buttons or Stick), in the same place.
-    this.settingsMovementValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    this.settingsMovementValue = rowText('');
     // GDD-UI-02: the Screen shake step's name (On or Off), in the same place.
-    this.settingsShakeValue = this.add.text(0, 0, '', menuStyle).setOrigin(0.5);
+    this.settingsShakeValue = rowText('');
     this.settingsBars = this.add.graphics();
-    this.settingsMarker = this.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
     this.settingsScreen = this.add
-      .container(0, 0, [this.settingsVeil, this.settingsTitle, this.settingsPrompt, ...Object.values(this.settingsLabels), ...this.settingsArrows, this.settingsLanguageValue, this.settingsOpacityValue, this.settingsLayoutValue, this.settingsMovementValue, this.settingsShakeValue, this.settingsBars, this.settingsMarker])
+      .container(0, 0, [settingsDim, ...settingsPanel.objects, this.settingsTitle, this.settingsPrompt, ...this.settingsPlates.objects, ...Object.values(this.settingsLabels), ...this.settingsArrows, this.settingsLanguageValue, this.settingsOpacityValue, this.settingsLayoutValue, this.settingsMovementValue, this.settingsShakeValue, this.settingsBars])
       .setScrollFactor(0)
       .setDepth(9.5)
       .setVisible(false);
@@ -1827,7 +1872,7 @@ export class PlayScene extends Phaser.Scene {
       this.pauseEvents.push({
         pause: pauseMenuItemAt(layoutPauseMenu(k), at.x, at.y),
         title: tapped?.chip ? 'chip' : titleMenuItemAt(layoutTitleMenu(k, this.title.hasContinue), at.x, at.y),
-        results: resultsMenuItemAt(layoutResultsMenu(k), at.x, at.y),
+        results: resultsMenuItemAt(layoutResultsMenu(k, this.clearShift), at.x, at.y),
         settings: arrow ? { row: arrowTapTarget(arrow, first, fit, all.length).row, side: null } : settingsTapAt(shownSettingsRows(all, first, fit), at.x, at.y),
         player: tapped?.player ?? null,
       });
@@ -1867,26 +1912,27 @@ export class PlayScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, hushArmour);
     this.events.once(Phaser.Scenes.Events.DESTROY, hushArmour);
 
-    // GDD-UI-02: the title screen, over everything: the level standing still under a veil like the game-over screen's, the
-    // HUD included. The touch buttons are hidden while it is up.
-    const veil = this.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.82).setOrigin(0);
-    this.titleText = this.add.text(BASE_WIDTH / 2, 68, 'PONCHO', { fontFamily: 'monospace', fontSize: '32px', color: '#fff3dc' }).setOrigin(0.5);
-    this.titleSubtitle = this.add.text(BASE_WIDTH / 2, 96, 'Siete Vidas', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3dc' }).setOrigin(0.5);
-    // GDD-UI-02: his standing frame beside the title, placed by `drawTitle` once the lines' widths are known.
-    this.titlePoncho = this.add.container(BASE_WIDTH / 2, TITLE_PONCHO.feetY, [
-      (this.titlePonchoSprite = this.add.image(0, 0, 'poncho', ponchoFrame('idle')).setOrigin(0.5, 1).setScale(1 / ART_SCALE)),
+    // GDD-UI-02, GDD-ART-07: the title screen, over everything: the level standing still in full colour between two serape bands,
+    // with no HUD and no Poncho of its own (`hideBehindTitle`). The touch buttons are hidden while it is up.
+    const bandTop = uiBand(this, 'band-top', 0, 0, BASE_WIDTH);
+    const bandBottom = uiBand(this, 'band-bottom-plain', 0, 256, BASE_WIDTH);
+    const logo = uiImage(this, 'logo').setPosition(TITLE_LOGO.x, TITLE_LOGO.y);
+    this.titleSubtitle = new PixelText(this, TITLE_LOGO.subtitleX, TITLE_LOGO.subtitleTop, 'Siete Vidas', { size: 2, color: UI_LOOK.gold, shadow: UI_LOOK.crimson }).setOrigin(0.5, 0);
+    // His standing frame beside the logo, larger than in the level.
+    this.titlePoncho = this.add.container(TITLE_PONCHO.x, TITLE_PONCHO.feetY, [
+      (this.titlePonchoSprite = this.add.image(0, 0, 'poncho', ponchoFrame('idle')).setOrigin(0.5, 1).setScale(TITLE_PONCHO.scale / ART_SCALE)),
     ]);
-    this.titlePromptText = this.add.text(BASE_WIDTH / 2, 190, '', { fontFamily: 'monospace', fontSize: '12px', color: '#9ba3c4' }).setOrigin(0.5);
+    this.titlePromptText = new PixelText(this, BASE_WIDTH / 2, 190, '', uprightPrompt);
     // The title menu, drawn like the pause menu; upright it gives way to the prompt.
+    this.titlePlates = new RowPlates(this, 'row', 4);
     this.titleItems = {
-      continue: this.add.text(0, 0, 'Continue', menuStyle).setOrigin(0.5),
-      start: this.add.text(0, 0, 'Start', menuStyle).setOrigin(0.5),
-      tutorial: this.add.text(0, 0, 'Tutorial', menuStyle).setOrigin(0.5),
-      settings: this.add.text(0, 0, 'Settings', menuStyle).setOrigin(0.5),
+      continue: rowText('Continue'),
+      start: rowText('Start'),
+      tutorial: rowText('Tutorial'),
+      settings: rowText('Settings'),
     };
-    this.titleMarker = this.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
     this.titleScreen = this.add
-      .container(0, 0, [veil, this.titleText, this.titleSubtitle, this.titlePoncho, this.titlePromptText, this.titleItems.continue, this.titleItems.start, this.titleItems.tutorial, this.titleItems.settings, this.titleMarker])
+      .container(0, 0, [bandTop, bandBottom, logo, this.titleSubtitle, this.titlePoncho, this.titlePromptText, ...this.titlePlates.objects, this.titleItems.continue, this.titleItems.start, this.titleItems.tutorial, this.titleItems.settings])
       .setScrollFactor(0)
       .setDepth(11);
     this.playerView = CHAIN_FEATURES ? new PlayerView(this) : null;
@@ -1906,19 +1952,19 @@ export class PlayScene extends Phaser.Scene {
           shown: this.clearScreen.visible,
           title: this.clearTitle.text,
           hilos: this.clearHilos.text,
-          time: this.clearTime.text,
-          medal: this.clearMedalText.text,
-          medalColour: colorOf(this.clearMedalText),
+          time: [this.clearTime.text, this.clearTimeMore.text].filter(Boolean).join('  '),
+          medal: [this.clearMedalText.text, this.clearMedalMore.text].filter(Boolean).join('  '),
+          medalColour: this.clearMedalText.color,
           lines: this.clearLinesVisible(),
-          discX: this.clearMedalDiscX,
+          discX: this.clearMedal.x + this.clearMedal.displayWidth / 2,
           textX: this.clearMedalText.x,
-          medalWidth: this.clearMedalText.width,
+          medalWidth: this.clearMedalText.textWidth,
           menu: {
             shown: this.clearScreen.visible && this.resultsItems.next.visible,
             items: [this.resultsItems.next.text, this.resultsItems.retry.text, this.resultsItems.quit.text],
-            colors: [this.resultsItems.next, this.resultsItems.retry, this.resultsItems.quit].map((t) => colorOf(t)),
-            chosen: this.resultsMarker.visible && this.results !== null ? this.results.choice : null,
-            markerY: this.resultsMarker.visible ? this.resultsMarker.y : null,
+            colors: [this.resultsItems.next, this.resultsItems.retry, this.resultsItems.quit].map((t) => t.color),
+            chosen: this.resultsPlates.chosenY() !== null && this.results !== null ? this.results.choice : null,
+            markerY: this.resultsPlates.chosenY(),
           },
         }),
         resultsMenu: () => this.resultsRows,
@@ -1956,25 +2002,25 @@ export class PlayScene extends Phaser.Scene {
         hudFilled: () => this.hudFilled,
         hudCracking: () => this.cracksDrawn,
         hudPulse: () => this.pulseDrawn,
-        hudOutlines: () => this.outlinesDrawn,
+        hudOutlines: () => this.lifeSpritesDrawn,
         pause: (on) => {
           this.paused = on;
         },
         playerPause: () => this.pauseState,
         pauseDrawn: () => {
           const { resume, settings, quit } = this.pauseItems;
-          const marked = this.pauseMarker.visible;
+          const markerY = this.pausePlates.chosenY();
           return {
             shown: this.pauseScreen.visible,
             title: this.pauseTitle.text,
             prompt: this.pausePrompt.text,
-            promptSize: Number.parseInt(String(this.pausePrompt.style.fontSize), 10),
+            promptSize: capHeight(this.pausePrompt),
             menu: {
               shown: this.pauseScreen.visible && resume.visible,
               items: [resume.text, settings.text, quit.text],
-              colors: [resume, settings, quit].map((t) => colorOf(t)),
-              chosen: marked ? this.pauseState.choice : null,
-              markerY: marked ? this.pauseMarker.y : null,
+              colors: [resume, settings, quit].map((t) => t.color),
+              chosen: markerY === null ? null : this.pauseState.choice,
+              markerY,
             },
           };
         },
@@ -1984,22 +2030,22 @@ export class PlayScene extends Phaser.Scene {
           const texts = (this.title.hasContinue ? [this.titleItems.continue, start, tutorial, settings] : [start, tutorial, settings]);
           // GDD-UI-06: the player chip's own marker stands for the chip chosen.
           const chipMarked = this.playerView?.drawn().chip.marker === true;
-          const marked = this.titleMarker.visible || chipMarked;
+          const markerY = chipMarked ? this.playerView!.drawn().chip.box!.textY : this.titlePlates.chosenY();
           return {
             shown: this.titleScreen.visible,
-            title: this.titleText.text,
+            title: 'PONCHO', // GDD-ART-07: the logo is a picture
             subtitle: this.titleSubtitle.text,
             prompt: this.titlePromptText.text,
-            promptSize: Number.parseInt(String(this.titlePromptText.style.fontSize), 10),
+            promptSize: capHeight(this.titlePromptText),
             ponchoShown: this.titleScreen.visible && this.titlePoncho.visible,
             ponchoBottom: this.titlePoncho.y + this.titlePonchoSprite.y,
             ponchoRight: this.titlePoncho.x + this.titlePonchoSprite.x + this.titlePonchoSprite.displayWidth / 2,
             menu: {
               shown: this.titleScreen.visible && start.visible,
               items: texts.map((t) => t.text),
-              colors: texts.map((t) => colorOf(t)),
-              chosen: marked ? this.title.choice : null,
-              markerY: chipMarked ? this.playerView!.drawn().chip.box!.textY : marked ? this.titleMarker.y : null,
+              colors: texts.map((t) => t.color),
+              chosen: markerY === null ? null : this.title.choice,
+              markerY,
             },
           };
         },
@@ -2116,11 +2162,7 @@ export class PlayScene extends Phaser.Scene {
           faded: this.hiloImages.filter((img) => img.alpha < 1).length,
         }),
         progress: () => this.progress,
-        hudHilos: () => {
-          const stroke = this.hiloText.style.strokeThickness;
-          const outline = { colour: typeof this.hiloText.style.stroke === 'string' ? parseInt(this.hiloText.style.stroke.slice(1), 16) : -1, px: stroke / 2 };
-          return { text: this.hiloText.text, right: this.hiloText.x - stroke / 2, top: this.hiloText.y + stroke / 2, iconX: this.hiloIconX, outline };
-        },
+        hudHilos: () => ({ text: this.hiloText.text, right: this.hiloText.x, top: this.hiloText.y, iconX: this.hiloIcon.x }),
         heldTacoVisible: () => this.heldImage.visible,
         heldDrawn: () => (this.heldImage.visible ? { look: ITEM_LOOKS.held[Number(this.heldImage.frame.name)]!, x: this.heldImage.x, y: this.heldImage.y, alpha: this.heldImage.alpha } : null),
         fxDrawn: () => (this.fxImage.visible ? [{ look: ITEM_LOOKS.fx[Number(this.fxImage.frame.name)]!, x: this.fxImage.x, y: this.fxImage.y }] : []),
@@ -2145,7 +2187,7 @@ export class PlayScene extends Phaser.Scene {
         fruitDrawn: () => this.fruitPainted,
         rocks: () => this.run.rocks.map((r) => ({ x: r.x, y: r.y, mode: r.mode })),
         rocksDrawn: () => this.rocksPainted,
-        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, stroke: [typeof this.bossName.style.stroke === 'string' ? this.bossName.style.stroke : '', this.bossName.style.strokeThickness], nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted }),
+        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted }),
         setBoss: (hits) => {
           if (!this.level.boss) return;
           this.devRun({ ...this.run, boss: bossStart(this.level.boss, hits), fruit: [] });
@@ -2832,7 +2874,7 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** GDD-UI-01: the boss bar's pips: one filled for each hit the boss has left, from the left, an outline for each one taken. None without a boss. */
+  /** GDD-UI-01: the boss bar's pips: one filled for each hit the boss has left, from the left, a dark one for each one taken. None without a boss. */
   private drawBossBar(): void {
     const g = this.bossBarGfx.clear();
     this.bossPipsPainted = 0;
@@ -2841,15 +2883,13 @@ export class PlayScene extends Phaser.Scene {
     if (!bar) return;
     bossPipBoxes(bar.pips).forEach((p, i) => {
       const filled = i < bar.left;
-      if (filled) {
-        g.fillStyle(0xb94842, 1).fillRect(p.x, p.y, p.w, p.h);
-        g.lineStyle(1, 0xfff3dc, 1).strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
-        this.bossPipsPainted++;
-      } else {
-        // GDD-UI-03: a hit taken is a grey outline, so the pips differ by shape, not only by colour.
-        g.lineStyle(1, 0x9ba3c4, 1).strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
-        this.bossOutlinesPainted++;
-      }
+      // GDD-ART-07: a 1 px ink line outside the pip, then its 1 px edge and its inside: red with a cream edge while he has the hit, dark with
+      // a dimmed edge once it is taken (GDD-UI-03: dark against red, not two hues).
+      g.fillStyle(uiColour(UI_LOOK.ink), 1).fillRect(p.x - 1, p.y - 1, p.w + 2, p.h + 2);
+      g.fillStyle(uiColour(filled ? UI_LOOK.cream : UI_LOOK.dim), 1).fillRect(p.x, p.y, p.w, p.h);
+      g.fillStyle(uiColour(filled ? UI_LOOK.red : UI_LOOK.night), 1).fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+      if (filled) this.bossPipsPainted++;
+      else this.bossOutlinesPainted++;
     });
   }
 
@@ -2902,12 +2942,10 @@ export class PlayScene extends Phaser.Scene {
     const right = hiloCounterRight(pause);
     if (`${text}|${right}` === this.hiloHudKey) return;
     this.hiloHudKey = `${text}|${right}`;
-    // GDD-UI-01: the text's box is padded by its stroke, so it is placed and measured so that the glyphs keep their place.
-    const stroke = this.hiloText.style.strokeThickness;
-    const place = hiloTextPlace(right, stroke);
-    this.hiloText.setText(text).setPosition(place.x, place.y);
-    this.hiloIconX = right - (this.hiloText.width - stroke) - HILO_HUD.iconGap - HILO_HUD.iconSize / 2;
-    this.hiloIcon.setPosition(this.hiloIconX, HILO_HUD.top + (this.hiloText.height - stroke) / 2);
+    this.hiloText.setText(text);
+    const place = hiloPlace(right, this.hiloText.textWidth);
+    this.hiloText.setPosition(place.x, place.y);
+    this.hiloIcon.setPosition(place.iconX, place.iconY);
   }
 
   /**
@@ -3047,9 +3085,9 @@ export class PlayScene extends Phaser.Scene {
       : null;
   }
 
-  /** GDD-UI-01: filled triangle per life, outline only per lost life. */
+  /** GDD-UI-01: a red triangle per life, a dark one per lost life. */
   private drawHud(): void {
-    this.hud.clear();
+    this.hudGfx.clear();
     this.hudFilled = 0;
     // GDD-LIFE-02: a life lost since the last drawing starts a crack on its triangle.
     this.cracks = updateCracks(this.cracks, this.drawnLives, this.run.lives.lives, this.ticks);
@@ -3071,39 +3109,30 @@ export class PlayScene extends Phaser.Scene {
     // GDD-LIFE-04: with one life left, its triangle pulses, counted from the step the lives dropped to one.
     this.pulseStart = updatePulseStart(this.pulseStart, this.run.lives.lives, this.ticks);
     this.pulseDrawn = lastLifePulse(this.run.lives.lives, this.ticks - (this.pulseStart ?? 0));
-    this.outlinesDrawn = [];
+    this.lifeSpritesDrawn = [];
     layoutLives(this.run.lives.lives).forEach((triangle, index) => {
-      const { points, outline } = drawnLife(triangle, index === 0 ? this.pulseDrawn : null);
-      const [x1, y1, x2, y2, x3, y3] = points;
+      const at = drawnLife(triangle, index === 0 ? this.pulseDrawn : null);
       const { filled } = triangle;
-      // GDD-UI-01: a dark line 1 px outside every triangle's edge, kept or lost, under it.
-      this.strokeLifeOutline(index, filled, outline);
+      // GDD-ART-07: the lost sprite is always there, the kept one over it: opaque for a life, fading while it cracks, hidden once lost.
+      const { lost, kept } = this.lifeImages[index]!;
+      lost.setPosition(at.x, at.y).setScale(at.scale / ART_SCALE);
+      kept.setPosition(at.x, at.y).setScale(at.scale / ART_SCALE).setAlpha(1).setVisible(filled);
+      this.lifeSpritesDrawn.push({ index, filled, x: lost.x, y: lost.y, scale: lost.scaleX * ART_SCALE });
       if (filled) {
         this.hudFilled++;
-        this.hud.fillStyle(0xb94842, 1).fillTriangle(x1, y1, x2, y2, x3, y3);
-        this.hud.lineStyle(1, 0xfff3dc, 1).strokeTriangle(x1, y1, x2, y2, x3, y3);
         return;
       }
       const frame = crackFrame(this.cracks.find((c) => c.index === index) ?? { index, start: Infinity }, this.ticks);
       if (frame) {
-        // Cracking: the red fill fades out, and a crack line shows across it, over the outline of a lost life.
+        // Cracking: the red triangle fades out over the lost one, and a crack line shows across it.
         this.cracksDrawn.push({ index, ...frame });
-        this.hud.fillStyle(0xb94842, frame.fillAlpha).fillTriangle(x1, y1, x2, y2, x3, y3);
+        kept.setAlpha(frame.fillAlpha).setVisible(true);
         const line = crackLine(triangle);
-        this.hud.lineStyle(1, 0xfff3dc, frame.crackAlpha).beginPath().moveTo(line[0]!, line[1]!);
-        for (let i = 2; i < line.length; i += 2) this.hud.lineTo(line[i]!, line[i + 1]!);
-        this.hud.strokePath();
+        this.hudGfx.lineStyle(1, uiColour(UI_LOOK.cream), frame.crackAlpha).beginPath().moveTo(line[0]!, line[1]!);
+        for (let i = 2; i < line.length; i += 2) this.hudGfx.lineTo(line[i]!, line[i + 1]!);
+        this.hudGfx.strokePath();
       }
-      this.hud.lineStyle(1, 0x9ba3c4, 1).strokeTriangle(x1, y1, x2, y2, x3, y3);
     });
-  }
-
-  /** GDD-UI-01: strokes a life triangle's dark outline (`drawnLife`), before the triangle so its edge lies over it, and notes it for the playtests. */
-  private strokeLifeOutline(index: number, filled: boolean, outline: TrianglePoints): void {
-    const { colour, px } = LIVES_HUD.outline;
-    const [x1, y1, x2, y2, x3, y3] = outline;
-    this.hud.lineStyle(px, colour, 1).strokeTriangle(x1, y1, x2, y2, x3, y3);
-    this.outlinesDrawn.push({ index, filled, points: [...outline], colour, px });
   }
 
   /** GDD-LIFE-05: the screen is up while the run shows it; its prompt only once a press would be taken (after 1.0 s). */
@@ -3114,50 +3143,69 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * GDD-UI-02: the level clear screen is up while the run shows it. Its hilo line, time line and medal line (a disc and its text, in
-   * the medal's colour) appear as `revealedLines` says; its results menu from 1.0 s on (`resultsShown`), with a ">" in front of the chosen
-   * row, the greyed "Next level" darker, and hidden while the pause menu is over the screen. The rows follow the window, since they
-   * grow on a small screen.
+   * GDD-UI-02: the level clear screen is up while the run shows it, its panel and title from the first frame. Its hilo line, time line and
+   * medal line (the medal and its name, in its colour) appear as `revealedLines` says; its results menu from 1.0 s on (`resultsShown`),
+   * the chosen row on the red plate, the greyed "Next level" darker, and hidden while the pause menu is over the screen. The rows follow the
+   * window, since they grow on a small screen. GDD-ART-07: the panel and all on it stand off Poncho (`resultsShift`).
    */
   private drawClear(): void {
     const shown = this.run.phase === 'clear';
-    if (shown && !this.clearScreen.visible) this.clearRevealLog = [];
+    if (shown && !this.clearScreen.visible) {
+      this.clearRevealLog = [];
+      // He stays where he is on this screen, so the panel's place is set once, as the screen comes up.
+      this.clearShift = resultsShift(this.run.player.x - this.scrollX);
+    }
+    this.resultsRows = layoutResultsMenu(this.scale.displaySize.width / BASE_WIDTH, this.clearShift);
     this.clearScreen.setVisible(shown);
     this.clearVeil.setVisible(shown);
     if (shown) {
+      const box = panelBox(UI_PANEL.results, bottomUnder(this.resultsRows), this.clearShift);
+      const middle = box.x + box.w / 2;
+      this.clearPanel.place(box);
+      this.clearTitle.setX(middle);
       const lines = revealedLines(this.run);
       const t = TEXT[this.settings.language];
       const kind = medal(this.run, this.level);
-      const colour = `#${MEDAL.colours[kind].toString(16).padStart(6, '0')}`;
-      this.clearHilos.setText(`Hilos ${hilosCollected(this.run.hilosTaken)}/${this.level.hilos?.length ?? 0}`).setVisible(lines >= 1);
       // GDD-UI-02: the best time before this run, or "New best!"; the medal line adds "New best!" for a better medal. Nothing for a first clear and the sandbox.
       const timeMore = bestTimeSuffix(this.run.clock, this.bestBefore?.bestSteps ?? null, t);
       const medalMore = medalSuffix(kind, this.bestBefore?.medal ?? null, t.newBest);
-      this.clearTime.setText(clearTime(this.run.clock, t.time) + (timeMore ? `  ${timeMore}` : '')).setVisible(lines >= 2);
-      this.clearMedalText.setText(t[kind] + (medalMore ? `  ${medalMore}` : '')).setColor(colour).setVisible(lines >= 3);
-      const place = medalLine(this.clearMedalText.width);
-      this.clearMedalDiscX = place.discX;
-      this.clearMedalText.setX(place.textX);
-      this.clearMedalDisc.clear().fillStyle(MEDAL.colours[kind], 1).fillCircle(place.discX, 150, MEDAL.discPx / 2).setVisible(lines >= 3);
+      this.clearSpool.setVisible(lines >= 1);
+      this.clearHilos.setText(`${hilosCollected(this.run.hilosTaken)}/${this.level.hilos?.length ?? 0}`).setVisible(lines >= 1);
+      this.clearClock.setVisible(lines >= 2);
+      this.clearTime.setText(clearTime(this.run.clock)).setVisible(lines >= 2);
+      this.clearTimeMore.setText(timeMore).setColor(timeMore === t.newBest ? UI_LOOK.gold : UI_LOOK.dim).setVisible(lines >= 2);
+      this.clearMedal.setFrame({ bronze: 0, silver: 1, gold: 2 }[kind]).setVisible(lines >= 3);
+      this.clearMedalText.setText(t[kind]).setColor(MEDAL_ART.shades[kind][0]).setVisible(lines >= 3);
+      this.clearMedalMore.setText(medalMore).setVisible(lines >= 3);
+      const block = resultsBlock(
+        { hilos: this.clearHilos.textWidth, time: this.clearTime.textWidth, timeMore: this.clearTimeMore.textWidth, medal: this.clearMedalText.textWidth, medalMore: this.clearMedalMore.textWidth },
+        middle,
+      );
+      // The medal's image has 1 px of room round its drawing; the spool stands 1 px left of the column.
+      this.clearMedal.setX(block.medalX - 1);
+      this.clearSpool.setX(block.columnX - 1);
+      this.clearClock.setX(block.columnX);
+      this.clearHilos.setX(block.textX);
+      this.clearTime.setX(block.textX);
+      this.clearTimeMore.setX(block.timeMoreX);
+      this.clearMedalText.setX(block.columnX);
+      this.clearMedalMore.setX(block.medalMoreX);
       // Only the screen's first 2 s, which the playtests read, so a screen left up for long does not grow the log.
       if (this.run.wait <= 2 * GAME_OVER.lockoutSteps) this.clearRevealLog.push({ wait: this.run.wait, lines: this.clearLinesVisible() });
     }
     const menuShown = this.results !== null && resultsShown(this.run) && !this.pauseState.paused; // resultsShown includes 'the screen is up'
-    this.resultsRows = layoutResultsMenu(this.scale.displaySize.width / BASE_WIDTH);
-    this.resultsMarker.setVisible(false);
-    for (const row of this.resultsRows) {
-      const text = this.resultsItems[row.item];
-      const chosen = menuShown && row.item === this.results!.choice;
+    const chosenAt = menuShown ? this.resultsRows.findIndex((r) => r.item === this.results!.choice) : -1;
+    this.resultsPlates.draw(this.resultsRows, chosenAt, menuShown);
+    for (const [i, row] of this.resultsRows.entries()) {
       const greyed = row.item === 'next' && !this.hasNext();
-      const colour = chosen ? '#fff3dc' : greyed ? `#${RESULTS_MENU.greyed.toString(16).padStart(6, '0')}` : '#9ba3c4';
-      text.setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(colour).setVisible(menuShown);
-      if (chosen) this.resultsMarker.setPosition(text.x - text.width / 2 - 8, text.y).setVisible(true);
+      const colour = i === chosenAt ? UI_LOOK.cream : greyed ? UI_LOOK.greyed : UI_LOOK.dim;
+      this.resultsItems[row.item].setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(colour).setVisible(menuShown);
     }
   }
 
   /** How many of the clear screen's hilo, time and medal lines are visible, counted from the drawn objects (the medal line counts if its disc or its text is). */
   private clearLinesVisible(): number {
-    return [this.clearHilos.visible, this.clearTime.visible, this.clearMedalText.visible || this.clearMedalDisc.visible].filter(Boolean).length;
+    return [this.clearHilos.visible, this.clearTime.visible, this.clearMedalText.visible || this.clearMedal.visible].filter(Boolean).length;
   }
 
   /**
@@ -3194,21 +3242,20 @@ export class PlayScene extends Phaser.Scene {
     let highlight: ReturnType<PonchoDebug['tip']>['highlight'] = null;
     let drawnGrow = 0;
     if (shown) {
-      const text = tipText(tip, this.device, this.settings.language, this.settings.movement);
-      if (this.tipText.text !== text) this.tipText.setText(text);
-      const w = this.tipText.width;
-      const h = this.tipText.height;
-      this.tipBg.setPosition(BASE_WIDTH / 2 - w / 2 - TIPS.boxPad, TIPS.boxTop).setSize(w + 2 * TIPS.boxPad, h + 2 * TIPS.boxPad);
+      this.tipText.setText(tipText(tip, this.device, this.settings.language, this.settings.movement));
+      const w = this.tipText.textWidth;
+      const h = this.tipText.textHeight;
+      this.drawTipPlate({ x: BASE_WIDTH / 2 - w / 2 - TIPS.boxSide, y: TIPS.boxTop, w: w + 2 * TIPS.boxSide, h: h + 2 * TIPS.boxPad });
       if (tip.highlight) {
         highlight = highlightBox(tip.highlight);
         const beat = pulse(this.tipStep);
         const grow = beat * TIPS.growPx;
         drawnGrow = grow;
         const [x, y, bw, bh] = [highlight.x - grow, highlight.y - grow, highlight.w + 2 * grow, highlight.h + 2 * grow];
-        this.tipGfx.lineStyle(1, 0xfff3dc, alpha);
+        this.tipGfx.lineStyle(1, uiColour(UI_LOOK.cream), alpha);
         dashedRect(this.tipGfx, x, y, bw, bh);
         const tipY = y - TIPS.arrowGapPx - beat * TIPS.bobPx;
-        this.tipGfx.fillStyle(0xfff3dc, alpha).fillTriangle(x + bw / 2 - TIPS.arrowPx / 2, tipY - TIPS.arrowPx, x + bw / 2 + TIPS.arrowPx / 2, tipY - TIPS.arrowPx, x + bw / 2, tipY);
+        this.tipGfx.fillStyle(uiColour(UI_LOOK.cream), alpha).fillTriangle(x + bw / 2 - TIPS.arrowPx / 2, tipY - TIPS.arrowPx, x + bw / 2 + TIPS.arrowPx / 2, tipY - TIPS.arrowPx, x + bw / 2, tipY);
       }
     }
     // GDD-UI-05: the touch button is outlined only while touch is the device used last.
@@ -3221,8 +3268,19 @@ export class PlayScene extends Phaser.Scene {
       highlight,
       grow: drawnGrow,
       button: shown ? (tip.button ?? null) : null,
-      box: shown ? { x: this.tipBg.x, y: this.tipBg.y, w: this.tipBg.width, h: this.tipBg.height } : { x: 0, y: 0, w: 0, h: 0 },
+      box: shown ? this.tipPlate : { x: 0, y: 0, w: 0, h: 0 },
     };
+  }
+
+  /** GDD-ART-07: the tip's plate, night with a 1 px ink edge, and inside each end a red strip with a 1 px ink line on both its sides. */
+  private drawTipPlate(box: { x: number; y: number; w: number; h: number }): void {
+    const { x, y, w, h } = box;
+    const s = TIPS.stripPx;
+    const g = this.tipBg.clear();
+    g.fillStyle(uiColour(UI_LOOK.ink), 1).fillRect(x - 1, y, w + 2, h);
+    g.fillStyle(uiColour(UI_LOOK.night), 1).fillRect(x + s + 1, y + 1, w - 2 * (s + 1), h - 2);
+    g.fillStyle(uiColour(UI_LOOK.red), 1).fillRect(x, y, s, h).fillRect(x + w - s, y, s, h);
+    this.tipPlate = box;
   }
 
   /**
@@ -3635,6 +3693,9 @@ export class PlayScene extends Phaser.Scene {
     this.drawPause();
     this.drawTitle();
     this.drawSettings();
+    // GDD-ART-07: the bars beside the picture, bright while the title is up and muted in a level, after this frame has said which (L-033). The
+    // picture's place is the rectangle Phaser keeps of its canvas.
+    this.sideBars.update(this.scale.canvasBounds, !this.title.shown);
     this.updateArmour();
   }
 
@@ -3995,57 +4056,70 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * GDD-UI-02: the pause screen. Sideways it shows the menu, with a ">" in front of the chosen item; upright the menu is hidden
-   * and the prompt asks to turn the device sideways. The rows follow the window, since they grow on a small screen. While the
-   * settings screen is open it takes the pause screen's place.
+   * GDD-UI-02, GDD-ART-07: the pause screen. Sideways it shows the menu, the chosen item on the red plate; upright the menu is hidden
+   * and the prompt asks to turn the device sideways. The rows follow the window, since they grow on a small screen, and the panel ends
+   * under them, or upright under the prompt. While the settings screen is open it takes the pause screen's place.
    */
   private drawPause(): void {
     const settingsOpen = this.pauseState.settings !== null;
     this.pauseScreen.setVisible(this.pauseState.paused && !settingsOpen);
     const upright = this.pauseState.portrait;
-    const prompt = upright ? TEXT[this.settings.language].sideways : '';
-    if (this.pausePrompt.text !== prompt) this.pausePrompt.setText(prompt);
+    this.pausePrompt.setText(upright ? TEXT[this.settings.language].sideways : '');
     this.pauseRows = layoutPauseMenu(this.scale.displaySize.width / BASE_WIDTH);
+    this.pausePanel.place(panelBox(UI_PANEL.pause, upright ? UI_PANEL.pause.uprightBottom : bottomUnder(this.pauseRows)));
     for (const row of this.pauseRows) {
-      const text = this.pauseItems[row.item];
       const chosen = row.item === this.pauseState.choice;
-      text.setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? '#fff3dc' : '#9ba3c4').setVisible(!upright);
-      if (chosen) this.pauseMarker.setPosition(text.x - text.width / 2 - 8, text.y).setVisible(!upright);
+      this.pauseItems[row.item].setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? UI_LOOK.cream : UI_LOOK.dim).setVisible(!upright);
     }
+    this.pausePlates.draw(this.pauseRows, this.pauseRows.findIndex((r) => r.item === this.pauseState.choice), !upright);
   }
 
   /**
-   * GDD-UI-02: the title screen and its prompt line, which tells an upright phone to turn sideways first. Sideways the title menu
-   * is there, with a ">" in front of the chosen item, as the pause menu; upright it is hidden. While the settings screen is open it
+   * GDD-UI-02, GDD-ART-07: the title screen and its prompt line, which tells an upright phone to turn sideways first. Sideways the title
+   * menu is there, the chosen item on the red plate, as the pause menu; upright it is hidden. While the settings screen is open it
    * takes the title screen's place.
    */
   private drawTitle(): void {
     this.titleScreen.setVisible(this.title.shown && this.title.settings === null && this.title.player === null);
     // The touch buttons press again from the frame the title goes, not one frame later; what of them is drawn comes from `setDrawn`.
     this.touch.setHidden(this.title.shown);
-    const prompt = titlePrompt(this.title.portrait, TEXT[this.settings.language].sideways);
-    if (this.titlePromptText.text !== prompt.text) this.titlePromptText.setText(prompt.text).setFontSize(prompt.size);
+    this.titlePromptText.setText(titlePrompt(this.title.portrait, TEXT[this.settings.language].sideways));
     const upright = this.title.portrait;
-    // GDD-UI-02: Poncho stands left of the two lines, 8 px from the wider one.
-    const lineLeft = Math.min(this.titleText.x - this.titleText.width / 2, this.titleSubtitle.x - this.titleSubtitle.width / 2);
-    this.titlePoncho.setPosition(titlePonchoX(lineLeft, this.titlePonchoSprite.displayWidth), TITLE_PONCHO.feetY);
     this.titleRows = layoutTitleMenu(this.scale.displaySize.width / BASE_WIDTH, this.title.hasContinue);
     this.titleItems.continue.setVisible(false); // the loop shows it again while a run is saved
-    this.titleMarker.setVisible(false); // and the marker, where a row is chosen: the player chip can be, which has a marker of its own
     for (const row of this.titleRows) {
-      const text = this.titleItems[row.item];
       const chosen = row.item === this.title.choice;
-      text.setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? '#fff3dc' : '#9ba3c4').setVisible(!upright);
-      if (chosen) this.titleMarker.setPosition(text.x - text.width / 2 - 8, text.y).setVisible(!upright);
+      this.titleItems[row.item].setPosition(row.x + row.w / 2, row.y + row.h / 2).setColor(chosen ? UI_LOOK.cream : UI_LOOK.dim).setVisible(!upright);
     }
+    // With the player chip chosen, which is no row of the menu and has a marker of its own, no plate is red.
+    this.titlePlates.draw(this.titleRows, this.titleRows.findIndex((r) => r.item === this.title.choice), !upright);
     // GDD-UI-06: the chip and the player screen, with the safe-area insets and the language of this frame.
     this.playerView?.draw(this.title, this.settings.language, this.scale.displaySize.width / BASE_WIDTH, this.touch.safeInsets());
+    this.hideBehindTitle();
   }
 
   /**
-   * GDD-UI-02: the settings screen, open from the pause menu or the title menu. Sideways it shows the rows that fit, the chosen one
-   * pale and the others grey; a volume row has "<" and ">" and its bars, the Language row "<" and ">" and the language's own name
-   * where the bars would be, the Button opacity, Layout, Movement and Screen shake rows "<" and ">" and the step's name there (GDD-CTL-03), Back a ">" in front of it when chosen.
+   * GDD-ART-07: while the title is up, its settings and player screens too, the level behind shows no HUD and no Poncho. Its enemies,
+   * hilos and the rest stay.
+   */
+  private hideBehindTitle(): void {
+    const { shown } = this.title;
+    // Nothing else shows or hides these once they are made, so they are set both ways.
+    this.hud.setVisible(!shown);
+    this.bossName.setVisible(!shown && isBossLevel(this.level));
+    this.bossBarGfx.setVisible(!shown);
+    this.hiloIcon.setVisible(!shown);
+    this.hiloText.setVisible(!shown);
+    if (!shown) return;
+    // The rest are shown again by their own drawing: the tip by `drawTip` and Poncho, what he holds, his claw and glow by `renderBody`
+    // on every frame, the power-up icon and the keys by `drawHud` when they change (the run under the title is fresh, with neither).
+    for (const object of [this.hudPowerImage, ...this.hudKeyImages, this.tipBox, this.body, this.heldImage, this.swipeImage, this.fxImage, ...this.glowCopies, ...this.glowSparks]) object.setVisible(false);
+  }
+
+  /**
+   * GDD-UI-02, GDD-ART-07: the settings screen, open from the pause menu or the title menu. Sideways it shows the rows that fit, the chosen one
+   * cream on the red plate and the others dimmed on dark ones; a volume row has "<" and ">" and its bars, the Language row "<" and ">" and the language's own name
+   * where the bars would be, the Button opacity, Layout, Movement and Screen shake rows "<" and ">" and the step's name there (GDD-CTL-03).
    * Where not all eight fit (on every screen) the list scrolls by whole rows, just far enough to show the chosen one, with a triangle on the title's line
    * while rows are hidden below (at the right) or above (at the left). Upright the rows and arrows
    * are hidden and the prompt asks to turn the device sideways; the chosen row and the scroll are kept. The rows follow the window.
@@ -4057,9 +4131,7 @@ export class PlayScene extends Phaser.Scene {
     const from = fromTitle ? 'title' : fromPause ? 'pause' : null;
     const upright = fromTitle ? this.title.portrait : this.pauseState.portrait;
     this.settingsScreen.setVisible(row !== null).setDepth(fromTitle ? 11 : 9.5);
-    this.settingsVeil.setFillStyle(0x0d1020, fromTitle ? 0.82 : 0.75);
-    const prompt = row !== null && upright ? TEXT[this.settings.language].sideways : '';
-    if (this.settingsPrompt.text !== prompt) this.settingsPrompt.setText(prompt);
+    this.settingsPrompt.setText(row !== null && upright ? TEXT[this.settings.language].sideways : '');
     const k = this.scale.displaySize.width / BASE_WIDTH;
     const all = layoutSettingsMenu(k);
     const fit = rowsThatFit(all[0]!.h);
@@ -4071,7 +4143,7 @@ export class PlayScene extends Phaser.Scene {
     const painted: ReturnType<PonchoDebug['settingsDrawn']>['rows'] = [];
     const show = row !== null && !upright;
     this.settingsBars.clear();
-    this.settingsMarker.setVisible(false);
+    this.settingsPlates.draw(this.settingsRows, this.settingsRows.findIndex((r) => r.item === row), show);
     this.settingsLanguageValue.setVisible(false);
     this.settingsOpacityValue.setVisible(false);
     this.settingsLayoutValue.setVisible(false);
@@ -4081,7 +4153,7 @@ export class PlayScene extends Phaser.Scene {
     Object.values(this.settingsLabels).forEach((l) => l.setVisible(false));
     const arrows = show ? scrollArrows(all, this.settingsFirst, fit, k) : [];
     for (const a of arrows) {
-      this.settingsBars.fillStyle(0xfff3dc, 1);
+      this.settingsBars.fillStyle(uiColour(UI_LOOK.cream), 1);
       if (a.dir === 'below') this.settingsBars.fillTriangle(a.x, a.y, a.x + a.w, a.y, a.x + a.w / 2, a.y + a.h);
       else this.settingsBars.fillTriangle(a.x + a.w / 2, a.y, a.x, a.y + a.h, a.x + a.w, a.y + a.h);
     }
@@ -4089,12 +4161,11 @@ export class PlayScene extends Phaser.Scene {
     for (const r of this.settingsRows) {
       const label = this.settingsLabels[r.item];
       const chosen = r.item === row;
-      const colour = chosen ? '#fff3dc' : '#9ba3c4';
+      const colour = chosen ? UI_LOOK.cream : UI_LOOK.dim;
       label.setVisible(show);
       if (r.item === 'back') {
         label.setPosition(r.x + r.w / 2, r.y + r.h / 2).setColor(colour);
-        if (show && chosen) this.settingsMarker.setPosition(label.x - label.width / 2 - 8, label.y).setVisible(true);
-        if (show) painted.push({ item: r.item, label: label.text, value: null, color: colour });
+        if (show) painted.push({ item: r.item, label: label.text, value: null, color: label.color });
         continue;
       }
       label.setPosition(r.x + SETTINGS_MENU.labelInset, r.y + r.h / 2).setColor(colour);
@@ -4105,19 +4176,19 @@ export class PlayScene extends Phaser.Scene {
       if (r.item === 'language') {
         const name = LANGUAGE_NAMES[this.settings.language];
         this.settingsLanguageValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
-        if (show) painted.push({ item: r.item, label: label.text, value: name, color: colour, valueX: this.settingsLanguageValue.x });
+        if (show) painted.push({ item: r.item, label: label.text, value: name, color: this.settingsLanguageValue.color, valueX: this.settingsLanguageValue.x });
         continue;
       }
       if (r.item === 'buttonOpacity') {
         const name = TEXT[this.settings.language][this.settings.buttonOpacity];
         this.settingsOpacityValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
-        if (show) painted.push({ item: r.item, label: label.text, value: name, color: colour, valueX: this.settingsOpacityValue.x });
+        if (show) painted.push({ item: r.item, label: label.text, value: name, color: this.settingsOpacityValue.color, valueX: this.settingsOpacityValue.x });
         continue;
       }
       if (r.item === 'layout') {
         const name = TEXT[this.settings.language][this.settings.layout];
         this.settingsLayoutValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
-        if (show) painted.push({ item: r.item, label: label.text, value: name, color: colour, valueX: this.settingsLayoutValue.x });
+        if (show) painted.push({ item: r.item, label: label.text, value: name, color: this.settingsLayoutValue.color, valueX: this.settingsLayoutValue.x });
         continue;
       }
       if (r.item === 'movement') {
@@ -4125,23 +4196,24 @@ export class PlayScene extends Phaser.Scene {
         const value = this.settingsMovementValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
         // L-010: this row is reported from what its text object holds, not from what was handed to it (the other steps rows are older code
         // and still report their variables).
-        const drawn = value.style.color;
-        if (value.visible) painted.push({ item: r.item, label: label.text, value: value.text, color: typeof drawn === 'string' ? drawn : '', valueX: value.x, valueY: value.y });
+        if (value.visible) painted.push({ item: r.item, label: label.text, value: value.text, color: value.color, valueX: value.x, valueY: value.y });
         continue;
       }
       if (r.item === 'shake') {
         const name = TEXT[this.settings.language][this.settings.shake];
         this.settingsShakeValue.setText(name).setPosition(languageValueX(r), r.y + r.h / 2).setColor(colour).setVisible(show);
-        if (show) painted.push({ item: r.item, label: label.text, value: name, color: colour, valueX: this.settingsShakeValue.x });
+        if (show) painted.push({ item: r.item, label: label.text, value: name, color: this.settingsShakeValue.color, valueX: this.settingsShakeValue.x });
         continue;
       }
       if (!show) continue;
       const value = this.settings[r.item];
       for (const bar of volumeBars(r, value)) {
-        if (bar.filled) this.settingsBars.fillStyle(chosen ? 0xfff3dc : 0x9ba3c4, 1).fillRect(bar.x, bar.y, bar.w, bar.h);
-        else this.settingsBars.lineStyle(1, 0x3a4060, 1).strokeRect(bar.x + 0.5, bar.y + 0.5, bar.w - 1, bar.h - 1);
+        // Whole px: in a row of an odd height the bars' middle falls on half a px.
+        const y = Math.round(bar.y);
+        if (bar.filled) this.settingsBars.fillStyle(uiColour(colour), 1).fillRect(bar.x, y, bar.w, bar.h);
+        else this.settingsBars.lineStyle(1, uiColour(chosen ? UI_LOOK.crimson : UI_LOOK.greyed), 1).strokeRect(bar.x + 0.5, y + 0.5, bar.w - 1, bar.h - 1);
       }
-      painted.push({ item: r.item, label: label.text, value, color: colour });
+      painted.push({ item: r.item, label: label.text, value, color: label.color });
     }
     this.settingsScrollPainted = { first: this.settingsFirst, fit, arrows, labels: SETTINGS_ROWS.filter((r) => this.settingsLabels[r].visible) };
     this.settingsPainted = {

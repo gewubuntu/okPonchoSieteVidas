@@ -35,6 +35,9 @@ const floorTile = { x: 120, y: 248 };
 // Inside the second life triangle on the HUD (x 21 to 31, y 8 to 17), in its red fill.
 const hudTriangle = { x: 26, y: 14 };
 const brightness = (c: { r: number; g: number; b: number }) => c.r + c.g + c.b;
+/** GDD-ART-07: the level behind a panel is dimmed half way toward the panel's colour, #1D1428: how far a pixel is from that. */
+const offDim = (lit: { r: number; g: number; b: number }, dim: { r: number; g: number; b: number }) =>
+  Math.max(Math.abs(dim.r - (lit.r + 0x1d) / 2), Math.abs(dim.g - (lit.g + 0x14) / 2), Math.abs(dim.b - (lit.b + 0x28) / 2));
 
 test('GDD-UI-02 Escape pauses the level under a dimmed screen, and Escape again resumes it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
@@ -44,11 +47,11 @@ test('GDD-UI-02 Escape pauses the level under a dimmed screen, and Escape again 
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
   const drawn = await api(page, () => window.__PONCHO__!.pauseDrawn());
-  expect(drawn).toMatchObject({ shown: true, title: 'Paused', prompt: '', promptSize: 12 });
+  expect(drawn).toMatchObject({ shown: true, title: 'Paused', prompt: '', promptSize: 16 });
   expect(drawn.menu.shown).toBe(true);
   await standsStill(page);
   const dim = (await pixelsAt(page, [floorTile]))[0]!;
-  expect(dim.r + dim.g + dim.b).toBeLessThan((lit.r + lit.g + lit.b) / 2);
+  expect(offDim(lit, dim), `${JSON.stringify(lit)} dimmed to ${JSON.stringify(dim)}`).toBeLessThanOrEqual(3);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__PONCHO__!.pauseDrawn().shown);
   const t = await ticks(page);
@@ -70,7 +73,7 @@ test('GDD-UI-02 the HUD, and on touch the pause button, stay on top of the dim l
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
   await frames(page);
   const dim = await pixelsAt(page, spots);
-  expect(brightness(dim[0]!)).toBeLessThan(brightness(lit[0]!) / 2); // the level is dimmed
+  expect(offDim(lit[0]!, dim[0]!), `${JSON.stringify(lit[0])} dimmed to ${JSON.stringify(dim[0])}`).toBeLessThanOrEqual(3); // the level is dimmed
   expect(brightness(dim[1]!), JSON.stringify(spots[1])).toBeGreaterThan(brightness(lit[1]!) * 0.9);
   if (isMobile) {
     // The bar stands out from the box beside it as much as before (more, as the dimmed backdrop is darker); under the dim layer it would stand out about a fifth as much.
@@ -272,7 +275,7 @@ test('GDD-UI-02 a phone turned upright pauses and asks to turn it sideways; only
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().prompt === 'Turn your device sideways');
   expect(await api(page, () => window.__PONCHO__!.playerPause())).toEqual({ paused: true, portrait: true, choice: 'resume', settings: null });
   const upright = await api(page, () => window.__PONCHO__!.pauseDrawn());
-  expect(upright.promptSize).toBe(12); // larger, the level is drawn small
+  expect(upright.promptSize).toBe(16); // GDD-ART-07: at twice the text size, the level is drawn small
   expect(upright.menu.shown).toBe(false);
   await page.touchscreen.tap(195, 420);
   await standsStill(page);
@@ -307,8 +310,8 @@ test('GDD-UI-02 a narrow desktop window is not a phone: it does not pause', asyn
 
 // ---- GDD-UI-02 the pause menu: Resume and Quit to title ----
 
-const PALE = '#fff3dc';
-const GREY = '#9ba3c4';
+const PALE = '#F1F3E3';
+const GREY = '#B9A9B8';
 const menuOf = async (page: Page) => (await api(page, () => window.__PONCHO__!.pauseDrawn())).menu;
 const chosenIs = (page: Page, item: 'resume' | 'settings' | 'quit') => page.waitForFunction((want) => window.__PONCHO__!.pauseDrawn().menu.chosen === want, item);
 const resumed = (page: Page) => page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);

@@ -673,7 +673,7 @@ test("GDD-LIFE-05 3-2's results menu offers Next level, which starts 3-3 with 3-
   await api(page, () => window.__PONCHO__!.step(61));
   await waitForResults(page);
   // 3-2 names 3-3 (GDD-WLD-18): Next level is offered and chosen.
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   // World 3's run goes on at 3-3 with the lives at the clear.
   expect(await storedProgress(page)).toMatchObject({ worldLives: { '3': lives }, worldAt: { '3': '3-3' } });
   await api(page, () => window.__PONCHO__!.pause(false));

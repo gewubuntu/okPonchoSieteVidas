@@ -3,6 +3,7 @@ import { TILE } from '../src/config/tuning';
 import { LEVEL_3_1, LEVEL_3_1_GROUND } from '../src/levels/level3-1';
 import { kindOf } from '../src/sim/enemy';
 import { HILO_HUD } from '../src/ui/hiloCounter';
+import { textLayers } from '../src/ui/pixelFont';
 import { boot, clearOfButtons, hideButtons, nearHex, pixelsAt, start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -72,7 +73,7 @@ test('GDD-WLD-04 a hilo is drawn in its colour and gone once collected', async (
 test('GDD-UI-01 the counter is top-right, left of the pause button on touch', async ({ page, isMobile }) => {
   await atFirst(page);
   const hud = await api(page, () => window.__PONCHO__!.hudHilos());
-  expect(hud.top).toBe(8);
+  expect(hud.top).toBe(9); // GDD-ART-07: the capitals' top
   const touch = await api(page, () => window.__PONCHO__!.touch());
   if (isMobile) {
     const pause = touch.buttons.find((b) => b.id === 'pause')!;
@@ -82,7 +83,8 @@ test('GDD-UI-01 the counter is top-right, left of the pause button on touch', as
   } else {
     expect(hud.right).toBe(472);
   }
-  expect(hud.iconX).toBeLessThan(hud.right);
+  // "0/20" is 26 px wide: the 12 px spool's left edge 16 px left of the text's, so its middle 26 + 10 left of the right edge.
+  expect(hud.iconX).toBe(hud.right - 36);
 });
 
 test('GDD-UI-01 the counter updates in real play', async ({ page }) => {
@@ -100,14 +102,6 @@ test('GDD-UI-01 the counter updates in real play', async ({ page }) => {
 /** The middle of 3-1's tile column `col`, and the top row of its ground there. */
 const mid = (col: number) => col * TILE + TILE / 2;
 const groundRow = (col: number): number => LEVEL_3_1_GROUND.find((s) => col >= s.col0 && col <= s.col1)!.row;
-/**
- * The hilo counter's glyphs are 8 px text smoothed at 1 game px, so their pale (#fff3dc) mixes with the outline's dark at their edges: a
- * pixel within 120 of it (RGB distance) and as blue as those mixes (blue over 0.8 of red) is a glyph's; 3-1's ochre rock and its pale
- * specks are yellower. The outline is the lives' dark (GDD-UI-01).
- */
-const pale = (c: { r: number; g: number; b: number }) => Math.hypot(c.r - 0xff, c.g - 0xf3, c.b - 0xdc) < 120 && c.b > 0.8 * c.r;
-const dark = (c: { r: number; g: number; b: number }) => nearHex(c, '#2a1f2e', 24);
-
 /**
  * The colours of the screenshot's pixels over a box of the game (game px, `x1` and `y1` left out), row by row at the screenshot's own
  * scale, and the screenshot's px per game px (`k`).
@@ -136,7 +130,33 @@ async function screenBox(page: Page, area: { x0: number; y0: number; x1: number;
   );
 }
 
-test('GDD-UI-01 the hilo counter is drawn with a dark outline, its digits where they were', async ({ page, isMobile }) => {
+type Rect = { x: number; y: number; w: number; h: number };
+const within = (r: Rect, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+type Part = 'fill' | 'outline' | null;
+
+/**
+ * Where a text drawn in the pixel font puts its ink, with its capitals' top at `top` and its right edge at `right` (game px, a font px a game
+ * px): the middle of every font px of its box and of the 1 px round it, with what is there, and the middle of every 2 x 2 block of its fill.
+ */
+function textSpots(text: string, right: number, top: number) {
+  const drawn = textLayers([text], {});
+  const left = right - drawn.box.w / 2;
+  const rects = (part: 'fill' | 'outline') => drawn.layers.find((l) => l.part === part)!.rects;
+  // The layers are in drawing px from the box's top left, 2 a game px: the middle of font px (fx, fy) is at its drawing px 2 fx + 1.
+  const partAt = (fx: number, fy: number): Part => (rects('fill').some((r) => within(r, 2 * fx + 1, 2 * fy + 1)) ? 'fill' : rects('outline').some((r) => within(r, 2 * fx + 1, 2 * fy + 1)) ? 'outline' : null);
+  const spots: { x: number; y: number; part: Part }[] = [];
+  const blocks: { x: number; y: number }[] = [];
+  for (let fy = -1; fy <= drawn.box.h / 2; fy++) {
+    for (let fx = -1; fx <= drawn.box.w / 2; fx++) {
+      spots.push({ x: left + fx + 0.5, y: top + fy + 0.5, part: partAt(fx, fy) });
+      if ([partAt(fx, fy), partAt(fx + 1, fy), partAt(fx, fy + 1), partAt(fx + 1, fy + 1)].every((p) => p === 'fill')) blocks.push({ x: left + fx + 1, y: top + fy + 1 });
+    }
+  }
+  return { spots, blocks };
+}
+
+test('GDD-ART-07 the hilo counter is crisp cream with an ink outline, at its place', async ({ page, isMobile }) => {
   // In 3-1 at the lower pen, where the buttress's pale rock is behind the counter, reached as its screenshot scenario does: the arc's four
   // hilos taken over the flat, then a few tiles before the pen's Alacrán.
   await start(page, isMobile, '/?level=3-1');
@@ -168,32 +188,30 @@ test('GDD-UI-01 the hilo counter is drawn with a dark outline, its digits where 
   );
   expect(stood).toMatchObject({ grounded: true, y: groundRow(pen) * TILE });
   const hud = await api(page, () => window.__PONCHO__!.hudHilos());
-  expect(hud).toMatchObject({ text: '4/50', top: 8, outline: HILO_HUD.outline });
+  // "4/50" is 26 px wide (glyphs 6, 5, 6 and 6 with 1 px between), so the 12 px spool's middle is 26 + 4 + 6 left of the right edge.
+  expect(hud).toEqual({ text: '4/50', right: 472, top: 9, iconX: 436 });
   // Unpaused, through two of the game's own frames (L-021).
   await page.evaluate(() => window.__PONCHO__!.pause(false));
   await frames(page);
-  // The glyphs' box: from the icon's right edge and its gap to the text's right edge, from its top 11 px down (8 px text), clear of the
-  // touch buttons (L-018); and around it the 1 px where the outline lies.
-  const glyphs = { x0: hud.iconX + HILO_HUD.iconSize / 2 + HILO_HUD.iconGap, y0: hud.top, x1: hud.right, y1: hud.top + 11 };
-  expect(await clearOfButtons(page, [{ x: glyphs.x0 - 1, y: glyphs.y0 - 1 }, { x: glyphs.x1, y: glyphs.y1 }], 0)).toHaveLength(2);
-  const { k, px } = await screenBox(page, { x0: glyphs.x0 - 1, y0: glyphs.y0 - 1, x1: glyphs.x1, y1: glyphs.y1 });
-  const edge = Math.round(k); // the screenshot's px in the 1 game px round the glyphs
-  const glyph: { x: number; y: number }[] = [];
-  px.forEach((row, y) => row.forEach((c, x) => x >= edge && y >= edge && pale(c) && glyph.push({ x, y })));
-  expect(glyph.length).toBeGreaterThan(0);
-  const left = Math.min(...glyph.map((p) => p.x));
-  const top = Math.min(...glyph.map((p) => p.y));
-  // The digits sit in the box the hook gives, whatever the monospace font: their rightmost pale column at most 2 game px inside its right
-  // edge, and their top at or under its top (the text object's top plus half its stroke) and within the 8 px line. The font's ascent moves
-  // the top: measured 1.9 game px under it on the desktop here and 2.1 on the phone, 0.75 on CI's runner (another font); the right edge 1.1
-  // and 1.4 here, 1.1 on CI.
-  const fromRight = (px[0]!.length - 1 - Math.max(...glyph.map((p) => p.x))) / k;
-  const fromTop = (top - edge) / k;
-  expect([fromRight >= 0 && fromRight <= 2, fromTop >= 0.5 && fromTop <= 4], `${fromRight}, ${fromTop}`).toEqual([true, true]);
-  // Dark pixels lie within 1 game px left of the leftmost pale column and above the topmost pale row, on the rows and columns of it.
-  const leftOf = glyph.filter((p) => p.x === left).some((p) => Array.from({ length: edge }, (_, j) => px[p.y]![p.x - 1 - j]).some((c) => c !== undefined && dark(c)));
-  const above = glyph.filter((p) => p.y === top).some((p) => Array.from({ length: edge }, (_, j) => px[p.y - 1 - j]?.[p.x]).some((c) => c !== undefined && dark(c)));
-  expect([leftOf, above]).toEqual([true, true]);
+  // Clear of the touch buttons (L-018).
+  expect(await clearOfButtons(page, [{ x: 445, y: 8 }, { x: 473, y: 18 }], 0)).toHaveLength(2);
+  const { spots, blocks } = textSpots('4/50', 472, 9);
+  // The glyphs' 2 x 2 blocks, sampled in their middles (L-017), are the cream itself.
+  expect(blocks.length).toBeGreaterThan(10);
+  expect((await pixelsAt(page, blocks)).filter((c) => !nearHex(c, '#F1F3E3', 8))).toEqual([]);
+  // A font px is 2.7 screenshot px on the desktop and 1.4 on the phone, where the drawn canvas is rounded to whole px and a middle at its
+  // right end can fall in the next font px (L-017): every font px is read on the desktop.
+  if (!isMobile) {
+    const colours = await pixelsAt(page, spots);
+    for (const part of ['fill', 'outline'] as const) {
+      const of = colours.filter((_c, i) => spots[i]!.part === part);
+      expect(of.length).toBeGreaterThan(20);
+      // Crisp glyphs: every one of these is the cream or the ink itself, no mix of the two or of the rock behind.
+      expect(of.filter((c) => !nearHex(c, part === 'fill' ? '#F1F3E3' : '#070509', 8))).toEqual([]);
+    }
+    // Nothing cream beside the glyphs: they are drawn nowhere else in the box.
+    expect(colours.filter((c, i) => spots[i]!.part === null && nearHex(c, '#F1F3E3', 8))).toEqual([]);
+  }
   // The yellow spool sprite's dark #070509 outline along its left edge (`hud.iconX - 4` to `hud.iconX - 2`, GDD-ART-05, GDD-UI-01).
   const ring = await screenBox(page, { x0: hud.iconX - 4, y0: hud.top + 2, x1: hud.iconX - 2, y1: hud.top + 9 });
   expect(ring.px.flat().some((c) => nearHex(c, '#070509', 24)), JSON.stringify(ring.px)).toBe(true);

@@ -47,8 +47,8 @@ test('GDD-UI-02 0-1 clear screen on a second visit (seeded save): the time line 
   await page.evaluate(() => window.__PONCHO__!.step(60));
   await waitForResults(page);
   const drawn = await page.evaluate(() => window.__PONCHO__!.clearDrawn());
-  expect(drawn.hilos).toBe('Hilos 4/50');
-  expect(drawn.time).toMatch(/^Time \d+:\d\d {2}New best!$/);
+  expect(drawn.hilos).toBe('4/50');
+  expect(drawn.time).toMatch(/^\d+:\d\d {2}New best!$/);
   expect(drawn.lines).toBe(3);
   await shot(page, info, 'progress-clear-new-best-seeded-save');
 });

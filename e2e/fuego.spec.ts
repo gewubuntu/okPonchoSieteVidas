@@ -119,8 +119,8 @@ test('GDD-PWR-03 the chile is painted: on the piñata, in Poncho\'s hand in Fueg
   const both = (await api(page, () => window.__PONCHO__!.heldDrawn()))!;
   expect(both.look).toBe('chileHeld');
   expect(await anyRed(page, both.x + spot.dx, both.y + spot.dy)).toBe(true);
-  // The HUD icon, right of the triangles: the taco and the chile in his paw, its middle at (8 + 7 * 13 + 6, 8 + 5).
-  expect(await anyRed(page, 8 + 7 * 13 + 6 + spot.dx, 8 + 5 + spot.dy)).toBe(true);
+  // The HUD icon, right of the triangles: the taco and the chile in his paw, its middle at (8 + 7 * 13.5 + 6, 8 + 5).
+  expect(await anyRed(page, 8 + 7 * 13.5 + 6 + spot.dx, 8 + 5 + spot.dy)).toBe(true);
 });
 
 test('GDD-CTL-03 the Fuego button has its flame drawn', async ({ page, isMobile }) => {
@@ -141,6 +141,6 @@ test('GDD-WLD-05 a key icon on the HUD sits clear of the Fuego icon, to its righ
   await page.evaluate(() => window.__PONCHO__!.step(2));
   await frames(page);
   expect(await api(page, () => window.__PONCHO__!.hudKeys())).toBe(1);
-  expect((await pixelsAt(page, around(8 + 7 * 13 + 34, 8 + 5 - 3))).some(gold)).toBe(true); // the key's ring
-  expect((await pixelsAt(page, around(8 + 7 * 13 + 24, 8 + 5 - 3))).some(gold)).toBe(false); // not where it was before the chile icon
+  expect((await pixelsAt(page, around(8 + 7 * 13.5 + 34, 8 + 5 - 3))).some(gold)).toBe(true); // the key's ring
+  expect((await pixelsAt(page, around(8 + 7 * 13.5 + 24, 8 + 5 - 3))).some(gold)).toBe(false); // not where it was before the chile icon
 });

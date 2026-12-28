@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { boot, openGame, pixelsAt, waitForResults } from './helpers';
+import { boot, hideButtons, openGame, pixelsAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -28,20 +28,25 @@ async function tapCentre(page: Page, isMobile: boolean): Promise<void> {
   if (isMobile) await page.touchscreen.tap(c.x, c.y);
   else await page.mouse.click(c.x, c.y);
 }
-const brightness = (c: { r: number; g: number; b: number }) => c.r + c.g + c.b;
-// A floor tile right of the spawn, clear of the touch buttons; the second life triangle on the HUD; and a solid blue pixel of the title Poncho's
-// poncho (#3F66B1 in the user's drawing, GDD-ART-02): 13.25 px right of his x and 30.25 above his feet, which are at y = 104 (GDD-UI-02).
+type Rgb = { r: number; g: number; b: number };
+/** Whether a pixel is within `by` a channel of another, or of a '#RRGGBB' colour. */
+const close = (c: Rgb, want: Rgb | string, by = 12) => {
+  const w = typeof want === 'string' ? { r: parseInt(want.slice(1, 3), 16), g: parseInt(want.slice(3, 5), 16), b: parseInt(want.slice(5, 7), 16) } : want;
+  return Math.abs(c.r - w.r) <= by && Math.abs(c.g - w.g) <= by && Math.abs(c.b - w.b) <= by;
+};
+// GDD-ART-07: the UI's colours.
+const CREAM = '#F1F3E3';
+const DIM = '#B9A9B8';
+const RED = '#D23F42';
+const NAVY = '#2D1E39';
+// A floor tile right of the spawn, clear of the touch buttons, the title's rows and its lower band.
 const floorTile = { x: 120, y: 248 };
-const hudTriangle = { x: 26, y: 14 };
-/** The left edge of the wider of the two title lines in game px, measured in the page with the fonts of the texts (32 px "PONCHO", 16 px "Siete Vidas"). */
-const lineLeft = (page: Page) =>
-  page.evaluate(() => {
-    const c = document.createElement('canvas').getContext('2d')!;
-    c.font = '32px monospace';
-    const big = c.measureText('PONCHO').width;
-    c.font = '16px monospace';
-    return 240 - Math.max(big, c.measureText('Siete Vidas').width) / 2;
-  });
+// A solid blue pixel of Poncho's serape (#3F66B1 in the user's drawing, GDD-ART-02), 13.25 px right of his x and 30.25 above his feet at his
+// size in the level: at (56, 224) where he stands in the level, and twice as far from his feet on the title, where his middle is at x 133
+// and his feet at y 107 (GDD-ART-07).
+const ponchoInLevel = { x: 56 + 13.25, y: 224 - 30.25 };
+const ponchoOnTitle = { x: 133 + 2 * 13.25, y: 107 - 2 * 30.25 };
+const BLUE = '#3F66B1';
 
 test('GDD-UI-02 the game opens on the title screen with the level standing still', async ({ page, isMobile }) => {
   await openGame(page);
@@ -53,13 +58,13 @@ test('GDD-UI-02 the game opens on the title screen with the level standing still
     title: 'PONCHO',
     subtitle: 'Siete Vidas',
     prompt: '',
-    promptSize: 12,
+    promptSize: 16, // GDD-ART-07: the prompts' capitals, at twice the text size
     ponchoShown: true,
-    ponchoBottom: 104,
-    menu: { shown: true, items: ['Start', 'Tutorial', 'Settings'], colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'], chosen: 'start', markerY: middle(0) },
+    ponchoBottom: 107,
+    menu: { shown: true, items: ['Start', 'Tutorial', 'Settings'], colors: [CREAM, DIM, DIM], chosen: 'start', markerY: middle(0) },
   });
-  // GDD-UI-02: Poncho stands left of the two lines, his right edge 8 px from the wider one's left edge.
-  expect(Math.abs(ponchoRight - (await lineLeft(page) - 8))).toBeLessThan(1);
+  // GDD-ART-07: his middle at x 133, at twice his size in the level: his frame is 96 px wide.
+  expect(ponchoRight).toBe(133 + 48);
   expect(rows.map((r) => r.item)).toEqual(['start', 'tutorial', 'settings']);
   expect(rows[0]).toMatchObject({ x: 160, y: 112, w: 160 });
   expect(await ticks(page)).toBe(0);
@@ -76,18 +81,54 @@ test('GDD-UI-02 the game opens on the title screen with the level standing still
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
 });
 
-test('GDD-UI-02 the veil dims the level and the HUD, and Poncho stands on it in his own colours', async ({ page }) => {
+test('GDD-ART-07 the title has no veil: the level in full colour between two serape bands, with the logo and Poncho at twice his size', async ({ page }) => {
   await openGame(page);
   await page.waitForTimeout(300);
-  const { ponchoRight } = await api(page, () => window.__PONCHO__!.titleDrawn());
-  const titlePoncho = { x: ponchoRight - 24 + 13.25, y: 104 - 30.25 }; // his frame is 48 px wide (GDD-ART-04)
-  const [floorDim, hudDim, ponchoDim] = await pixelsAt(page, [floorTile, hudTriangle, titlePoncho]);
+  const rows = await api(page, () => window.__PONCHO__!.titleMenu());
+  // Each row's plate, read right of its left end's cream triangles, clear of the text: the chosen row's red, the others dark.
+  const plates = rows.map((r) => ({ x: r.x + 10, y: r.y + r.h / 2 }));
+  const [floorTitle, logo, band, poncho, inLevel, ...plate] = await pixelsAt(page, [floorTile, { x: 178, y: 40 }, { x: 240, y: 2 }, ponchoOnTitle, ponchoInLevel, ...plates]);
+  expect(close(logo!, CREAM), `the logo ${JSON.stringify(logo)}`).toBe(true);
+  expect(close(band!, RED), `the band ${JSON.stringify(band)}`).toBe(true);
+  expect(close(poncho!, BLUE, 24), `the title's Poncho ${JSON.stringify(poncho)}`).toBe(true);
+  expect(close(inLevel!, BLUE, 24), `the level's Poncho is hidden ${JSON.stringify(inLevel)}`).toBe(false);
+  expect(plate.map((c, i) => close(c, i === 0 ? RED : NAVY)), JSON.stringify(plate)).toEqual([true, true, true]);
   await page.keyboard.press('Enter');
   await started(page);
-  const [floorLit, hudLit] = await pixelsAt(page, [floorTile, hudTriangle]);
-  expect(brightness(floorDim!)).toBeLessThan(brightness(floorLit!) * 0.5);
-  expect(brightness(hudDim!)).toBeLessThan(brightness(hudLit!) * 0.5);
-  expect(Math.abs(ponchoDim!.r - 0x3f) <= 24 && Math.abs(ponchoDim!.g - 0x66) <= 24 && Math.abs(ponchoDim!.b - 0xb1) <= 24, JSON.stringify(ponchoDim)).toBe(true);
+  await hideButtons(page); // the phone's slide stick lies over where he starts (GDD-CTL-03): the picture is read without them (L-018)
+  const [floorPlay, played] = await pixelsAt(page, [floorTile, ponchoInLevel]);
+  expect(close(floorTitle!, floorPlay!), `${JSON.stringify(floorTitle)} against ${JSON.stringify(floorPlay)}`).toBe(true);
+  expect(close(played!, BLUE, 24), JSON.stringify(played)).toBe(true);
+});
+
+/** Whether Poncho, the boss bar's name and the hilo counter's spool are drawn. */
+const behind = () => {
+  const d = window.__PONCHO__!;
+  return { poncho: d.bodyVisible(), bossName: d.bossBar().shown, hilo: d.propsDrawn().hiloIcon.visible };
+};
+
+test('GDD-ART-07 the level behind the title shows no HUD and no Poncho, and has both from the first frame of play', async ({ page }) => {
+  await openGame(page, '/?level=1-4'); // a boss level, with a boss bar
+  expect(await api(page, behind)).toEqual({ poncho: false, bossName: false, hilo: false });
+  await page.keyboard.press('Enter');
+  // All three back on the frame the title goes: read in the same callback, so a frame of lag shows (L-033).
+  const atClose = await (await page.waitForFunction(() => {
+    const d = window.__PONCHO__!;
+    return d.titleDrawn().shown ? false : { poncho: d.bodyVisible(), bossName: d.bossBar().shown, hilo: d.propsDrawn().hiloIcon.visible };
+  })).jsonValue();
+  expect(atClose).toEqual({ poncho: true, bossName: true, hilo: true });
+});
+
+test('GDD-ART-07 with the player chip chosen no row has the red plate', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await openGame(page);
+  const rows = await api(page, () => window.__PONCHO__!.titleMenu());
+  const first = { x: rows[0]!.x + 10, y: rows[0]!.y + rows[0]!.h / 2 };
+  expect(close((await pixelsAt(page, [first]))[0]!, RED)).toBe(true);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'chip');
+  expect((await api(page, () => window.__PONCHO__!.titleDrawn())).menu).toMatchObject({ colors: [DIM, DIM, DIM], markerY: (await api(page, () => window.__PONCHO__!.playerDrawn()))!.chip.box!.textY });
+  expect(close((await pixelsAt(page, [first]))[0]!, NAVY)).toBe(true);
 });
 
 // Space and Z pick Start; the others are game buttons (claw, Fuego, Left, Right) whose new press starts it. One test a key, each opening
@@ -185,7 +226,7 @@ test('GDD-UI-02 a phone upright when the game opens is asked to turn sideways, a
   await page.setViewportSize({ width: 390, height: 844 }); // before the game opens: it starts in this state (L-023)
   await openGame(page);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().prompt === 'Turn your device sideways');
-  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ promptSize: 12, menu: { shown: false, chosen: null, markerY: null } });
+  expect(await api(page, () => window.__PONCHO__!.titleDrawn())).toMatchObject({ promptSize: 16, menu: { shown: false, chosen: null, markerY: null } });
   await tapCentre(page, true);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
@@ -250,7 +291,7 @@ test('GDD-UI-02 the title menu shows Start, Tutorial and Settings', async ({ pag
   await openGame(page);
   const menu = (await api(page, () => window.__PONCHO__!.titleDrawn())).menu;
   expect(menu).toMatchObject({ shown: true, items: ['Start', 'Tutorial', 'Settings'], chosen: 'start' });
-  expect(menu.colors).toEqual(['#fff3dc', '#9ba3c4', '#9ba3c4']);
+  expect(menu.colors).toEqual([CREAM, DIM, DIM]);
 });
 
 test('GDD-UI-02 a first visit: Start plays 0-1 and marks the tutorial played', async ({ page }) => {

@@ -115,8 +115,8 @@ test('GDD-UI-02 3-3: the results menu after the exit, Next level offered into 3-
   // The count is the one taken in play (the first, and what the run to the exit passes), not 0.
   const clear = await page.evaluate(() => ({ ...window.__PONCHO__!.clearDrawn(), taken: window.__PONCHO__!.hilos().taken }));
   expect(clear.taken).toBeGreaterThanOrEqual(taken);
-  expect(clear.hilos).toBe(`Hilos ${clear.taken}/50`);
+  expect(clear.hilos).toBe(`${clear.taken}/50`);
   // 3-3 names 3-4 (GDD-BOS-04): Next level is offered and the menu opens on it.
-  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   await shot(page, info, 'level3-3-results');
 });

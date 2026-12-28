@@ -225,7 +225,7 @@ test("GDD-UI-02 2-4's clear offers Next level, which starts 3-1 with seven lives
   await api(page, () => window.__PONCHO__!.step(61));
   await waitForResults(page);
   // 2-4 names 3-1 (GDD-WLD-16): Next level is offered and chosen.
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   // World 2's run ends there: a new one at 2-1, with the lives at the clear.
   expect(await storedProgress(page)).toMatchObject({ worldLives: { '2': 5 }, worldAt: { '2': '2-1' } });
   await api(page, () => window.__PONCHO__!.pause(false));

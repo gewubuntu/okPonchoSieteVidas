@@ -1,6 +1,5 @@
 // GDD-UI-02: the title screen. Pure, no Phaser: each frame the scene hands over the pause events since the last frame (a tap,
 // the pause button, Escape or P, the menu keys, focus and orientation) and the game buttons down now.
-import { TITLE_PONCHO } from '../config/tuning';
 import { TAP_OFF, type PauseEvent } from './pause';
 import { DEFAULT_SETTINGS, settingsEvent, type Settings, type SettingsRow } from './settings';
 // Type-only, so this file pulls none of the player screen's code into a build (GDD-CHAIN-01): the scene hands the handler in.
@@ -155,13 +154,5 @@ export function titleAfterQuit(portrait: boolean, down: number, hasContinue: boo
   return { ...titleOpen(hasContinue), portrait, buttonsHeld: down };
 }
 
-/** GDD-UI-02: where Poncho's middle is on the title: his right edge `TITLE_PONCHO.gap` px left of the wider title line's left edge `lineLeft`. */
-export const titlePonchoX = (lineLeft: number, spriteWidth: number): number => lineLeft - TITLE_PONCHO.gap - spriteWidth / 2;
-
-/**
- * The prompt line: upright, it asks to turn the device sideways (`sideways`, in the language chosen, GDD-UI-02), set larger since the
- * whole level is drawn small. Sideways it is empty.
- */
-export function titlePrompt(portrait: boolean, sideways: string): { text: string; size: number } {
-  return { text: portrait ? sideways : '', size: 12 };
-}
+/** The prompt line: upright, it asks to turn the device sideways (`sideways`, in the language chosen, GDD-UI-02). Sideways it is empty. */
+export const titlePrompt = (portrait: boolean, sideways: string): string => (portrait ? sideways : '');

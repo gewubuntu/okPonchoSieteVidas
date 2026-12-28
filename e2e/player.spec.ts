@@ -25,9 +25,9 @@ const frames = (page: Page, n = 2) =>
   }, n);
 const drawn = async (page: Page) => (await api(page, () => window.__PONCHO__!.playerDrawn()))!;
 const titleDrawn = (page: Page) => api(page, () => window.__PONCHO__!.titleDrawn());
-const GREYED = '#5c6178'; // RESULTS_MENU.greyed: the greyed "Next level" (GDD-UI-02), which the greyed wallet row is drawn in
-const CHOSEN = '#fff3dc';
-const PALE = '#9ba3c4';
+const GREYED = '#7D6E86'; // the greyed "Next level"'s colour (GDD-UI-02, GDD-ART-07), which the greyed wallet row is drawn in
+const CHOSEN = '#F1F3E3';
+const PALE = '#B9A9B8';
 
 /** Presses Up from the first row and waits for the chip to be chosen. */
 async function chooseChip(page: Page, key = 'ArrowUp'): Promise<void> {

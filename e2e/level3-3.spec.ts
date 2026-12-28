@@ -69,7 +69,7 @@ test("GDD-UI-02 3-3 the exit clears the level; its results menu offers Next leve
   await api(page, () => window.__PONCHO__!.step(61));
   await waitForResults(page);
   // 3-3 names 3-4 (GDD-BOS-04; user, 2026-11-21: "Link 3-3 to 3-4 now"): Next level is offered and chosen.
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   // World 3's run goes on at 3-4 with the lives at the clear.
   const progress: { worldAt: Record<string, string>; worldLives: Record<string, number> } = JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!).progress;
   expect(progress).toMatchObject({ worldAt: { '3': '3-4' }, worldLives: { '3': 5 } });

@@ -1,19 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, pixelsAt, stepUntil } from './helpers';
+import { boot, nearHex, pixelsAt, stepUntil } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 type Input = { move: number; jumpHeld: boolean };
 const step = (page: Page, n: number, input: Input = { move: 0, jumpHeld: false }) => page.evaluate(({ k, i }) => window.__PONCHO__!.step(k, i), { k: n, i: input });
 const drawn = (page: Page) => api(page, () => window.__PONCHO__!.gameOverDrawn());
-type Colour = { r: number; g: number; b: number };
-const brightness = (c: Colour) => c.r + c.g + c.b;
-const pale = (c: Colour) => Math.abs(c.r - 155) < 30 && Math.abs(c.g - 163) < 30 && Math.abs(c.b - 196) < 30; // the triangles, 9ba3c4
-
-// The screen: the level dimmed, "Siete vidas gastadas", seven outline triangles 14 x 12 px with 2 px lines, 6 px apart, centred
-// (x 173 to 307), from y = 138 to 150, and a prompt line once a press would be taken.
-const triangleBottoms = Array.from({ length: 7 }, (_, i) => ({ x: 173 + i * 20 + 7, y: 150 }));
+// GDD-ART-07: the screen is the level dimmed half way toward the panel's colour, the panel (260 px wide, y 60 to 210), "Siete vidas
+// gastadas", the seven lost lives (the life sheet's lost frame at twice its HUD size, 28 x 26 px, 27 px apart, centred together: the first's
+// left at 145, their top at 118), "Game over" and a prompt line once a press would be taken.
+const NIGHT = { r: 0x1d, g: 0x14, b: 0x28 };
+const lifeLeft = (i: number) => 145 + i * 27;
+// In the middle of a lost life: the 2 px of its dimmed edge along its base, and its dark inside.
+const onEdge = (i: number) => ({ x: lifeLeft(i) + 14, y: 139 });
+const inside = (i: number) => ({ x: lifeLeft(i) + 14, y: 134 });
+const SEVEN = [0, 1, 2, 3, 4, 5, 6];
 const floorTile = { x: 296, y: 248 }; // a floor tile past the pit, clear of the touch buttons (which stay on top)
 
 /** Paused, with one life left, Poncho dropped into the pit: returns once the last life is lost. */
@@ -40,17 +42,18 @@ test('GDD-LIFE-05 the screen comes up when the wait after the last life ends, ov
   expect(await drawn(page)).toEqual({ shown: true, title: 'Siete vidas gastadas', subtitle: 'Game over', prompt: false, promptText: 'Press any button to Retry' });
   expect(await api(page, () => window.__PONCHO__!.bodyVisible())).toBe(false);
   const after = (await pixelsAt(page, [floorTile]))[0]!;
-  expect(brightness(after)).toBeLessThan(brightness(before) / 2);
+  // Dimmed half way: each channel midway between the lit floor's and the panel's colour.
+  for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(after[c] - (before[c] + NIGHT[c]) / 2), `${c}: ${JSON.stringify({ before, after })}`).toBeLessThanOrEqual(3);
 });
 
-test('GDD-LIFE-05 it shows seven empty triangles', async ({ page }) => {
+test('GDD-LIFE-05 GDD-ART-07 it shows the seven lives lost', async ({ page }) => {
   await lastLife(page);
   await step(page, 48);
   await frames(page);
-  const bottoms = await pixelsAt(page, triangleBottoms);
-  expect(bottoms.filter(pale).length).toBe(7);
-  const insides = await pixelsAt(page, triangleBottoms.map((p) => ({ x: p.x, y: p.y - 4 })));
-  expect(insides.filter(pale).length).toBe(0); // outlines, not filled
+  for (const c of await pixelsAt(page, SEVEN.map(onEdge))) expect(nearHex(c, '#B9A9B8', 8), JSON.stringify(c)).toBe(true);
+  for (const c of await pixelsAt(page, SEVEN.map(inside))) expect(nearHex(c, '#1D1428', 8), JSON.stringify(c)).toBe(true); // dark, not filled
+  // Seven and no more: a place further either way is the bare panel.
+  for (const c of await pixelsAt(page, [onEdge(-1), onEdge(7)])) expect(nearHex(c, '#1D1428', 8), JSON.stringify(c)).toBe(true);
 });
 
 test('GDD-LIFE-05 it waits for a press; the prompt and the press both start after 1.0 s', async ({ page }) => {

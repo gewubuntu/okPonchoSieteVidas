@@ -76,8 +76,8 @@ test('GDD-PWR-04 the special piñata clears the HUD and the pause button', async
   await standing(page);
   const hud = await api(page, () => window.__PONCHO__!.hudHilos());
   const { buttons } = await api(page, () => window.__PONCHO__!.touch());
-  // The hilo counter: its icon left of its text, the text's right edge at hud.right, about 10 px tall from hud.top (the text is 8 px monospace).
-  expect(hits({ x: hud.iconX, y: hud.top, w: hud.right - hud.iconX }, 12), JSON.stringify(hud)).toBe(false);
+  // The hilo counter: its 12 px spool left of its text, the text's right edge at hud.right, from y 7 12 px down (GDD-ART-07).
+  expect(hits({ x: hud.iconX - 6, y: hud.top - 2, w: hud.right - hud.iconX + 6 }, 12), JSON.stringify(hud)).toBe(false);
   // Every touch button (the pause button top right, the rest at the bottom corners): none is on the piñata's box.
   for (const b of buttons) expect(hits(b, b.h), `${b.id} ${JSON.stringify(b)}`).toBe(false);
 });

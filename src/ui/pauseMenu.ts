@@ -31,8 +31,9 @@ export const layoutPauseMenu = (cssPerVirtualPx: number): MenuRow[] => stackRows
 export const layoutTitleMenu = (cssPerVirtualPx: number, hasContinue: boolean): MenuRow<TitleRowItem>[] =>
   stackRows(titleItems(hasContinue), TITLE_MENU, cssPerVirtualPx);
 
-/** Three rows, "Next level", "Retry" and "Quit to title", the first's top at RESULTS_MENU.top. */
-export const layoutResultsMenu = (cssPerVirtualPx: number): MenuRow<ResultsItem>[] => stackRows(['next', 'retry', 'quit'] as const, RESULTS_MENU, cssPerVirtualPx);
+/** Three rows, "Next level", "Retry" and "Quit to title", the first's top at RESULTS_MENU.top, `shift` px right of the middle with their panel (GDD-ART-07). */
+export const layoutResultsMenu = (cssPerVirtualPx: number, shift = 0): MenuRow<ResultsItem>[] =>
+  stackRows(['next', 'retry', 'quit'] as const, RESULTS_MENU, cssPerVirtualPx).map((r) => ({ ...r, x: r.x + shift }));
 
 /** The item whose row holds the point, or null. A row covers its left and top edge but not its right and bottom edge, like a touch button. */
 function itemAt<Item extends string>(rows: readonly MenuRow<Item>[], x: number, y: number): Item | null {

@@ -561,8 +561,8 @@ test('GDD-BOS-04 3-4 her defeat clears the level 1.0 s later, 3-4 saved, Next le
   await waitForResults(page);
   // 3-4, World 3's last level, names no next level: Next level is greyed and the menu opens on Retry.
   const clear = await api(page, () => window.__PONCHO__!.clearDrawn());
-  expect(clear).toMatchObject({ shown: true, hilos: 'Hilos 0/0', medal: 'Gold medal' });
-  expect(clear.menu).toMatchObject({ chosen: 'retry', colors: ['#5c6178', '#fff3dc', '#9ba3c4'] });
+  expect(clear).toMatchObject({ shown: true, hilos: '0/0', medal: 'Gold medal' });
+  expect(clear.menu).toMatchObject({ chosen: 'retry', colors: ['#7D6E86', '#F1F3E3', '#B9A9B8'] });
   const saved: { levels: Record<string, unknown>; progress: { worldAt: Record<string, string> } } = JSON.parse((await page.evaluate((key) => window.localStorage.getItem(key), SAVE_KEY))!);
   expect(saved.levels['3-4']).toMatchObject({ hilos: '', medal: 'gold', cleared: true });
   // The run of World 3 starts anew at 3-1, whatever level it was in.

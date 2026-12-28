@@ -10,8 +10,8 @@ const settings = (page: Page) => api(page, () => window.__PONCHO__!.settings());
 const sfxPlayed = (page: Page) => api(page, () => window.__PONCHO__!.sfxPlayed());
 /** A landscape phone shows six of the eight rows and a desktop seven, the rest scrolled out of sight at the top of the list (GDD-UI-02, "Scrolling"). */
 const shownRows = <T>(rows: T[], isMobile: boolean): T[] => rows.slice(0, isMobile ? 6 : 7);
-const PALE = '#fff3dc';
-const GREY = '#9ba3c4';
+const PALE = '#F1F3E3';
+const GREY = '#B9A9B8';
 const SAVE_KEY = 'poncho-siete-vidas';
 
 /** A bare browser key event, like the pause specs, so the phone project takes the same path as the desktop one. */
@@ -596,11 +596,16 @@ test('GDD-UI-02 on touch in slide-stick mode, a finger held on the title\'s Sett
 });
 
 // L-023: an overlay is checked for what it must dim and for what it must leave alone. The second life triangle on the HUD (x 21 to 31,
-// y 8 to 17) is red in its fill; a floor tile right of the spawn, clear of the touch buttons and of the rows, is blue. It lies 2 px left of
-// the rows (x 110 to 370), which with six or seven rows reach down to it, and right of the slide stick (x 6 to 90) and the mirrored claw button (x 66 to 106).
+// y 8 to 17) is red in its fill; a floor tile right of the spawn, clear of the touch buttons, is left of the settings panel (x 100 to 380)
+// and right of the slide stick (x 6 to 90).
 const hudTriangle = { x: 26, y: 14 };
-const floorTile = { x: 108, y: 248 };
-const brightness = (c: { r: number; g: number; b: number }) => c.r + c.g + c.b;
+const floorTile = { x: 94, y: 248 };
+type Rgb = { r: number; g: number; b: number };
+/** GDD-ART-07: the level behind a panel is dimmed half way toward the panel's colour, #1D1428: how far a pixel is from that. */
+const offDim = (lit: Rgb, dim: Rgb) => Math.max(Math.abs(dim.r - (lit.r + 0x1d) / 2), Math.abs(dim.g - (lit.g + 0x14) / 2), Math.abs(dim.b - (lit.b + 0x28) / 2));
+/** The rows of pixels the lives (left of the panel's bands, which start at x 95) and the hilo counter (right of them) are drawn on, and a spot of the same sky with neither. */
+const hudRows = [9, 10, 11, 12, 13, 14, 15, 16].flatMap((y) => [...Array.from({ length: 44 }, (_, i) => ({ x: 8 + 2 * i, y })), ...Array.from({ length: 30 }, (_, i) => ({ x: 420 + 2 * i, y }))]);
+const sky = { x: 400, y: 14 };
 
 test('GDD-UI-02 opened from the pause menu the settings screen dims the level and lies under the HUD', async ({ page }) => {
   await started(page);
@@ -609,20 +614,49 @@ test('GDD-UI-02 opened from the pause menu the settings screen dims the level an
   await openFromPause(page);
   await page.waitForTimeout(150);
   const [floor, hud] = await pixelsAt(page, [floorTile, hudTriangle]);
-  expect(brightness(floor!)).toBeLessThan(brightness(lit[0]!) * 0.5);
+  expect(offDim(lit[0]!, floor!), `${JSON.stringify(lit[0])} dimmed to ${JSON.stringify(floor)}`).toBeLessThanOrEqual(3);
   expect(red(hud!)).toBeGreaterThan(red(lit[1]!) * 0.9); // the HUD shows through unchanged
 });
 
-test('GDD-UI-02 opened from the title menu the settings screen covers the HUD too', async ({ page }) => {
+test('GDD-ART-07 opened from the title menu the settings screen dims the level, which shows no HUD there', async ({ page }) => {
   await openGame(page);
+  await frames(page);
+  const lit = (await pixelsAt(page, [floorTile]))[0]!; // the title has no veil
   await press(page, 'ArrowDown');
   await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   await page.waitForTimeout(150);
-  const [floor, hud] = await pixelsAt(page, [floorTile, hudTriangle]);
-  expect(red(hud!)).toBeLessThan(50); // a lit HUD triangle is about 119 red
-  expect(brightness(floor!)).toBeLessThan(250);
+  const [floor, plain, ...rows] = await pixelsAt(page, [floorTile, sky, ...hudRows]);
+  expect(offDim(lit, floor!), `${JSON.stringify(lit)} dimmed to ${JSON.stringify(floor)}`).toBeLessThanOrEqual(3);
+  // Every pixel of the two HUD rows is the sky's: no triangle, no spool and no digit.
+  const off = rows.flatMap((c, i) => (Math.max(Math.abs(c.r - plain!.r), Math.abs(c.g - plain!.g), Math.abs(c.b - plain!.b)) > 12 ? [{ ...hudRows[i]!, ...c }] : []));
+  expect(off).toEqual([]);
+});
+
+/** The most a pixel's channel is off a '#RRGGBB' colour. */
+const offHex = (c: Rgb, hex: string) => Math.max(...[c.r, c.g, c.b].map((v, i) => Math.abs(v - parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16))));
+
+// GDD-ART-07: a volume's bars are in its row's colour, the empty ones outlined: greyed, and on the chosen row's red plate crimson.
+test('GDD-ART-07 the volume bars are drawn in the row\'s colour and the empty ones outlined', async ({ page, isMobile }) => {
+  await seedSettings(page, { master: 8, effects: 5 });
+  await openGame(page);
+  await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  await frames(page);
+  const rows = await api(page, () => window.__PONCHO__!.settingsMenu());
+  // The bars of a volume row: 10 of them, 5 x 10 px with 2 px between, the last ending 20 px inside the row's right edge.
+  const bar = (row: number, i: number) => ({ x: rows[row]!.x + rows[row]!.w - 20 - 68 + i * 7, y: Math.round(rows[row]!.y + (rows[row]!.h - 10) / 2) });
+  const middle = (row: number, i: number) => ({ x: bar(row, i).x + 2.5, y: bar(row, i).y + 5 });
+  const seen = await pixelsAt(page, [middle(0, 7), middle(0, 8), middle(1, 4), middle(1, 5)]);
+  const want = ['#F1F3E3', '#D23F42', '#B9A9B8', '#2D1E39']; // Master chosen: filled cream, empty the red plate; Effects: filled dimmed, empty the dark plate
+  expect(seen.map((c, i) => offHex(c, want[i]!) <= 12), JSON.stringify(seen)).toEqual([true, true, true, true]);
+  // The outline is 1 game px: read on the desktop's screen only, where it is more than 2 px wide (L-017).
+  if (isMobile) return;
+  const edges = await pixelsAt(page, [{ x: bar(0, 8).x + 0.5, y: bar(0, 8).y + 5 }, { x: bar(1, 5).x + 0.5, y: bar(1, 5).y + 5 }]);
+  expect([offHex(edges[0]!, '#823241') <= 12, offHex(edges[1]!, '#7D6E86') <= 12], JSON.stringify(edges)).toEqual([true, true]);
 });
 
 test('GDD-UI-02 a phone turned upright on the settings screen asks to turn sideways and keeps the chosen row', async ({ page, isMobile }) => {
@@ -763,7 +797,7 @@ test("GDD-UI-02 Movement: Left on the row puts the arrow buttons in the slide st
       const parsed: { settings?: { movement?: unknown; buttonsPicked?: unknown } } | null = text === null ? null : JSON.parse(text);
       const saved = parsed?.settings?.movement === w.mode && parsed?.settings?.buttonsPicked === (w.mode === 'buttons' ? true : undefined);
       const row = window.__PONCHO__!.settingsDrawn().rows.find((r) => r.item === 'movement');
-      return t.mode === w.mode && moves && !ids.includes('mode') && row?.value === w.value && row.color === '#fff3dc' && row.valueY === 249 && saved;
+      return t.mode === w.mode && moves && !ids.includes('mode') && row?.value === w.value && row.color === '#F1F3E3' && row.valueY === 249 && saved;
     }, [want, SAVE_KEY] as const);
   await press(page, 'ArrowLeft');
   await shows({ mode: 'buttons', value: 'Buttons' });
@@ -791,7 +825,7 @@ test("GDD-UI-02 Movement: a tap on the row's left half chooses Buttons and a tap
       const text = localStorage.getItem(key);
       const parsed: { settings?: { movement?: unknown } } | null = text === null ? null : JSON.parse(text);
       const row = d.settingsDrawn().rows.find((r) => r.item === 'movement');
-      return d.settingsDrawn().chosen === 'movement' && row?.color === '#fff3dc' && d.touch().mode === m && moves && parsed?.settings?.movement === m;
+      return d.settingsDrawn().chosen === 'movement' && row?.color === '#F1F3E3' && d.touch().mode === m && moves && parsed?.settings?.movement === m;
     }, [mode, SAVE_KEY] as const);
   await tapHalf(page, 'movement', 'left');
   await shows('buttons');

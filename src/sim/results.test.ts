@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { HILO, MEDAL, RESULTS, RESULTS_MENU } from '../config/tuning';
+import { HILO, MEDAL, RESULTS, RESULTS_BLOCK, RESULTS_MENU } from '../config/tuning';
 import { loseLife, startWorld } from './lives';
 import type { PlayerInput } from './movement';
 import { PLAYING, TAP_OFF, type PauseEvent, type PauseState, type Tap } from './pause';
-import { bestTimeSuffix, clearTime, medal, medalLine, medalSuffix, openResults, resultsFrame, resultsShown, revealedLines, type ResultsItem, type ResultsMenu } from './results';
+import { bestTimeSuffix, clearTime, medal, medalSuffix, openResults, resultsBlock, resultsFrame, resultsShift, resultsShown, revealedLines, type ResultsItem, type ResultsMenu } from './results';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { DEFAULT_SETTINGS } from './settings';
 import { parseTiles } from './tilemap';
@@ -28,20 +28,18 @@ const runWith = (level: Level, taken: number, lives: number): RunState => {
 
 describe('GDD-UI-02 clear time', () => {
   it('GDD-UI-02 clear time is minutes and whole seconds, rounded down', () => {
-    expect(clearTime(0, 'Time')).toBe('Time 0:00');
-    expect(clearTime(59, 'Time')).toBe('Time 0:00');
-    expect(clearTime(60, 'Time')).toBe('Time 0:01');
-    expect(clearTime(7 * 60, 'Time')).toBe('Time 0:07');
-    expect(clearTime(134 * 60 + 59, 'Time')).toBe('Time 2:14');
-    expect(clearTime(725 * 60, 'Time')).toBe('Time 12:05');
-    // The word is the language's (GDD-UI-02 Language).
-    expect(clearTime(134 * 60, 'Zeit')).toBe('Zeit 2:14');
+    expect(clearTime(0)).toBe('0:00');
+    expect(clearTime(59)).toBe('0:00');
+    expect(clearTime(60)).toBe('0:01');
+    expect(clearTime(7 * 60)).toBe('0:07');
+    expect(clearTime(134 * 60 + 59)).toBe('2:14');
+    expect(clearTime(725 * 60)).toBe('12:05');
   });
 
   it('GDD-UI-02 clear time stops at 99:59', () => {
-    expect(clearTime(5999 * 60, 'Time')).toBe('Time 99:59');
-    expect(clearTime(6000 * 60, 'Time')).toBe('Time 99:59');
-    expect(clearTime(10_000 * 60, 'Time')).toBe('Time 99:59');
+    expect(clearTime(5999 * 60)).toBe('99:59');
+    expect(clearTime(6000 * 60)).toBe('99:59');
+    expect(clearTime(10_000 * 60)).toBe('99:59');
   });
 });
 
@@ -122,10 +120,59 @@ describe('GDD-UI-02 reveal', () => {
     expect(revealedLines(onScreen(1, true))).toBe(3);
   });
 
-  it('GDD-UI-02 the medal line is centred with its disc', () => {
-    // The disc is 10 across and 6 from the text: with a text 60 wide the pair is 76 wide, from 202 to 278.
-    expect(medalLine(60)).toEqual({ discX: 207, textX: 218 });
-    expect(medalLine(0)).toEqual({ discX: 237, textX: 248 });
+});
+
+/** Widths of the clear screen's texts, those not given 0. */
+const widths = (w: Partial<Parameters<typeof resultsBlock>[0]>) => ({ hilos: 0, time: 0, timeMore: 0, medal: 0, medalMore: 0, ...w });
+
+describe('GDD-ART-07 results block', () => {
+  it('GDD-ART-07 results block: the medal, then the column 52 px right of it, centred on the middle', () => {
+    // Lines 16 + 33 = 49, 16 + 23 + 8 + 52 = 99 and 63: 52 + 99 = 151 wide, its left round(240 - 75.5) = 165.
+    expect(resultsBlock({ hilos: 33, time: 23, timeMore: 52, medal: 63, medalMore: 0 }, 240)).toEqual({ medalX: 165, columnX: 217, textX: 233, timeMoreX: 264, medalMoreX: 288 });
+    // The same block about another middle: moved by as much.
+    expect(resultsBlock({ hilos: 33, time: 23, timeMore: 52, medal: 63, medalMore: 0 }, 129)).toMatchObject({ medalX: 54, columnX: 106 });
+  });
+
+  it('GDD-ART-07 results block: the widest line, Spanish, fits the panel', () => {
+    // The medal line, 92 + 8 + 74 = 174: 226 wide, from 127 to 353.
+    const block = resultsBlock(widths({ hilos: 33, time: 21, medal: 92, medalMore: 74 }), 240);
+    expect(block).toMatchObject({ medalX: 127, columnX: 179, medalMoreX: 279 });
+    expect(block.medalMoreX + 74).toBe(353);
+  });
+
+  it('GDD-ART-07 results block: any line can be the widest, and a line with nothing more has no gap for it', () => {
+    // The hilo line, 16 + 100 = 116: 168 wide, its left 156.
+    expect(resultsBlock(widths({ hilos: 100, time: 10, medal: 10 }), 240).medalX).toBe(156);
+    // The time line alone, 16 + 23 = 39: 91 wide, its left round(194.5) = 195.
+    expect(resultsBlock(widths({ time: 23, medal: 10 }), 240).medalX).toBe(195);
+    // The medal line alone, 63: 115 wide, its left round(182.5) = 183.
+    expect(resultsBlock(widths({ medal: 63 }), 240).medalX).toBe(183);
+  });
+});
+
+describe('GDD-ART-07 the panel keeps off Poncho', () => {
+  // The panel is 116 to 364 and his frame 24 px each side of him.
+  it('GDD-ART-07 results shift: none while his frame is clear of the panel', () => {
+    for (const x of [392, 440, 388, 92, 30]) expect(resultsShift(x), `x ${x}`).toBe(0);
+  });
+
+  it('GDD-ART-07 results shift: away from him just far enough, its edge to his frame', () => {
+    expect(resultsShift(380)).toBe(-8);
+    expect(resultsShift(387)).toBe(-1);
+    expect(resultsShift(100)).toBe(8);
+    expect(resultsShift(93)).toBe(1);
+  });
+
+  it('GDD-ART-07 results shift: from the middle leftwards, and never closer than 5 px to an edge', () => {
+    // At 240 the panel goes left: its right edge would reach 216, its left edge -32, so it stops at 5.
+    expect(resultsShift(240)).toBe(-111);
+    expect(resultsShift(239)).toBe(111);
+  });
+
+  it('GDD-ART-07 results shift: whole px, never a part of a px left over him', () => {
+    expect(resultsShift(380.4)).toBe(-8);
+    expect(resultsShift(100.4)).toBe(9);
+    expect(resultsShift(99.6)).toBe(8);
   });
 });
 
@@ -138,8 +185,12 @@ describe('GDD-UI-02 tuning derived from the GDD', () => {
     expect(MEDAL.goldLivesLost).toBe(3);
   });
 
-  it('GDD-UI-02 the results menu rows: 160 by 28, the first at 162, the greyed colour', () => {
-    expect({ ...RESULTS_MENU }).toEqual({ width: 160, rowHeight: 28, top: 162, greyed: 0x5c6178 });
+  it('GDD-UI-02 the results menu rows: 160 by 28, the first at 141', () => {
+    expect({ ...RESULTS_MENU }).toEqual({ width: 160, rowHeight: 28, top: 141 });
+  });
+
+  it("GDD-ART-07 the clear screen's block and the panel's margin", () => {
+    expect({ ...RESULTS_BLOCK }).toEqual({ columnPx: 52, iconPx: 16, morePx: 8, panelEdgePx: 5 });
   });
 });
 
