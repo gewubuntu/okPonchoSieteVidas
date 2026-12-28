@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCREENS, screenOf } from './touchFixtures';
 import { layoutTouchButtons } from './touchLayout';
 import { layoutPauseMenu, layoutResultsMenu, layoutTitleMenu, pauseMenuItemAt, resultsMenuItemAt, titleMenuItemAt } from './pauseMenu';
+import { RESULTS_MENU, UI_PANEL } from '../config/tuning';
 
 describe('GDD-UI-02 pause menu rows', () => {
   it('three rows, Resume, Settings and Quit to title, 160 by 28, centred, the first at 136, each next right below', () => {
@@ -13,10 +14,10 @@ describe('GDD-UI-02 pause menu rows', () => {
   });
 
   it('on a small screen the rows grow to 48 CSS px', () => {
-    const [resume, settings, quit] = layoutPauseMenu(1);
-    expect(resume).toMatchObject({ y: 136, h: 48 });
-    expect(settings).toMatchObject({ y: 184, h: 48 });
-    expect(quit).toMatchObject({ y: 232, h: 48 });
+    // 270 CSS px tall: three rows of 48 from 136 down would end at 280, so they are raised until the panel's lower band, 21 px, ends at 270 (GDD-ART-07).
+    expect(layoutPauseMenu(1).map((r) => [r.y, r.h])).toEqual([[105, 48], [153, 48], [201, 48]]);
+    // 340 CSS px tall, a phone with its browser's bar showing: 136 + 3 x 39 + 21 is 274.
+    expect(layoutPauseMenu(340 / 270).map((r) => [r.y, r.h])).toEqual([[132, 39], [171, 39], [210, 39]]);
     expect(layoutPauseMenu(48 / 40)[0]!.h).toBe(40);
     expect(layoutPauseMenu(1.44)[0]!.h).toBe(34); // ceil(33.33): 34 game px are at least 48 CSS px
     // The 844 x 390 phone: the canvas is fit to its height, 1.444 CSS px per game px.
@@ -52,10 +53,9 @@ describe('GDD-UI-02 pause menu rows', () => {
           }
         }
       }
-      for (const r of rows) {
-        expect(r.y).toBeGreaterThanOrEqual(136);
-        expect(r.y + r.h).toBeLessThanOrEqual(270);
-      }
+      expect(rows[0]!.y, name).toBeLessThanOrEqual(136);
+      if (screen.k * 270 >= 350) expect(rows[0]!.y, name).toBe(136); // raised only on a low screen
+      for (const r of rows) expect(r.y + r.h, name).toBeLessThanOrEqual(249); // 21 px for the panel's lower band (GDD-ART-07)
     }
   });
 });
@@ -142,7 +142,10 @@ describe('GDD-UI-02 results menu rows', () => {
     const rows = layoutResultsMenu(390 / 270);
     expect(rows.map((r) => [r.y, r.h])).toEqual([[141, 34], [175, 34], [209, 34]]);
     expect(rows[2]!.y + rows[2]!.h).toBeLessThanOrEqual(270);
-    expect(layoutResultsMenu(1).map((r) => [r.y, r.h])).toEqual([[141, 48], [189, 48], [237, 48]]);
+    // 340 CSS px tall: 141 + 3 x 39 + 21 is 279, so they are raised by 9; at 270 by 36, the panel's own top, so it just fits.
+    expect(layoutResultsMenu(340 / 270).map((r) => [r.y, r.h])).toEqual([[132, 39], [171, 39], [210, 39]]);
+    expect(layoutResultsMenu(1).map((r) => [r.y, r.h])).toEqual([[105, 48], [153, 48], [201, 48]]);
+    expect(RESULTS_MENU.top - 105).toBe(UI_PANEL.results.top);
   });
 
   it('GDD-UI-02 a point picks the results row it is on, edges as the touch buttons', () => {

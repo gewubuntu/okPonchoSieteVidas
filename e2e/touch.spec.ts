@@ -1186,10 +1186,16 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
   // 800 x 450 and no insets: Left and Right 58 and 146 in from the left edge, Jump 64 and Claw 157 in from the right, the row 74 up from the bottom.
   await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
 
+  // GDD-UI-01: the HUD without a notch: the first life's sprite 2 px left of and 2.5 above its box at (8, 8).
+  const hud = () => api(page, () => ({ life: window.__PONCHO__!.hudOutlines()[0]!, hilos: window.__PONCHO__!.hudHilos() }));
+  expect(await hud()).toMatchObject({ life: { x: 6, y: 5.5 }, hilos: { top: 9 } });
+
   await insetsTo(cdp, { left: 40 }); // 24 game px
   // A 40 px inset on the left moves the pair in by 40 CSS px, and nothing on the right.
   await page.waitForFunction(() => window.__PONCHO__!.touch().insets.left === 24);
   await waitCentres(page, { left: [98, 376], right: [186, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
+  // GDD-UI-01: the lives move in by the left inset, the hilo counter stays.
+  expect(await hud()).toMatchObject({ life: { x: 30, y: 5.5 }, hilos: { top: 9 } });
 
   await insetsTo(cdp, { right: 40 });
   // L-033: from the first frame the moved buttons show, the hilo counter already ends 6 px left of the moved pause button (GDD-UI-01).
@@ -1211,6 +1217,8 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
 
   await insetsTo(cdp, { top: 30 }); // 18 game px
   await waitCentres(page, { pause: [764, 64], jump: [736, 376] });
+  // GDD-UI-01: the lives and the hilo counter move down by the top inset.
+  expect(await hud()).toMatchObject({ life: { x: 6, y: 23.5 }, hilos: { top: 27 } });
   const pause = await buttonAt(page, 'pause');
   await page.touchscreen.tap(pause.x, pause.y);
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
