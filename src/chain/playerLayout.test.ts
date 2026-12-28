@@ -8,7 +8,7 @@ import { shortAddress } from './wallet';
 
 describe('GDD-UI-06 the chip and the player screen laid out', () => {
   it('the placeholder numbers', () => {
-    expect(PLAYER_CHIP).toEqual({ left: 16, top: 27, cloth: 19, point: { w: 8, h: 4 }, padX: 7, minWidth: 64, thread: { top: 17, in: 7 }, tapCssPx: 48 });
+    expect(PLAYER_CHIP).toEqual({ left: 16, top: 27, cloth: 19, point: { w: 8, h: 4 }, padX: 7, minWidth: 64, textTop: 8, thread: { top: 17, in: 7 }, tapCssPx: 48 });
     expect(PLAYER_MENU).toEqual({ noteGap: 6 });
   });
 

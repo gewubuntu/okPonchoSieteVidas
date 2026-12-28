@@ -4,9 +4,6 @@
 import { PLAYER_CHIP, UI_LOOK } from '../config/tuning';
 import { textLayers, textWidth, type Rect } from '../ui/pixelFont';
 
-/** From the cloth's top to the text's capitals' top, in game px. */
-export const TAG_TEXT_TOP = 8;
-
 /** The tag's picture in drawing px: what to fill, bottom first. */
 export interface TagPicture {
   readonly width: number;
@@ -19,7 +16,7 @@ export interface TagPicture {
  * left edge, 1 game px left of the cloth's, and the threads' top.
  */
 export function chipTag(label: string, chosen: boolean, w: number, drop: number): TagPicture {
-  const { cloth, point, thread } = PLAYER_CHIP;
+  const { cloth, point, textTop, thread } = PLAYER_CHIP;
   const { ink, navy, cream, red, redLight, blue, crimson } = UI_LOOK;
   const rects: (Rect & { color: string })[] = [];
   // In drawing px, from the cloth's top left.
@@ -53,7 +50,7 @@ export function chipTag(label: string, chosen: boolean, w: number, drop: number)
   fill(0, cloth - 1, w, 1, cream);
   // The text, its box centred across the cloth.
   for (const layer of textLayers([label], { color: cream, outline: chosen ? ink : null }).layers) {
-    for (const r of layer.rects) fine(r.x + w - textWidth(label), r.y + 2 * TAG_TEXT_TOP, r.w, r.h, layer.color);
+    for (const r of layer.rects) fine(r.x + w - textWidth(label), r.y + 2 * textTop, r.w, r.h, layer.color);
   }
   return { width: 2 * (w + 2), height: 2 * (drop + cloth + point.h + 1), rects };
 }

@@ -431,9 +431,10 @@ export const SETTINGS_MENU = {
 // GDD-UI-06 (placeholder layout): the player chip, a woven tag on the title, where the HUD, hidden there, has its lives row (GDD-ART-07).
 // The cloth is `cloth` px high, its top left `left` and `top` px in from the safe area's corner, and under it hangs a row of points, each
 // `point` (w wide, h deep), so its width is a whole number of points: the least that leaves `padX` px at each side of the text, and at least
-// `minWidth`. It hangs on two threads, each `thread.in` px in from its side, from `thread.top`, in the top band's fringe, wherever the safe
-// area puts the tag. A tap is read in at least `tapCssPx` CSS px each way about the box (GDD-CTL-03).
-export const PLAYER_CHIP = { left: 16, top: 27, cloth: 19, point: { w: 8, h: 4 }, padX: 7, minWidth: 64, thread: { top: 17, in: 7 }, tapCssPx: 48 } as const;
+// `minWidth`. The text's capitals start `textTop` px under the cloth's top. It hangs on two threads, each `thread.in` px in from its side,
+// from `thread.top`, in the top band's fringe, wherever the safe area puts the tag. A tap is read in at least `tapCssPx` CSS px each way
+// about the box (GDD-CTL-03).
+export const PLAYER_CHIP = { left: 16, top: 27, cloth: 19, point: { w: 8, h: 4 }, padX: 7, minWidth: 64, textTop: 8, thread: { top: 17, in: 7 }, tapCssPx: 48 } as const;
 
 // GDD-UI-06 (placeholder layout): the player screen's rows have the settings screen's geometry (`SETTINGS_MENU`); the no-server line sits
 // `noteGap` px under the last row.

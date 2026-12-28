@@ -5,7 +5,6 @@ import { PLAYER_CHIP, PLAYER_MENU } from '../config/tuning';
 import { NO_INSETS, type Insets } from '../ui/safeArea';
 import { layoutSettingsMenu } from '../ui/settingsMenu';
 import type { MenuRow } from '../ui/pauseMenu';
-import { TAG_TEXT_TOP } from './chipTag';
 import { PLAYER_ROWS, type PlayerRow } from './player';
 
 /** The chip's box in game pixels. */
@@ -27,12 +26,12 @@ export interface ChipBox {
  * never covers it.
  */
 export function chipBox(textWidth: number, insets: Insets = NO_INSETS): ChipBox {
-  const { left, top, cloth, point, padX, minWidth } = PLAYER_CHIP;
+  const { left, top, cloth, point, padX, minWidth, textTop } = PLAYER_CHIP;
   const x = left + insets.left;
   const y = top + insets.top;
   const w = Math.ceil(Math.max(minWidth, textWidth + 2 * padX) / point.w) * point.w;
   // The capitals are 8 px high.
-  return { x, y, w, h: cloth + point.h, textY: y + TAG_TEXT_TOP + 4 };
+  return { x, y, w, h: cloth + point.h, textY: y + textTop + 4 };
 }
 
 /**
