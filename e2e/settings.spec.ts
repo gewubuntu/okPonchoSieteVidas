@@ -513,7 +513,7 @@ test('GDD-UI-02 a finger pressed on the settings screen is held back after the r
 test('GDD-UI-02 Settings from the title: Down, Enter opens it, Left does not start the level, Back returns with Settings chosen', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await openGame(page);
-  await press(page, 'ArrowDown'); // Start, Tutorial, Settings: two Downs
+  await press(page, 'ArrowDown'); // Start, Map, Settings: two Downs
   await press(page, 'ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
   await press(page, 'Enter');

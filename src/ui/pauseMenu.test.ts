@@ -5,11 +5,11 @@ import { layoutPauseMenu, layoutResultsMenu, layoutTitleMenu, pauseMenuItemAt, r
 import { RESULTS_MENU, UI_PANEL } from '../config/tuning';
 
 describe('GDD-UI-02 pause menu rows', () => {
-  it('three rows, Resume, Settings and Quit to title, 160 by 28, centred, the first at 136, each next right below', () => {
+  it('three rows, Resume, Settings and Map, 160 by 28, centred, the first at 136, each next right below', () => {
     expect(layoutPauseMenu(2)).toEqual([
       { item: 'resume', x: 160, y: 136, w: 160, h: 28 },
       { item: 'settings', x: 160, y: 164, w: 160, h: 28 },
-      { item: 'quit', x: 160, y: 192, w: 160, h: 28 },
+      { item: 'map', x: 160, y: 192, w: 160, h: 28 },
     ]);
   });
 
@@ -31,8 +31,8 @@ describe('GDD-UI-02 pause menu rows', () => {
     expect(pauseMenuItemAt(rows, 320, 150)).toBeNull();
     expect(pauseMenuItemAt(rows, 200, 164)).toBe('settings');
     expect(pauseMenuItemAt(rows, 200, 191)).toBe('settings');
-    expect(pauseMenuItemAt(rows, 200, 192)).toBe('quit');
-    expect(pauseMenuItemAt(rows, 200, 219)).toBe('quit');
+    expect(pauseMenuItemAt(rows, 200, 192)).toBe('map');
+    expect(pauseMenuItemAt(rows, 200, 219)).toBe('map');
     expect(pauseMenuItemAt(rows, 200, 220)).toBeNull();
     expect(pauseMenuItemAt(rows, 159, 150)).toBeNull();
     expect(pauseMenuItemAt(rows, 200, 135)).toBeNull();
@@ -61,10 +61,10 @@ describe('GDD-UI-02 pause menu rows', () => {
 });
 
 describe('GDD-UI-02 title menu rows', () => {
-  it('GDD-UI-02 three rows, Start, Tutorial and Settings, 160 by 28, centred, the first at 112', () => {
+  it('GDD-UI-02 three rows, Start, Map and Settings, 160 by 28, centred, the first at 112', () => {
     expect(layoutTitleMenu(2, false)).toEqual([
       { item: 'start', x: 160, y: 112, w: 160, h: 28 },
-      { item: 'tutorial', x: 160, y: 140, w: 160, h: 28 },
+      { item: 'map', x: 160, y: 140, w: 160, h: 28 },
       { item: 'settings', x: 160, y: 168, w: 160, h: 28 },
     ]);
   });
@@ -73,7 +73,7 @@ describe('GDD-UI-02 title menu rows', () => {
     expect(layoutTitleMenu(2, true)).toEqual([
       { item: 'continue', x: 160, y: 112, w: 160, h: 28 },
       { item: 'start', x: 160, y: 140, w: 160, h: 28 },
-      { item: 'tutorial', x: 160, y: 168, w: 160, h: 28 },
+      { item: 'map', x: 160, y: 168, w: 160, h: 28 },
       { item: 'settings', x: 160, y: 196, w: 160, h: 28 },
     ]);
   });
@@ -99,8 +99,8 @@ describe('GDD-UI-02 title menu rows', () => {
     expect(titleMenuItemAt(rows, 320, 120)).toBeNull();
     expect(titleMenuItemAt(rows, 159, 120)).toBeNull();
     expect(titleMenuItemAt(rows, 200, 111)).toBeNull();
-    expect(titleMenuItemAt(rows, 200, 140)).toBe('tutorial');
-    expect(titleMenuItemAt(rows, 200, 167)).toBe('tutorial');
+    expect(titleMenuItemAt(rows, 200, 140)).toBe('map');
+    expect(titleMenuItemAt(rows, 200, 167)).toBe('map');
     expect(titleMenuItemAt(rows, 200, 168)).toBe('settings');
     expect(titleMenuItemAt(rows, 200, 195)).toBe('settings');
     expect(titleMenuItemAt(rows, 200, 196)).toBeNull();
@@ -115,17 +115,17 @@ describe('GDD-UI-02 title menu rows', () => {
     expect(titleMenuItemAt(layoutTitleMenu(2, false), 200, 112)).toBe('start');
   });
 
-  it('titleMenuItemAt finds \'tutorial\' in its row', () => {
-    expect(titleMenuItemAt(layoutTitleMenu(390 / 270, false), 240, 160)).toBe('tutorial');
+  it('titleMenuItemAt finds \'map\' in its row', () => {
+    expect(titleMenuItemAt(layoutTitleMenu(390 / 270, false), 240, 160)).toBe('map');
   });
 });
 
 describe('GDD-UI-02 results menu rows', () => {
-  it('GDD-UI-02 three rows, Next level, Retry and Quit to title, 160 by 28, centred, the first at 141', () => {
+  it('GDD-UI-02 three rows, Next level, Retry and Map, 160 by 28, centred, the first at 141', () => {
     expect(layoutResultsMenu(2)).toEqual([
       { item: 'next', x: 160, y: 141, w: 160, h: 28 },
       { item: 'retry', x: 160, y: 169, w: 160, h: 28 },
-      { item: 'quit', x: 160, y: 197, w: 160, h: 28 },
+      { item: 'map', x: 160, y: 197, w: 160, h: 28 },
     ]);
   });
 
@@ -157,8 +157,8 @@ describe('GDD-UI-02 results menu rows', () => {
     expect(resultsMenuItemAt(rows, 200, 140)).toBeNull();
     expect(resultsMenuItemAt(rows, 200, 169)).toBe('retry');
     expect(resultsMenuItemAt(rows, 200, 196)).toBe('retry');
-    expect(resultsMenuItemAt(rows, 200, 197)).toBe('quit');
-    expect(resultsMenuItemAt(rows, 200, 224)).toBe('quit');
+    expect(resultsMenuItemAt(rows, 200, 197)).toBe('map');
+    expect(resultsMenuItemAt(rows, 200, 224)).toBe('map');
     expect(resultsMenuItemAt(rows, 200, 225)).toBeNull();
   });
 });

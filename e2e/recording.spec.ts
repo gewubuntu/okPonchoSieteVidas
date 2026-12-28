@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
 import { levelById } from '../src/levels/index';
 import { readRecord, replay, type RunRecord } from '../src/sim/replay';
-import { boot, BUTTONS, phase3Hit, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
+import { boot, BUTTONS, mapToTitle, onMap, phase3Hit, quitToTitle, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
 
 // GDD-TEC-09: the scene writes a record of each run it plays (behind the switch, GDD-CHAIN-01; `src/chain/recording.ts`), and the record
 // replays in this process to the state the page is in. Compared where the game is paused, with the record, the state's hash and the step
@@ -122,19 +122,14 @@ for (const control of ['slide stick', 'arrow buttons'] as const) {
   });
 }
 
-test('GDD-TEC-09 Quit to title begins a new record', async ({ page, isMobile }) => {
+test('GDD-TEC-09 the way back to the title by the map begins a new record', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await boot(page, '/?level=1-1');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
-  await pauseWithEscape(page);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
-  // No step runs on the title: the steps so far are the first run's, and the new record has none yet.
+  await quitToTitle(page);
+  // No step runs on the title: the new record has none yet.
   const atTitle = await seen(page);
-  expect(atTitle.ticks).toBeGreaterThan(10);
+  expect(atTitle.ticks).toBe(0);
   expect(replayed(atTitle.record).steps).toBe(0);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown);
@@ -143,8 +138,7 @@ test('GDD-TEC-09 Quit to title begins a new record', async ({ page, isMobile }) 
   const now = await seen(page);
   const r = replayed(now.record);
   expect(r.record.header).toMatchObject({ start: 'start', level: '1-1', lives: 7 });
-  expect(r.steps).toBe(now.ticks - atTitle.ticks);
-  expect(r.steps).toBeLessThan(now.ticks);
+  expect(r.steps).toBe(now.ticks);
   expect(r.steps).toBeGreaterThanOrEqual(20);
   expect(r.hashes.at(-1)).toBe(now.hash);
 });
@@ -251,10 +245,10 @@ test('GDD-PRG-01 with 2-4 and 3-4 cleared the header has the glide and the wall 
   expect(r.hashes.at(-1)).toBe(now.hash);
 });
 
-test('GDD-TEC-09 a clear of 2-4 and Quit to title in the same scene: the header keeps the abilities the level was built with', async ({ page, isMobile }) => {
+test('GDD-TEC-09 a clear of 2-4 and back to the title by the map: the header of the next run has the glide the clear unlocked', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  // A fresh save: 2-4 is built with no glide. Its clear unlocks the glide in the progress (GDD-PRG-01), but Quit to title on its results
-  // menu starts the next run of 2-4 in this scene (`backToTitle`), on the level as built, so the new record's header has no glide.
+  // A fresh save: 2-4 is built with no glide. Its clear unlocks the glide in the progress (GDD-PRG-01), and the title after the map is over
+  // a level built afresh, so the new record's header has the glide.
   await boot(page, '/?level=2-4');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.state().grounded);
   await api(page, () => window.__PONCHO__!.pause(true));
@@ -264,9 +258,11 @@ test('GDD-TEC-09 a clear of 2-4 and Quit to title in the same scene: the header 
   await api(page, () => window.__PONCHO__!.step(61));
   await waitForResults(page);
   await api(page, () => window.__PONCHO__!.pause(false));
-  const row = await resultsRowCentre(page, 'quit');
+  const row = await resultsRowCentre(page, 'map');
   await page.mouse.click(row.x, row.y);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.level() === '2-4');
+  await onMap(page);
+  await mapToTitle(page);
+  expect(await api(page, () => window.__PONCHO__!.level())).toBe('2-4');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.phase() === 'playing');
   await stepsMore(page, 20);
@@ -274,7 +270,7 @@ test('GDD-TEC-09 a clear of 2-4 and Quit to title in the same scene: the header 
   const now = await seen(page);
   const r = replayed(now.record);
   expect(r.record.header).toMatchObject({ start: 'start', level: '2-4' });
-  expect(r.record.header.abilities).toEqual({});
+  expect(r.record.header.abilities).toEqual({ glide: true });
   expect(r.hashes.at(-1)).toBe(now.hash);
 });
 

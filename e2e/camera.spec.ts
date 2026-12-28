@@ -8,7 +8,7 @@ import { LAB_3T_DROP, LAB_3T_HIGH_BOTTOM, LAB_3T_HIGH_PIT, LAB_3T_LOWEST, LAB_3T
 import { railLength } from '../src/sim/cart';
 import { gaps } from '../src/levels/validate';
 import { LOOKS } from '../src/ui/scenery/looks';
-import { boot, drawnGap, pixelsAt, red } from './helpers';
+import { boot, drawnGap, pixelsAt, quitToTitle, red } from './helpers';
 
 // GDD-UI-04: the camera follows up and down in lab-3t (`?level=lab-3t`, 40 rows: its y goes from 0 to 368), and never in a one-screen level.
 // Where things are comes from `src/levels/lab3t.ts` (L-062). Time is counted in steps (L-042): paused and stepped in the page, or read per
@@ -265,21 +265,14 @@ test('GDD-UI-04 a respawn is a cut', async ({ page }) => {
   for (const s of seen.slice(shown)) expect(s.y).toBe(0);
 });
 
-test('GDD-UI-04 quitting to the title low in lab-3t cuts the camera back to the level start', async ({ page, isMobile }) => {
+test('GDD-UI-04 leaving for the title low in lab-3t puts the camera back at the level start', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   // On the lowest ground the camera is at its bottom limit; the level start, on the plateau at row 8, is at the level's top (the cut: 0).
   await openAt(page, (LAB_3T_LOWEST.col0 + 4) * TILE, LAB_3T_LOWEST.row * TILE);
   expect(await page.evaluate(() => window.__PONCHO__!.camera().scrollY)).toBe(368);
   await page.evaluate(() => window.__PONCHO__!.pause(false));
-  // The pause menu, Down twice to Quit to title, Enter (GDD-UI-02).
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  for (const want of ['settings', 'quit'] as const) {
-    await page.keyboard.press('ArrowDown');
-    await page.waitForFunction((w) => window.__PONCHO__!.pauseDrawn().menu.chosen === w, want);
-  }
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  // The pause menu's Map and Back to the title (GDD-UI-02).
+  await quitToTitle(page);
   /** The camera on each of the next `n` frames. */
   const frames = (n: number) =>
     page.evaluate(

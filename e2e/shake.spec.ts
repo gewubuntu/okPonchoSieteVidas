@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { SETTINGS_ROWS } from '../src/sim/settings';
 import { bossPipBoxes } from '../src/ui/bossPose';
 import { artSetFor, LOOKS } from '../src/ui/scenery/looks';
-import { boot, drawnGap, pixelsAt, stepToBossMode, stepToEstrellaTear } from './helpers';
+import { boot, drawnGap, mapToTitle, onMap, pixelsAt, stepToBossMode, stepToEstrellaTear } from './helpers';
 
 // GDD-BOS-01: the screen shake, the camera's y offset on screen. The stepped tests pause the game and step it in the page (L-042) and read
 // the camera's scroll and the shake together after each step (L-033, L-073); one test runs the real loop through a hit-stop (L-021). What
@@ -181,15 +181,16 @@ test('GDD-BOS-01 shake: a quit to the title ends the shake and the title is draw
   await dive(page);
   await stick(page);
   expect(await api(page, () => ({ s: window.__PONCHO__!.shake()!.age, y: window.__PONCHO__!.cameraScrollY() }))).toEqual({ s: 0, y: -2 });
-  // Pause (over the debug pause), Down to Quit to title, Enter: the same scene starts over under the title screen.
+  // Pause (over the debug pause), Down to Map, Enter, then Back: a fresh run under the title screen.
   const key = (code: string, keyCode: number) => page.evaluate(([c, k]) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c, keyCode: k, bubbles: true })), [code, keyCode] as const);
   await key('Escape', 27);
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
   await key('ArrowDown', 40);
   await key('ArrowDown', 40);
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'quit');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
   await key('Enter', 13);
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await onMap(page);
+  await mapToTitle(page);
   // The shake and the camera together (L-033): no shake running and the camera level.
   await page.waitForFunction(() => window.__PONCHO__!.shake() === null && window.__PONCHO__!.cameraScrollY() === 0);
 });

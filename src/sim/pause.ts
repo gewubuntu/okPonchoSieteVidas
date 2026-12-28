@@ -8,8 +8,8 @@ import type { TitleItem } from './title';
 import type { PlayerRow } from '../chain/player';
 
 /** The pause menu's three items (GDD-UI-02). */
-export type MenuItem = 'resume' | 'settings' | 'quit';
-const MENU_ITEMS: readonly MenuItem[] = ['resume', 'settings', 'quit'];
+export type MenuItem = 'resume' | 'settings' | 'map';
+const MENU_ITEMS: readonly MenuItem[] = ['resume', 'settings', 'map'];
 
 export interface PauseState {
   readonly paused: boolean;
@@ -42,7 +42,7 @@ export const TAP_OFF: Tap = { pause: null, title: null, results: null, settings:
  * - `key`: Escape or P. `button`: the touch pause button. Both pause, and resume when paused (leave the settings screen when it is open).
  * - `start`: the gamepad's start button: like `key`, and it starts the level on the title (GDD-CTL-02).
  * - A `Tap`: a tap or click, by place. While playing it is game input. On the pause menu it resumes, except on the Settings row
- *   (opens settings) and the Quit to title row (quits); on the settings screen see `settingsEvent`.
+ *   (opens settings) and the Map row (leaves the level for the world map); on the settings screen see `settingsEvent`.
  * - `menuUp` / `menuDown`: Up or W, Down or S choose the item above or below (no wrap-around). `menuLeft` / `menuRight`: Left or A,
  *   Right or D, which change a volume on the settings screen. `pick`: Enter, Space or Z picks the chosen item.
  * - `blur`: the tab or window lost focus or was hidden. It pauses and never resumes by itself.
@@ -56,10 +56,10 @@ export const PLAYING: PauseState = { paused: false, portrait: false, choice: 're
 const openSettings = (state: PauseState): PauseState => ({ ...state, settings: 'master' });
 
 /**
- * One event, with the settings values it may change. `'quit'` when it picks Quit to title. Resuming goes back to `PLAYING`, so
+ * One event, with the settings values it may change. `'map'` when it picks Map. Resuming goes back to `PLAYING`, so
  * the next pause opens on Resume with the settings screen closed.
  */
-export function pauseEvent(state: PauseState, event: PauseEvent, settings: Settings = DEFAULT_SETTINGS): { state: PauseState; settings: Settings } | 'quit' {
+export function pauseEvent(state: PauseState, event: PauseEvent, settings: Settings = DEFAULT_SETTINGS): { state: PauseState; settings: Settings } | 'map' {
   const same = { state, settings };
   if (event === 'blur') return { state: { ...state, paused: true }, settings };
   if (event === 'portrait') return { state: { ...state, paused: true, portrait: true }, settings };
@@ -74,7 +74,7 @@ export function pauseEvent(state: PauseState, event: PauseEvent, settings: Setti
   }
   if (typeof event === 'object') {
     if (event.pause === 'settings') return { state: openSettings(state), settings };
-    return event.pause === 'quit' ? 'quit' : { state: PLAYING, settings };
+    return event.pause === 'map' ? 'map' : { state: PLAYING, settings };
   }
   switch (event) {
     case 'key':
@@ -86,40 +86,30 @@ export function pauseEvent(state: PauseState, event: PauseEvent, settings: Setti
     case 'menuDown':
       return { state: { ...state, choice: MENU_ITEMS[Math.min(MENU_ITEMS.length - 1, MENU_ITEMS.indexOf(state.choice) + 1)]! }, settings };
     case 'pick':
-      if (state.choice === 'quit') return 'quit';
+      if (state.choice === 'map') return 'map';
       return { state: state.choice === 'settings' ? openSettings(state) : PLAYING, settings };
   }
   return same; // menuLeft, menuRight
 }
 
 /**
- * One frame of pause events, applied in order, threading the settings values. After a quit the rest of the frame only tracks the
- * orientation, so a press after the pick does nothing, but a turn upright still shows. `portrait` is the orientation at the end
- * of the frame.
+ * One frame of pause events, applied in order, threading the settings values. After a pick of Map the rest
+ * of the frame is dropped: the map reads the orientation itself.
  */
 export function pauseFrame(
   state: PauseState,
   events: readonly PauseEvent[],
   settings: Settings = DEFAULT_SETTINGS,
-): { state: PauseState; quit: boolean; portrait: boolean; settings: Settings } {
+): { state: PauseState; map: boolean; settings: Settings } {
   let current = state;
   let values = settings;
-  for (let i = 0; i < events.length; i++) {
-    const next = pauseEvent(current, events[i]!, values);
-    if (next !== 'quit') {
-      current = next.state;
-      values = next.settings;
-      continue;
-    }
-    // A pick needs the menu shown, so the phone is sideways when it comes.
-    let portrait = false;
-    for (const e of events.slice(i + 1)) {
-      if (e === 'portrait') portrait = true;
-      else if (e === 'landscape') portrait = false;
-    }
-    return { state: PLAYING, quit: true, portrait, settings: values };
+  for (const event of events) {
+    const next = pauseEvent(current, event, values);
+    if (next === 'map') return { state: PLAYING, map: true, settings: values };
+    current = next.state;
+    values = next.settings;
   }
-  return { state: current, quit: false, portrait: current.portrait, settings: values };
+  return { state: current, map: false, settings: values };
 }
 
 /**

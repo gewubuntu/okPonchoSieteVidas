@@ -9,23 +9,23 @@ import { parseTiles } from './tilemap';
 
 const PAUSED: PauseState = { paused: true, portrait: false, choice: 'resume', settings: null };
 const PAUSED_SETTINGS: PauseState = { ...PAUSED, choice: 'settings' };
-const PAUSED_QUIT: PauseState = { ...PAUSED, choice: 'quit' };
+const PAUSED_MAP: PauseState = { ...PAUSED, choice: 'map' };
 const UPRIGHT: PauseState = { paused: true, portrait: true, choice: 'resume', settings: null };
 /** The settings screen open on a row, in the paused menu with Settings chosen. */
 const SCREEN = (row: 'master' | 'effects' | 'back'): PauseState => ({ ...PAUSED_SETTINGS, settings: row });
 const tap = (t: Partial<Tap>): Tap => ({ ...TAP_OFF, ...t });
-const QUIT_TAP = tap({ pause: 'quit' });
-/** The state after the events, none of which quits. */
+const MAP_TAP = tap({ pause: 'map' });
+/** The state after the events, none of which leaves for the map. */
 const after = (s: PauseState, ...events: PauseEvent[]) => {
   const frame = pauseFrame(s, events);
-  if (frame.quit) throw new Error(`${events.map(label).join()} quit`);
+  if (frame.map) throw new Error(`${events.map(label).join()} left for the map`);
   return frame.state;
 };
 const label = (e: PauseEvent) => JSON.stringify(e);
-/** The state of one event, which does not quit. */
+/** The state of one event, which does not leave for the map. */
 const one = (s: PauseState, e: PauseEvent, settings: Settings = DEFAULT_SETTINGS) => {
   const r = pauseEvent(s, e, settings);
-  if (r === 'quit') throw new Error(`${label(e)} quit`);
+  if (r === 'map') throw new Error(`${label(e)} left for the map`);
   return r.state;
 };
 
@@ -88,9 +88,9 @@ describe('GDD-UI-02 pause menu', () => {
     for (const e of ['key', 'blur', 'button', 'portrait'] as const) expect(one(PLAYING, e), e).toMatchObject({ paused: true, choice: 'resume' });
   });
 
-  it('Down chooses Quit to title from Settings and Up chooses Resume, with no wrap-around', () => {
-    expect(after(PAUSED, 'menuDown', 'menuDown')).toEqual(PAUSED_QUIT);
-    expect(after(PAUSED, 'menuDown', 'menuDown', 'menuDown')).toEqual(PAUSED_QUIT);
+  it('Down chooses Map from Settings and Up chooses Resume, with no wrap-around', () => {
+    expect(after(PAUSED, 'menuDown', 'menuDown')).toEqual(PAUSED_MAP);
+    expect(after(PAUSED, 'menuDown', 'menuDown', 'menuDown')).toEqual(PAUSED_MAP);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'menuUp', 'menuUp')).toEqual(PAUSED);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'menuUp', 'menuUp', 'menuUp')).toEqual(PAUSED);
   });
@@ -99,24 +99,24 @@ describe('GDD-UI-02 pause menu', () => {
     expect(one(PAUSED, 'pick')).toEqual(PLAYING);
   });
 
-  it('pick on Quit to title quits', () => {
-    expect(pauseEvent(PAUSED_QUIT, 'pick')).toBe('quit');
-    expect(pauseFrame(PAUSED, ['menuDown', 'menuDown', 'pick']).quit).toBe(true);
+  it('pick on Map leaves for the map', () => {
+    expect(pauseEvent(PAUSED_MAP, 'pick')).toBe('map');
+    expect(pauseFrame(PAUSED, ['menuDown', 'menuDown', 'pick']).map).toBe(true);
   });
 
-  it('a tap on the Quit row quits whichever item is chosen', () => {
-    expect(pauseEvent(PAUSED, QUIT_TAP)).toBe('quit');
-    expect(pauseEvent(PAUSED_QUIT, QUIT_TAP)).toBe('quit');
+  it('a tap on the Map row leaves for the map whichever item is chosen', () => {
+    expect(pauseEvent(PAUSED, MAP_TAP)).toBe('map');
+    expect(pauseEvent(PAUSED_MAP, MAP_TAP)).toBe('map');
   });
 
-  it('a tap off the Quit row, the Resume row too, resumes whichever item is chosen', () => {
+  it('a tap off the Map row, the Resume row too, resumes whichever item is chosen', () => {
     expect(one(PAUSED, TAP_OFF)).toEqual(PLAYING);
-    expect(one(PAUSED_QUIT, TAP_OFF)).toEqual(PLAYING);
+    expect(one(PAUSED_MAP, TAP_OFF)).toEqual(PLAYING);
     expect(one(PAUSED, tap({ pause: 'resume' }))).toEqual(PLAYING);
-    expect(one(PAUSED_QUIT, tap({ pause: 'resume' }))).toEqual(PLAYING);
+    expect(one(PAUSED_MAP, tap({ pause: 'resume' }))).toEqual(PLAYING);
   });
 
-  it('a tap off the rows still resumes, and Escape, P and the pause button resume with Quit chosen', () => {
+  it('a tap off the rows still resumes, and Escape, P and the pause button resume with Map chosen', () => {
     expect(after(PAUSED, 'menuDown', 'menuDown', TAP_OFF)).toEqual(PLAYING);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'key')).toEqual(PLAYING);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'button')).toEqual(PLAYING);
@@ -129,50 +129,50 @@ describe('GDD-UI-02 pause menu', () => {
   });
 
   it('while playing, up, down, left, right, pick and taps on the rows do nothing', () => {
-    for (const e of ['menuUp', 'menuDown', 'menuLeft', 'menuRight', 'pick', QUIT_TAP, tap({ pause: 'settings' })] as const) expect(one(PLAYING, e), label(e)).toEqual(PLAYING);
+    for (const e of ['menuUp', 'menuDown', 'menuLeft', 'menuRight', 'pick', MAP_TAP, tap({ pause: 'settings' })] as const) expect(one(PLAYING, e), label(e)).toEqual(PLAYING);
   });
 
   it('upright, nothing on the menu can be chosen or picked', () => {
-    for (const e of ['menuDown', 'menuUp', 'pick', QUIT_TAP] as const) expect(one(UPRIGHT, e), label(e)).toEqual(UPRIGHT);
-    const uprightQuit = after(PAUSED_QUIT, 'portrait');
-    expect(uprightQuit).toEqual({ paused: true, portrait: true, choice: 'quit', settings: null }); // the choice is kept across the turn
-    for (const e of ['menuUp', 'pick', QUIT_TAP] as const) expect(one(uprightQuit, e), label(e)).toEqual(uprightQuit);
-    expect(pauseEvent(after(uprightQuit, 'landscape'), 'pick')).toBe('quit');
+    for (const e of ['menuDown', 'menuUp', 'pick', MAP_TAP] as const) expect(one(UPRIGHT, e), label(e)).toEqual(UPRIGHT);
+    const uprightMap = after(PAUSED_MAP, 'portrait');
+    expect(uprightMap).toEqual({ paused: true, portrait: true, choice: 'map', settings: null }); // the choice is kept across the turn
+    for (const e of ['menuUp', 'pick', MAP_TAP] as const) expect(one(uprightMap, e), label(e)).toEqual(uprightMap);
+    expect(pauseEvent(after(uprightMap, 'landscape'), 'pick')).toBe('map');
   });
 
   it('Left and Right do nothing on the menu', () => {
     expect(one(PAUSED, 'menuLeft')).toEqual(PAUSED);
-    expect(one(PAUSED_QUIT, 'menuRight')).toEqual(PAUSED_QUIT);
+    expect(one(PAUSED_MAP, 'menuRight')).toEqual(PAUSED_MAP);
   });
 
   it('the presses of one frame count in order', () => {
-    const toQuit = ['menuDown', 'menuDown'] as const;
-    expect(pauseFrame(PAUSED, [...toQuit, 'pick']).quit).toBe(true);
-    expect(pauseFrame(PAUSED, ['pick', ...toQuit])).toMatchObject({ quit: false, state: PLAYING });
-    expect(pauseFrame(PLAYING, ['key', ...toQuit, 'pick']).quit).toBe(true);
-    expect(pauseFrame(PAUSED, ['key', ...toQuit, 'pick'])).toMatchObject({ quit: false, state: PLAYING }); // Escape resumed first
+    const toMap = ['menuDown', 'menuDown'] as const;
+    expect(pauseFrame(PAUSED, [...toMap, 'pick']).map).toBe(true);
+    expect(pauseFrame(PAUSED, ['pick', ...toMap])).toMatchObject({ map: false, state: PLAYING });
+    expect(pauseFrame(PLAYING, ['key', ...toMap, 'pick']).map).toBe(true);
+    expect(pauseFrame(PAUSED, ['key', ...toMap, 'pick'])).toMatchObject({ map: false, state: PLAYING }); // Escape resumed first
   });
 
-  it('after a quit the rest of the frame only tracks the orientation', () => {
-    expect(pauseFrame(PAUSED, [QUIT_TAP, 'portrait'])).toEqual({ state: PLAYING, quit: true, portrait: true, settings: DEFAULT_SETTINGS });
-    expect(pauseFrame(PAUSED, [QUIT_TAP, 'key', TAP_OFF])).toEqual({ state: PLAYING, quit: true, portrait: false, settings: DEFAULT_SETTINGS });
-    expect(pauseFrame(PAUSED, [QUIT_TAP, 'portrait', 'landscape'])).toEqual({ state: PLAYING, quit: true, portrait: false, settings: DEFAULT_SETTINGS });
+  it('after a pick of Map nothing else in the frame counts', () => {
+    expect(pauseFrame(PAUSED, [MAP_TAP, 'portrait'])).toEqual({ state: PLAYING, map: true, settings: DEFAULT_SETTINGS });
+    expect(pauseFrame(PAUSED, [MAP_TAP, 'key', TAP_OFF])).toEqual({ state: PLAYING, map: true, settings: DEFAULT_SETTINGS });
+    expect(pauseFrame(PAUSED, [MAP_TAP, 'portrait', 'landscape'])).toEqual({ state: PLAYING, map: true, settings: DEFAULT_SETTINGS });
   });
 
   it('a pick and a turn upright in the same frame: the order decides', () => {
     const chosen = after(PAUSED, 'menuDown', 'menuDown');
-    expect(pauseFrame(chosen, ['portrait', 'pick'])).toMatchObject({ quit: false, state: { paused: true, portrait: true } });
-    expect(pauseFrame(chosen, ['pick', 'portrait']).quit).toBe(true);
+    expect(pauseFrame(chosen, ['portrait', 'pick'])).toMatchObject({ map: false, state: { paused: true, portrait: true } });
+    expect(pauseFrame(chosen, ['pick', 'portrait']).map).toBe(true);
   });
 });
 
 describe('GDD-UI-02 pause menu with Settings', () => {
   const OPEN = SCREEN('master');
 
-  it('Down goes Resume, Settings, Quit to title and Up comes back, with no wrap-around', () => {
+  it('Down goes Resume, Settings, Map and Up comes back, with no wrap-around', () => {
     expect(after(PAUSED, 'menuDown')).toEqual(PAUSED_SETTINGS);
-    expect(after(PAUSED, 'menuDown', 'menuDown')).toEqual(PAUSED_QUIT);
-    expect(after(PAUSED, 'menuDown', 'menuDown', 'menuDown')).toEqual(PAUSED_QUIT);
+    expect(after(PAUSED, 'menuDown', 'menuDown')).toEqual(PAUSED_MAP);
+    expect(after(PAUSED, 'menuDown', 'menuDown', 'menuDown')).toEqual(PAUSED_MAP);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'menuUp')).toEqual(PAUSED_SETTINGS);
     expect(after(PAUSED, 'menuDown', 'menuDown', 'menuUp', 'menuUp')).toEqual(PAUSED);
     expect(after(PAUSED, 'menuUp')).toEqual(PAUSED);
@@ -181,14 +181,14 @@ describe('GDD-UI-02 pause menu with Settings', () => {
   it('picking Settings opens the settings screen on Master volume, still paused', () => {
     expect(one(PAUSED_SETTINGS, 'pick')).toEqual(OPEN);
     expect(one(PAUSED, tap({ pause: 'settings' }))).toMatchObject({ paused: true, portrait: false, settings: 'master' });
-    expect(one(PAUSED_QUIT, tap({ pause: 'settings' }))).toMatchObject({ paused: true, portrait: false, settings: 'master' });
+    expect(one(PAUSED_MAP, tap({ pause: 'settings' }))).toMatchObject({ paused: true, portrait: false, settings: 'master' });
   });
 
-  it('a tap on the Resume row or off the rows resumes; on the Settings row it opens settings; on the Quit row it quits', () => {
+  it('a tap on the Resume row or off the rows resumes; on the Settings row it opens settings; on the Map row it leaves for the map', () => {
     expect(one(PAUSED_SETTINGS, tap({ pause: 'resume' }))).toEqual(PLAYING);
     expect(one(PAUSED_SETTINGS, TAP_OFF)).toEqual(PLAYING);
     expect(one(PAUSED, tap({ pause: 'settings' })).settings).toBe('master');
-    expect(pauseEvent(PAUSED_SETTINGS, QUIT_TAP)).toBe('quit');
+    expect(pauseEvent(PAUSED_SETTINGS, MAP_TAP)).toBe('map');
   });
 
   it('leaving the settings screen comes back to the pause menu with Settings chosen', () => {
@@ -202,14 +202,14 @@ describe('GDD-UI-02 pause menu with Settings', () => {
 
   it('Escape on the settings screen goes back to the menu, a second Escape resumes', () => {
     expect(pauseFrame(OPEN, ['key']).state).toEqual(PAUSED_SETTINGS);
-    expect(pauseFrame(OPEN, ['key', 'key'])).toMatchObject({ state: PLAYING, quit: false });
-    expect(pauseFrame(OPEN, ['key', 'button'])).toMatchObject({ state: PLAYING, quit: false });
+    expect(pauseFrame(OPEN, ['key', 'key'])).toMatchObject({ state: PLAYING, map: false });
+    expect(pauseFrame(OPEN, ['key', 'button'])).toMatchObject({ state: PLAYING, map: false });
   });
 
   it('a tap off the rows on the settings screen does nothing', () => {
     expect(one(OPEN, TAP_OFF)).toEqual(OPEN);
     expect(one(SCREEN('effects'), tap({ pause: 'resume' }))).toEqual(SCREEN('effects'));
-    expect(one(OPEN, tap({ pause: 'quit' }))).toEqual(OPEN); // the Quit row's place is no row of this screen
+    expect(one(OPEN, tap({ pause: 'map' }))).toEqual(OPEN); // the Map row's place is no row of this screen
   });
 
   it('the settings screen opens on Master volume every time', () => {
@@ -237,14 +237,14 @@ describe('GDD-UI-02 pause menu with Settings', () => {
     const frame = pauseFrame(PAUSED_SETTINGS, ['pick', 'menuLeft', 'menuDown', 'menuLeft', 'menuLeft'], { master: 10, effects: 10, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
     expect(frame.settings).toEqual({ master: 9, effects: 8, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
     expect(frame.state).toEqual(SCREEN('effects'));
-    expect(frame.quit).toBe(false);
+    expect(frame.map).toBe(false);
   });
 
-  it('a quit leaves the volumes as they were', () => {
+  it('a pick of Map leaves the volumes as they were', () => {
     const frame = pauseFrame(PAUSED, ['menuDown', 'menuDown', 'pick', 'menuLeft'], { master: 7, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
-    expect(frame).toEqual({ state: PLAYING, quit: true, portrait: false, settings: { master: 7, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' } });
+    expect(frame).toEqual({ state: PLAYING, map: true, settings: { master: 7, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' } });
     const changed = pauseFrame(PAUSED_SETTINGS, ['pick', 'menuLeft', 'key', 'menuDown', 'menuDown', 'pick', 'menuRight'], { master: 7, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' });
-    expect(changed).toMatchObject({ quit: true, settings: { master: 6, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' } });
+    expect(changed).toMatchObject({ map: true, settings: { master: 6, effects: 3, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' } });
   });
 
   it('resuming closes the settings screen for the next pause', () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, stepToBossMode } from './helpers';
+import { boot, mapToTitle, onMap, stepToBossMode } from './helpers';
 
 // GDD-BOS-01: the hit-stop, the freeze on a hit on a boss. It lives only in the game's own loop (`update`), so each test stages the hit
 // in the paused game (L-042: in steps, in the page), then lets the real loop run the hit and samples it once a frame inside one
@@ -273,12 +273,12 @@ test('GDD-BOS-01 hit-stop: the pause works during the hold and the hold resumes 
   expect(last.ticks).toBeGreaterThan(first.ticks);
 });
 
-test('GDD-BOS-01 hit-stop: quitting to the title during the hold ends it', async ({ page, isMobile }) => {
+test('GDD-BOS-01 hit-stop: leaving for the map during the hold ends it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await arena(page, '/?level=1-4');
   await stuckBeside(page, 2);
   await startClaw(page);
-  const left = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const d = window.__PONCHO__!;
     // A key tap in one task (L-006), and the next frame, as methods of one object: the page cannot see this file's helpers.
     const io = {
@@ -294,9 +294,8 @@ test('GDD-BOS-01 hit-stop: quitting to the title during the hold ends it', async
     io.press('Escape', 27);
     for (let i = 0; i < 300 && !d.pauseDrawn().menu.shown; i++) await io.frame();
     for (const [code, keyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]] as const) io.press(code, keyCode);
-    for (let i = 0; i < 300 && !d.titleDrawn().shown; i++) await io.frame();
-    if (!d.titleDrawn().shown) throw new Error('no title');
-    return d.hitStop().left;
   });
-  expect(left).toBe(0);
+  await onMap(page);
+  await mapToTitle(page);
+  expect(await page.evaluate(() => window.__PONCHO__!.hitStop().left)).toBe(0);
 });

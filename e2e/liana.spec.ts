@@ -4,7 +4,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { HITBOX, LIANA, LIANA_ART, TILE } from '../src/config/tuning';
 import { LAB_4L_FLOOR_ROW, LAB_4L_LIANAS, LAB_4L_ROWS } from '../src/levels/lab4l';
 import { gripAt } from '../src/sim/liana';
-import { start } from './helpers';
+import { quitToTitle, start } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const FLOOR_Y = LAB_4L_FLOOR_ROW * TILE;
@@ -240,7 +240,7 @@ test('GDD-WLD-19 Poncho shows his apex frame while he hangs', async ({ page, isM
   });
 });
 
-test('GDD-WLD-19 after Quit to title the lianas are drawn at rest', async ({ page, isMobile }) => {
+test('GDD-WLD-19 after the map and back to the title the lianas are drawn at rest', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
   await open(page, isMobile);
   // Hanging near the forward turn, the last step's swing well off straight down.
@@ -250,18 +250,11 @@ test('GDD-WLD-19 after Quit to title the lianas are drawn at rest', async ({ pag
     d.hangOn(i, 28, 1);
     d.step(1);
   }, STATION);
-  // Quit to title from the pause menu: Down twice, through Settings, and Enter (GDD-UI-02).
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  for (const want of ['settings', 'quit'] as const) {
-    await page.keyboard.press('ArrowDown');
-    await page.waitForFunction((w) => window.__PONCHO__!.pauseDrawn().menu.chosen === w, want);
-  }
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await quitToTitle(page);
   // A fresh run behind the title: drawn between two steps, every liana is at rest, none half way back from the swing before.
   const drawn = await page.evaluate(() => {
     const d = window.__PONCHO__!;
+    d.pause(true);
     d.drawAt(0.5);
     return d.lianas().map((l) => ({ phase: l.phase, grip: l.drawn.grip }));
   });

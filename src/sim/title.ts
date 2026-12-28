@@ -10,16 +10,16 @@ import type { PlayerHandler, PlayerRow } from '../chain/player';
  * (GDD-UI-06), chosen by Up from the first row: it is no row of the menu, and it is on the title only while the player handler is handed
  * to `titleFrame` (the scene hands it in only with the switch on), so the build as deployed has no chip to choose.
  */
-export type TitleItem = 'continue' | 'start' | 'tutorial' | 'settings' | 'chip';
+export type TitleItem = 'continue' | 'start' | 'map' | 'settings' | 'chip';
 
 /** The rows of the title menu: every item but the player chip. */
 export type TitleRowItem = Exclude<TitleItem, 'chip'>;
 
 /** The menu rows shown, in menu order: Up chooses the one before, Down the one after. The player chip is not one of them. */
-export const titleItems = (hasContinue: boolean): readonly TitleRowItem[] => (hasContinue ? ['continue', 'start', 'tutorial', 'settings'] : ['start', 'tutorial', 'settings']);
+export const titleItems = (hasContinue: boolean): readonly TitleRowItem[] => (hasContinue ? ['continue', 'start', 'map', 'settings'] : ['start', 'map', 'settings']);
 
-/** What starts the game from the title (GDD-UI-02): "Start" plays what it plays, "Tutorial" always plays 0-1, "Continue" resumes the saved run. */
-export type TitleStart = 'continue' | 'start' | 'tutorial';
+/** What leaves the title (GDD-UI-02): "Start" plays what it plays, "Map" opens the world map (GDD-UI-07), "Continue" resumes the saved run. */
+export type TitleStart = 'continue' | 'start' | 'map';
 
 export interface TitleState {
   readonly shown: boolean;
@@ -61,7 +61,7 @@ const START_BITS = 2 | 4 | 8 | 16;
 
 /**
  * One frame of the title screen, the events in order. Up and Down choose the item above or below (Continue if a run is saved, Start,
- * Tutorial, Settings; no wrap-around); Enter, Space or Z picks. Picking Tutorial or a tap on its row starts with the tutorial; picking
+ * Map, Settings; no wrap-around); Enter, Space or Z picks. Picking Map or a tap on its row opens the world map; picking
  * Continue or a tap on its row resumes the saved run; picking Start, a tap or click anywhere off the rows, the pause button's place
  * too, or a new press of claw, Fuego, Left or Right starts with Start (whichever row is chosen), if the frame ends sideways with the
  * settings screen closed. When several start events land in one frame the last one decides; a new game-button press counts as Start
@@ -128,7 +128,7 @@ export function titleFrame(
     } else if (typeof e === 'object') {
       if (e.title === 'settings') row = 'master';
       else if (e.title === 'chip') playerRow = player === null ? null : player.first;
-      else pressed = e.title === 'tutorial' || e.title === 'continue' ? e.title : 'start';
+      else pressed = e.title === 'map' || e.title === 'continue' ? e.title : 'start';
       opened ||= row !== null || playerRow !== null;
     } else if (e === 'button' || e === 'start') pressed = 'start';
   }
@@ -147,11 +147,11 @@ export function titleFrame(
 }
 
 /**
- * Quitting to the title from the pause menu (GDD-UI-02): shown again, on Continue if a run is saved, else on Start, waiting for a press.
- * The buttons down now count as held, so the one that picked does not start the level.
+ * The title after the world map's "Back" (GDD-UI-07): on Continue if a run is saved, else on Start, waiting for a press. The buttons `down`
+ * now count as held, so one pressed on the map does not start the level.
  */
-export function titleAfterQuit(portrait: boolean, down: number, hasContinue: boolean): TitleState {
-  return { ...titleOpen(hasContinue), portrait, buttonsHeld: down };
+export function titleAfterMap(down: number, hasContinue: boolean): TitleState {
+  return { ...titleOpen(hasContinue), buttonsHeld: down };
 }
 
 /** The prompt line: upright, it asks to turn the device sideways (`sideways`, in the language chosen, GDD-UI-02). Sideways it is empty. */

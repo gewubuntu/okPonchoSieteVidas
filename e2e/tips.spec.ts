@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textWidth } from '../src/ui/pixelFont';
-import { boot, BUTTONS, flicks, nearHex, openGame, pixelsAt, seedSettings, start, stepUntil, tapAt } from './helpers';
+import { boot, BUTTONS, flicks, nearHex, openGame, pixelsAt, quitToTitle, seedSettings, start, stepUntil, tapAt } from './helpers';
 
 // GDD-UI-05: the tutorial tips of 0-1. These open the game at "/", which plays 0-1. Things are timed in simulation steps (L-042):
 // the game is paused with `pause(true)` and moved with `teleport` and `step`, except where the test is about real frames.
@@ -124,7 +124,7 @@ test('GDD-UI-05 the wall tip and its outline', async ({ page }) => {
 });
 
 test('GDD-UI-05 the Alacrán tip goes for good once it is defeated', async ({ page }) => {
-  await boot(page, '/?level=0-1'); // by its address, so quitting to the title brings 0-1 back, not 1-1 (GDD-UI-02)
+  await boot(page, '/?level=0-1'); // by its address, so going back to the title brings 0-1 back, not 1-1 (GDD-UI-02)
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
   await page.evaluate(() => window.__PONCHO__!.pause(true));
   // Drop onto the first Alacrán from above until it is defeated (the stomp).
@@ -150,18 +150,12 @@ test('GDD-UI-05 the Alacrán tip goes for good once it is defeated', async ({ pa
   await page.evaluate(() => window.__PONCHO__!.teleport(470, 224));
   await page.evaluate(() => window.__PONCHO__!.step(20));
   expect(await tip(page)).toMatchObject({ index: null, alpha: 0 });
-  // Quit to the title with a tip showing, and start again: a fresh run, no tip left over on the title, and the tip is back in the pen.
+  // Back to the title with a tip showing, and start again: a fresh run, no tip left over on the title, and the tip is back in the pen.
   await page.evaluate(() => window.__PONCHO__!.teleport(150, 224));
   await page.evaluate(() => window.__PONCHO__!.step(13));
   expect(await tip(page)).toMatchObject({ index: 1, alpha: 1 });
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  for (const want of ['settings', 'quit'] as const) {
-    await page.keyboard.press('ArrowDown');
-    await page.waitForFunction((w) => window.__PONCHO__!.pauseDrawn().menu.chosen === w, want);
-  }
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+  await quitToTitle(page);
+  await page.evaluate(() => window.__PONCHO__!.pause(true));
   expect((await api(page, () => window.__PONCHO__!.tipsDone())).some(Boolean)).toBe(false);
   await frames(page, 3);
   expect(await tip(page)).toMatchObject({ index: null, alpha: 0 });

@@ -34,6 +34,8 @@ import { LAB_4R_ID, LAB_4R_LEVEL } from './lab4r';
 
 export interface LevelEntry {
   readonly id: string;
+  /** GDD-UI-07: its name on the world map, the same in every language; left out, the map says "Level" and its id. A boss level without a place's name goes by its boss. */
+  readonly name?: string;
   /** GDD-WLD-01, GDD-WLD-02: the world it belongs to, which sets its gap limit (GDD-WLD-03). 0 is the tutorial, outside the seven worlds. */
   readonly world: number;
   readonly test: boolean;
@@ -62,20 +64,20 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: '1-2', world: 1, test: false, level: LEVEL_1_2, next: '1-3' },
   { id: '1-3', world: 1, test: false, level: LEVEL_1_3, next: '1-4' },
   // GDD-BOS-02: World 1's boss arena. Its Next level starts World 2 (GDD-UI-02), with seven lives (GDD-LIFE-05).
-  { id: '1-4', world: 1, test: false, level: LEVEL_1_4, next: '2-1' },
+  { id: '1-4', name: 'Don Zopilote', world: 1, test: false, level: LEVEL_1_4, next: '2-1' },
   // GDD-WLD-01: World 2, the Mercado: 2-1 to 2-3 (GDD-WLD-12, GDD-WLD-13, GDD-WLD-14); 2-4 is its boss arena. Its Next level starts World 3
   // (GDD-UI-02), with seven lives (GDD-LIFE-05).
-  { id: '2-1', world: 2, test: false, level: LEVEL_2_1, next: '2-2' },
-  { id: '2-2', world: 2, test: false, level: LEVEL_2_2, next: '2-3' },
-  { id: '2-3', world: 2, test: false, level: LEVEL_2_3, next: '2-4' },
-  { id: '2-4', world: 2, test: false, level: LEVEL_2_4, next: '3-1' },
+  { id: '2-1', name: 'El Tianguis', world: 2, test: false, level: LEVEL_2_1, next: '2-2' },
+  { id: '2-2', name: 'Mercado Municipal', world: 2, test: false, level: LEVEL_2_2, next: '2-3' },
+  { id: '2-3', name: 'Azoteas', world: 2, test: false, level: LEVEL_2_3, next: '2-4' },
+  { id: '2-4', name: 'La Plaza', world: 2, test: false, level: LEVEL_2_4, next: '3-1' },
   // GDD-WLD-01: World 3, the Sierra: 3-1 (GDD-WLD-16), with its tip (GDD-UI-05), 3-2 (GDD-WLD-17), 3-3 (GDD-WLD-18), drawn as the
   // peaks (GDD-ART-06), and the boss arena 3-4 (GDD-BOS-04), drawn as the engine shed, World 3's last level: 3-3 leads into it (user,
   // 2026-11-21: "Link 3-3 to 3-4 now") and it names no next.
-  { id: '3-1', world: 3, test: false, level: LEVEL_3_1, tips: TIPS_3_1, next: '3-2' },
-  { id: '3-2', world: 3, test: false, level: LEVEL_3_2, place: 'mina', next: '3-3' },
-  { id: '3-3', world: 3, test: false, level: LEVEL_3_3, place: 'cumbres', next: '3-4' },
-  { id: '3-4', world: 3, test: false, level: LEVEL_3_4, place: 'casa' },
+  { id: '3-1', name: 'La Barranca', world: 3, test: false, level: LEVEL_3_1, tips: TIPS_3_1, next: '3-2' },
+  { id: '3-2', name: 'La Mina', world: 3, test: false, level: LEVEL_3_2, place: 'mina', next: '3-3' },
+  { id: '3-3', name: 'Las Cumbres', world: 3, test: false, level: LEVEL_3_3, place: 'cumbres', next: '3-4' },
+  { id: '3-4', name: 'La Casa de Máquinas', world: 3, test: false, level: LEVEL_3_4, place: 'casa' },
   SANDBOX,
   { id: 'slopes', world: 1, test: true, level: SLOPES_LEVEL },
   // GDD-WLD-10, GDD-WLD-11: the Mercado lab, a World 2 test level.

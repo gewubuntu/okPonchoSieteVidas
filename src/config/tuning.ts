@@ -398,7 +398,7 @@ export const GAMEPAD = {
 export const PAUSE_MENU = { width: 160, rowHeight: 28, top: 136 } as const;
 
 /**
- * GDD-UI-02: the title menu's rows ("Continue" while a run is saved, "Start", "Tutorial", "Settings"), in game pixels; each grows like the pause
+ * GDD-UI-02: the title menu's rows ("Continue" while a run is saved, "Start", "Map", "Settings"), in game pixels; each grows like the pause
  * menu's. The first row's top is 112, right under "Siete Vidas", so the four rows end above the bottom of
  * a landscape phone (34 px each, at 248).
  */
@@ -411,7 +411,7 @@ export const TITLE_PONCHO = { x: 133, feetY: 107, scale: 2 } as const;
 export const TITLE_LOGO = { x: 169, y: 21, subtitleX: 266, subtitleTop: 89 } as const;
 
 /**
- * GDD-UI-02: the results menu's rows ("Next level", "Retry", "Quit to title"), in game pixels; each grows like the pause menu's. The
+ * GDD-UI-02: the results menu's rows ("Next level", "Retry", "Map"), in game pixels; each grows like the pause menu's. The
  * first row's top is 141, under the medal line.
  */
 export const RESULTS_MENU = { width: 160, rowHeight: 28, top: 141 } as const;
@@ -526,6 +526,78 @@ export const MEDAL_ART = {
     silver: ['#ECE9F2', '#C9CFDC', '#8287A0'],
     gold: ['#FBE38A', '#F2C14E', '#B07A28'],
   },
+} as const;
+
+/**
+ * GDD-UI-07: the world map, in game px (y from the screen's top). The stage, a world's backdrop with its levels, ends at `stageBottom`, where
+ * a band hangs over the panel. The seven pennants are `w` wide, `gap` apart and centred, `h` long under the band's `top` to where their point
+ * starts, the shown world's `chosen` longer; a tap above `tapBottom` and at most `tapSide` beside one is on it. `name` is the world's name's
+ * capitals' top, `total` the right end and top of its hilo count. `back` and `play` are the panel's plates; `text` its lines: their left, the
+ * tops of the level's name, of the line with hilos, time and medal, and of the lives, `lifeStep` apart.
+ */
+export const WORLD_MAP = {
+  stageBottom: 196,
+  pennant: { count: 7, w: 30, gap: 6, top: 12, h: 17, chosen: 5, tapBottom: 44, tapSide: 3 },
+  name: 46,
+  total: { right: 471, top: 27 },
+  back: { x: 14, y: 227, w: 92, h: 28 },
+  play: { x: 362, y: 227, w: 104, h: 28 },
+  text: { left: 126, name: 221, line: 235.5, lives: 249, lifeStep: 14, icon: 12, gap: 12 },
+  prompt: 226,
+  /** A stop is `thick` of the world's ground tiles; the medal hangs `medalDrop` under its top, its number's plate `plateDrop`; a tap reaches `tapUp` over it and `tapSide` beside it. */
+  stop: { thick: 20, medalDrop: 17, plateDrop: 5, plateH: 13, tapUp: 46, tapSide: 6 },
+  /** Where Poncho stands on a stop, as a share of its width, and on a boss's from its left; and how far inside its edges he takes off and lands. */
+  stand: { share: 0.47, boss: 24, edge: 8 },
+  /** He runs at `speed` px/s, a frame every `stridePx`, and hops `hopPx` high in `hopMs`; a world slides in in `slideMs`. */
+  walk: { speed: 190, stridePx: 8, hopMs: 300, hopPx: 20, slideMs: 380 },
+  /** The hilo hangs `sag` between two stops, `slack` where it runs off to the next world, tied `tie` under a stop's top and `tieIn` inside its edge. */
+  thread: { sag: 9, slack: 2, tie: 7, off: 4, tieIn: 3 },
+  /** What is locked is drawn `lockedShare` in `lockedTint`; a locked boss is a shape in `shadow`. */
+  lockedTint: '#2D1E39',
+  lockedShare: 0.72,
+  shadow: '#241A33',
+  /**
+   * The worlds in order. `sky`: flat bands, each a colour and where it ends. `far` and `mid`: the tops of the backdrop's bands, 28 px over their
+   * places in a level. `clouds`: which cloud, its left and top. `margin`: from the screen's edges to the first and last stop, the others evenly
+   * between. A stop: the level, its ground tiles across, its top, and its decor (the kind, its middle from the stop's left) or its boss (the
+   * middle and foot of the picture, from the stop's left and over its top). The last four are not built: only their names.
+   */
+  worlds: [
+    {
+      name: 'Desierto', art: 'desierto', margin: 14, far: 74, mid: 152, sun: { x: 58, y: 50 },
+      sky: [['#F4C66E', 57], ['#F9DA8E', 92], ['#FBE7B0', 200]],
+      clouds: [{ cloud: 0, x: 66, y: 62 }, { cloud: 1, x: 300, y: 40 }, { cloud: 2, x: 392, y: 62 }],
+      stops: [
+        { id: '0-1', tiles: 3, top: 124, decor: { kind: 6, x: 34 } },
+        { id: '1-1', tiles: 4, top: 112, decor: { kind: 2, x: 50 } },
+        { id: '1-2', tiles: 4, top: 126, decor: { kind: 1, x: 52 } },
+        { id: '1-3', tiles: 4, top: 108, decor: { kind: 4, x: 50 } },
+        { id: '1-4', tiles: 7, top: 122, boss: { x: 74, foot: 46 } },
+      ],
+    },
+    {
+      name: 'Mercado', art: 'mercado', margin: 20, far: 56, mid: 120, sun: null,
+      sky: [['#86BEE0', 60], ['#A9D3EA', 110], ['#CFE8F1', 200]],
+      clouds: [{ cloud: 0, x: 40, y: 40 }, { cloud: 1, x: 330, y: 32 }, { cloud: 2, x: 420, y: 60 }],
+      stops: [
+        { id: '2-1', tiles: 4, top: 118, decor: { kind: 5, x: 50 } },
+        { id: '2-2', tiles: 4, top: 106, decor: { kind: 2, x: 50 } },
+        { id: '2-3', tiles: 4, top: 124, decor: { kind: 1, x: 50 } },
+        { id: '2-4', tiles: 7, top: 114, boss: { x: 76, foot: 66 } },
+      ],
+    },
+    {
+      name: 'Sierra', art: 'sierra', margin: 20, far: 56, mid: 120, sun: null,
+      sky: [['#527391', 60], ['#8AA5B8', 110], ['#BFCDD2', 200]],
+      clouds: [{ cloud: 0, x: 40, y: 40 }, { cloud: 1, x: 330, y: 44 }, { cloud: 2, x: 380, y: 62 }],
+      stops: [
+        { id: '3-1', tiles: 4, top: 122, decor: { kind: 1, x: 50 } },
+        { id: '3-2', tiles: 4, top: 110, decor: { kind: 4, x: 50 } },
+        { id: '3-3', tiles: 4, top: 107, decor: { kind: 0, x: 50 } },
+        { id: '3-4', tiles: 7, top: 122, boss: { x: 74, foot: 36 } },
+      ],
+    },
+  ],
 } as const;
 
 /** GDD-LIFE-04: with one life left, the last triangle on the HUD grows to `pulseScale` and back every `pulseSteps` (0.8 s). */

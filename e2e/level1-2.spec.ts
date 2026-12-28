@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, openGame, resultsRowCentre, waitForResults } from './helpers';
+import { boot, openGame, quitToTitle, resultsRowCentre, waitForResults } from './helpers';
 
 // GDD-WLD-08: level 1-2, opened by its address, its camera at the right edge (GDD-UI-04), its clear screen (GDD-UI-02), and the way
 // in from 1-1's clear screen. Things are timed in simulation steps (`phaseSince()`, `ticks()`), never by polling (L-042).
@@ -35,7 +35,7 @@ test('GDD-UI-02 the results menu of 1-2 opens on Next level, which starts 1-3', 
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'clear');
   await waitForResults(page);
   // 1-2 names 1-3: "Next level" is chosen when the menu opens.
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Map'], chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   const row = await resultsRowCentre(page, 'next');
   if (isMobile) await page.touchscreen.tap(row.x, row.y);
   else await page.mouse.click(row.x, row.y);
@@ -62,12 +62,8 @@ test('GDD-WLD-08 1-1 leads on to 1-2, which plays, pauses and quits like any lev
   await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__PONCHO__!.playerPause().paused);
-  // Quit to title: the title over the level "Start" plays, which the address ?level=1-1 makes 1-1 (without it, 1-1 being cleared, 1-2).
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter', { delay: 30 });
+  // Back to the title by the map: over the level "Start" plays, which the address ?level=1-1 makes 1-1 (without it, 1-1 being cleared, 1-2).
+  await quitToTitle(page);
   await page.waitForFunction(() => window.__PONCHO__!.level() === '1-1' && window.__PONCHO__!.titleDrawn().shown);
   expect(errors).toEqual([]);
 });

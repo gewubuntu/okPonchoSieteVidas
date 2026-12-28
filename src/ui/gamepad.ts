@@ -22,6 +22,15 @@ const DPAD_DOWN = 13;
 const DPAD_LEFT = 14;
 const DPAD_RIGHT = 15;
 
+/** The pads the browser reports now. `getGamepads` can throw where a permissions policy forbids it. */
+export function readGamepads(): readonly (PadSnapshot | null)[] {
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** The left stick's speed for a sideways push: nothing inside the dead zone, then an even rise to full at the edge (GDD-MOV-01). */
 export function stickSpeed(x: number): number {
   const push = Math.abs(x);

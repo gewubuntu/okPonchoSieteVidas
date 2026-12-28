@@ -142,7 +142,7 @@ test('GDD-UI-02 the settings list scrolled to Back on a landscape phone, with th
 
 test('GDD-UI-02 the settings screen from the title menu', async ({ page }, info) => {
   await openGame(page);
-  await press(page, 'ArrowDown', 40); // Start, Tutorial, Settings: two Downs
+  await press(page, 'ArrowDown', 40); // Start, Map, Settings: two Downs
   await press(page, 'ArrowDown', 40);
   await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().menu.chosen === 'settings');
   await press(page, 'Enter', 13);
@@ -193,7 +193,7 @@ test('GDD-UI-02 the settings screen in Español and in Deutsch, with Language ch
 test('GDD-UI-02 the title screen in Deutsch', async ({ page }, info) => {
   await seed(page, 'de');
   await openGame(page);
-  expect(await page.evaluate(() => window.__PONCHO__!.titleDrawn().menu.items)).toEqual(['Spielen', 'Tutorial', 'Einstellungen']);
+  expect(await page.evaluate(() => window.__PONCHO__!.titleDrawn().menu.items)).toEqual(['Spielen', 'Karte', 'Einstellungen']);
   await shot(page, info, 'language-3-title-de');
 });
 
@@ -203,7 +203,7 @@ test('GDD-UI-02 the pause menu in Español', async ({ page }, info) => {
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
   await press(page, 'Escape', 27);
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().shown);
-  expect(await page.evaluate(() => window.__PONCHO__!.pauseDrawn())).toMatchObject({ title: 'Pausa', menu: { items: ['Continuar', 'Configuración', 'Salir al título'] } });
+  expect(await page.evaluate(() => window.__PONCHO__!.pauseDrawn())).toMatchObject({ title: 'Pausa', menu: { items: ['Continuar', 'Configuración', 'Mapa'] } });
   await shot(page, info, 'language-4-pause-es');
 });
 
