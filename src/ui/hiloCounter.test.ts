@@ -38,5 +38,7 @@ describe('GDD-UI-01 hilo counter', () => {
     expect(hiloPlace(hiloCounterRight(undefined), 31)).toEqual({ x: 472, y: 9, iconX: 431, iconY: 13 });
     // Left of a pause button at 446 the counter ends at 440.
     expect(hiloPlace(hiloCounterRight({ x: 446 }), 31)).toEqual({ x: 440, y: 9, iconX: 399, iconY: 13 });
+    // A notch 18 px into the picture's top moves both down by it.
+    expect(hiloPlace(472, 31, 18)).toEqual({ x: 472, y: 27, iconX: 431, iconY: 31 });
   });
 });

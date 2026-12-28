@@ -41,7 +41,7 @@ test('GDD-BOS-02 level=1-4 opens the arena on the title screen and Start plays i
   const [pipDim] = await pixelsAt(page, [{ x: 240, y: 21 }]);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.bossBar().pips === 3);
-  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'Don Zopilote', nameY: 10, pips: 3, outlines: 0 });
+  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'Don Zopilote', nameY: 10, pipTop: 18, pips: 3, outlines: 0 });
   expect(await api(page, () => window.__PONCHO__!.boss())).toMatchObject({ hits: 0, mode: 'lap' });
   // GDD-BOS-02: three points on his crown, a flap look, and his sprite facing the way he does (left at the start), read in one go.
   const start = await api(page, () => ({ boss: window.__PONCHO__!.boss()!, drawn: window.__PONCHO__!.bossDrawn()! }));

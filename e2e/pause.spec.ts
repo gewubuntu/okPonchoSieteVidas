@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, BUTTONS, openGame, pixelsAt, seedSettings } from './helpers';
+import { boot, BUTTONS, openGame, pixelsAt, seedSettings, tapAt } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 const ticks = (page: Page) => api(page, () => window.__PONCHO__!.ticks());
@@ -942,4 +942,33 @@ test('GDD-UI-02 a held-back Right released and pressed again inside one task is 
   });
   await page.waitForFunction((x0) => window.__PONCHO__!.state().x > x0 + 4, x); // held after a fresh press: he runs
   await page.keyboard.up('ArrowRight');
+});
+
+// 844 x 330 CSS px, a phone whose browser shows its bar: 330 / 270 CSS px a game px, so the rows are 40 px tall. The pause's from 136 would
+// have the panel end at 136 + 120 + 21 = 277 and level clear's from 141 at 282, so both rise until it ends at 270.
+test('GDD-ART-07 on a low phone screen the pause panel rises with its rows, and a tap picks the row drawn', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await page.setViewportSize({ width: 844, height: 330 });
+  await started(page);
+  await tapButton(page, 'pause');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  const drawn = await api(page, () => window.__PONCHO__!.pauseDrawn());
+  expect(drawn.panel).toEqual({ top: 78, bottom: 270, titleTop: 104 }); // 7 px up
+  expect(drawn.menu).toMatchObject({ chosen: 'resume', markerY: 149 });
+  await tapAt(page, 240, drawn.menu.markerY! + 80, true); // two rows under the one drawn red
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
+});
+
+test('GDD-ART-07 on a low phone screen the level clear panel rises with its rows, and a tap picks the row drawn', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await page.setViewportSize({ width: 844, height: 330 });
+  await boot(page, '/');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  await page.evaluate(() => window.__PONCHO__!.teleport(1400, 224));
+  await page.waitForFunction(() => window.__PONCHO__!.clearDrawn().menu.shown);
+  const drawn = await api(page, () => window.__PONCHO__!.clearDrawn());
+  expect(drawn.panel).toEqual({ top: 24, bottom: 270, titleTop: 50 }); // 12 px up
+  expect(drawn.menu).toMatchObject({ chosen: 'next', markerY: 149 });
+  await tapAt(page, 240, drawn.menu.markerY! + 80, true);
+  await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
 });

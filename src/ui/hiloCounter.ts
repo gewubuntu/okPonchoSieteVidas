@@ -26,6 +26,11 @@ export const hiloCounterRight = (pause: { x: number } | undefined): number =>
 
 /**
  * Where the counter goes with its right edge at `right` and its text `width` px wide: the text's top right (its origin) at x, y, and the
- * middle of the spool icon, level with the middle of the capitals (8 px tall).
+ * middle of the spool icon, level with the middle of the capitals (8 px tall). `insetTop` is how far a notch reaches into the picture's top.
  */
-export const hiloPlace = (right: number, width: number) => ({ x: right, y: HILO_HUD.textTop, iconX: right - width - HILO_HUD.iconGap - HILO_HUD.iconSize / 2, iconY: HILO_HUD.textTop + 4 });
+export const hiloPlace = (right: number, width: number, insetTop = 0) => ({
+  x: right,
+  y: HILO_HUD.textTop + insetTop,
+  iconX: right - width - HILO_HUD.iconGap - HILO_HUD.iconSize / 2,
+  iconY: HILO_HUD.textTop + insetTop + 4,
+});

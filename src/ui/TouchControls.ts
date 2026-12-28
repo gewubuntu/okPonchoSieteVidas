@@ -436,7 +436,7 @@ export class TouchControls {
     if (this.enabled) this.relayout(); // without touch there are no buttons to lay out
   }
 
-  /** GDD-CTL-03: the safe-area insets the buttons were last laid out with (none without touch), for what else keeps clear of a notch (the player chip, GDD-UI-06). */
+  /** GDD-CTL-03: the safe-area insets the buttons were last laid out with (none without touch), for what else keeps clear of a notch (the HUD, GDD-UI-01, and the player chip, GDD-UI-06). */
   safeInsets(): Insets {
     return this.insets;
   }
