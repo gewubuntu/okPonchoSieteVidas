@@ -60,8 +60,8 @@ export function buildContext(input) {
   const n = findPullNumber(input.tool_response);
   const which = n === null ? 'A pull request' : `Pull request #${n}`;
   return (
-    `${which} was just created. AGENTS.md / CLAUDE.md requires every new pull request to be reviewed by the pr-reviewer subagent ` +
-    'before it is reported as ready, and that review has not run yet. Launch it with the Agent tool (subagent_type pr-reviewer) ' +
+    `${which} was just created. AGENTS.md / CLAUDE.md requires every new pull request to be reviewed once by the pr-reviewer subagent ` +
+    'before it is reported as ready, and that review has not run yet. When the work is done and CI is green (the reviewer reads its results), launch it with the Agent tool (subagent_type pr-reviewer) ' +
     `or invoke_subagent (TypeName pr-reviewer) and the PR number${n === null ? '' : ` ${n}`}, or, if that type is not available, as a ` +
     'general-purpose agent / self subagent told to follow .claude/agents/pr-reviewer.md (.agents/agents/pr-reviewer.md) exactly. Its blocking findings are fixed with a push, ' +
     'and the review result is part of the report to the user. The PR is not merged before the review is posted: if the user ' +

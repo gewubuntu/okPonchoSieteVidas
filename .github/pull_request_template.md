@@ -8,8 +8,8 @@
 
 ## How it was checked
 
-- [ ] `node scripts/check.mjs` passes (GDD, backlog, lessons, lint, typecheck, unit tests)
-- [ ] `npm run test:e2e` passes, if anything visible or interactive changed
+- [ ] CI is green (every unit test and playtest)
+- [ ] Process: light, or full with its plan and mutants (`AGENTS.md`, Light and full)
 - [ ] GDD and backlog updated, if a rule or a number changed
 
 ## Screenshots

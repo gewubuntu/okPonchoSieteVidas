@@ -1,11 +1,11 @@
 // gdd-hunt (L-013, L-053): the stale-sentence hunt's search, done the same way every time. From the sections a branch changed
 // (and any IDs and terms the author adds: a feature's ID, a level's name, an old number) it lists the sentences to read, in
-// the GDD (its changelog aside), the backlog and the harness files (AGENTS.md, CLAUDE.md, docs/HARNESS.md, .claude/, .agents/): outside the changed sections those that name a changed
+// the GDD, the backlog and the harness files (AGENTS.md, CLAUDE.md, docs/HARNESS.md, .claude/, .agents/): outside the changed sections those that name a changed
 // ID or hold a term, with the status-word sentences on their line; inside them those with a status word or a term. It finds
 // where to read; whether a sentence is now false still takes reading it.
 //   node scripts/check.mjs --gdd-hunt [GDD-XXX-NN,...] [term,...]
 
-import { idsIn } from './gdd-version.mjs';
+import { idsIn } from './gdd-sections.mjs';
 
 /** Words that say what is built, drawn or decided so far: the sentences a change most often leaves false. */
 export const STATUS_WORDS = /\b(yet|so far|only|not built|built for|checked by|to come|to be|pending|stand-in|placeholder|until|still)\b/i;
@@ -49,7 +49,7 @@ export function matchAt(sentence, term, ids, status) {
 
 /**
  * The sentences to read. `ids` are the changed sections, `terms` plain texts to search for, `files` a list of
- * `{ name, text, skip }` where `skip(i)` leaves line `i` out (the changelog). A term that starts with `in:` is searched
+ * `{ name, text }`. A term that starts with `in:` is searched
  * inside the changed sections only: a position word such as "left" or "top" is in hundreds of sentences elsewhere.
  * - Outside the changed sections (and outside a changed ID's own backlog row) a sentence is listed when it names one of
  *   `ids` or holds a term, and so is every sentence with a status word on the same line: "none of it is in code yet"
@@ -62,11 +62,10 @@ export function hunt({ ids, terms = [], files }) {
   const found = [];
   const want = new Set(ids);
   const words = terms.filter((t) => t && t !== 'in:').map((t) => (t.startsWith('in:') ? { pattern: termPattern(t.slice(3)), insideOnly: true } : { pattern: termPattern(t), insideOnly: false }));
-  for (const { name, text, skip = () => false } of files) {
+  for (const { name, text } of files) {
     const lines = text.split('\n');
     const owners = ownerOf(lines);
     lines.forEach((line, i) => {
-      if (skip(i)) return;
       const inside = want.has(owners[i]);
       const parts = sentences(line).map((sentence) => {
         const term = words.find((w) => (inside || !w.insideOnly) && w.pattern.test(sentence));

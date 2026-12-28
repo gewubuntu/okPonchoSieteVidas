@@ -27,12 +27,10 @@ export function pathsIn(line) {
 /**
  * The error strings for one file's text. `exists(path)` says whether a repository path exists. `planned` says whether the
  * file may mark paths ` (planned)` (the design documents may, the harness files may not: there a missing path always fails).
- * `skip(i)` is true for a line index the check leaves alone (the GDD's changelog).
  */
-export function pathErrors(file, text, exists, { planned = false, skip = () => false } = {}) {
+export function pathErrors(file, text, exists, { planned = false } = {}) {
   const errors = [];
   text.split('\n').forEach((line, i) => {
-    if (skip(i)) return;
     for (const p of pathsIn(line)) {
       const there = exists(p.path);
       if (planned && p.planned) {
@@ -115,12 +113,3 @@ export const gitHoldsFiles = (root) => (path) => {
  * of ignored files only (L-083).
  */
 export const presentWhen = (exists, ignored, isFolder = () => false, holdsFiles = () => true) => (p) => inRepository(p) && exists(p) && !ignored.has(p) && (!isFolder(p) || holdsFiles(p));
-
-/** The first and last line index of the list under `## Changelog`, or null: the lines up to the next heading of level 1 or 2 or a `---` rule. */
-export function changelogRange(lines) {
-  const start = lines.findIndex((l) => /^## Changelog\s*$/.test(l));
-  if (start < 0) return null;
-  let end = start;
-  while (end + 1 < lines.length && !/^(#{1,2}\s|---\s*$)/.test(lines[end + 1])) end++;
-  return { start, end };
-}
