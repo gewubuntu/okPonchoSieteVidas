@@ -1,6 +1,6 @@
 # Sprites and stand-ins
 
-Rules for step 5 of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change draws or redraws art, pins a property of approved art or of a level's tile frames, or replaces a stand-in (a stub level, a placeholder drawing or sound).
+Rules of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change draws or redraws art, pins a property of approved art or of a level's tile frames, or replaces a stand-in (a stub level, a placeholder drawing or sound).
 
 ## Sprite frames (L-059)
 
