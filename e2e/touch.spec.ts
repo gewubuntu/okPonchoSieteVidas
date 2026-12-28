@@ -1229,6 +1229,25 @@ test('GDD-CTL-03 safe area: the buttons move in the frames after the insets chan
   await waitCentres(page, { left: [58, 376], right: [146, 376], claw: [643, 368], jump: [736, 376], pause: [764, 34] });
 });
 
+test('GDD-UI-01 safe area: the boss bar and the tip\'s plate move down by the top inset', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await page.setViewportSize({ width: 800, height: 450 });
+  const cdp = await page.context().newCDPSession(page);
+  await boot(page, '/?level=1-4');
+  const bar = () => api(page, () => window.__PONCHO__!.bossBar());
+  expect(await bar()).toMatchObject({ shown: true, nameY: 10, pipTop: 18, pips: 3 });
+  await insetsTo(cdp, { top: 30 }); // 18 game px
+  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.top === 18);
+  expect(await bar()).toMatchObject({ shown: true, nameY: 28, pipTop: 36, pips: 3 });
+
+  await boot(page, '/'); // 0-1's first tip, with the inset still there
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
+  expect((await api(page, () => window.__PONCHO__!.tip())).box.y).toBe(44);
+  await insetsTo(cdp, {});
+  await page.waitForFunction(() => window.__PONCHO__!.touch().insets.top === 0);
+  expect((await api(page, () => window.__PONCHO__!.tip())).box.y).toBe(26);
+});
+
 test('GDD-CTL-03 safe area: the buttons are laid out again only when the insets change, by one probe', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   const cdp = await page.context().newCDPSession(page);

@@ -261,6 +261,18 @@ const BLINK_STEPS = 6;
 /** GDD-ART-07: the look of a screen's title. */
 const SCREEN_TITLE = { size: 2, shadow: UI_LOOK.red } as const;
 
+/** GDD-ART-07: a panel as drawn, in game px on the screen: its top and bottom and its title's capitals' top. */
+interface DrawnPanel {
+  top: number;
+  bottom: number;
+  titleTop: number;
+}
+const drawnPanel = (panel: UiPanel, title: PixelText, screenY = 0): DrawnPanel => ({
+  top: panel.box.y + screenY,
+  bottom: panel.box.y + panel.box.h + screenY,
+  titleTop: title.y + screenY,
+});
+
 /** GDD-ART-07: a pixel text's capital height in game px as drawn: its box's height over that of its lines at size 1. */
 const capHeight = (t: PixelText): number => (t.textHeight / textSize(t.getWrappedText(t.text), 1).h) * textSize([''], 1).h;
 
@@ -311,6 +323,8 @@ export interface PonchoDebug {
     discX: number;
     textX: number;
     medalWidth: number;
+    /** GDD-ART-07: its panel's top and bottom and its title's capitals' top, as drawn (game px). */
+    panel: DrawnPanel;
     menu: { shown: boolean; items: string[]; colors: string[]; chosen: ResultsItem | null; markerY: number | null };
   };
   /** The results menu's rows as laid out now, in game px, for tapping them (GDD-UI-02). */
@@ -438,6 +452,8 @@ export interface PonchoDebug {
     title: string;
     prompt: string;
     promptSize: number;
+    /** GDD-ART-07: its panel's top and bottom and its title's capitals' top, as drawn (game px). */
+    panel: DrawnPanel;
     menu: { shown: boolean; items: string[]; colors: string[]; chosen: MenuItem | null; markerY: number | null };
   };
   /** The pause menu's rows as laid out now, in game px, for tapping them (GDD-UI-02). */
@@ -734,9 +750,9 @@ export interface PonchoDebug {
   rocksDrawn(): { x: number; y: number }[];
   /**
    * GDD-UI-01: the boss bar as drawn: whether its name is shown, the name and its middle's y (game px), how many pips were drawn filled
-   * and how many dark with a dimmed edge (a hit taken).
+   * and how many dark with a dimmed edge (a hit taken), and the pips' top.
    */
-  bossBar(): { shown: boolean; name: string; nameY: number; pips: number; outlines: number };
+  bossBar(): { shown: boolean; name: string; nameY: number; pips: number; outlines: number; pipTop: number };
   /** Test hook: Don Zopilote at the start of phase `hits + 1` (`bossStart`), with no fruit, as after a lost life. Nothing in a level without a boss. */
   setBoss(hits: number): void;
   /**
@@ -1962,6 +1978,7 @@ export class PlayScene extends Phaser.Scene {
             discX: this.clearMedal.x + this.clearMedal.displayWidth / 2,
             textX: this.clearMedalText.x,
             medalWidth: this.clearMedalText.textWidth,
+            panel: drawnPanel(this.clearPanel, this.clearTitle, this.clearScreen.y),
             menu: {
               shown: this.clearScreen.visible && this.resultsItems.next.visible,
               items: [this.resultsItems.next.text, this.resultsItems.retry.text, this.resultsItems.quit.text],
@@ -2019,6 +2036,7 @@ export class PlayScene extends Phaser.Scene {
             title: this.pauseTitle.text,
             prompt: this.pausePrompt.text,
             promptSize: capHeight(this.pausePrompt),
+            panel: drawnPanel(this.pausePanel, this.pauseTitle),
             menu: {
               shown: this.pauseScreen.visible && resume.visible,
               items: [resume.text, settings.text, quit.text],
@@ -2191,7 +2209,7 @@ export class PlayScene extends Phaser.Scene {
         fruitDrawn: () => this.fruitPainted,
         rocks: () => this.run.rocks.map((r) => ({ x: r.x, y: r.y, mode: r.mode })),
         rocksDrawn: () => this.rocksPainted,
-        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted }),
+        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted, pipTop: BOSS_BAR.pipTop + this.bossBarGfx.y }),
         setBoss: (hits) => {
           if (!this.level.boss) return;
           this.devRun({ ...this.run, boss: bossStart(this.level.boss, hits), fruit: [] });

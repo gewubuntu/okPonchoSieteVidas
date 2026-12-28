@@ -53,6 +53,8 @@ export class UiPanel {
   private readonly top: Phaser.GameObjects.TileSprite;
   private readonly bottom: Phaser.GameObjects.TileSprite | null;
   readonly objects: readonly Phaser.GameObjects.GameObject[];
+  /** Where it was last placed, in its screen's container. */
+  box: UiBox = { x: 0, y: 0, w: 0, h: 0 };
 
   /** `w` is its width; `bottomBand` is false for a panel that runs off the screen's bottom (the settings). */
   constructor(scene: Phaser.Scene, w: number, bottomBand = true) {
@@ -64,6 +66,7 @@ export class UiPanel {
   }
 
   place(box: UiBox): void {
+    this.box = box;
     const { band, overhang } = UI_PANEL;
     const ends = (y: number) => {
       for (const x of [box.x - overhang - 1, box.x + box.w + overhang]) this.body.fillRect(x, y, 1, band);
