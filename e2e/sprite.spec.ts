@@ -101,7 +101,7 @@ test('GDD-ART-02 his sprite is drawn on screen', async ({ page }) => {
   await settled(page);
   await page.waitForTimeout(100);
   const s = await api(page, () => window.__PONCHO__!.state());
-  await hideButtons(page); // the phone's round buttons lie over where he starts (GDD-CTL-03): the picture is read without them (L-018)
+  await hideButtons(page); // the phone's slide stick lies over where he starts (GDD-CTL-03): the picture is read without them (L-018)
   const [poncho] = await pixelsAt(page, [{ x: s.x + BLUE_AT.right, y: s.y - BLUE_AT.above }]);
   expect(near(poncho!, BLUE), JSON.stringify(poncho)).toBe(true);
 });

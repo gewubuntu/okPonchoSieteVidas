@@ -340,8 +340,8 @@ describe('GDD-UI-02 Movement row', () => {
     expect(settingsEvent('movement', moving('buttons'), 'pick')).toEqual({ row: 'movement', settings: moving('buttons') });
   });
 
-  it('GDD-UI-02 Movement: the default is Buttons', () => {
-    expect(DEFAULT_SETTINGS.movement).toBe('buttons');
+  it('GDD-UI-02 Movement: the default is Stick', () => {
+    expect(DEFAULT_SETTINGS.movement).toBe('stick');
   });
 });
 

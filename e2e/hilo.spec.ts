@@ -53,8 +53,8 @@ test('GDD-LIFE-02 a lost life keeps collected hilos', async ({ page }) => {
 test('GDD-WLD-04 a hilo is drawn in its colour and gone once collected', async ({ page }) => {
   await atFirst(page);
   // The first hilo is red (#D23F42, [210, 63, 66]) and sits on the far desert's sand (the strip's checker of #E8B87A and #D19A5E, GDD-ART-06) once gone.
-  // Its middle drawing pixel (12, 12) is pure base thread colour on all 3 phases. The phone's Right button lies over it (GDD-CTL-03), so the
-  // picture is read with the buttons' layer hidden (L-018).
+  // Its middle drawing pixel (12, 12) is pure base thread colour on all 3 phases. With the arrow buttons the phone's Right button lies over it
+  // (GDD-CTL-03), so the picture is read with the buttons' layer hidden (L-018).
   const spot = { x: 72, y: 216 };
   await hideButtons(page);
   await frames(page);

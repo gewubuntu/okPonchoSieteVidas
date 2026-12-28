@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { TOUCH_STICK } from '../src/config/tuning';
 import { boot, pixelsAt, stepUntil } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
@@ -95,6 +96,27 @@ test('GDD-LIFE-05 a tap on the touch Jump button ends the screen', async ({ page
   const k = box.width / 480;
   await page.touchscreen.tap(box.x + (b.x + b.w / 2) * k, box.y + (b.y + b.h / 2) * k);
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.lives() === 7);
+});
+
+test('GDD-LIFE-05 GDD-CTL-03 a push of the slide stick ends the screen; the landing alone does not', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page);
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  for (let i = 0; i < 6; i++) await page.evaluate(() => window.__PONCHO__!.loseLife());
+  await page.evaluate(() => window.__PONCHO__!.teleport(248, 150));
+  await page.waitForFunction(() => window.__PONCHO__!.gameOverDrawn().prompt);
+  const b = (await api(page, () => window.__PONCHO__!.touch())).buttons.find((x) => x.id === 'stick')!;
+  const box = (await page.locator('canvas').boundingBox())!;
+  const k = box.width / 480;
+  const thumb = { x: box.x + (b.x + b.w / 2) * k, y: box.y + (b.y + b.h / 2) * k, id: 1 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
+  const landed = await (await page.waitForFunction(() => window.__PONCHO__!.touch().claims.join() === 'move' && { ticks: window.__PONCHO__!.ticks() })).jsonValue();
+  await page.waitForFunction((t) => window.__PONCHO__!.ticks() >= t + 20, landed ? landed.ticks : 0);
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('gameover'); // 20 steps with the finger down: no press
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...thumb, x: thumb.x + TOUCH_STICK.fullCss }] });
+  await page.waitForFunction(() => window.__PONCHO__!.phase() === 'playing' && window.__PONCHO__!.lives() === 7);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 });
 
 test('GDD-LIFE-05 with right held down, a press of left ends the screen', async ({ page, isMobile }) => {

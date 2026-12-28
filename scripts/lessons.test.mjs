@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lessonBrief, lessonEntry } from './lessons.mjs';
+import { lessonBrief, lessonChanges, lessonEntry } from './lessons.mjs';
 
 describe('lessons (L-098)', () => {
   const occurrence = (n) => `- **Recurrence ${n} (2026-11-0${n}, PR #${n}):** what happened ${n}.`;
@@ -21,6 +21,18 @@ describe('lessons (L-098)', () => {
     expect(lessonEntry(file, 'L-003')).toBeNull();
     expect(lessonEntry(file, 'L-01')).toBeNull();
     expect(lessonEntry(file, 'L-000')).toBeNull();
+  });
+
+  it('L-070 tells the lessons a later text adds, bumps and edits otherwise, and none it leaves as they were', () => {
+    // L-001 as it was, L-002 back once more, L-010 with its Rule and Promoted lines changed; L-011 is new, and quotes a heading.
+    const later = [
+      '# Lessons', '', '```', '## L-000 Another template', '```', '', entry('L-001', []), '', '', entry('L-002', [2, 3, 4]), '',
+      entry('L-010', [2]).replace('the rule', 'the rule, which quotes - **Recurrence:** 9').replace('**Promoted:** no', '**Promoted:** AGENTS.md'), '', entry('L-011', []).replace('the rule', 'see ## L-001 above'), '',
+    ].join('\n');
+    expect(lessonChanges(file, later)).toEqual({ bumped: ['L-002'], added: ['L-011'], edited: ['L-010'] });
+    // An occurrence with the count left as it was is an edit: the count is what a bump changes.
+    expect(lessonChanges(file, file.replace(occurrence(3), `${occurrence(3)}\n${occurrence(4)}`))).toEqual({ bumped: [], added: [], edited: ['L-002'] });
+    expect(lessonChanges(file, file)).toEqual({ bumped: [], added: [], edited: [] });
   });
 
   it('keeps an entry whole while it has no more occurrences than it keeps', () => {

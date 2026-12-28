@@ -87,11 +87,20 @@ export async function tapAt(page: Page, x: number, y: number, touch: boolean): P
 
 /**
  * GDD-PRG-02: a save with these settings (the rest read as the defaults), put in the browser's storage before the page loads, as a player's
- * own earlier save would be; on every load of the page, a reload too. `{ movement: 'stick' }` starts with the slide stick (GDD-CTL-03,
- * GDD-UI-02, the Movement row), whose demonstration plays until the player has learned it; with `stickTaught: true` they have.
+ * own earlier save would be; on every load of the page, a reload too. The game opens with the slide stick (GDD-CTL-03, GDD-UI-02, the Movement
+ * row), whose demonstration plays until the player has learned it: with `stickTaught: true` they have, and with `BUTTONS` they picked the arrow buttons.
  */
 export async function seedSettings(page: Page, settings: Record<string, string | number | boolean>): Promise<void> {
   await page.addInitScript(([key, text]) => localStorage.setItem(key, text), ['poncho-siete-vidas', JSON.stringify({ version: 1, settings })] as const);
+}
+
+/** The saved settings of a player who picked Buttons on the Movement row (GDD-UI-02, GDD-PRG-02): the left and right touch buttons in place of the slide stick, the default (GDD-CTL-03). */
+export const BUTTONS = { movement: 'buttons', buttonsPicked: true } as const;
+
+/** `boot` for that player. */
+export async function bootWithButtons(page: Page, path?: string): Promise<string[]> {
+  await seedSettings(page, BUTTONS);
+  return boot(page, path);
 }
 
 /**
@@ -343,14 +352,18 @@ export async function clearOfButtons(page: Page, points: { x: number; y: number 
 /** Whether a pixel is near a '#RRGGBB' colour, give or take a little for the screen's scaling. */
 export const nearHex = (c: { r: number; g: number; b: number }, hex: string, by = 24) => [1, 3, 5].every((i, k) => Math.abs([c.r, c.g, c.b][k]! - parseInt(hex.slice(i, i + 2), 16)) <= by);
 
+/** What `drawnGap` compares of a box: its sides, or for the slide stick its centre, since its idle drawing is smaller than its box and round the same centre. */
+const compared = (b: { id: string; x: number; y: number; w: number; h: number }) => (b.id === 'stick' ? [b.x + b.w / 2, b.y + b.h / 2] : [b.x, b.y, b.w, b.h]);
+
 /**
  * GDD-CTL-03: how far, in game px, the buttons' bodies as the page shows them (`drawnBoxes`) are from the boxes they were laid out in
- * (`buttons`, the drawn ones, in drawing order): the largest gap on any side of any box, `Infinity` if the two lists name other buttons.
+ * (`buttons`, the drawn ones, in drawing order): the largest gap on any side of any box (of the slide stick's, between the centres),
+ * `Infinity` if the two lists name other buttons.
  */
 export function drawnGap(touch: { buttons: readonly { id: string; x: number; y: number; w: number; h: number }[]; drawn: readonly string[]; drawnBoxes: readonly { id: string; x: number; y: number; w: number; h: number }[] }): number {
   const laid = touch.drawn.map((id) => touch.buttons.find((b) => b.id === id));
   if (touch.drawnBoxes.length !== laid.length || laid.some((b, i) => b?.id !== touch.drawnBoxes[i]!.id)) return Infinity;
-  return Math.max(0, ...laid.map((b, i) => Math.max(...(['x', 'y', 'w', 'h'] as const).map((side) => Math.abs(b![side] - touch.drawnBoxes[i]![side])))));
+  return Math.max(0, ...laid.flatMap((b, i) => compared(b!).map((v, n) => Math.abs(v - compared(touch.drawnBoxes[i]!)[n]!))));
 }
 
 /** A touch button's box on the page in CSS px (GDD-CTL-03 places the buttons in CSS px from the safe area's edges, so a test reads them there). */
@@ -365,7 +378,7 @@ export async function buttonCss(page: Page, id: string): Promise<{ left: number;
 
 /**
  * GDD-CTL-03: hides the touch buttons' layer, for a test of the picture under them (L-018): `pixelsAt` reads the page as the player sees it, and
- * the round buttons lie over the picture's bottom corners, where Poncho starts a level. Only the layer's own `visibility` is changed, so what the
+ * the touch controls lie over the picture's bottom corners, where Poncho starts a level. Only the layer's own `visibility` is changed, so what the
  * game says is drawn (`touch().visible`, `drawn`) stays as it was.
  */
 export const hideButtons = (page: Page) => page.evaluate(() => document.querySelector<SVGElement>('svg.touch-buttons')?.style.setProperty('visibility', 'hidden'));

@@ -35,7 +35,7 @@ export interface Settings {
   readonly stickTaught?: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { master: VOLUME.default, effects: VOLUME.default, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'buttons', shake: 'on' };
+export const DEFAULT_SETTINGS: Settings = { master: VOLUME.default, effects: VOLUME.default, language: 'en', buttonOpacity: 'medium', layout: 'standard', movement: 'stick', shake: 'on' };
 
 export type SettingsRow = 'master' | 'effects' | 'language' | 'buttonOpacity' | 'layout' | 'movement' | 'shake' | 'back';
 export const SETTINGS_ROWS: readonly SettingsRow[] = ['master', 'effects', 'language', 'buttonOpacity', 'layout', 'movement', 'shake', 'back'];

@@ -81,7 +81,7 @@ test('GDD-MOV-05 the drawn body really turns: his poncho is where it should be u
   await step(page, 27 + 10); // wait 11: upside down, about 188 degrees
   const p0 = await pose(page);
   expect(p0.look).toBe('flip4');
-  // The phone's round buttons lie over where he starts (GDD-CTL-03), so the picture is read with their layer hidden (L-018): where flip4 is
+  // The phone's slide stick lies over where he starts (GDD-CTL-03), so the picture is read with their layer hidden (L-018): where flip4 is
   // blue and the standing frame clear, and the other way round.
   await hideButtons(page);
   const turned = FLIP4_BLUE.map((s) => onScreen(p0, s));

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, flicks, openGame, seedSettings, start, stepUntil, tapAt } from './helpers';
+import { boot, BUTTONS, flicks, openGame, seedSettings, start, stepUntil, tapAt } from './helpers';
 
 // GDD-UI-05: the tutorial tips of 0-1. These open the game at "/", which plays 0-1. Things are timed in simulation steps (L-042):
 // the game is paused with `pause(true)` and moved with `teleport` and `step`, except where the test is about real frames.
@@ -19,10 +19,8 @@ async function standAt(page: Page, x: number): Promise<void> {
 
 test('GDD-CTL-03 at Low Button opacity the tip outline round the touch buttons keeps its own alpha', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the desktop draws no touch buttons');
-  // A save with Button opacity Low, as if set on the settings screen earlier (GDD-PRG-02).
-  await page.addInitScript(() =>
-    localStorage.setItem('poncho-siete-vidas', JSON.stringify({ version: 1, settings: { master: 10, effects: 10, language: 'en', buttonOpacity: 'low' }, progress: { tutorialPlayed: false } })),
-  );
+  // A save with Button opacity Low and the arrow buttons, as if set on the settings screen earlier (GDD-PRG-02).
+  await seedSettings(page, { buttonOpacity: 'low', ...BUTTONS });
   await start(page, isMobile);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move');
   const touch = await api(page, () => window.__PONCHO__!.touch());
@@ -33,6 +31,7 @@ test('GDD-CTL-03 at Low Button opacity the tip outline round the touch buttons k
 
 test('GDD-CTL-03 the tip outline on the button layer is written again only when it changes', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the desktop draws no touch buttons');
+  await seedSettings(page, BUTTONS); // outlined from the start
   await start(page, isMobile);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move');
   // Paused, the tip's pulse stands still, so the outline's markup is the same on every frame: the element stays the one drawn first.
@@ -50,8 +49,7 @@ test('GDD-UI-05 the first tip shows at the start in the words of the device', as
   const shown = await tip(page);
   expect(shown).toMatchObject({ index: 0, button: 'move', highlight: null });
   if (isMobile) {
-    expect(shown).toMatchObject({ text: 'Hold left or right to run', device: 'touch' });
-    expect((await api(page, () => window.__PONCHO__!.touch())).highlighted).toBe('move');
+    expect(shown).toMatchObject({ text: 'Slide left or right to run', device: 'touch' }); // the slide stick's words: it is the default (GDD-CTL-03)
   } else {
     expect(shown).toMatchObject({ text: 'Arrows or A/D to run', device: 'keyboard' });
     expect((await api(page, () => window.__PONCHO__!.touch())).highlighted).toBeNull(); // no touch buttons on a desktop
@@ -62,9 +60,18 @@ test('GDD-UI-05 the first tip shows at the start in the words of the device', as
   }
 });
 
-test('GDD-UI-05 with the slide stick, the running tip says "Slide left or right to run"', async ({ page, isMobile }) => {
+test('GDD-UI-05 with the arrow buttons, the running tip says "Hold left or right to run" and outlines them', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the desktop draws no touch buttons');
+  await seedSettings(page, BUTTONS); // picked on the Movement row (GDD-UI-02)
+  await start(page, isMobile);
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
+  expect(await tip(page)).toMatchObject({ index: 0, text: 'Hold left or right to run', device: 'touch', button: 'move' });
+  expect((await api(page, () => window.__PONCHO__!.touch())).highlighted).toBe('move');
+});
+
+test('GDD-UI-05 with the slide stick learned, the running tip outlines it', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the slide stick is a touch control');
-  await seedSettings(page, { movement: 'stick', stickTaught: true }); // the Movement row at Stick, saved (GDD-UI-02, GDD-CTL-03), and learned: the outline is there
+  await seedSettings(page, { stickTaught: true }); // learned (GDD-CTL-03), so no demonstration plays: the outline is there
   await start(page, isMobile);
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
   expect(await tip(page)).toMatchObject({ index: 0, text: 'Slide left or right to run', device: 'touch', button: 'move' });
@@ -73,7 +80,6 @@ test('GDD-UI-05 with the slide stick, the running tip says "Slide left or right 
 
 test('GDD-UI-05 with the slide stick not learned, the running tip has no outline while the demonstration plays', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the slide stick is a touch control');
-  await seedSettings(page, { movement: 'stick' });
   await start(page, isMobile); // 0-1, whose first tip outlines the move control
   // The tip and the touch buttons read on one frame (L-033).
   const shown = await page.waitForFunction(() => {
@@ -94,8 +100,9 @@ test('GDD-UI-05 with the slide stick not learned, the running tip has no outline
 
 test('GDD-UI-05 a key press switches the words to the keyboard', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a phone starts on touch');
+  await seedSettings(page, BUTTONS); // outlined from the start, so the key has an outline to end
   await start(page, true);
-  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1);
+  await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move');
   expect((await tip(page)).device).toBe('touch');
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => window.__PONCHO__!.tip().device === 'keyboard' && window.__PONCHO__!.tip().text === 'Arrows or A/D to run');

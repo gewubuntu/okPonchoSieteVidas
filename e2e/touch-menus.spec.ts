@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { SETTINGS_ROWS, type SettingsRow } from '../src/sim/settings';
-import { boot, buttonCss, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
+import { boot, BUTTONS, buttonCss, openGame, pixelsAt, resultsRowCentre, seedSettings, start, stepUntil, waitForResults } from './helpers';
 
 // GDD-CTL-03 "In the menus": while a menu is open the move and action touch buttons are not drawn and the pause button stays; the settings
 // screen draws them as an idle preview while a row that changes them is chosen. Only the phone draws touch buttons. Fingers are held with
@@ -15,8 +15,10 @@ async function steps(page: Page, n: number): Promise<void> {
   await page.waitForFunction((t0) => window.__PONCHO__!.ticks() >= t0, t + n);
 }
 
-/** The buttons of the sandbox on the phone in play, sorted: the move and action buttons and the pause button (no Fuego in Base). */
-const FIVE = ['claw', 'jump', 'left', 'pause', 'right'];
+/** The touch controls of the sandbox on the phone in play, sorted: the slide stick, the action buttons and the pause button (no Fuego in Base). */
+const PLAY = ['claw', 'jump', 'pause', 'stick'];
+/** The same for a player who picked Buttons on the Movement row (`BUTTONS`). */
+const PLAY_BUTTONS = ['claw', 'jump', 'left', 'pause', 'right'];
 /** A list of button ids in a fixed order, to compare with no regard to the layout's. */
 const sorted = (ids: readonly string[]): string[] => {
   const out = [...ids];
@@ -163,7 +165,7 @@ test('GDD-CTL-03 in the menus: a pause leaves the pause button alone drawn, and 
     });
   const before = await read();
   expect(before).toMatchObject({ paused: false, visible: true });
-  expect(sorted(before.drawn)).toEqual(FIVE);
+  expect(sorted(before.drawn)).toEqual(PLAY);
   const pause = (await geometry(page)).centre('pause');
   await tapAtCss(page, pause);
   // On the paused frame: the pause button alone drawn and shown, every button laid out where it was, the hilo counter by the pause button where it was.
@@ -177,7 +179,7 @@ test('GDD-CTL-03 in the menus: a pause leaves the pause button alone drawn, and 
     })
   ).jsonValue();
   expect(paused).toEqual({ drawn: ['pause'], visible: true, buttons: before.buttons, hilos: before.hilos });
-  // Escape resumes (no finger whose lift redraws the buttons): the five again on the frame the pause ends.
+  // Escape resumes (no finger whose lift redraws the buttons): all of them again on the frame the pause ends.
   await press(page, 'Escape');
   const resumed = await (
     await page.waitForFunction(() => {
@@ -185,17 +187,17 @@ test('GDD-CTL-03 in the menus: a pause leaves the pause button alone drawn, and 
       return !d.playerPause().paused && { drawn: [...d.touch().drawn], visible: d.touch().visible };
     })
   ).jsonValue();
-  expect(resumed && { ...resumed, drawn: sorted(resumed.drawn) }).toEqual({ drawn: FIVE, visible: true });
+  expect(resumed && { ...resumed, drawn: sorted(resumed.drawn) }).toEqual({ drawn: PLAY, visible: true });
   expect(errors).toEqual([]);
 });
 
-test('GDD-CTL-03 in the menus: the stick and the Fuego button go too', async ({ page, isMobile }) => {
+test('GDD-CTL-03 in the menus: the arrow buttons and the Fuego button go too', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await seedSettings(page, { movement: 'stick' }); // the Movement row at Stick, saved (GDD-UI-02)
+  await seedSettings(page, BUTTONS); // picked on the Movement row (GDD-UI-02)
   await started(page);
   await api(page, () => window.__PONCHO__!.setPower('fuego'));
   await page.waitForFunction(() => window.__PONCHO__!.touch().drawn.includes('fuego'));
-  expect(sorted((await api(page, () => window.__PONCHO__!.touch())).drawn)).toEqual(['claw', 'fuego', 'jump', 'pause', 'stick']);
+  expect(sorted((await api(page, () => window.__PONCHO__!.touch())).drawn)).toEqual(['claw', 'fuego', 'jump', 'left', 'pause', 'right']);
   await press(page, 'Escape');
   const paused = await (await page.waitForFunction(() => window.__PONCHO__!.playerPause().paused && [...window.__PONCHO__!.touch().drawn])).jsonValue();
   expect(paused).toEqual(['pause']);
@@ -210,9 +212,9 @@ test('GDD-CTL-03 in the menus: the settings screen previews the buttons on its t
     master: ['pause'],
     effects: ['pause'],
     language: ['pause'],
-    buttonOpacity: FIVE,
-    layout: FIVE,
-    movement: FIVE,
+    buttonOpacity: PLAY,
+    layout: PLAY,
+    movement: PLAY,
     shake: ['pause'],
     back: ['pause'],
   };
@@ -228,7 +230,7 @@ test('GDD-CTL-03 in the menus: the settings screen previews the buttons on its t
   await press(page, 'ArrowRight');
   await page.waitForFunction(() => window.__PONCHO__!.touch().opacity === 'high');
   const high = await api(page, () => window.__PONCHO__!.touch());
-  expect(sorted(high.drawn)).toEqual(FIVE);
+  expect(sorted(high.drawn)).toEqual(PLAY);
   expect(high.styleAlphas).toHaveLength(medium.length);
   high.styleAlphas.forEach((a, i) => expect(a).toBeCloseTo(Math.min(1, medium[i]! * 1.5), 10));
   await press(page, 'ArrowLeft');
@@ -240,16 +242,16 @@ test('GDD-CTL-03 in the menus: the settings screen previews the buttons on its t
   await press(page, 'ArrowRight');
   await page.waitForFunction(() => window.__PONCHO__!.touch().layout === 'mirrored');
   const mirrored = await api(page, () => window.__PONCHO__!.touch());
-  expect(sorted(mirrored.drawn)).toEqual(FIVE);
+  expect(sorted(mirrored.drawn)).toEqual(PLAY);
   expect((await buttonCss(page, 'jump')).left).toBeCloseTo(18, 1); // 64 in from the left edge, less its radius of 46 (GDD-CTL-03)
   expect(mirrored.buttons.find((b) => b.id === 'jump')).not.toEqual(standard.find((b) => b.id === 'jump'));
   expect(mirrored.buttons.find((b) => b.id === 'pause')).toEqual(standard.find((b) => b.id === 'pause'));
-  // Movement: drawn, with the slide stick in the buttons' place once it is Stick.
+  // Movement: drawn, with the arrow buttons in the slide stick's place once it is Buttons.
   await chooseRow(page, 'movement');
   expect(await rowAndDrawn(page, 'movement')).toEqual({ chosen: 'movement', drawn: want.movement });
-  await press(page, 'ArrowRight');
-  const stick = await (await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'stick' && [...window.__PONCHO__!.touch().drawn])).jsonValue();
-  expect(stick && sorted(stick)).toEqual(['claw', 'jump', 'pause', 'stick']);
+  await press(page, 'ArrowLeft');
+  const arrows = await (await page.waitForFunction(() => window.__PONCHO__!.touch().mode === 'buttons' && [...window.__PONCHO__!.touch().drawn])).jsonValue();
+  expect(arrows && sorted(arrows)).toEqual(PLAY_BUTTONS);
   for (const row of ['shake', 'back'] as const) {
     await chooseRow(page, row);
     expect(await rowAndDrawn(page, row)).toEqual({ chosen: row, drawn: want[row] });
@@ -267,12 +269,12 @@ test('GDD-CTL-03 in the menus: the preview is drawn idle under a finger', async 
   const at = { x: (box.x + box.width + right) / 2, y: centre('jump').y };
   await openFromPause(page);
   await chooseRow(page, 'layout');
-  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: FIVE });
+  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: PLAY });
   await touch(cdp, 'touchStart', [{ ...at, id: 1 }]);
   await page.waitForFunction(() => window.__PONCHO__!.touch().claims.length === 1);
   const seen = await watch(page, 10);
   for (const s of seen) {
-    expect(s).toMatchObject({ paused: true, drawn: FIVE, claims: ['jump'], pressed: [], pressedOutline: 0 });
+    expect(s).toMatchObject({ paused: true, drawn: PLAY, claims: ['jump'], pressed: [], pressedOutline: 0 });
   }
   expect((await api(page, () => window.__PONCHO__!.settingsDrawn())).chosen).toBe('layout'); // the finger is on no row
   // Control: in play the same place held lights Jump. Back, the resume (the finger is held back), a lift and the finger down again.
@@ -294,16 +296,17 @@ test('GDD-CTL-03 in the menus: an upright phone hides the preview', async ({ pag
   await started(page);
   await openFromPause(page);
   await chooseRow(page, 'layout');
-  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: FIVE });
+  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: PLAY });
   await page.setViewportSize({ width: 390, height: 844 });
   const upright = await (await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().prompt === 'Turn your device sideways' && [...window.__PONCHO__!.touch().drawn])).jsonValue();
   expect(upright).toEqual(['pause']);
   await page.setViewportSize({ width: 844, height: 390 });
-  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: FIVE });
+  expect(await rowAndDrawn(page, 'layout')).toEqual({ chosen: 'layout', drawn: PLAY });
 });
 
 test('GDD-CTL-03 in the menus: a finger held through the pause keeps pressing though its button is not drawn', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS);
   await started(page);
   await onOpenGround(page);
   const cdp = await page.context().newCDPSession(page);
@@ -323,6 +326,7 @@ test('GDD-CTL-03 in the menus: a finger held through the pause keeps pressing th
 
 test("GDD-CTL-03 in the menus: the title's settings screen previews the buttons above it, pressing nothing", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS); // Right's triangle is read below
   await openGame(page);
   const row = (await api(page, () => window.__PONCHO__!.titleMenu())).find((x) => x.item === 'settings')!;
   const { css, b } = await geometry(page);
@@ -384,13 +388,15 @@ test('GDD-CTL-03 in the menus: the buttons go on the frame the results menu show
   }).then((got) => got.map((f) => ({ ...f, drawn: sorted(f.drawn) })));
   const first = seen.findIndex((f) => f.menu);
   expect(first).toBeGreaterThan(30);
-  for (const f of seen.slice(0, first)) expect(f).toEqual({ shown: true, menu: false, drawn: FIVE });
+  for (const f of seen.slice(0, first)) expect(f).toEqual({ shown: true, menu: false, drawn: PLAY });
   expect(seen[first]).toEqual({ shown: true, menu: true, drawn: ['pause'] });
 });
 
 test("GDD-UI-05: a tip's outline round a touch button is not drawn while the buttons are not", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  // 0-1's first tip, started by a tap so touch is the device used last; every press here is a tap, which keeps it so.
+  // 0-1's first tip, started by a tap so touch is the device used last; every press here is a tap, which keeps it so. With the arrow buttons,
+  // which are outlined from the start (the slide stick is not while its demonstration plays).
+  await seedSettings(page, BUTTONS);
   await start(page, isMobile, '/?level=0-1');
   await page.waitForFunction(() => window.__PONCHO__!.tip().alpha === 1 && window.__PONCHO__!.touch().highlighted === 'move');
   const { centre } = await geometry(page);
@@ -401,7 +407,7 @@ test("GDD-UI-05: a tip's outline round a touch button is not drawn while the but
   const firstPaused = frames0.find((f) => f.paused)!;
   // The first paused frame: the pause button alone, and no outline round the buttons that are not drawn (L-033).
   expect(firstPaused).toMatchObject({ drawn: ['pause'], highlighted: null, highlightAlpha: 0 });
-  expect(frames0.filter((f) => !f.paused).at(-1)).toMatchObject({ drawn: FIVE, highlighted: 'move' }); // the frame before
+  expect(frames0.filter((f) => !f.paused).at(-1)).toMatchObject({ drawn: PLAY_BUTTONS, highlighted: 'move' }); // the frame before
   // The settings screen's Layout row: the buttons as a preview, still with no outline (a tap on its left half at Standard only chooses it).
   const settingsRow = (await api(page, () => window.__PONCHO__!.pauseMenu())).find((x) => x.item === 'settings')!;
   const { css } = await geometry(page);
@@ -411,7 +417,7 @@ test("GDD-UI-05: a tip's outline round a touch button is not drawn while the but
   await tapAtCss(page, css(layout.x + layout.w * 0.25, layout.y + layout.h / 2));
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'layout');
   const preview = await api(page, () => window.__PONCHO__!.touch());
-  expect(sorted(preview.drawn)).toEqual(FIVE);
+  expect(sorted(preview.drawn)).toEqual(PLAY_BUTTONS);
   expect(preview.highlighted).toBeNull();
   expect((await api(page, () => window.__PONCHO__!.tip())).device).toBe('touch');
   // Back to the pause menu and on by the pause button: the outline again.
