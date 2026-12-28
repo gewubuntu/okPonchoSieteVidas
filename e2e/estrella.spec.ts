@@ -28,7 +28,7 @@ test('GDD-BOS-03 level=2-4 opens her arena on the title screen and Start plays i
   if (isMobile) await tapAt(page, 240, 60, true);
   else await page.keyboard.press('Enter');
   await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 5 && window.__PONCHO__!.bossBar().pips === 3);
-  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'La Estrella', stroke: ['#2a1f2e', 2], nameY: 10, pips: 3, outlines: 0 });
+  expect(await api(page, () => window.__PONCHO__!.bossBar())).toEqual({ shown: true, name: 'La Estrella', nameY: 10, pips: 3, outlines: 0 });
   expect(await api(page, () => window.__PONCHO__!.estrella())).toMatchObject({ hits: 0, mode: 'glide', y: 40 });
   expect(await api(page, () => window.__PONCHO__!.boss())).toBeNull();
   // Her glide frame at no hits (seven cones; the three pale tips are in the art), mirrored: she starts at x 400 heading left for x 80. Her
@@ -88,7 +88,7 @@ test('GDD-BOS-03 her telegraph flashes red and shakes her 2 px, then a bump from
   const heard = (await api(page, () => window.__PONCHO__!.sfx())).length;
   expect(await bumpEstrella(page)).toBe(1);
   expect(await api(page, () => window.__PONCHO__!.estrella())).toMatchObject({ mode: 'hurt', hits: 1, x: 80, y: 112 });
-  // Two pips filled and one grey outline, five cones and her white flash, read together (L-033).
+  // Two pips filled and one dark, five cones and her white flash, read together (L-033).
   await page.waitForFunction(() => {
     const d = window.__PONCHO__!;
     return d.estrellaDrawn()?.flash === 'white' && d.estrellaDrawn()?.look === 'hurtWhite' && d.estrellaDrawn()?.cones === 5 && d.bossBar().pips === 2 && d.bossBar().outlines === 1;
@@ -134,7 +134,7 @@ test('GDD-BOS-03 the third hit defeats her; 1.0 s later the level clear screen, 
   // Her first phase 3 drop tears the middle awning away beside him on the left cordel; from there a jump bumps her as she hangs.
   expect(await phase3Hit(page)).toBe(3);
   expect(await api(page, () => window.__PONCHO__!.estrella())).toMatchObject({ hits: 3, mode: 'defeated', age: 0, tore: true });
-  // Her rope snapped and no cone left; the bar's three pips are outlines.
+  // Her rope snapped and no cone left; the bar's three pips are dark.
   await page.waitForFunction(() => {
     const d = window.__PONCHO__!;
     return d.estrellaDrawn()?.rope === null && d.estrellaDrawn()?.ropeWidth === null && d.estrellaDrawn()?.cones === 0 && d.estrellaDrawn()?.look === 'fallWhite' && d.bossBar().pips === 0 && d.bossBar().outlines === 3;
@@ -148,9 +148,9 @@ test('GDD-BOS-03 the third hit defeats her; 1.0 s later the level clear screen, 
   await api(page, () => window.__PONCHO__!.pause(false));
   await waitForResults(page);
   const clear = await api(page, () => window.__PONCHO__!.clearDrawn());
-  expect(clear).toMatchObject({ shown: true, hilos: 'Hilos 0/0', medal: 'Gold medal' });
+  expect(clear).toMatchObject({ shown: true, hilos: '0/0', medal: 'Gold medal' });
   // 2-4 is World 2's last level and names World 3's first, 3-1 (GDD-UI-02, GDD-WLD-16): the menu opens on Next level.
-  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect(clear.menu).toMatchObject({ chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   const saved: { levels: Record<string, unknown> } = JSON.parse((await page.evaluate(() => window.localStorage.getItem('poncho-siete-vidas')))!);
   expect(saved.levels['2-4']).toMatchObject({ hilos: '', medal: 'gold', cleared: true });
 });

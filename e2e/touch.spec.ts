@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { TOUCH_STICK } from '../src/config/tuning';
-import { boot, bootWithButtons, buttonCss, drawnGap, flicks, holdDemo, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
+import { boot, bootWithButtons, buttonCss, drawnGap, flicks, holdDemo, nearHex, openGame, pixelsAt, resultsRowCentre, seedSettings, start, tapAt, waitForResults } from './helpers';
 
 const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
 
@@ -1345,11 +1345,12 @@ test('GDD-CTL-03 on a wide phone Jump is drawn on the bar right of the picture',
   const icon = await cssToGame(page, cx, cy + 20.24 / 3);
   const bar = await cssToGame(page, cx, 150);
   const [lit, plain] = await pixelsAt(page, [icon, bar]);
-  // The cream icon at alpha 0.6 is lighter than the bar on every channel, which is the page's background (#1b2036).
+  // The cream icon at alpha 0.6 is lighter than the bar on every channel. The bar there is the dark weave of the bars beside the picture
+  // (GDD-ART-07), past their serape edge: the page's night (#1D1428) or the weave's tone (#2A1C38).
   expect(lit!.r - plain!.r).toBeGreaterThanOrEqual(40);
   expect(lit!.g - plain!.g).toBeGreaterThanOrEqual(40);
   expect(lit!.b - plain!.b).toBeGreaterThanOrEqual(40);
-  for (const [i, v] of [plain!.r, plain!.g, plain!.b].entries()) expect(Math.abs(v - [0x1b, 0x20, 0x36][i]!)).toBeLessThanOrEqual(3);
+  expect(nearHex(plain!, '#1D1428', 3) || nearHex(plain!, '#2A1C38', 3), JSON.stringify(plain)).toBe(true);
 });
 
 test('GDD-CTL-03 a finger held on the bar inside the Jump circle presses Jump and Poncho jumps', async ({ page, isMobile }) => {

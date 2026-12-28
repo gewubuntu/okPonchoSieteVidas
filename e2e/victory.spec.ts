@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PONCHO_LOOKS } from '../src/ui/ponchoLooks';
-import { boot, clearOfButtons, nearHex, pixelsAt, readSheet, spotsIn, stepToBossMode, stepUntil } from './helpers';
+import { boot, clearOfButtons, nearHex, pixelsAt, readSheet, spotsIn, stepToBossMode, stepUntil, tapAt, waitForResults } from './helpers';
 
 // GDD-ART-04, GDD-UI-02: on the level clear screen Poncho plays his victory where he stands, drawn above the screen's veil and under its
 // lines and menu. Timed in simulation steps, never frames (L-042): the stepped tests pause the game and step it in the page; one test runs
@@ -73,18 +73,40 @@ test('GDD-ART-04 GDD-UI-02 on the clear screen Poncho plays the victory above th
 });
 
 test('GDD-ART-04 GDD-UI-02 the picture: his own colours above the veil, the level dimmed all round him', async ({ page }) => {
-  await atExit(page);
-  await api(page, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const twoFrames = () => api(page, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await boot(page, '/?level=0-1');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  await api(page, () => window.__PONCHO__!.pause(true));
+  // Just short of the exit, the camera where it will be on the clear screen: the level at both sides of the screen, far from him, as lit.
+  await api(page, () => {
+    window.__PONCHO__!.teleport(1370, 224);
+    window.__PONCHO__!.step(1);
+  });
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('playing');
+  await twoFrames();
+  const view = await api(page, () => window.__PONCHO__!.camera().viewX);
+  const sides = await clearOfButtons(page, [{ x: 24, y: 130 }, { x: 456, y: 130 }]);
+  expect(sides.length).toBeGreaterThan(0);
+  const lit = await pixelsAt(page, sides);
+  await api(page, () => {
+    window.__PONCHO__!.teleport(1400, 224);
+    window.__PONCHO__!.step(1);
+  });
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
+  await twoFrames();
+  expect(await api(page, () => window.__PONCHO__!.camera().viewX)).toBe(view);
   const feet = await api(page, () => ({ ...window.__PONCHO__!.bodyPose(), viewX: window.__PONCHO__!.camera().viewX }));
   // His poncho's blue (the camera follows him, so the screen's x is the world's less the view's), undimmed, where victory0 has it (clear of the phone's touch buttons, L-018).
   const blue = await clearOfButtons(page, BLUE_SPOTS.map((s) => ({ x: feet.x - feet.viewX + s.dx, y: feet.y - 24 + s.dy })));
   expect(blue.length).toBeGreaterThan(0);
   const [mark] = await pixelsAt(page, [blue[0]!]);
   expect(nearHex(mark!, BLUE, 12), JSON.stringify(mark)).toBe(true);
-  // The veil covers the whole screen, scrolled with the camera or not: the level at both sides of the screen, far from him, is dark.
-  const sides = await clearOfButtons(page, [{ x: 24, y: 130 }, { x: 456, y: 130 }]);
-  expect(sides.length).toBeGreaterThan(0);
-  for (const c of await pixelsAt(page, sides)) expect(Math.max(c.r, c.g, c.b), JSON.stringify(c)).toBeLessThan(90);
+  // GDD-ART-07: the veil covers the whole screen, scrolled with the camera or not, and dims half way toward #1D1428.
+  const night = { r: 0x1d, g: 0x14, b: 0x28 };
+  const dimmed = await pixelsAt(page, sides);
+  for (const [i, c] of dimmed.entries()) {
+    for (const k of ['r', 'g', 'b'] as const) expect(Math.abs(c[k] - (lit[i]![k] + night[k]) / 2), JSON.stringify({ lit: lit[i], dimmed: c })).toBeLessThanOrEqual(3);
+  }
 });
 
 test('GDD-ART-04 GDD-LIFE-02 the victory is drawn whole, never in the blink of a hit he reached the exit in', async ({ page }) => {
@@ -177,4 +199,34 @@ test('GDD-ART-04 the game\'s own frames play the victory through: it starts on v
   expect(seen[0]).toBe('victory0');
   expect(seen.every((look) => look.startsWith('victory'))).toBe(true);
   expect(seen.indexOf('victory3')).toBeGreaterThan(0);
+});
+
+test('GDD-ART-07 in a boss arena the panel and its rows stand off Poncho, and a row is tapped only where it is', async ({ page, isMobile }) => {
+  const errors = await boot(page, '/?level=1-4');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 5);
+  await api(page, () => window.__PONCHO__!.pause(true));
+  await api(page, () => window.__PONCHO__!.setBoss(2));
+  expect(await stepToBossMode(page, 'dive')).toBeLessThan(1000);
+  await api(page, () => window.__PONCHO__!.teleport(190, 224));
+  expect(await stepToBossMode(page, 'stuck')).toBeLessThan(200);
+  await api(page, () => window.__PONCHO__!.step(3, { move: 0, jumpHeld: false, claw: true }));
+  expect(await stepUntil(page, { phase: 'clear' }, 120)).toBeLessThan(120);
+  await api(page, () => window.__PONCHO__!.step(60));
+  await waitForResults(page);
+  // The arena is one screen, so his screen x is his x. Left of the middle, the panel (116 to 364) moves right, its left edge to his
+  // frame's right one, 24 px past his middle; the rows, 160 px wide from 160 unshifted, move with it.
+  const x = (await api(page, () => window.__PONCHO__!.state())).x;
+  expect(x).toBeGreaterThan(150);
+  expect(x).toBeLessThan(224);
+  const shift = Math.ceil(x + 24 - 116);
+  const rows = await api(page, () => window.__PONCHO__!.resultsMenu());
+  expect(rows.map((r) => r.x)).toEqual([160 + shift, 160 + shift, 160 + shift]);
+  // A tap where "Retry" would be with no shift picks nothing; one on the row where it is, past the unshifted rows' right edge, retries.
+  const retry = rows.find((r) => r.item === 'retry')!;
+  await tapAt(page, 170, retry.y + retry.h / 2, isMobile);
+  await api(page, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
+  await tapAt(page, 330, retry.y + retry.h / 2, isMobile);
+  await page.waitForFunction(() => window.__PONCHO__!.phase() === 'playing');
+  expect(errors).toEqual([]);
 });

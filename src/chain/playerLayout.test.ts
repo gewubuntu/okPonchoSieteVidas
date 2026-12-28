@@ -5,7 +5,7 @@ import { chipAt, chipBox, layoutPlayerMenu, noteY, playerMenuItemAt } from './pl
 
 describe('GDD-UI-06 the chip and the player screen laid out', () => {
   it('the placeholder numbers', () => {
-    expect(PLAYER_CHIP).toEqual({ left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, fontSize: 10, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } });
+    expect(PLAYER_CHIP).toEqual({ left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } });
     expect(PLAYER_MENU).toEqual({ noteGap: 6 });
   });
 

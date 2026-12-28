@@ -316,7 +316,7 @@ test('GDD-CTL-03 the mirrored layout in play', async ({ page, isMobile }, info) 
 
 test('GDD-UI-02 the Movement row at Stick, as the game opens, and at Buttons, from the pause menu', async ({ page, isMobile }, info) => {
   await openOnMovement(page, isMobile);
-  expect(await movementRow(page)).toMatchObject({ label: 'Movement', value: 'Stick', color: '#fff3dc' });
+  expect(await movementRow(page)).toMatchObject({ label: 'Movement', value: 'Stick', color: '#F1F3E3' });
   const ids = async () => (await page.evaluate(() => window.__PONCHO__!.touch())).buttons.map((b): string => b.id);
   expect(await ids()).not.toContain('mode');
   if (isMobile) {
@@ -326,7 +326,7 @@ test('GDD-UI-02 the Movement row at Stick, as the game opens, and at Buttons, fr
   await shot(page, info, 'movement-stick');
   await page.evaluate(() => window.__PONCHO__!.pause(false));
   await stepMovement(page, isMobile, 'buttons');
-  expect(await movementRow(page)).toMatchObject({ value: 'Buttons', color: '#fff3dc' });
+  expect(await movementRow(page)).toMatchObject({ value: 'Buttons', color: '#F1F3E3' });
   if (isMobile) expect(await ids()).toEqual(expect.arrayContaining(['left', 'right']));
   await shot(page, info, 'movement-buttons');
 });
@@ -359,7 +359,7 @@ test('GDD-UI-02 the Movement row in Español and in Deutsch', async ({ page, isM
     await openOnMovement(page, isMobile);
     expect(await movementRow(page)).toMatchObject({ label, value: 'Stick' });
     await stepMovement(page, isMobile, 'buttons');
-    expect(await movementRow(page)).toMatchObject({ label, value, color: '#fff3dc' });
+    expect(await movementRow(page)).toMatchObject({ label, value, color: '#F1F3E3' });
     await shot(page, info, name);
   }
 });

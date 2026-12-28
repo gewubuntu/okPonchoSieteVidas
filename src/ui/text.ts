@@ -1,5 +1,5 @@
 // GDD-UI-02: every text on screen that switches with the Language row, in each language. Pure data, no Phaser. The names "PONCHO",
-// "Siete Vidas", "Siete vidas gastadas" and "Hilos", the language names and the sandbox's placeholder lines are the same in every language.
+// "Siete Vidas" and "Siete vidas gastadas", the language names and the sandbox's placeholder lines are the same in every language.
 import type { Language } from '../sim/settings';
 
 export interface UiText {
@@ -39,8 +39,6 @@ export interface UiText {
   /** The results menu's rows besides `quit` (GDD-UI-02): "Next level" and "Retry" (`retry` is the game-over prompt). */
   readonly next: string;
   readonly retryLevel: string;
-  /** The clear time's word, as in "Time 2:14". */
-  readonly time: string;
   /** GDD-UI-02: the best time's word, as in "Best 1:58", and the mark of a new best. */
   readonly best: string;
   readonly newBest: string;
@@ -89,7 +87,6 @@ export const TEXT: Record<Language, UiText> = {
     levelClear: 'Level clear!',
     next: 'Next level',
     retryLevel: 'Retry',
-    time: 'Time',
     best: 'Best',
     newBest: 'New best!',
     bronze: 'Bronze medal',
@@ -130,7 +127,6 @@ export const TEXT: Record<Language, UiText> = {
     levelClear: '¡Nivel superado!',
     next: 'Siguiente nivel',
     retryLevel: 'Reintentar',
-    time: 'Tiempo',
     best: 'Récord',
     newBest: '¡Nuevo récord!',
     bronze: 'Medalla de bronce',
@@ -171,7 +167,6 @@ export const TEXT: Record<Language, UiText> = {
     levelClear: 'Level geschafft!',
     next: 'Nächstes Level',
     retryLevel: 'Nochmal',
-    time: 'Zeit',
     best: 'Bestzeit',
     newBest: 'Neuer Rekord!',
     bronze: 'Bronzemedaille',

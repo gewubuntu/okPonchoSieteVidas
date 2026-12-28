@@ -395,23 +395,26 @@ export const GAMEPAD = {
 } as const;
 
 /** GDD-UI-02: the pause menu's rows, in game pixels; each grows so it is never under TOUCH.minCssPx tall. */
-export const PAUSE_MENU = { width: 160, rowHeight: 28, top: 136, textSize: 12 } as const;
+export const PAUSE_MENU = { width: 160, rowHeight: 28, top: 136 } as const;
 
 /**
  * GDD-UI-02: the title menu's rows ("Continue" while a run is saved, "Start", "Tutorial", "Settings"), in game pixels; each grows like the pause
- * menu's. The text size is `PAUSE_MENU.textSize`. The first row's top is 112, right under "Siete Vidas", so the four rows end above the bottom of
+ * menu's. The first row's top is 112, right under "Siete Vidas", so the four rows end above the bottom of
  * a landscape phone (34 px each, at 248).
  */
 export const TITLE_MENU = { width: 160, rowHeight: 28, top: 112 } as const;
 
-/** GDD-UI-02: Poncho beside the title: his feet are level with the bottom of "Siete Vidas" (`feetY`), and `gap` px lie between his right edge and the wider title line's left edge. */
-export const TITLE_PONCHO = { feetY: 104, gap: 8 } as const;
+/** GDD-ART-07, GDD-UI-02: Poncho beside the logo on the title: his idle frame at `scale` times his size in the level, its middle at `x` and its feet at `feetY`. */
+export const TITLE_PONCHO = { x: 133, feetY: 107, scale: 2 } as const;
+
+/** GDD-ART-07: the title's logo, its picture's top left at (`x`, `y`), and "Siete Vidas" under it, centred on `subtitleX` with its capitals' top at `subtitleTop`. */
+export const TITLE_LOGO = { x: 169, y: 21, subtitleX: 266, subtitleTop: 89 } as const;
 
 /**
  * GDD-UI-02: the results menu's rows ("Next level", "Retry", "Quit to title"), in game pixels; each grows like the pause menu's. The
- * first row's top is 162, under the medal line. `greyed` is the colour of "Next level" where the level names no next level.
+ * first row's top is 141, under the medal line.
  */
-export const RESULTS_MENU = { width: 160, rowHeight: 28, top: 162, greyed: 0x5c6178 } as const;
+export const RESULTS_MENU = { width: 160, rowHeight: 28, top: 141 } as const;
 
 /**
  * GDD-UI-02: the settings screen, in game pixels. Rows grow like the pause menu's. A volume row has its label `labelInset`
@@ -421,17 +424,16 @@ export const RESULTS_MENU = { width: 160, rowHeight: 28, top: 162, greyed: 0x5c6
  * left edge (pointing up); a tap on it is read in a square of `scrollArrow.tapCssPx` CSS px about it.
  */
 export const SETTINGS_MENU = {
-  width: 260, rowHeight: 28, top: 62, titleY: 44, labelInset: 20, arrowInset: 8, barWidth: 5, barHeight: 10, barGap: 2, barsInset: 20,
+  width: 260, rowHeight: 28, top: 62, titleY: 44, labelInset: 20, arrowInset: 11, barWidth: 5, barHeight: 10, barGap: 2, barsInset: 20,
   scrollArrow: { width: 8, height: 5, inset: 8, tapCssPx: 48 },
 } as const;
 
-// GDD-UI-06 (placeholder layout): the player chip on the title, under the HUD's lives row (`LIVES_HUD`, `src/ui/livesLayout.ts`: y 8 to 17), which
-// shows dimmed under the title's veil; `left` leaves room for its `>` marker, whose right edge is the chip's left edge, and the marker's
-// left edge then lines up with the lives' left edge (x 8). A tap is read in at least `tapCssPx` CSS px each way about the box (GDD-CTL-03).
+// GDD-UI-06 (placeholder layout): the player chip on the title, where the HUD, hidden there, has its lives row (GDD-ART-07).
+// `left` leaves room for its `>` marker, whose right edge is the chip's left edge, and the marker's left edge then lines up with the lives' left edge (x 8). A tap is read in at least `tapCssPx` CSS px each way about the box (GDD-CTL-03).
 // `faceCrop` is Poncho's head in his idle frame (`assets/sprites/poncho.png`, frame 0, 192 px square), in frame pixels, cut on the sheet's
 // 4 px art pixels: measured from the sheet, the hat's top row is y 50, his face (cheek to nose) spans x 76 to 147 and his chin ends at
 // y 131, where the poncho's collar starts at y 132; the box is 84 px square, centred on the face, from the hat's top down to the chin.
-export const PLAYER_CHIP = { left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, fontSize: 10, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } } as const;
+export const PLAYER_CHIP = { left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } } as const;
 
 // GDD-UI-06 (placeholder layout): the player screen's rows have the settings screen's geometry (`SETTINGS_MENU`); the no-server line sits
 // `noteGap` px under the last row.
@@ -452,7 +454,79 @@ export const GAME_OVER = { lockoutSteps: Math.round(1.0 * TICK_HZ) } as const;
 /** GDD-UI-02: the level clear screen's hilo, time and medal lines appear 0.25, 0.5 and 0.75 s after it comes up. */
 export const RESULTS = { revealSteps: [Math.round(0.25 * TICK_HZ), Math.round(0.5 * TICK_HZ), Math.round(0.75 * TICK_HZ)] } as const; // 15, 30, 45
 /** GDD-PRG-03: Gold needs every hilo and at most `goldLivesLost` lives lost in the level; the medal colours on the clear screen (GDD-UI-02, placeholders). */
-export const MEDAL = { goldLivesLost: 3, colours: { bronze: 0xc7834a, silver: 0xc9cfdc, gold: 0xf2c14e }, discPx: 10, gapPx: 6 } as const;
+export const MEDAL = { goldLivesLost: 3, colours: { bronze: 0xc7834a, silver: 0xc9cfdc, gold: 0xf2c14e } } as const;
+
+/**
+ * GDD-ART-07: the clear screen's block, in game px: the medal, then `columnPx` right of its left the column of lines, a line's text `iconPx`
+ * in from the column behind its icon and what a line adds ("New best!") `morePx` after it. The panel moved off Poncho stays `panelEdgePx`
+ * inside the screen's edges.
+ */
+export const RESULTS_BLOCK = { columnPx: 52, iconPx: 16, morePx: 8, panelEdgePx: 5 } as const;
+
+/**
+ * GDD-ART-07: the UI's colours, Poncho's own (GDD-ART-03): the outline (`ink`), the panel (`night`), a row not chosen (`navy`), the text and
+ * its dimmed and greyed forms, the serape's reds and blues, the logo's shade (`sand`), the weave's tone and the muted serape edge (`quiet*`)
+ * of the bars beside the picture in a level, and `orange`.
+ */
+export const UI_LOOK = {
+  ink: '#070509',
+  night: '#1D1428',
+  navy: '#2D1E39',
+  cream: '#F1F3E3',
+  dim: '#B9A9B8',
+  greyed: '#7D6E86',
+  red: '#D23F42',
+  crimson: '#823241',
+  redLight: '#F2957D',
+  blue: '#3F66B1',
+  blueDark: '#2C3F7A',
+  gold: '#F9D24C',
+  sand: '#CD9A86',
+  weave: '#2A1C38',
+  quietCream: '#8E6A74',
+  quietRed: '#5E2738',
+  orange: '#E39A5C',
+} as const;
+
+/**
+ * GDD-ART-07: the UI's sheets (`assets/sprites/ui/`, drawn by `scripts/art/ui.mjs`), each a grid of `frames` frames of `w` by `h` drawing px,
+ * `columns` across; a drawing px is 2 x 2 art px, half a game px (GDD-ART-01). The bands tile sideways, the edges downwards and the weave
+ * both ways. `life`'s frames are kept and lost, `medal`'s bronze, silver and gold, a row's chosen and other.
+ */
+export const UI_ART = {
+  'band-top': { w: 120, h: 42, frames: 1, columns: 1 },
+  'band-bottom': { w: 120, h: 42, frames: 1, columns: 1 },
+  'band-bottom-plain': { w: 120, h: 28, frames: 1, columns: 1 },
+  logo: { w: 388, h: 128, frames: 1, columns: 1 },
+  life: { w: 28, h: 26, frames: 2, columns: 2 },
+  medal: { w: 72, h: 92, frames: 3, columns: 3 },
+  clock: { w: 24, h: 24, frames: 1, columns: 1 },
+  row: { w: 320, h: 48, frames: 2, columns: 1 },
+  'row-wide': { w: 520, h: 48, frames: 2, columns: 1 },
+  weave: { w: 48, h: 64, frames: 1, columns: 1 },
+  edge: { w: 14, h: 20, frames: 1, columns: 1 },
+  'edge-quiet': { w: 14, h: 20, frames: 1, columns: 1 },
+} as const;
+
+/**
+ * GDD-ART-07: the panels the screens stand on, in game px: each `w` wide, centred, its top at `top`, hung between serape bands `band` px tall
+ * whose fringe hangs `fringe` px into it and which reach `overhang` px past its sides. A panel with rows ends `band + fringe` px under the last
+ * one; the pause's on an upright phone, which shows a prompt in place of the rows, ends as far under the prompt's `gap`. `dim` is how far the level behind
+ * is dimmed, in the panel's own colour. `plate` is a menu row's plate's height, centred on its row.
+ */
+export const UI_PANEL = {
+  band: 14, fringe: 7, overhang: 4, dim: 0.5, plate: 24,
+  pause: { w: 200, top: 85, prompt: { top: 146, wrap: 184, gap: 11 } }, results: { w: 248, top: 36 }, settings: { w: 268, top: 0 }, gameOver: { w: 260, top: 60, bottom: 210 },
+} as const;
+
+/** GDD-ART-07: each medal's three shades, light, base and dark; the base is its colour in `MEDAL.colours`. */
+export const MEDAL_ART = {
+  shades: {
+    bronze: ['#E39A5C', '#C7834A', '#8A4F2C'],
+    silver: ['#ECE9F2', '#C9CFDC', '#8287A0'],
+    gold: ['#FBE38A', '#F2C14E', '#B07A28'],
+  },
+} as const;
 
 /** GDD-LIFE-04: with one life left, the last triangle on the HUD grows to `pulseScale` and back every `pulseSteps` (0.8 s). */
 export const LAST_LIFE = { pulseSteps: Math.round(0.8 * TICK_HZ), pulseScale: 1.4 } as const;
@@ -1008,7 +1082,7 @@ export const SHAKE = {
 } as const;
 
 /** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. */
-export const BOSS_BAR = { nameY: 10, pipTop: 18, pipSize: 6, pipGap: 4, nameStroke: '#2a1f2e', nameStrokePx: 2 } as const;
+export const BOSS_BAR = { nameY: 10, pipTop: 18, pipSize: 6, pipGap: 4 } as const;
 
 /**
  * GDD-BOS-02, GDD-ART-01: the size of Don Zopilote's art in game px: one frame of his sheet (`frameW` x `frameH`, `columns` across; his box's
@@ -1071,10 +1145,10 @@ export const CATORCE_SFX = { whistleSemitones: [0, 2, 4] } as const;
 /**
  * GDD-UI-05: tutorial tips. A tip fades in and out over `fadeSteps` (0.2 s); its highlight pulses every `pulseSteps` (0.8 s), growing
  * by up to `growPx` on each side while its arrow bobs `bobPx`, and stands `marginPx` outside its tiles with dashes of `dashPx` and
- * gaps of `gapPx` and an arrow `arrowPx` wide with its tip `arrowGapPx` above the outline. The text box's top is `boxTop` from the screen's top, with `boxPad` of room round the
- * text, wrapped at `wrapPx`.
+ * gaps of `gapPx` and an arrow `arrowPx` wide with its tip `arrowGapPx` above the outline. The text box's top is `boxTop` from the screen's top, with `boxPad` of room above and below
+ * the text, wrapped at `wrapPx`. GDD-ART-07: the box reaches `boxSide` past the text's sides, with a red strip `stripPx` wide inside each end.
  */
-export const TIPS = { fadeSteps: Math.round(0.2 * TICK_HZ), pulseSteps: Math.round(0.8 * TICK_HZ), growPx: 2, bobPx: 2, marginPx: 2, dashPx: 4, gapPx: 3, arrowPx: 6, arrowGapPx: 6, boxTop: 26, boxPad: 4, wrapPx: 280 } as const;
+export const TIPS = { fadeSteps: Math.round(0.2 * TICK_HZ), pulseSteps: Math.round(0.8 * TICK_HZ), growPx: 2, bobPx: 2, marginPx: 2, dashPx: 4, gapPx: 3, arrowPx: 6, arrowGapPx: 6, boxTop: 26, boxPad: 4, boxSide: 8, stripPx: 4, wrapPx: 280 } as const;
 
 /**
  * GDD-ART-06: World 1's backdrop. The clouds scroll at `cloudFactor` of the camera's scroll, the mountains at `mountainFactor` and the far

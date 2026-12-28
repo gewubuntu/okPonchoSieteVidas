@@ -3,7 +3,7 @@ import { loadServerConfig } from './chain/serverConfig';
 import { CHAIN_FEATURES } from './chain/switch';
 import { loadWalletSession } from './chain/wallet';
 import { syncWalletOnAuth, type SaveStorage } from './chain/walletSave';
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH } from './config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, UI_LOOK } from './config/tuning';
 import { SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS } from './levels';
 import { PlayScene } from './scenes/PlayScene';
 
@@ -29,7 +29,7 @@ new Phaser.Game({
   parent: 'game',
   width: BASE_WIDTH * ART_SCALE,
   height: BASE_HEIGHT * ART_SCALE,
-  backgroundColor: '#1b2036',
+  backgroundColor: UI_LOOK.night,
   // GDD-TEC-02: the fixed-step loop catches up on a slow frame by itself (FixedStepper caps it). Phaser's own delta smoothing would hand it
   // 1/60 s for each of the first 120 frames whatever they took, so the simulation ran slow where the 1920 x 1080 canvas draws slowly.
   fps: { smoothStep: false },

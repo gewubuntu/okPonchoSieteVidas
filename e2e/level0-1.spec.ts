@@ -23,8 +23,8 @@ const topOver = (page: Page, n: number) =>
 /** Waits for the clear screen's first 1.0 s (60 steps) to be over, which is when it shows its results menu. */
 const afterLockout = (page: Page) => waitForResults(page);
 
-const PALE = '#fff3dc';
-const GREY = '#9ba3c4';
+const PALE = '#F1F3E3';
+const GREY = '#B9A9B8';
 
 test('GDD-UI-02 the game opens on 0-1 and Start plays it', async ({ page }) => {
   await openGame(page, '/');
@@ -95,10 +95,10 @@ test('GDD-WLD-03 reaching the exit shows the level clear screen', async ({ page 
   const clock = await api(page, () => window.__PONCHO__!.ticks());
   expect(clock).toBeGreaterThan(130);
   const seconds = Math.floor(clock / 60);
-  const time = `Time ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  expect(time).toBe('Time 0:02');
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  expect(time).toBe('0:02');
   // Just up: the title shows, the hilo, time and medal lines have not appeared yet.
-  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ shown: true, title: 'Level clear!', hilos: 'Hilos 0/50', time, medal: 'Bronze medal', medalColour: '#c7834a', lines: 0 });
+  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ shown: true, title: 'Level clear!', hilos: '0/50', time, medal: 'Bronze medal', medalColour: '#E39A5C', lines: 0 });
   expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu.shown).toBe(false);
   expect(await api(page, () => window.__PONCHO__!.exitDrawn())).toBe(true);
   expect(await api(page, () => window.__PONCHO__!.bodyVisible())).toBe(true);
@@ -114,17 +114,17 @@ test('GDD-WLD-03 reaching the exit shows the level clear screen', async ({ page 
   const drawn = await api(page, () => window.__PONCHO__!.clearDrawn());
   // GDD-UI-02: from 1.0 s on, the results menu, opened on Next level (0-1 names a next level).
   expect(drawn.menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: [PALE, GREY, GREY] });
-  // The ">" stands beside the chosen row: its y is the row's middle (game px).
+  // GDD-ART-07: the chosen row is on the red plate, whose middle is the row's (game px).
   const next = (await api(page, () => window.__PONCHO__!.resultsMenu())).find((r) => r.item === 'next')!;
   expect(drawn.menu.markerY).toBe(next.y + next.h / 2);
   // All three lines are up by 1.0 s, with the time unchanged by the steps the screen has been up.
-  expect(drawn).toMatchObject({ time, medal: 'Bronze medal', medalColour: '#c7834a', lines: 3 });
-  // GDD-UI-02: the disc is 6 px left of the text, and the pair is centred on the screen (the margins left and right are equal).
-  expect(drawn.textX - drawn.discX).toBe(11);
-  expect(drawn.medalWidth).toBeGreaterThan(40);
-  expect(Math.abs(drawn.discX - 5 - (480 - (drawn.textX + drawn.medalWidth)))).toBeLessThanOrEqual(0.5);
-  // The disc is drawn in the medal's colour, bronze #c7834a (read from a real screenshot, in the middle of the 10 px disc; L-017).
-  const [disc] = await pixelsAt(page, [{ x: drawn.discX, y: 150 }]);
+  expect(drawn).toMatchObject({ time, medal: 'Bronze medal', medalColour: '#E39A5C', lines: 3 });
+  // GDD-ART-07: the medal and its column, centred: the widest line is "Bronze medal" (69 px in the font), 52 px right of the medal's left,
+  // so the block is 121 wide from 180. The medal's image, 36 wide from 1 px left of that, has its middle at 197, and the column is at 232.
+  expect(drawn).toMatchObject({ discX: 197, textX: 232, medalWidth: 69 });
+  // The medal is the bronze one, its base #c7834a (read from a real screenshot, left of the triangle and inside the rim; L-017): the disc's
+  // middle is 27 px under the image's top at 87.
+  const [disc] = await pixelsAt(page, [{ x: drawn.discX - 11, y: 114 }]);
   expect(Math.abs(disc!.r - 0xc7)).toBeLessThanOrEqual(3);
   expect(Math.abs(disc!.g - 0x83)).toBeLessThanOrEqual(3);
   expect(Math.abs(disc!.b - 0x4a)).toBeLessThanOrEqual(3);
@@ -287,8 +287,8 @@ test('GDD-UI-02 Retry starts 0-1 again fresh', async ({ page }) => {
   await page.evaluate(() => window.__PONCHO__!.teleport(1400, 224));
   await page.evaluate(() => window.__PONCHO__!.step(61));
   const first = await api(page, () => window.__PONCHO__!.clearDrawn());
-  expect(first.hilos).toBe(`Hilos ${taken}/50`);
-  expect(first.time).not.toBe('Time 0:00');
+  expect(first.hilos).toBe(`${taken}/50`);
+  expect(first.time).not.toBe('0:00');
   expect(first.menu.shown).toBe(true);
   // Down to Retry, Enter.
   await page.keyboard.press('ArrowDown');
@@ -311,7 +311,7 @@ test('GDD-UI-02 Retry starts 0-1 again fresh', async ({ page }) => {
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
   expect(await api(page, () => window.__PONCHO__!.ticks())).toBeLessThan(60);
   // The first run took over 2 s and was saved (GDD-PRG-02), so this one, under 1 s, is a new best (GDD-UI-02).
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).time).toBe('Time 0:00  New best!');
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).time).toBe('0:00  New best!');
 });
 
 test('GDD-UI-02 Quit to title from the results menu', async ({ page }) => {

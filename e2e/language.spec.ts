@@ -256,9 +256,9 @@ test('GDD-UI-02 the game over and level clear screens in the chosen language', a
   // The results menu's rows too.
   expect(clear.menu).toMatchObject({ shown: true, items: ['Nächstes Level', 'Nochmal', 'Zurück zum Titel'] });
   // The time and medal lines too: 0-1 cleared with no hilo gives bronze (GDD-PRG-03).
-  expect(clear.time).toMatch(/^Zeit \d+:\d\d$/);
+  expect(clear.time).toMatch(/^\d+:\d\d$/);
   expect(clear.medal).toBe('Bronzemedaille');
-  expect(clear.hilos.startsWith('Hilos ')).toBe(true);
+  expect(clear.hilos).toMatch(/^\d+\/50$/);
 });
 
 test('GDD-UI-05 the tips in the chosen language', async ({ page, isMobile }) => {

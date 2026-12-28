@@ -6,7 +6,7 @@ import { openGame, tapAt } from '../helpers';
 
 const DEV_ADDRESS = '0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A' as const;
 const DEV_SHORT = '0x19e7\u2026ff2a';
-const GREYED = '#5c6178';
+const GREYED = '#7D6E86';
 
 /** Two frames pass in the page, so the picture shows the state asserted just before (L-042: frames, not real time). */
 const frames = (page: Page) =>

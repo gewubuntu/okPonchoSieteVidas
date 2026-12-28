@@ -591,8 +591,8 @@ test('GDD-UI-02 Start follows the run: the run at 1-4 starts the arena with its 
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-4');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(3);
   expect((await api(page, () => window.__PONCHO__!.titleDrawn())).shown).toBe(true);
-  // The arena is behind the title's veil, with the boss bar under it.
-  await page.waitForFunction(() => window.__PONCHO__!.bossBar().shown && window.__PONCHO__!.bossBar().pips === 3);
+  // The arena is behind the title, which hides the boss bar with the rest of the HUD (GDD-ART-07).
+  await page.waitForFunction(() => !window.__PONCHO__!.bossBar().shown && window.__PONCHO__!.bossBar().pips === 3);
   await startFromTitle(page, isMobile);
   expect(await api(page, () => window.__PONCHO__!.level())).toBe('1-4');
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(3);

@@ -1,14 +1,17 @@
-// GDD-UI-06: the player chip and the player screen, drawn on the canvas in the game's own look (the menus' font, colours and row marker, the
-// settings screen's rows, Poncho's face cut from his idle frame). The scene makes it only with the switch on (`CHAIN_FEATURES`,
+// GDD-UI-06: the player chip and the player screen, drawn on the canvas in the game's own look (the UI's font, colours, panel and row
+// plates of GDD-ART-07, the settings screen's rows, Poncho's face cut from his idle frame). The scene makes it only with the switch on (`CHAIN_FEATURES`,
 // GDD-CHAIN-01), so a build with the switch off holds none of it, and calls `draw` each frame from `drawTitle`.
 import type Phaser from 'phaser';
-import { BASE_HEIGHT, BASE_WIDTH, PAUSE_MENU, PLAYER_CHIP, RESULTS_MENU, SETTINGS_MENU } from '../config/tuning';
+import { BASE_HEIGHT, BASE_WIDTH, PLAYER_CHIP, SETTINGS_MENU, UI_LOOK, UI_PANEL } from '../config/tuning';
 import type { Language } from '../sim/settings';
 import type { TitleState } from '../sim/title';
 import { ponchoFrame } from '../ui/ponchoLooks';
 import type { Insets } from '../ui/safeArea';
 import { languageValueX } from '../ui/settingsMenu';
 import { TEXT } from '../ui/text';
+import { PixelText } from '../ui/PixelText';
+import { RowPlates, uiColour, UiPanel } from '../ui/UiPanel';
+import { panelBox } from '../ui/uiParts';
 import { accountRowDisplay, chipLabel, playerState, rowGreyed, type PlayerRow, type PlayerState } from './player';
 import { chipAt, chipBox, layoutPlayerMenu, noteY, playerMenuItemAt, type ChipBox } from './playerLayout';
 import { serverConfig } from './serverConfig';
@@ -30,12 +33,10 @@ export interface PlayerDrawn {
   };
 }
 
-const CHOSEN = '#fff3dc';
-const PALE = '#9ba3c4';
+const CHOSEN = UI_LOOK.cream;
+const PALE = UI_LOOK.dim;
 /** The greyed colour of the results menu's "Next level" (GDD-UI-02). */
-const GREYED = `#${RESULTS_MENU.greyed.toString(16).padStart(6, '0')}`;
-/** A text style in the menus' font. */
-const style = (size: number, color: string) => ({ fontFamily: 'monospace', fontSize: `${size}px`, color });
+const GREYED = UI_LOOK.greyed;
 /** The name of the frame cut from Poncho's idle frame, added to his texture once. */
 const FACE_FRAME = 'chipFace';
 /** The hero shown on the player screen (hero select is not in the first wave): a name, the same in every language. */
@@ -43,17 +44,19 @@ const HERO = 'Poncho';
 
 export class PlayerView {
   private readonly chip: Phaser.GameObjects.Container;
+  /** The dark plate under the chip, with its ink edge. */
+  private readonly chipPlate: Phaser.GameObjects.Graphics;
   private readonly face: Phaser.GameObjects.Image;
-  private readonly chipText: Phaser.GameObjects.Text;
-  private readonly chipMarker: Phaser.GameObjects.Text;
+  private readonly chipText: PixelText;
+  private readonly chipMarker: PixelText;
   private readonly screen: Phaser.GameObjects.Container;
-  private readonly screenTitle: Phaser.GameObjects.Text;
-  private readonly prompt: Phaser.GameObjects.Text;
-  private readonly labels: Record<PlayerRow, Phaser.GameObjects.Text>;
-  private readonly accountValue: Phaser.GameObjects.Text;
-  private readonly heroValue: Phaser.GameObjects.Text;
-  private readonly marker: Phaser.GameObjects.Text;
-  private readonly note: Phaser.GameObjects.Text;
+  private readonly screenTitle: PixelText;
+  private readonly prompt: PixelText;
+  private readonly labels: Record<PlayerRow, PixelText>;
+  private readonly accountValue: PixelText;
+  private readonly heroValue: PixelText;
+  private readonly plates: RowPlates;
+  private readonly note: PixelText;
   /** The chip's box as last drawn (null while it is hidden) and whether the rows are shown, which a tap is read against. */
   private box: ChipBox | null = null;
   private rowsShown = false;
@@ -71,36 +74,40 @@ export class PlayerView {
       const crop = PLAYER_CHIP.faceCrop;
       texture.add(FACE_FRAME, idle.sourceIndex, idle.cutX + crop.x, idle.cutY + crop.y, crop.w, crop.h);
     }
-    const menuStyle = style(PAUSE_MENU.textSize, PALE);
+    this.chipPlate = scene.add.graphics();
     this.face = scene.add.image(0, 0, 'poncho', FACE_FRAME).setOrigin(0).setDisplaySize(PLAYER_CHIP.face, PLAYER_CHIP.face);
-    this.chipText = scene.add.text(0, 0, '', style(PLAYER_CHIP.fontSize, PALE)).setOrigin(0, 0.5);
-    this.chipMarker = scene.add.text(0, 0, '>', style(PLAYER_CHIP.fontSize, CHOSEN)).setOrigin(1, 0.5);
-    this.chip = scene.add.container(0, 0, [this.face, this.chipText, this.chipMarker]).setScrollFactor(0).setDepth(11).setVisible(false);
+    this.chipText = new PixelText(scene, 0, 0, '', { color: PALE }).setOrigin(0, 0.5);
+    this.chipMarker = new PixelText(scene, 0, 0, '>').setOrigin(1, 0.5);
+    this.chip = scene.add.container(0, 0, [this.chipPlate, this.face, this.chipText, this.chipMarker]).setScrollFactor(0).setDepth(11).setVisible(false);
 
-    // The screen, as the settings screen opened from the title: a veil at alpha 0.82 over the title, the title line at the same place.
-    const veil = scene.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, 0x0d1020, 0.82).setOrigin(0);
-    this.screenTitle = scene.add.text(BASE_WIDTH / 2, SETTINGS_MENU.titleY, '', style(16, CHOSEN)).setOrigin(0.5);
-    this.prompt = scene.add.text(BASE_WIDTH / 2, 146, '', style(12, PALE)).setOrigin(0.5);
+    // The screen, as the settings screen opened from the title: the dim over the level, the panel with its top band alone, the title line at the same place.
+    const dim = scene.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0);
+    const panel = new UiPanel(scene, UI_PANEL.settings.w, false);
+    panel.place(panelBox(UI_PANEL.settings, BASE_HEIGHT));
+    this.screenTitle = new PixelText(scene, BASE_WIDTH / 2, SETTINGS_MENU.titleY, '', { size: 2, shadow: UI_LOOK.red });
+    // Upright, the whole level is drawn small, so the prompt is set twice the text size, wrapped to the panel.
+    this.prompt = new PixelText(scene, BASE_WIDTH / 2, 146, '', { size: 2, wrap: SETTINGS_MENU.width, align: 'center' }).setOrigin(0.5, 0);
+    this.plates = new RowPlates(scene, 'row-wide', 3);
     this.labels = {
-      account: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
-      hero: scene.add.text(0, 0, '', menuStyle).setOrigin(0, 0.5),
-      back: scene.add.text(0, 0, '', menuStyle).setOrigin(0.5),
+      account: new PixelText(scene, 0, 0, '').setOrigin(0, 0.5),
+      hero: new PixelText(scene, 0, 0, '').setOrigin(0, 0.5),
+      back: new PixelText(scene, 0, 0, ''),
     };
-    this.accountValue = scene.add.text(0, 0, '', menuStyle).setOrigin(0.5);
-    this.heroValue = scene.add.text(0, 0, HERO, menuStyle).setOrigin(0.5);
-    this.marker = scene.add.text(0, 0, '>', menuStyle).setOrigin(1, 0.5);
-    this.note = scene.add.text(BASE_WIDTH / 2, 0, '', style(10, GREYED)).setOrigin(0.5);
+    this.accountValue = new PixelText(scene, 0, 0, '');
+    this.heroValue = new PixelText(scene, 0, 0, HERO);
+    this.note = new PixelText(scene, BASE_WIDTH / 2, 0, '', { color: GREYED });
     this.screen = scene.add
       .container(0, 0, [
-        veil,
+        dim,
+        ...panel.objects,
         this.screenTitle,
         this.prompt,
+        ...this.plates.objects,
         this.labels.account,
         this.labels.hero,
         this.labels.back,
         this.accountValue,
         this.heroValue,
-        this.marker,
         this.note,
       ])
       .setScrollFactor(0)
@@ -124,8 +131,10 @@ export class PlayerView {
     if (this.chipText.text !== chipTextValue) this.chipText.setText(chipTextValue);
     this.chip.setVisible(chipShown);
     this.face.setVisible(chipShown);
-    const box = chipBox(this.chipText.width, insets);
+    const box = chipBox(this.chipText.textWidth, insets);
     this.box = chipShown ? box : null;
+    this.chipPlate.clear().fillStyle(uiColour(UI_LOOK.ink), 1).fillRect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
+    this.chipPlate.fillStyle(uiColour(UI_LOOK.night), 1).fillRect(box.x, box.y, box.w, box.h);
     this.face.setPosition(box.faceX, box.faceY);
     this.chipText.setPosition(box.textX, box.textY).setColor(chosen ? CHOSEN : PALE);
     // The marker's right edge at the chip's left edge (`PLAYER_CHIP.left` leaves room for it), its left edge then near the lives' left edge.
@@ -146,7 +155,7 @@ export class PlayerView {
     const rows = layoutPlayerMenu(k);
     const row = open ? title.player : null;
     const painted: PlayerDrawn['screen']['rows'] = [];
-    this.marker.setVisible(false);
+    this.plates.draw(rows, rows.findIndex((r) => r.item === row), show);
     this.accountValue.setVisible(false);
     this.heroValue.setVisible(false);
     for (const r of rows) {
@@ -158,7 +167,6 @@ export class PlayerView {
       label.setVisible(show).setColor(colour);
       if (r.item === 'back') label.setPosition(r.x + r.w / 2, r.y + r.h / 2);
       else label.setPosition(r.x + SETTINGS_MENU.labelInset, r.y + r.h / 2);
-      if (show && isChosen) this.marker.setPosition(r.item === 'back' ? label.x - label.width / 2 - 8 : label.x - 8, label.y).setVisible(true);
       let value: string | null = null;
       if (r.item === 'account') {
         if (acct.value !== null) {
@@ -182,9 +190,10 @@ export class PlayerView {
     };
   }
 
-  /** The row the `>` stands beside as drawn (null while it is hidden): found by where the marker is, not from the state it was placed by. */
+  /** The row on the red plate as drawn (null while none is): found by where the plate is, not from the state it was placed by. */
   private markedRow(rows: readonly { item: PlayerRow }[]): PlayerRow | null {
-    return this.marker.visible ? (rows.find((r) => this.labels[r.item].y === this.marker.y)?.item ?? null) : null;
+    const y = this.plates.chosenY();
+    return y === null ? null : (rows.find((r) => this.labels[r.item].y === y)?.item ?? null);
   }
 
   /** What a tap at the game point means as last drawn: on the chip while it is shown, on a row of the player screen while its rows are. */

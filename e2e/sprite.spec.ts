@@ -111,8 +111,8 @@ test('GDD-UI-02 the title screen shows the standing frame beside the title', asy
   await page.waitForTimeout(300);
   const title = await api(page, () => window.__PONCHO__!.titleDrawn());
   expect(title.ponchoShown).toBe(true);
-  expect(title.ponchoBottom).toBe(104);
-  expect(title.ponchoRight).toBeLessThan(240 - 57); // left of both lines: "PONCHO" is the wider, 115 px
-  const [poncho] = await pixelsAt(page, [{ x: title.ponchoRight - 24 + BLUE_AT.right, y: title.ponchoBottom - BLUE_AT.above }]); // his frame is 48 px wide
+  expect(title.ponchoBottom).toBe(107);
+  expect(title.ponchoRight).toBeLessThan(240 - 57); // left of the logo's middle
+  const [poncho] = await pixelsAt(page, [{ x: title.ponchoRight - 48 + 2 * BLUE_AT.right, y: title.ponchoBottom - 2 * BLUE_AT.above }]); // his frame, 48 px wide, drawn twice as large (GDD-ART-07)
   expect(near(poncho!, BLUE), JSON.stringify(poncho)).toBe(true);
 });

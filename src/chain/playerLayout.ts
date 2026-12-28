@@ -62,7 +62,7 @@ export function layoutPlayerMenu(cssPerVirtualPx: number): MenuRow<PlayerRow>[] 
 export const playerMenuItemAt = (rows: readonly MenuRow<PlayerRow>[], x: number, y: number): PlayerRow | null =>
   rows.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)?.item ?? null;
 
-/** The middle of the no-server line: `PLAYER_MENU.noteGap` px under the last row's bottom, plus half its 10 px font. */
+/** The middle of the no-server line: `PLAYER_MENU.noteGap` px under the last row's bottom, plus half its line's height. */
 export const noteY = (rows: readonly MenuRow<PlayerRow>[]): number => {
   const last = rows[rows.length - 1]!;
   return last.y + last.h + PLAYER_MENU.noteGap + 5;

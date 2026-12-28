@@ -202,7 +202,7 @@ test('GDD-UI-02 the clear screen shows the best time and New best!', async ({ pa
   await play(page);
   await clearIt(page);
   // The run took about 2 s, far under the saved best: a new best, no "Best" word.
-  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: 'Time 0:02  New best!', medal: 'Bronze medal' });
+  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: '0:02  New best!', medal: 'Bronze medal' });
 });
 
 test('GDD-UI-02 the clear screen shows the saved best time when this run is slower', async ({ page }) => {
@@ -210,23 +210,26 @@ test('GDD-UI-02 the clear screen shows the saved best time when this run is slow
   await play(page);
   await clearIt(page);
   // 90 steps are 1.5 s, shown as 0:01.
-  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: 'Time 0:02  Best 0:01', medal: 'Bronze medal' });
+  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: '0:02  Best 0:01', medal: 'Bronze medal' });
 });
 
 test('GDD-UI-02 the first clear of a level shows no best time and no New best!', async ({ page }) => {
   await play(page);
   await clearIt(page);
-  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: 'Time 0:02', medal: 'Bronze medal' });
+  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: '0:02', medal: 'Bronze medal' });
 });
 
-test('GDD-UI-02 the medal line says New best! for a better medal, in its colour, centred with the disc', async ({ page }) => {
+test('GDD-UI-02 the medal line says New best! for a better medal, in its colour, centred with the medal', async ({ page }) => {
   // Every hilo saved and seven lives make gold; the saved best is silver.
   await seed(page, { '0-1': entry({ hilos: '1'.repeat(50), medal: 'silver', bestSteps: 5000, cleared: true }) });
   await play(page);
   await clearIt(page);
   const drawn = await api(page, () => window.__PONCHO__!.clearDrawn());
-  expect(drawn).toMatchObject({ hilos: 'Hilos 50/50', medal: 'Gold medal  New best!', medalColour: '#f2c14e' });
-  expect(Math.abs(drawn.discX - 5 - (480 - (drawn.textX + drawn.medalWidth)))).toBeLessThanOrEqual(0.5);
+  expect(drawn).toMatchObject({ hilos: '50/50', medal: 'Gold medal  New best!', medalColour: '#FBE38A' });
+  // GDD-ART-07: the medal and its column, centred: the widest line is the medal's, "Gold medal" (55 px in the font), 8 px and "New best!"
+  // (51), 52 px right of the medal's left, so the block is 166 wide from 157. The medal's image, 36 wide from 1 px left of that, has its
+  // middle at 174, and the column is at 209.
+  expect(drawn).toMatchObject({ discX: 174, textX: 209, medalWidth: 55 });
   expect((await savedLevels(page))!['0-1']).toMatchObject({ medal: 'gold' });
 });
 
@@ -244,7 +247,7 @@ test('GDD-UI-02 the best words are in the chosen language', async ({ page }) => 
   );
   await play(page);
   await clearIt(page);
-  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: 'Zeit 0:02  Bestzeit 0:01', medal: 'Goldmedaille  Neuer Rekord!' });
+  expect(await api(page, () => window.__PONCHO__!.clearDrawn())).toMatchObject({ time: '0:02  Bestzeit 0:01', medal: 'Goldmedaille  Neuer Rekord!' });
 });
 
 test('GDD-PRG-02 saving a setting keeps the progress', async ({ page }) => {
@@ -302,7 +305,7 @@ test('GDD-PRG-02 where storage is refused, a Retry keeps the progress of the vis
   // Its clear screen compares with the visit's: this run is slower or equal, never "first".
   await api(page, () => window.__PONCHO__!.pause(true));
   await clearIt(page);
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).time).toMatch(/^Time \d+:\d\d {2}(Best \d+:\d\d|New best!)$/);
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).time).toMatch(/^\d+:\d\d {2}(Best \d+:\d\d|New best!)$/);
 });
 
 test('GDD-PRG-02 where storage is refused, the next level and a title over another level keep the progress of the visit', async ({ page }) => {

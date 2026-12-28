@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HILO_COLOURS, HILO_HUD, hiloColour, hiloCounterRight, hiloCounterText, hiloStroke, hiloTextPlace } from './hiloCounter';
-import { LIVES_HUD } from './livesLayout';
+import { HILO_COLOURS, HILO_HUD, hiloColour, hiloCounterRight, hiloCounterText, hiloPlace } from './hiloCounter';
+import { textWidth } from './pixelFont';
 import { SIXTEEN, WIDE } from './touchFixtures';
 import { layoutTouchButtons } from './touchLayout';
 
@@ -10,10 +10,9 @@ describe('GDD-UI-01 hilo counter', () => {
     expect(hiloCounterText(12, 20)).toBe('12/20');
   });
 
-  it('ends 8 px from the right edge, or 6 px left of the pause button on touch, level with the lives', () => {
+  it('ends 8 px from the right edge, or 6 px left of the pause button on touch', () => {
     expect(hiloCounterRight(undefined)).toBe(472);
     expect(hiloCounterRight({ x: 446 })).toBe(440);
-    expect(HILO_HUD.top).toBe(8);
   });
 
   it('GDD-UI-01 the counter stays on the picture when the pause button sits on the bar', () => {
@@ -32,15 +31,12 @@ describe('GDD-UI-01 hilo counter', () => {
     expect(HILO_COLOURS).toHaveLength(5);
   });
 
-  it('GDD-UI-01 the hilo counter has the lives\' dark outline', () => {
-    expect(HILO_HUD.outline).toEqual(LIVES_HUD.outline);
-    expect(HILO_HUD.outline).toEqual({ colour: 0x2a1f2e, px: 1 });
-    // A stroke lies half outside the glyph's edge: 2 px of stroke for a 1 px outline.
-    expect(hiloStroke(1)).toBe(2);
-    // Phaser pads the text's box by the stroke, so the box goes 1 px right of and 1 px above where the glyphs sit: at 472 and 8 with no
-    // pause button, and 440 left of a pause button at 446.
-    expect(hiloTextPlace(hiloCounterRight(undefined), hiloStroke(1))).toEqual({ x: 473, y: 7 });
-    expect(hiloTextPlace(hiloCounterRight({ x: 446 }), hiloStroke(1))).toEqual({ x: 441, y: 7 });
-    expect(hiloTextPlace(472, 0)).toEqual({ x: 472, y: 8 });
+  it('GDD-ART-07 the text ends at the right edge with its capitals\' top at 9, the spool\'s left edge 16 px left of the text and its middle at 13', () => {
+    expect(HILO_HUD).toEqual({ margin: 8, pauseGap: 6, textTop: 9, iconSize: 12, iconGap: 4 });
+    // "12/50" in the pixel font is 31 px wide: at 472 its left edge is at 441, so the 12 px spool is at 425 to 437.
+    expect(textWidth('12/50')).toBe(31);
+    expect(hiloPlace(hiloCounterRight(undefined), 31)).toEqual({ x: 472, y: 9, iconX: 431, iconY: 13 });
+    // Left of a pause button at 446 the counter ends at 440.
+    expect(hiloPlace(hiloCounterRight({ x: 446 }), 31)).toEqual({ x: 440, y: 9, iconX: 399, iconY: 13 });
   });
 });

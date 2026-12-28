@@ -35,7 +35,7 @@ test('GDD-UI-02 the results menu of 1-1 opens on Next level, which starts 1-2', 
   await page.waitForFunction(() => window.__PONCHO__!.phase() === 'clear');
   await waitForResults(page);
   // 1-1 names 1-2: "Next level" is chosen when the menu opens.
-  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: ['#fff3dc', '#9ba3c4', '#9ba3c4'] });
+  expect((await api(page, () => window.__PONCHO__!.clearDrawn())).menu).toMatchObject({ shown: true, items: ['Next level', 'Retry', 'Quit to title'], chosen: 'next', colors: ['#F1F3E3', '#B9A9B8', '#B9A9B8'] });
   const row = await resultsRowCentre(page, 'next');
   if (isMobile) await page.touchscreen.tap(row.x, row.y);
   else await page.mouse.click(row.x, row.y);

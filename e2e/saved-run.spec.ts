@@ -135,7 +135,7 @@ test('GDD-UI-02 Poncho stands beside the title with the Continue row too, clear 
   await seed(page, savedRun());
   await openGame(page, '/');
   const title = await api(page, () => window.__PONCHO__!.titleDrawn());
-  expect(title.ponchoBottom).toBe(104);
+  expect(title.ponchoBottom).toBe(107);
   expect(title.ponchoRight).toBeLessThan(240 - 57);
   const rows = await api(page, () => window.__PONCHO__!.titleMenu());
   expect(rows[0]!.y).toBeGreaterThanOrEqual(title.ponchoBottom); // the menu starts under his feet, so nothing overlaps
