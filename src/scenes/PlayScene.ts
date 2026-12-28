@@ -1985,8 +1985,11 @@ export class PlayScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeListeners);
     this.events.once(Phaser.Scenes.Events.DESTROY, removeListeners);
     // GDD-BOS-04: the armour's loop is the sound manager's, which outlives the scene, so the scene stops it (a destroy stops it, and is safe twice) on leaving the level, and when it is replaced for the next.
-    // `updateArmour` makes it when it is first wanted.
-    const hushArmour = () => this.armourLoop?.destroy();
+    // It is made once the sounds are in (`loadSounds`).
+    const hushArmour = () => {
+      this.armourLoop?.destroy();
+      this.armourLoop = null;
+    };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, hushArmour);
     this.events.once(Phaser.Scenes.Events.DESTROY, hushArmour);
 
@@ -2450,6 +2453,11 @@ export class PlayScene extends Phaser.Scene {
     }
     // The playtests' hook comes with the sounds, so a playtest hears every one.
     this.loadSounds(() => {
+      // A file that failed to load is no sound, and must not stop the game.
+      if (this.cache.audio.exists('sfx-armour')) {
+        this.armourLoop = this.sound.add('sfx-armour', { loop: true });
+        this.armourLoop.on(Phaser.Sound.Events.PLAY, (sound: Phaser.Sound.BaseSound) => STARTS.set(sound, (STARTS.get(sound) ?? 0) + 1));
+      }
       if (hook !== null) window.__PONCHO__ = hook;
     });
   }
@@ -3813,13 +3821,9 @@ export class PlayScene extends Phaser.Scene {
    * test hook's `pause()`, which only holds the steps still.
    */
   private updateArmour(): void {
+    if (this.armourLoop === null) return; // its file is not in (GDD-TEC-03)
     const wants = catorceLoop(this.run, this.level, this.pauseState.paused || this.title.shown) !== null;
     // Phaser's `stop` does nothing to a sound that is not playing (so no guard on it), but its `play` starts a sound that is playing again from its beginning.
-    if (wants && this.armourLoop === null && this.cache.audio.exists('sfx-armour')) {
-      this.armourLoop = this.sound.add('sfx-armour', { loop: true });
-      this.armourLoop.on(Phaser.Sound.Events.PLAY, (sound: Phaser.Sound.BaseSound) => STARTS.set(sound, (STARTS.get(sound) ?? 0) + 1));
-    }
-    if (this.armourLoop === null) return;
     if (!wants) this.armourLoop.stop();
     else if (!this.armourLoop.isPlaying) this.armourLoop.play();
     this.armourLoop.volume = sfxVolume(this.settings);
