@@ -1,17 +1,18 @@
 // GDD-UI-06: the player chip and the player screen, drawn on the canvas in the game's own look (the UI's font, colours, panel and row
-// plates of GDD-ART-07, the settings screen's rows, Poncho's face cut from his idle frame). The scene makes it only with the switch on (`CHAIN_FEATURES`,
-// GDD-CHAIN-01), so a build with the switch off holds none of it, and calls `draw` each frame from `drawTitle`.
-import type Phaser from 'phaser';
+// plates of GDD-ART-07, the settings screen's rows; the chip is a woven tag, `chipTag.ts`). The scene makes it only with the switch on
+// (`CHAIN_FEATURES`, GDD-CHAIN-01), so a build with the switch off holds none of it, and calls `draw` each frame from `drawTitle`.
+import Phaser from 'phaser';
 import { BASE_HEIGHT, BASE_WIDTH, PLAYER_CHIP, SETTINGS_MENU, UI_LOOK, UI_PANEL } from '../config/tuning';
 import type { Language } from '../sim/settings';
 import type { TitleState } from '../sim/title';
-import { ponchoFrame } from '../ui/ponchoLooks';
+import { textWidth } from '../ui/pixelFont';
 import type { Insets } from '../ui/safeArea';
 import { languageValueX } from '../ui/settingsMenu';
 import { TEXT } from '../ui/text';
-import { PixelText } from '../ui/PixelText';
+import { newTexture, PixelText } from '../ui/PixelText';
 import { RowPlates, uiColour, UiPanel } from '../ui/UiPanel';
 import { panelBox } from '../ui/uiParts';
+import { chipTag } from './chipTag';
 import { accountRowDisplay, chipLabel, playerState, rowGreyed, type PlayerRow, type PlayerState } from './player';
 import { chipAt, chipBox, layoutPlayerMenu, noteY, playerMenuItemAt, type ChipBox } from './playerLayout';
 import { serverConfig } from './serverConfig';
@@ -21,7 +22,8 @@ import { walletSession } from './wallet';
 /** What `PlayerView` drew, for the playtests (`PonchoDebug.playerDrawn`). */
 export interface PlayerDrawn {
   state: PlayerState;
-  chip: { shown: boolean; text: string; chosen: boolean; box: ChipBox | null; marker: boolean; faceShown: boolean };
+  /** `text` is the label on the tag as painted last; `chosen` that it is shown and was painted chosen. */
+  chip: { shown: boolean; text: string; chosen: boolean; box: ChipBox | null };
   screen: {
     shown: boolean;
     title: string;
@@ -37,18 +39,15 @@ const CHOSEN = UI_LOOK.cream;
 const PALE = UI_LOOK.dim;
 /** The greyed colour of the results menu's "Next level" (GDD-UI-02). */
 const GREYED = UI_LOOK.greyed;
-/** The name of the frame cut from Poncho's idle frame, added to his texture once. */
-const FACE_FRAME = 'chipFace';
 /** The hero shown on the player screen (hero select is not in the first wave): a name, the same in every language. */
 const HERO = 'Poncho';
 
 export class PlayerView {
-  private readonly chip: Phaser.GameObjects.Container;
-  /** The dark plate under the chip, with its ink edge. */
-  private readonly chipPlate: Phaser.GameObjects.Graphics;
-  private readonly face: Phaser.GameObjects.Image;
-  private readonly chipText: PixelText;
-  private readonly chipMarker: PixelText;
+  /** The tag, an image on a canvas texture of its own, in drawing px shown at half scale. */
+  private readonly chip: Phaser.GameObjects.Image;
+  private readonly chipCanvas: Phaser.Textures.CanvasTexture;
+  /** What the tag shows as painted last: it is painted again only when one of these changes. */
+  private tag: { label: string; chosen: boolean; drop: number } | null = null;
   private readonly screen: Phaser.GameObjects.Container;
   private readonly screenTitle: PixelText;
   private readonly prompt: PixelText;
@@ -62,23 +61,16 @@ export class PlayerView {
   private rowsShown = false;
   private painted: PlayerDrawn = {
     state: 'guest',
-    chip: { shown: false, text: '', chosen: false, box: null, marker: false, faceShown: false },
+    chip: { shown: false, text: '', chosen: false, box: null },
     screen: { shown: false, title: '', rows: [], chosen: null, note: '', noteShown: false, prompt: '' },
   };
 
   constructor(scene: Phaser.Scene) {
-    // Poncho's face: the head of his idle frame as a frame of its own on his texture (it is cut from the approved sheet, nothing is drawn).
-    const texture = scene.textures.get('poncho');
-    if (!texture.has(FACE_FRAME)) {
-      const idle = texture.get(ponchoFrame('idle'));
-      const crop = PLAYER_CHIP.faceCrop;
-      texture.add(FACE_FRAME, idle.sourceIndex, idle.cutX + crop.x, idle.cutY + crop.y, crop.w, crop.h);
-    }
-    this.chipPlate = scene.add.graphics();
-    this.face = scene.add.image(0, 0, 'poncho', FACE_FRAME).setOrigin(0).setDisplaySize(PLAYER_CHIP.face, PLAYER_CHIP.face);
-    this.chipText = new PixelText(scene, 0, 0, '', { color: PALE }).setOrigin(0, 0.5);
-    this.chipMarker = new PixelText(scene, 0, 0, '>').setOrigin(1, 0.5);
-    this.chip = scene.add.container(0, 0, [this.chipPlate, this.face, this.chipText, this.chipMarker]).setScrollFactor(0).setDepth(11).setVisible(false);
+    const canvas = newTexture(scene);
+    this.chipCanvas = canvas;
+    this.chip = scene.add.image(0, 0, canvas.key).setOrigin(0).setScale(0.5).setScrollFactor(0).setDepth(11).setVisible(false);
+    // Scenes are replaced for each level: the texture goes with its image.
+    this.chip.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(canvas.key));
 
     // The screen, as the settings screen opened from the title: the dim over the level, the panel with its top band alone, the title line at the same place.
     const dim = scene.add.rectangle(0, 0, BASE_WIDTH, BASE_HEIGHT, uiColour(UI_LOOK.night), UI_PANEL.dim).setOrigin(0);
@@ -127,18 +119,17 @@ export class PlayerView {
     // The chip.
     const chipShown = title.shown && title.settings === null && title.player === null && !title.portrait;
     const chosen = title.choice === 'chip';
-    const chipTextValue = chipLabel(state, session, t);
-    if (this.chipText.text !== chipTextValue) this.chipText.setText(chipTextValue);
-    this.chip.setVisible(chipShown);
-    this.face.setVisible(chipShown);
-    const box = chipBox(this.chipText.textWidth, insets);
+    const tagLabel = chipLabel(state, session, t);
+    const box = chipBox(textWidth(tagLabel), insets);
+    // How far the cloth's top lies under the threads', which hang from the same place wherever the safe area puts the tag.
+    const drop = box.y - PLAYER_CHIP.thread.top;
+    if (this.tag?.label !== tagLabel || this.tag.chosen !== chosen || this.tag.drop !== drop) {
+      this.tag = { label: tagLabel, chosen, drop };
+      this.paintTag(tagLabel, chosen, box.w, drop);
+    }
+    // The picture's left edge is the outline's, 1 px left of the cloth.
+    this.chip.setPosition(box.x - 1, PLAYER_CHIP.thread.top).setVisible(chipShown);
     this.box = chipShown ? box : null;
-    this.chipPlate.clear().fillStyle(uiColour(UI_LOOK.ink), 1).fillRect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
-    this.chipPlate.fillStyle(uiColour(UI_LOOK.night), 1).fillRect(box.x, box.y, box.w, box.h);
-    this.face.setPosition(box.faceX, box.faceY);
-    this.chipText.setPosition(box.textX, box.textY).setColor(chosen ? CHOSEN : PALE);
-    // The marker's right edge at the chip's left edge (`PLAYER_CHIP.left` leaves room for it), its left edge then near the lives' left edge.
-    this.chipMarker.setPosition(box.x, box.textY).setVisible(chipShown && chosen);
     // The screen.
     // `title.shown` is not asked: `titleFrame` keeps the title up while the player screen is open (its `start` is null then, "Picking the chip opens the player screen").
     const open = title.player !== null;
@@ -185,9 +176,23 @@ export class PlayerView {
     this.rowsShown = show;
     this.painted = {
       state,
-      chip: { shown: chipShown, text: this.chipText.text, chosen: chipShown && chosen, box: this.box, marker: this.chipMarker.visible, faceShown: this.face.visible },
+      chip: { shown: chipShown, text: this.tag.label, chosen: chipShown && this.tag.chosen, box: this.box },
       screen: { shown: open, title: this.screenTitle.text, rows: painted, chosen: this.markedRow(rows), note: noteShown ? this.note.text : '', noteShown, prompt: this.prompt.text },
     };
+  }
+
+  private paintTag(label: string, chosen: boolean, w: number, drop: number): void {
+    const tag = chipTag(label, chosen, w, drop);
+    this.chipCanvas.setSize(tag.width, tag.height);
+    const ctx = this.chipCanvas.context;
+    ctx.clearRect(0, 0, tag.width, tag.height);
+    for (const r of tag.rects) {
+      ctx.fillStyle = r.color;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+    }
+    this.chipCanvas.refresh();
+    // `setSize` resizes the frame, not the image, which keeps the size it had.
+    this.chip.setSizeToFrame();
   }
 
   /** The row on the red plate as drawn (null while none is): found by where the plate is, not from the state it was placed by. */

@@ -428,12 +428,13 @@ export const SETTINGS_MENU = {
   scrollArrow: { width: 8, height: 5, inset: 8, tapCssPx: 48 },
 } as const;
 
-// GDD-UI-06 (placeholder layout): the player chip on the title, where the HUD, hidden there, has its lives row (GDD-ART-07).
-// `left` leaves room for its `>` marker, whose right edge is the chip's left edge, and the marker's left edge then lines up with the lives' left edge (x 8). A tap is read in at least `tapCssPx` CSS px each way about the box (GDD-CTL-03).
-// `faceCrop` is Poncho's head in his idle frame (`assets/sprites/poncho.png`, frame 0, 192 px square), in frame pixels, cut on the sheet's
-// 4 px art pixels: measured from the sheet, the hat's top row is y 50, his face (cheek to nose) spans x 76 to 147 and his chin ends at
-// y 131, where the poncho's collar starts at y 132; the box is 84 px square, centred on the face, from the hat's top down to the chin.
-export const PLAYER_CHIP = { left: 16, top: 22, height: 20, face: 16, gap: 4, padRight: 6, tapCssPx: 48, faceCrop: { x: 68, y: 48, w: 84, h: 84 } } as const;
+// GDD-UI-06 (placeholder layout): the player chip, a woven tag on the title, where the HUD, hidden there, has its lives row (GDD-ART-07).
+// The cloth is `cloth` px high, its top left `left` and `top` px in from the safe area's corner, and under it hangs a row of points, each
+// `point` (w wide, h deep), so its width is a whole number of points: the least that leaves `padX` px at each side of the text, and at least
+// `minWidth`. The text's capitals start `textTop` px under the cloth's top. It hangs on two threads, each `thread.in` px in from its side,
+// from `thread.top`, in the top band's fringe, wherever the safe area puts the tag. A tap is read in at least `tapCssPx` CSS px each way
+// about the box (GDD-CTL-03).
+export const PLAYER_CHIP = { left: 16, top: 27, cloth: 19, point: { w: 8, h: 4 }, padX: 7, minWidth: 64, textTop: 8, thread: { top: 17, in: 7 }, tapCssPx: 48 } as const;
 
 // GDD-UI-06 (placeholder layout): the player screen's rows have the settings screen's geometry (`SETTINGS_MENU`); the no-server line sits
 // `noteGap` px under the last row.

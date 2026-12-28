@@ -1,5 +1,5 @@
 // GDD-UI-06: where the player chip and the player screen's rows are, and which one a point is on. Pure data, no Phaser, so it can be unit
-// tested (L-010). The scene draws the texts and the face and feeds in where the pointer went down. Every number is a placeholder layout
+// tested (L-010). The scene draws the tag and the texts and feeds in where the pointer went down. Every number is a placeholder layout
 // (`PLAYER_CHIP`, `PLAYER_MENU`, `src/config/tuning.ts`).
 import { PLAYER_CHIP, PLAYER_MENU } from '../config/tuning';
 import { NO_INSETS, type Insets } from '../ui/safeArea';
@@ -7,31 +7,31 @@ import { layoutSettingsMenu } from '../ui/settingsMenu';
 import type { MenuRow } from '../ui/pauseMenu';
 import { PLAYER_ROWS, type PlayerRow } from './player';
 
-/** The chip's box and where its parts go, in game pixels. */
+/** The chip's box in game pixels. */
 export interface ChipBox {
+  /** The top left of the tag's cloth. */
   readonly x: number;
   readonly y: number;
+  /** The cloth's width. */
   readonly w: number;
+  /** The height with the points along the lower edge. */
   readonly h: number;
-  /** The top left of Poncho's face. */
-  readonly faceX: number;
-  readonly faceY: number;
-  /** The text's left edge and its middle. */
-  readonly textX: number;
+  /** The middle of the text's capitals. */
   readonly textY: number;
 }
 
 /**
- * The chip for a text `textWidth` px wide: the face, a gap, the text, and the padding at the right. It keeps clear of the safe area as
- * the touch buttons do (GDD-CTL-03): every x moves right by `insets.left` and every y down by `insets.top`, so a notch never covers it.
+ * The chip for a text `textWidth` px wide: the padding at each side of it, at least the least width, and a whole number of points. It keeps
+ * clear of the safe area as the touch buttons do (GDD-CTL-03): x moves right by `insets.left` and every y down by `insets.top`, so a notch
+ * never covers it.
  */
 export function chipBox(textWidth: number, insets: Insets = NO_INSETS): ChipBox {
-  const { left, top, height, face, gap, padRight } = PLAYER_CHIP;
+  const { left, top, cloth, point, padX, minWidth, textTop } = PLAYER_CHIP;
   const x = left + insets.left;
   const y = top + insets.top;
-  const faceX = x + 2;
-  const textX = faceX + face + gap;
-  return { x, y, w: textX + textWidth + padRight - x, h: height, faceX, faceY: y + (height - face) / 2, textX, textY: y + height / 2 };
+  const w = Math.ceil(Math.max(minWidth, textWidth + 2 * padX) / point.w) * point.w;
+  // The capitals are 8 px high.
+  return { x, y, w, h: cloth + point.h, textY: y + textTop + 4 };
 }
 
 /**
