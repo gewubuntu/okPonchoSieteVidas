@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { privateKeyToAccount } from 'viem/accounts';
 import { mapToTitle, openGame, openMap, quitToTitle, stepUntil, waitForResults } from './helpers';
 
@@ -331,6 +331,33 @@ test('GDD-UI-07 GDD-CHAIN-02 the map shows the save in use: the wallet\'s own on
   await closePlayerScreen(page);
   await openMap(page, false);
   expect(await page.evaluate(() => window.__PONCHO_MAP__!.state())).toMatchObject({ at: '1-2', open: ['0-1', '1-1', '1-2'] });
+});
+
+test('GDD-UI-07 GDD-CHAIN-02 a save that arrives from the server while the map is open shows on it, Poncho staying where he is', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop wallet-save test');
+  const wallet = freshWallet();
+  const cleared = { hilos: NONE, medal: 'bronze', bestSteps: 900, cleared: true };
+  await page.addInitScript(([key, text]) => localStorage.getItem(key!) ?? localStorage.setItem(key!, text!), [SAVE_KEY, savedAt({ '1-1': cleared }, '1-2')]);
+  await openGame(page, '/');
+  const synced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/save');
+  await signInWithKey(page, wallet.key);
+  expect((await synced).status()).toBe(200);
+  // Another device clears 1-2 with this wallet.
+  const other = await page.request.post('/api/v1/save', { data: { levels: { '1-2': cleared }, worlds: { '1': { lives: 4, at: '1-3', savedAt: Date.now() - 1000 } } } });
+  expect(other.status()).toBe(200);
+  // A new visit, the server's answer held back until the map is open: until then the game is the browser's own save.
+  const held: Route[] = [];
+  await page.route('**/api/v1/save', (route) => {
+    held.push(route);
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__PONCHO__?.titleDrawn().shown === true);
+  await expect.poll(() => held.length).toBe(1);
+  await openMap(page, false);
+  expect(await page.evaluate(() => window.__PONCHO_MAP__!.state())).toMatchObject({ at: '1-2', open: ['0-1', '1-1', '1-2'], game: '1-2' });
+  await held[0]!.continue();
+  await page.waitForFunction(() => window.__PONCHO_MAP__!.state().game === '1-3');
+  expect(await page.evaluate(() => ({ ...window.__PONCHO_MAP__!.state(), flag: window.__PONCHO_MAP__!.stage().flag, play: window.__PONCHO_MAP__!.panel().play }))).toMatchObject({ at: '1-2', open: ['0-1', '1-1', '1-2', '1-3'], flag: '1-3', play: 'Replay' });
 });
 
 test('GDD-PRG-02 GDD-CHAIN-02 New browser with cleared storage restores wallet progress on sign-in and skips tutorial', async ({ page, isMobile }) => {

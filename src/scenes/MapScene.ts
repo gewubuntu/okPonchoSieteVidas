@@ -120,7 +120,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // The three worlds' art, each world's own backdrop (GDD-TEC-03): some 300 kB, most of it loaded by the levels already.
+    // The three worlds' art, each world's own backdrop (GDD-TEC-03): each file once a visit, the shown world's by its levels already; the others' are some 400 kB more.
     for (const w of [1, 2, 3]) sceneryFor(w, false).preload(this.load);
     preloadUi(this.load);
     const sheet = (key: string, png: string, w: number, h: number) => this.load.spritesheet(key, png, { frameWidth: w * ART_SCALE, frameHeight: h * ART_SCALE });

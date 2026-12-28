@@ -157,26 +157,31 @@ test('GDD-UI-07, GDD-UI-03 with reduced motion Poncho and the worlds change plac
   await seedMapSave(page, 'middle');
   await openGame(page, '/');
   await openMap(page, false);
-  // Read on each frame from the press on: he is at one stop or the other, never between, and no world is ever half in.
-  const seen = await page.evaluate(
-    () =>
-      new Promise<{ x: number; stageX: number; world: number }[]>((done) => {
-        const out: { x: number; stageX: number; world: number }[] = [];
-        for (const keyCode of [37, 38]) window.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true }));
-        const look = () => {
-          out.push({ x: window.__PONCHO_MAP__!.poncho().x, stageX: window.__PONCHO_MAP__!.moving().stageX, world: window.__PONCHO_MAP__!.stage().world });
-          if (out.length >= 10) done(out);
-          else requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      }),
-  );
-  const at = [layoutStops(1)[1]!.stand, layoutStops(1)[0]!.stand, layoutStops(0)[0]!.stand];
-  for (const s of seen) {
-    expect(at).toContain(s.x);
-    expect(s.stageX).toBe(0);
-  }
-  expect(seen.at(-1)).toMatchObject({ world: 1, x: layoutStops(0)[0]!.stand });
+  /** What each of the ten frames from a press on shows. */
+  const framesFrom = (keyCode: number) =>
+    page.evaluate(
+      (code) =>
+        new Promise<{ x: number; stageX: number; world: number }[]>((done) => {
+          const out: { x: number; stageX: number; world: number }[] = [];
+          window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, bubbles: true }));
+          const look = () => {
+            out.push({ x: window.__PONCHO_MAP__!.poncho().x, stageX: window.__PONCHO_MAP__!.moving().stageX, world: window.__PONCHO_MAP__!.stage().world });
+            if (out.length >= 10) done(out);
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+      keyCode,
+    );
+  // Left, a walk to the stop before: he is at one of the two on every frame, never between, and at the new one at the end.
+  const [to, from] = layoutStops(1);
+  const walk = await framesFrom(37);
+  for (const s of walk) expect([from!.stand, to!.stand]).toContain(s.x);
+  expect(walk.at(-1)).toMatchObject({ world: 2, x: to!.stand });
+  // Up, the world before: never half in.
+  const change = await framesFrom(38);
+  for (const s of change) expect(s.stageX).toBe(0);
+  expect(change.at(-1)).toMatchObject({ world: 1, x: layoutStops(0)[0]!.stand });
 });
 
 test('GDD-UI-07 what is played shows on the map the next time, and a new game opens on 0-1', async ({ page, isMobile }) => {
