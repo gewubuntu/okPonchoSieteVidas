@@ -12,6 +12,7 @@ import medalPng from '../../assets/sprites/ui/medal.png';
 import rowWidePng from '../../assets/sprites/ui/row-wide.png';
 import rowPng from '../../assets/sprites/ui/row.png';
 import { ART_SCALE, UI_ART, UI_LOOK, UI_PANEL } from '../config/tuning';
+import type { ArtLoader } from './scenery/scenery';
 import { plateAt, type UiBox } from './uiParts';
 
 const PNGS = {
@@ -36,7 +37,7 @@ export const uiKey = (sheet: UiSheet): string => `ui-${sheet}`;
 export const uiColour = (hex: string): number => parseInt(hex.slice(1), 16);
 
 /** Loads the UI's sheets, their frames in drawing px, 2 art px each. */
-export function preloadUi(load: Phaser.Loader.LoaderPlugin): void {
+export function preloadUi(load: ArtLoader): void {
   for (const sheet of SHEETS) load.spritesheet(uiKey(sheet), PNGS[sheet], { frameWidth: UI_ART[sheet].w * 2, frameHeight: UI_ART[sheet].h * 2 });
 }
 

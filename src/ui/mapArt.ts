@@ -51,7 +51,7 @@ export interface StageLook {
 
 const { stop: STOP, thread: THREAD, pennant: PENNANT } = WORLD_MAP;
 const { ink, navy, cream, greyed, dim, red, redLight, blue } = UI_LOOK;
-/** The bosses' pictures: Don Zopilote sweeping, all his hits left, drawn mirrored so that he faces Poncho, La Estrella's first and La Catorce's first facing left. */
+/** The frames of the bosses' sheets that `scripts/art/make-map-bosses.mjs` cuts the map's pictures from: Don Zopilote sweeping, all his hits left, drawn mirrored so that he faces Poncho, La Estrella's first and La Catorce's first facing left. */
 export const MAP_BOSS_FRAMES = [bossFrame({ look: 'sweep', crown: BOSS.hits }), 0, CATORCE_LEFT] as const;
 const BOSS_SIZES = [{ w: BOSS_ART.frameW, h: BOSS_ART.frameH }, { w: ESTRELLA_ART.frame, h: ESTRELLA_ART.frame }, { w: CATORCE_ART.frameW, h: CATORCE_ART.frameH }] as const;
 

@@ -2,14 +2,14 @@
 // and what a press does is `src/levels/worldMap.ts`'s, the places `src/ui/mapLayout.ts`'s, the walk `src/ui/mapWalk.ts`'s and the pictures
 // `src/ui/mapArt.ts`'s. `PlayScene.ts` makes it and is told what was picked.
 import Phaser from 'phaser';
-import laCatorcePng from '../../assets/sprites/boss/la-catorce.png';
-import donZopilotePng from '../../assets/sprites/boss/don-zopilote.png';
-import estrellaPng from '../../assets/sprites/boss/la-estrella.png';
+import mapBoss1Png from '../../assets/sprites/boss/map-0.png';
+import mapBoss2Png from '../../assets/sprites/boss/map-1.png';
+import mapBoss3Png from '../../assets/sprites/boss/map-2.png';
 import ponchoPng from '../../assets/sprites/poncho.png';
 import exitPropPng from '../../assets/sprites/props/exit.png';
 import hiloPropPng from '../../assets/sprites/props/hilo.png';
 import edgePng from '../../assets/sprites/ui/edge.png';
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, BOSS_ART, CATORCE_ART, ESTRELLA_ART, MEDAL_ART, PROPS_ART, SPRITE_FRAME, UI_ART, UI_LOOK, WORLD_MAP } from '../config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, MEDAL_ART, PROPS_ART, SPRITE_FRAME, UI_ART, UI_LOOK, WORLD_MAP } from '../config/tuning';
 import { levelById, TUTORIAL_ID } from '../levels';
 import { gameStop, MAP_STOPS, mapFrame, mapStart, stopCard, stopOpen, worldHilos, worldOf, worldOpen, type MapEvent, type MapPick, type MapSave, type MapState, type StopCard } from '../levels/worldMap';
 import { isPortrait, type PauseEvent } from '../sim/pause';
@@ -18,13 +18,14 @@ import { buttonsDown } from '../sim/run';
 import type { Language } from '../sim/settings';
 import { GamepadReader, readGamepads } from '../ui/gamepad';
 import { gamePoint } from '../ui/gamePoint';
-import { MAP_BOSS_FRAMES, MAP_PX, paintPennants, paintPlate, paintStage, type MapPieces, type Piece } from '../ui/mapArt';
+import { watchLoading } from '../ui/loadingScreen';
+import { MAP_PX, paintPennants, paintPlate, paintStage, type MapPieces, type Piece } from '../ui/mapArt';
 import { layoutStops, mapTapAt } from '../ui/mapLayout';
 import { stepWalk, walkPose, type Walk } from '../ui/mapWalk';
 import { PixelText } from '../ui/PixelText';
 import { ponchoFrame, ponchoLookAt, type PonchoLook } from '../ui/ponchoLooks';
 import { exitFrame, hiloHudFrame } from '../ui/propPose';
-import { sceneryFor } from '../ui/scenery/scenery';
+import { sceneryFor, type ArtLoader } from '../ui/scenery/scenery';
 import { textureKey } from '../ui/scenery/looks';
 import { SideBars } from '../ui/sideBars';
 import { TEXT } from '../ui/text';
@@ -81,6 +82,37 @@ const PAD_EVENTS: Partial<Record<PauseEvent & string, MapEvent>> = { menuLeft: '
 const STAGE_H = WORLD_MAP.stageBottom + 10;
 const PENNANTS_H = 60;
 
+/** Each world's boss as the map shows them, cut out of their sheets by `scripts/art/make-map-bosses.mjs`. */
+const MAP_BOSS_PNGS = [mapBoss1Png, mapBoss2Png, mapBoss3Png];
+
+/** The map's art: the three worlds', each world's own backdrop (GDD-TEC-03), the bosses, Poncho and the parts of the screens. */
+function preloadMap(load: ArtLoader): void {
+  for (const w of [1, 2, 3]) sceneryFor(w, false).preload(load);
+  preloadUi(load);
+  const sheet = (key: string, png: string, w: number, h: number) => load.spritesheet(key, png, { frameWidth: w * ART_SCALE, frameHeight: h * ART_SCALE });
+  sheet('poncho', ponchoPng, SPRITE_FRAME, SPRITE_FRAME);
+  sheet('props-hilo', hiloPropPng, PROPS_ART.hilo.frame.w, PROPS_ART.hilo.frame.h);
+  sheet('props-exit', exitPropPng, PROPS_ART.exit.frame.w, PROPS_ART.exit.frame.h);
+  MAP_BOSS_PNGS.forEach((png, world) => load.image(`map-boss-${world}`, png));
+  load.image('ui-edge', edgePng);
+}
+
+let fetchedAhead = false;
+
+/**
+ * GDD-TEC-03: once a visit, the map's files are fetched behind the game into the browser's own cache, so the first "Map" opens at once. Not
+ * into the game's textures, which would cost a phone their memory, and frames in play, for a map it may never open.
+ */
+export function fetchMapAhead(): void {
+  if (fetchedAhead) return;
+  fetchedAhead = true;
+  const files = new Set<string>();
+  const note = (_key: string, file: string) => files.add(file);
+  preloadMap({ image: note, spritesheet: note });
+  // A build carries some inside its script. One that fails is asked for again when the map opens.
+  for (const file of files) if (!file.startsWith('data:')) void fetch(file, { priority: 'low' }).then((r) => r.blob()).catch(() => undefined);
+}
+
 export class MapScene extends Phaser.Scene {
   private readonly options: MapOptions;
   private readonly pad = new GamepadReader();
@@ -120,17 +152,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // The three worlds' art, each world's own backdrop (GDD-TEC-03): each file once a visit, the shown world's by its levels already; the others' are some 400 kB more.
-    for (const w of [1, 2, 3]) sceneryFor(w, false).preload(this.load);
-    preloadUi(this.load);
-    const sheet = (key: string, png: string, w: number, h: number) => this.load.spritesheet(key, png, { frameWidth: w * ART_SCALE, frameHeight: h * ART_SCALE });
-    sheet('poncho', ponchoPng, SPRITE_FRAME, SPRITE_FRAME);
-    sheet('props-hilo', hiloPropPng, PROPS_ART.hilo.frame.w, PROPS_ART.hilo.frame.h);
-    sheet('props-exit', exitPropPng, PROPS_ART.exit.frame.w, PROPS_ART.exit.frame.h);
-    sheet('boss', donZopilotePng, BOSS_ART.frameW, BOSS_ART.frameH);
-    sheet('estrella', estrellaPng, ESTRELLA_ART.frame, ESTRELLA_ART.frame);
-    sheet('catorce', laCatorcePng, CATORCE_ART.frameW, CATORCE_ART.frameH);
-    this.load.image('ui-edge', edgePng);
+    preloadMap(this.load);
+    watchLoading(this, 0);
   }
 
   create(): void {
@@ -295,7 +318,7 @@ export class MapScene extends Phaser.Scene {
       mid: (w) => piece(textureKey(sets[w]!, 'mid')),
       ground: (w, frame) => piece(textureKey(sets[w]!, 'ground'), frame),
       decor: (w, kind) => piece(textureKey(sets[w]!, 'decor'), kind),
-      boss: (w) => piece(['boss', 'estrella', 'catorce'][w]!, MAP_BOSS_FRAMES[w]),
+      boss: (w) => piece(`map-boss-${w}`),
       medal: (medal) => piece(uiKey('medal'), ['bronze', 'silver', 'gold'].indexOf(medal)),
       flag: () => piece('props-exit', exitFrame('desierto', 0)),
     };

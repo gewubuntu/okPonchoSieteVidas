@@ -10,6 +10,8 @@
     <meta name="theme-color" content="#1D1428" />
     <link rel="icon" href="data:," />
     <title>PONCHO: Siete Vidas</title>
+    <!-- GDD-TEC-03: the one large sheet every level needs, asked for beside the scripts and not after them -->
+    <link rel="preload" as="fetch" crossorigin href="/assets/sprites/poncho.png" />
     <style>
       html,
       body {
@@ -32,10 +34,101 @@
         image-rendering: pixelated;
         image-rendering: crisp-edges;
       }
+      /* GDD-UI-02, "Loading": the title's bands, logo and bars before the game is there, in the same places (TITLE_LOGO, UI_ART and sideBars.ts;
+         src/ui/loadingScreen.test.ts compares them), and seven lives. --px is a game px of the 480 x 270 picture, fitted as the game fits it. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        background: #1D1428;
+        container-type: size;
+        pointer-events: none;
+      }
+      #loading[hidden] {
+        display: none;
+      }
+      #loading div {
+        --px: min(100cqw / 480, 100cqh / 270);
+        position: absolute;
+        top: calc(50% - 135 * var(--px));
+        left: calc(50% - 240 * var(--px));
+        width: calc(480 * var(--px));
+        height: calc(270 * var(--px));
+        background:
+          url("{{logo}}") calc(169 * var(--px)) calc(21 * var(--px)) / calc(194 * var(--px)) no-repeat,
+          url("{{subtitle}}") calc(206.5 * var(--px)) calc(85.5 * var(--px)) / calc(119 * var(--px)) no-repeat,
+          url("{{band-top}}") 0 0 / calc(60 * var(--px)) repeat-x,
+          url("{{band-bottom-plain}}") 0 calc(256 * var(--px)) / calc(60 * var(--px)) repeat-x;
+        image-rendering: pixelated;
+      }
+      #loading div::before,
+      #loading div::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 100%;
+        width: calc(50cqw - 240 * var(--px));
+        height: 100%;
+        background:
+          url("{{edge}}") right top / calc(7 * var(--px)) repeat-y,
+          url("{{weave}}") left top / calc(24 * var(--px));
+      }
+      #loading div::after {
+        right: auto;
+        left: 100%;
+        transform: scaleX(-1);
+      }
+      #loading p {
+        position: absolute;
+        top: calc(148 * var(--px));
+        width: 100%;
+        margin: 0;
+        display: flex;
+        justify-content: center;
+        gap: calc(4 * var(--px));
+      }
+      #loading i {
+        width: calc(28 * var(--px));
+        height: calc(26 * var(--px));
+        background: url("{{life}}") right / 200% 100%;
+      }
+      #loading i.lit {
+        background-position: left;
+      }
+      #loading i.next {
+        animation: loading 0.8s steps(1) infinite;
+      }
+      @keyframes loading {
+        50% {
+          background-position: left;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #loading i.next {
+          animation: none;
+        }
+      }
     </style>
+    <noscript><style>#loading { display: none; }</style></noscript>
   </head>
   <body>
     <div id="game"></div>
+    <div id="loading" role="progressbar" aria-label="PONCHO: Siete Vidas" aria-valuemin="0" aria-valuemax="7" aria-valuenow="1">
+      <div><p><i class="lit"></i><i class="next"></i><i></i><i></i><i></i><i></i><i></i></p></div>
+    </div>
+    <script>
+      // One life for the page, one each for Poncho's sheet and the game's two scripts as they arrive; src/ui/loadingScreen.ts goes on from there.
+      (() => {
+        const screen = document.getElementById('loading');
+        const lives = screen.querySelectorAll('i');
+        let lit = 1;
+        new PerformanceObserver((list, watch) => {
+          if (screen.dataset.by === 'game') return watch.disconnect();
+          for (const { name } of list.getEntries()) if (/\.js$|\/poncho[^/]*\.png$/.test(name) && lit < 4) lives[lit++].className = 'lit';
+          if (lit < 4) lives[lit].className = 'next';
+          else watch.disconnect();
+        }).observe({ type: 'resource', buffered: true });
+      })();
+    </script>
     <noscript>PONCHO: Siete Vidas needs JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

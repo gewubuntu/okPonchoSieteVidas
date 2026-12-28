@@ -37,6 +37,8 @@ new Phaser.Game({
   roundPixels: true,
   disableContextMenu: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // GDD-TEC-03: Phaser's own limit is 6 on Android, so many small files would wait for each other there.
+  loader: { maxParallelDownloads: 32 },
   // GDD-CTL-03: two or three simultaneous touches (move, jump, claw).
   input: { activePointers: 3 },
   scene: [PlayScene],
