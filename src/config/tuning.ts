@@ -411,6 +411,12 @@ export const TITLE_PONCHO = { x: 133, feetY: 107, scale: 2 } as const;
 export const TITLE_LOGO = { x: 169, y: 21, subtitleX: 266, subtitleTop: 89 } as const;
 
 /**
+ * GDD-UI-02, "Loading": the lives of the loading screen lit before the game itself runs (`index.html` lights them: one for the page, one each
+ * for Poncho's sheet and the two scripts), and how long a level's files may take before the screen comes up for them (the map's come up at once).
+ */
+export const LOADING = { pageLives: 4, delayMs: 300 } as const;
+
+/**
  * GDD-UI-02: the results menu's rows ("Next level", "Retry", "Map"), in game pixels; each grows like the pause menu's. The
  * first row's top is 141, under the medal line.
  */

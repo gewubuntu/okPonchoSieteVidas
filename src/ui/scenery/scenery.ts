@@ -12,10 +12,16 @@ import { artFiles, type ArtFiles } from './files';
 import { artSetFor, imageKey, lookFor, midImage, placeFor, riseShift, textureKey, type ArtSet, type BackdropLayer, type Look, type Place } from './looks';
 import { decorInView, tileInView, tilesInView, type TileView } from './view';
 
+/** What loads art: a scene's loader, or a list of the files it would load (`fetchMapAhead`, `src/scenes/MapScene.ts`). */
+export interface ArtLoader {
+  image(key: string, file: string): unknown;
+  spritesheet(key: string, file: string, frames: { frameWidth: number; frameHeight: number }): unknown;
+}
+
 /** What the debug hooks read of the drawn scenery (`PonchoDebug.backdrop`, `backdropLayout`, `groundFrame`, `plants`, `scenery`). */
 export interface Scenery {
   /** Loads the images of this world (in Worlds 3 and 4, of this place) only, under keys of their own. */
-  preload(load: Phaser.Loader.LoaderPlugin): void;
+  preload(load: ArtLoader): void;
   /**
    * Draws the backdrop, the decor and the ground tiles of `level`, under everything else in the level, and its rock back walls (GDD-WLD-17,
    * `assets/sprites/sierra/backwall.png`, loaded by the scene as `sierra:backwall` when the level has any) between the backdrop and the
@@ -111,7 +117,7 @@ class BandScenery implements Scenery {
     return imageKey(this.set, this.place, image);
   }
 
-  preload(load: Phaser.Loader.LoaderPlugin): void {
+  preload(load: ArtLoader): void {
     // The sky's dither strips, the sun, a picture of each cloud, the far band and the ground sheet, 28 frames of one tile (TILE * ART_SCALE)
     // each (GDD-MOV-09), the mine's 35, the Selva's 46 (`groundFrameFor`).
     load.spritesheet(this.key('sky-strips'), this.files.skyStrips, { frameWidth: BASE_WIDTH * ART_SCALE, frameHeight: this.look.stripArt });

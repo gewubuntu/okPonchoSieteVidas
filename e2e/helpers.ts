@@ -416,6 +416,12 @@ export const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((
 
 /** GDD-UI-02, GDD-UI-07: picks "Map" on the title the way the device does, keys on a desktop and a tap on a phone, and waits for the world map. */
 export async function openMap(page: Page, isMobile: boolean): Promise<void> {
+  await pickMapRow(page, isMobile);
+  await onMap(page);
+}
+
+/** Picks "Map" on the title menu, without waiting for the map. */
+export async function pickMapRow(page: Page, isMobile: boolean): Promise<void> {
   if (isMobile) {
     const row = (await page.evaluate(() => window.__PONCHO__!.titleMenu())).find((r) => r.item === 'map')!;
     await tapAt(page, row.x + row.w / 2, row.y + row.h / 2, true);
@@ -426,7 +432,6 @@ export async function openMap(page: Page, isMobile: boolean): Promise<void> {
     }
     await page.keyboard.press('Enter');
   }
-  await onMap(page);
 }
 
 /** GDD-UI-07: waits until the world map is up. */

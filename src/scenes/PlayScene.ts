@@ -204,6 +204,7 @@ import {
   veladoraFrame,
 } from '../ui/propPose';
 import { drawnLife, layoutLives, LIVES_HUD } from '../ui/livesLayout';
+import { watchLoading } from '../ui/loadingScreen';
 import { gamePoint } from '../ui/gamePoint';
 import { ITEM_FRAMES } from '../ui/ponchoFrames';
 import { ITEM_LOOKS, ITEM_SHEETS, itemFrame, ponchoFrame, ponchoLookAt, type FxLook, type HeldLook, type ItemLook, type ItemSheet, type PonchoLook, type SwipeLook } from '../ui/ponchoLooks';
@@ -224,7 +225,7 @@ import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
-import { MapScene } from './MapScene';
+import { fetchMapAhead, MapScene } from './MapScene';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
 const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, poof: poofPng };
@@ -236,7 +237,42 @@ const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation:
 const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
-const SFX_KEYS = ['ofrenda', 'jump', 'land', 'claw', 'stomp', 'hilo', 'lifeLost', 'meow', 'tick', 'hiss', 'grunt', 'bossDefeat', 'whistle', 'purga', 'chuff', 'idle', 'brake', 'brakeClang', 'creak', 'firebox', 'armour', 'crash', 'clang', 'splinter', 'whistleFall', 'sigh', 'bell', 'rattle'].map((n) => `sfx-${n}`);
+/**
+ * GDD-AUD-02: the sound effects' files, Ogg where it plays, MP3 elsewhere (Phaser picks the first format the browser supports), in the order they are
+ * loaded (GDD-TEC-03): what a level's first seconds sound with first. The armour's loop falls back to a WAV, not an MP3, whose padded ends would tick
+ * on each turn where the browser does not trim them.
+ */
+const SFX_FILES = {
+  jump: [jumpOgg, jumpMp3],
+  land: [landOgg, landMp3],
+  meow: [meowOgg, meowMp3],
+  hilo: [hiloOgg, hiloMp3],
+  claw: [clawOgg, clawMp3],
+  stomp: [stompOgg, stompMp3],
+  lifeLost: [lifeLostOgg, lifeLostMp3],
+  ofrenda: [ofrendaOgg, ofrendaMp3],
+  tick: [tickOgg, tickMp3],
+  hiss: [hissOgg, hissMp3],
+  grunt: [gruntOgg, gruntMp3],
+  bossDefeat: [bossDefeatOgg, bossDefeatMp3],
+  whistle: [whistleOgg, whistleMp3],
+  purga: [purgaOgg, purgaMp3],
+  chuff: [chuffOgg, chuffMp3],
+  idle: [idleOgg, idleMp3],
+  brake: [brakeOgg, brakeMp3],
+  brakeClang: [brakeClangOgg, brakeClangMp3],
+  creak: [creakOgg, creakMp3],
+  firebox: [fireboxOgg, fireboxMp3],
+  armour: [armourOgg, armourWav],
+  crash: [crashOgg, crashMp3],
+  clang: [clangOgg, clangMp3],
+  splinter: [splinterOgg, splinterMp3],
+  whistleFall: [whistleFallOgg, whistleFallMp3],
+  sigh: [sighOgg, sighMp3],
+  bell: [bellOgg, bellMp3],
+  rattle: [rattleOgg, rattleMp3],
+} as const;
+const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
 /** A sound the scene loops, as the game's sound manager (no audio, HTML5 or WebAudio) makes it. */
 type LoopSound = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
@@ -1265,7 +1301,7 @@ export class PlayScene extends Phaser.Scene {
   private sfxLog: string[] = [];
   private sfxPlayed: { key: string; rate: number; volume: number }[] = [];
   /** GDD-BOS-04: La Catorce's armour, the game's first looping sound (`catorceLoop` says when it plays; `updateArmour` plays and stops it each frame). */
-  private armourLoop!: LoopSound;
+  private armourLoop: LoopSound | null = null;
   private vibrationLog: number[] = [];
   /** GDD-AUD-02: how far up the scale the hilo notes have climbed. */
   private hiloCombo: HiloCombo = NO_COMBO;
@@ -1425,11 +1461,13 @@ export class PlayScene extends Phaser.Scene {
     preloadUi(this.load);
     // GDD-ART-06: the backdrop, the decor and the ground sheet of the level's world, and of no other.
     this.scenery.preload(this.load);
-    // GDD-BOS-02: Don Zopilote's sheet (BOSS_ART.columns frames across, 35 in all), his cactus fruit (falling, lying) and the arena's rock.
-    this.load.spritesheet('boss', donZopilotePng, { frameWidth: BOSS_ART.frameW * ART_SCALE, frameHeight: BOSS_ART.frameH * ART_SCALE });
-    this.load.spritesheet('boss-fruit', bossFruitPng, { frameWidth: BOSS_ART.fruitFrame * ART_SCALE, frameHeight: BOSS_ART.fruitFrame * ART_SCALE });
-    this.load.image('boss-rock', bossRockPng);
-    this.load.spritesheet('boss-crown', bossCrownPng, { frameWidth: BOSS_ART.crownW * ART_SCALE, frameHeight: BOSS_ART.crownH * ART_SCALE });
+    // GDD-BOS-02: Don Zopilote's sheet (BOSS_ART.columns frames across, 35 in all), his cactus fruit (falling, lying) and the arena's rock, only in a level that has him (GDD-TEC-03).
+    if (this.level.boss) {
+      this.load.spritesheet('boss', donZopilotePng, { frameWidth: BOSS_ART.frameW * ART_SCALE, frameHeight: BOSS_ART.frameH * ART_SCALE });
+      this.load.spritesheet('boss-fruit', bossFruitPng, { frameWidth: BOSS_ART.fruitFrame * ART_SCALE, frameHeight: BOSS_ART.fruitFrame * ART_SCALE });
+      this.load.image('boss-rock', bossRockPng);
+      this.load.spritesheet('boss-crown', bossCrownPng, { frameWidth: BOSS_ART.crownW * ART_SCALE, frameHeight: BOSS_ART.crownH * ART_SCALE });
+    }
     // GDD-BOS-03: La Estrella's sheet, her tejocote, trolley, rope and cable, only in a level that has her.
     if (this.level.estrella) {
       const frame = ESTRELLA_ART.frame * ART_SCALE;
@@ -1449,37 +1487,6 @@ export class PlayScene extends Phaser.Scene {
     // GDD-ENM-02: the enemies and the defeat poof, one row of frames each (`ENEMY_LOOKS`). Every level loads them, they are small, but the
     // Armadillo's and the Cacomixtle's, each only in a level that has one (GDD-ENM-04, GDD-TEC-03; `sheetsFor`).
     for (const sheet of sheetsFor(this.level)) this.load.spritesheet(`enemy-${sheet}`, ENEMY_PNGS[sheet], { frameWidth: ENEMY_ART.frames[sheet].w * ART_SCALE, frameHeight: ENEMY_ART.frames[sheet].h * ART_SCALE });
-    // GDD-AUD-02: Ogg where it plays, MP3 elsewhere. Phaser picks the first format the browser supports.
-    this.load.audio('sfx-ofrenda', [ofrendaOgg, ofrendaMp3]);
-    this.load.audio('sfx-jump', [jumpOgg, jumpMp3]);
-    this.load.audio('sfx-land', [landOgg, landMp3]);
-    this.load.audio('sfx-claw', [clawOgg, clawMp3]);
-    this.load.audio('sfx-stomp', [stompOgg, stompMp3]);
-    this.load.audio('sfx-hilo', [hiloOgg, hiloMp3]);
-    this.load.audio('sfx-lifeLost', [lifeLostOgg, lifeLostMp3]);
-    this.load.audio('sfx-meow', [meowOgg, meowMp3]);
-    this.load.audio('sfx-tick', [tickOgg, tickMp3]);
-    this.load.audio('sfx-hiss', [hissOgg, hissMp3]);
-    this.load.audio('sfx-grunt', [gruntOgg, gruntMp3]);
-    this.load.audio('sfx-bossDefeat', [bossDefeatOgg, bossDefeatMp3]);
-    this.load.audio('sfx-whistle', [whistleOgg, whistleMp3]);
-    this.load.audio('sfx-purga', [purgaOgg, purgaMp3]);
-    this.load.audio('sfx-chuff', [chuffOgg, chuffMp3]);
-    this.load.audio('sfx-idle', [idleOgg, idleMp3]);
-    this.load.audio('sfx-brake', [brakeOgg, brakeMp3]);
-    this.load.audio('sfx-brakeClang', [brakeClangOgg, brakeClangMp3]);
-    this.load.audio('sfx-creak', [creakOgg, creakMp3]);
-    this.load.audio('sfx-firebox', [fireboxOgg, fireboxMp3]);
-    // GDD-AUD-02: the loop's fallback is a WAV, not an MP3, whose padded ends would tick on each turn where the browser does not trim them.
-    this.load.audio('sfx-armour', [armourOgg, armourWav]);
-    // GDD-BOS-04: her hits' and her defeat's sounds.
-    this.load.audio('sfx-crash', [crashOgg, crashMp3]);
-    this.load.audio('sfx-clang', [clangOgg, clangMp3]);
-    this.load.audio('sfx-splinter', [splinterOgg, splinterMp3]);
-    this.load.audio('sfx-whistleFall', [whistleFallOgg, whistleFallMp3]);
-    this.load.audio('sfx-sigh', [sighOgg, sighMp3]);
-    this.load.audio('sfx-bell', [bellOgg, bellMp3]);
-    this.load.audio('sfx-rattle', [rattleOgg, rattleMp3]);
     // GDD-WLD-10, GDD-WLD-11: World 2's awning, cordel and rollo sheets, only for a level that has them.
     if (hasMarketThings(this.level)) loadMarketThings(this);
     // GDD-WLD-05, GDD-ART-06: World 3's rock ledge, its two frames a tile each, only in a Sierra level with crumbling tiles (GDD-TEC-03).
@@ -1499,6 +1506,20 @@ export class PlayScene extends Phaser.Scene {
       this.load.image(textureKey('selva', 'liana-vine'), lianaVinePng);
       this.load.image(textureKey('selva', 'liana-grip'), lianaGripPng);
     }
+    watchLoading(this);
+  }
+
+  /**
+   * GDD-TEC-03: the sounds, loaded once the level is drawn so the title does not wait for them; one asked for before its file is in is not
+   * heard (`playSfx`). `then` runs when they are in, at once in a later scene of the visit. After them the world map's art is fetched ahead.
+   */
+  private loadSounds(then: () => void): void {
+    for (const [name, files] of Object.entries(SFX_FILES)) this.load.audio(`sfx-${name}`, [...files]);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      then();
+      fetchMapAhead();
+    });
+    this.load.start();
   }
 
   /** GDD-ART-06: a level drawn in the Sierra look dresses its crumbling tiles as the rock ledge; every other keeps the placeholder. */
@@ -1617,8 +1638,10 @@ export class PlayScene extends Phaser.Scene {
     this.glowCopies = glowOffsets().map(() => this.add.image(0, 0, 'poncho', ponchoFrame('idle')).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(2.9).setTintMode(Phaser.TintModes.FILL).setVisible(false));
     this.glowSparks = Array.from({ length: GLOW_FX_MAX }, () => this.add.image(0, 0, 'poncho-glow', 0).setScale(1 / ART_SCALE).setDepth(3.4).setVisible(false));
     this.fireballGfx = this.add.graphics().setDepth(4);
-    this.bossSprite = this.add.image(0, 0, 'boss', 0).setOrigin(0.5).setScale(1 / ART_SCALE).setDepth(3).setVisible(false);
-    this.crownSprite = this.add.image(0, 0, 'boss-crown', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(3).setVisible(false);
+    if (this.level.boss) {
+      this.bossSprite = this.add.image(0, 0, 'boss', 0).setOrigin(0.5).setScale(1 / ART_SCALE).setDepth(3).setVisible(false);
+      this.crownSprite = this.add.image(0, 0, 'boss-crown', 0).setOrigin(0.5, 1).setScale(1 / ART_SCALE).setDepth(3).setVisible(false);
+    }
     // GDD-UI-01: below the HUD (depth 10): she passes behind the boss bar.
     if (this.level.estrella) {
       // Behind her: the cable, her rope, the trolley on it; she and her tejocotes are at depth 3 with the other bosses.
@@ -1962,9 +1985,11 @@ export class PlayScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, removeListeners);
     this.events.once(Phaser.Scenes.Events.DESTROY, removeListeners);
     // GDD-BOS-04: the armour's loop is the sound manager's, which outlives the scene, so the scene stops it (a destroy stops it, and is safe twice) on leaving the level, and when it is replaced for the next.
-    this.armourLoop = this.sound.add('sfx-armour', { loop: true });
-    this.armourLoop.on(Phaser.Sound.Events.PLAY, (sound: Phaser.Sound.BaseSound) => STARTS.set(sound, (STARTS.get(sound) ?? 0) + 1));
-    const hushArmour = () => this.armourLoop.destroy();
+    // It is made once the sounds are in (`loadSounds`).
+    const hushArmour = () => {
+      this.armourLoop?.destroy();
+      this.armourLoop = null;
+    };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, hushArmour);
     this.events.once(Phaser.Scenes.Events.DESTROY, hushArmour);
 
@@ -1995,8 +2020,9 @@ export class PlayScene extends Phaser.Scene {
     this.drawTitle();
     this.applyLanguage();
 
+    let hook: PonchoDebug | null = null;
     if (import.meta.env.DEV) {
-      window.__PONCHO__ = {
+      hook = {
         state: () => this.run.player,
         ticks: () => this.ticks,
         peakRise: () => this.lastPeak,
@@ -2425,6 +2451,15 @@ export class PlayScene extends Phaser.Scene {
       // Centred under the controls line, clear of the title and of the hilo counter in the top right (GDD-UI-01).
       if (this.placeholderLines) this.add.text(BASE_WIDTH / 2, 58, 'dev: L lose life, O ofrenda, V veladora', { fontFamily: 'monospace', fontSize: '8px', color: '#9ba3c4' }).setOrigin(0.5);
     }
+    // The playtests' hook comes with the sounds, so a playtest hears every one.
+    this.loadSounds(() => {
+      // A file that failed to load is no sound, and must not stop the game.
+      if (this.cache.audio.exists('sfx-armour')) {
+        this.armourLoop = this.sound.add('sfx-armour', { loop: true });
+        this.armourLoop.on(Phaser.Sound.Events.PLAY, (sound: Phaser.Sound.BaseSound) => STARTS.set(sound, (STARTS.get(sound) ?? 0) + 1));
+      }
+      if (hook !== null) window.__PONCHO__ = hook;
+    });
   }
 
   /**
@@ -2842,8 +2877,9 @@ export class PlayScene extends Phaser.Scene {
     this.crownPainted = null;
     this.fruitPainted = [];
     const b = this.run.boss;
+    if (!this.level.boss) return;
     this.bossSprite.setVisible(b !== null);
-    const crown = b ? bossCrown(this.level.boss!, b) : null;
+    const crown = b ? bossCrown(this.level.boss, b) : null;
     this.crownSprite.setVisible(crown !== null);
     if (crown) this.crownSprite.setPosition(crown.x, crown.y).setFrame(crown.tilted ? 1 : 0);
     // L-010: read back from the sprite: the middle and the bottom edge of what it covers (so its origin counts), and its frame.
@@ -2853,7 +2889,7 @@ export class PlayScene extends Phaser.Scene {
       this.fruitImages.forEach((image) => image.setVisible(false));
       return;
     }
-    this.bossSprite.setPosition(b.x, b.y).setFrame(bossFrame(bossPose(b, this.level.boss!.floor))).setFlipX(b.dir < 0);
+    this.bossSprite.setPosition(b.x, b.y).setFrame(bossFrame(bossPose(b, this.level.boss.floor))).setFlipX(b.dir < 0);
     // L-010: what was drawn is read back from the sprite (its place, its mirroring, its frame), not from the pose.
     const frame = Number(this.bossSprite.frame.name);
     this.bossPainted = { x: this.bossSprite.x, y: this.bossSprite.y, dir: this.bossSprite.flipX ? -1 : 1, frame, ...bossFrameInfo(frame) };
@@ -3111,6 +3147,7 @@ export class PlayScene extends Phaser.Scene {
     const rate = semitones === undefined ? 1 : noteRate(semitones);
     // GDD-UI-02, GDD-AUD-01: every sound effect plays at Master times Effects. The log holds what the audio system was given.
     const options = { rate, volume: sfxVolume(this.settings) };
+    if (!this.cache.audio.exists(`sfx-${name}`)) return; // still loading (GDD-TEC-03)
     this.sound.play(`sfx-${name}`, options);
     this.sfxPlayed.push({ key: `sfx-${name}`, ...options });
   }
@@ -3784,6 +3821,7 @@ export class PlayScene extends Phaser.Scene {
    * test hook's `pause()`, which only holds the steps still.
    */
   private updateArmour(): void {
+    if (this.armourLoop === null) return; // its file is not in (GDD-TEC-03)
     const wants = catorceLoop(this.run, this.level, this.pauseState.paused || this.title.shown) !== null;
     // Phaser's `stop` does nothing to a sound that is not playing (so no guard on it), but its `play` starts a sound that is playing again from its beginning.
     if (!wants) this.armourLoop.stop();

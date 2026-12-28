@@ -1,6 +1,7 @@
 // GDD-ART-07: the blocky pixel font and how a text in it is drawn: its glyphs, widths, wrapping and the rectangles of its layers. Pure
 // data and logic, no Phaser; `PixelText.ts` draws them. A font px is 1 game px at size 1 and 2 at size 2.
-import { UI_LOOK } from '../config/tuning';
+// With its extension: scripts/loading-screen.mjs reads this file as Vite's config loads, where Node resolves it.
+import { UI_LOOK } from '../config/tuning.ts';
 
 /** A character: its rows of ink ('#') and space, and the row its first one sits on. Row 0 is the top of a capital, 8 rows tall. */
 export interface Glyph {

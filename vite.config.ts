@@ -1,7 +1,10 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { apiGate } from './scripts/api-local.mjs';
 import { chainOn } from './scripts/chain-switch.mjs';
+import { loadingScreen } from './scripts/loading-screen.mjs';
+import { phaserParts } from './scripts/phaser/plugin.mjs';
 import { currentSimVersion } from './scripts/sim-version.mjs';
+import { smallPngs } from './scripts/small-pngs.mjs';
 
 // L-063: worktrees that symlink node_modules would share Vite's dependency cache; one server re-optimizing it reloads the others'
 // pages mid-test. A playtest server on its own port (PONCHO_E2E_PORT, L-060) gets its own cache.
@@ -9,6 +12,7 @@ const port = process.env['PONCHO_E2E_PORT'];
 
 export default defineConfig(({ command }) => ({
   cacheDir: port ? `node_modules/.vite-${port}` : 'node_modules/.vite',
+  plugins: [phaserParts(), loadingScreen(), smallPngs()],
   server: {
     host: true,
     port: 5173,
@@ -32,10 +36,13 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'es2022',
+    // GDD-TEC-03: the small sheets the first level draws travel inside the game's script, not as 50 requests a phone makes one round trip
+    // after another; the rest of the art and the sounds stay files, loaded where they are needed.
+    assetsInlineLimit: (file: string) => /\/assets\/sprites\/(poncho|props|ui|enemies|desierto)\//.test(file),
     rollupOptions: {
       output: {
         // Keep the large engine bundle separate so game code changes do not invalidate it (GDD-TEC-03).
-        manualChunks: (id: string) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
+        manualChunks: (id: string) => (id === '\0phaser' ? 'phaser' : undefined),
       },
     },
     chunkSizeWarningLimit: 1500,
