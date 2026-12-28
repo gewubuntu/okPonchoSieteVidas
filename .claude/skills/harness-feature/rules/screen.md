@@ -1,6 +1,6 @@
 # Frames and texts
 
-Rules for step 5 of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change sets each frame something other code reads, or shows the player a new text.
+Rules of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change sets each frame something other code reads, or shows the player a new text.
 
 ## Per-frame updates (L-033)
 

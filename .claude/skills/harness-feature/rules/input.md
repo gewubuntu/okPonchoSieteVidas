@@ -1,6 +1,6 @@
 # Buttons and tap targets
 
-Rules for step 5 of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change reads a button (a press, a release, a hold) or adds a tap target.
+Rules of the `harness-feature` skill, one to a line, each with the lesson it came from. Read when the change reads a button (a press, a release, a hold) or adds a tap target.
 
 ## Input rules (L-019)
 

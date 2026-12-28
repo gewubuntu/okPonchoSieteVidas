@@ -49,6 +49,15 @@ describe('L-097 which GDD changes need the audit', () => {
     expect(auditedSections(base, gdd(['GDD-MOV-01', 'Proposed'], ['GDD-WLD-01', 'Decided']))).toEqual([]);
   });
 
+  it('in a merge, not a status that stands as it does on the merged side, but one that stands so on neither', () => {
+    const decided = gdd(['GDD-MOV-01', 'Decided'], ['GDD-WLD-01', 'Proposed']);
+    expect(auditedSections(base, decided, decided)).toEqual([]);
+    expect(auditedSections(base, decided, base)).toEqual(MOV);
+    expect(auditedSections(base, gdd(['GDD-MOV-01', 'Deprecated'], ['GDD-WLD-01', 'Proposed']), decided)).toEqual(MOV);
+    expect(auditedSections(gdd(['GDD-WLD-01', 'Proposed']), base, base), 'a section the merged side added').toEqual([]);
+    expect(auditedSections(base, gdd(['GDD-WLD-01', 'Proposed']), gdd(['GDD-WLD-01', 'Proposed'])), 'one it removed').toEqual([]);
+  });
+
   it.each(['GDD-MOV-09', 'GDD-CHAIN-01', 'GDD-LIFE-06', 'GDD-PRG-02', 'GDD-TEC-02', 'GDD-TEC-08', 'GDD-TEC-09', 'GDD-TEC-10', 'GDD-UI-06'])('%s takes the full process', (id) => {
     expect(FULL_SECTIONS.test(id)).toBe(true);
   });
@@ -274,6 +283,31 @@ describe('L-097 the hook as it runs', () => {
     expect(denied(dir).permissionDecisionReason).toContain('edited after the last local GDD audit');
     expect(run(dir, send).stdout).toBe('');
     expect(run(dir, bash).stdout).toBe('');
+  }));
+
+  it("lets the commit that ends a merge with conflicts through with the merged side's status, and denies one with a status of its own", () => inRepo((dir, write) => {
+    const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+    const other = (text) => writeFileSync(join(dir, 'other.txt'), text);
+    git('branch', 'theirs');
+    other('ours');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'ours');
+    git('checkout', '-q', 'theirs');
+    write(gdd('Decided'));
+    other('theirs');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'theirs');
+    git('checkout', '-q', '-');
+    expect(git('merge', 'theirs').status, 'the merge stops at a conflict').toBe(1);
+    other('both');
+    git('add', '-A');
+    expect(run(dir, bash).stdout).toBe('');
+    write(gdd('Deprecated'));
+    expect(denied(dir).permissionDecisionReason).toContain('GDD-MOV-01');
+    // Once the merge is over, the same status is this checkout's own change again.
+    write(gdd('Decided'));
+    git('merge', '--quit');
+    expect(denied(dir).permissionDecision).toBe('deny');
   }));
 
   it('a PR review launch notes nothing, a malformed input prints nothing and exits 0, and a note that does not read is no note', () => inRepo((dir, write) => {

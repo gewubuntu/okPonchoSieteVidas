@@ -9,7 +9,8 @@
 //     of the GDD's text as it now stands (a sentence rewritten after the audit was committed unread, L-094).
 // The hook cannot tell whether the audit's findings were fixed, nor who receives a message (in Antigravity only a new launch is noted); it
 // keeps the step from being forgotten, and is no guard against a command written to get round it. Only `git commit` is read: a merge, a
-// rebase or a cherry-pick brings commits made elsewhere. Not covered: a commit made in another checkout with `git -C <dir> commit` is read
+// rebase or a cherry-pick brings commits made elsewhere, and so does the commit that ends a merge with conflicts: a status it takes as it
+// stands on the merged side is not its own. Not covered: a commit made in another checkout with `git -C <dir> commit` is read
 // against this checkout's GDD; and what `makesCommit` names as not read. It never fails: any problem prints nothing and exits 0.
 
 import { spawnSync } from 'node:child_process';
@@ -118,11 +119,18 @@ export const gddMark = (gdd) => (typeof gdd === 'string' ? createHash('sha256').
 /** A section's `Status:` line, or undefined with no section or no such line. */
 const statusOf = (section) => /^Status: .*$/m.exec(section ?? '')?.[0];
 
-/** The full-process sections whose `Status:` line differs between two texts of the GDD, those only one of them has included. */
-export function auditedSections(before, after) {
-  const old = sectionTexts(before);
+/**
+ * The full-process sections whose `Status:` line differs between two texts of the GDD, those only one of them has included. In the middle
+ * of a merge `merged` is the GDD of the side being merged in, and a section that stands as it does there is left out.
+ */
+export function auditedSections(before, after, merged = null) {
   const now = sectionTexts(after);
-  return [...new Set([...now.keys(), ...old.keys()])].filter((id) => FULL_SECTIONS.test(id) && (statusOf(old.get(id)) !== statusOf(now.get(id)) || old.has(id) !== now.has(id)));
+  const differs = (text) => {
+    const old = sectionTexts(text);
+    return (id) => statusOf(old.get(id)) !== statusOf(now.get(id)) || old.has(id) !== now.has(id);
+  };
+  const ids = [...new Set([...now.keys(), ...sectionTexts(before).keys()])].filter((id) => FULL_SECTIONS.test(id)).filter(differs(before));
+  return merged === null ? ids : ids.filter(differs(merged));
 }
 
 /**
@@ -182,7 +190,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const cmd = shellCommand(input);
       if (cmd !== null && gdd !== null) {
         const head = spawnSync('git', ['show', 'HEAD:docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
-        if (head.status === 0) reason = auditProblem(cmd, auditedSections(head.stdout, gdd), mark, audited);
+        // In the middle of a merge, the other side's text; no such commit otherwise.
+        const merged = spawnSync('git', ['show', 'MERGE_HEAD:docs/GDD.md'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+        if (head.status === 0) reason = auditProblem(cmd, auditedSections(head.stdout, gdd, merged.status === 0 ? merged.stdout : null), mark, audited);
       }
       const out = preToolOutput(input, reason ? 'deny' : null, reason);
       if (out) process.stdout.write(out);
