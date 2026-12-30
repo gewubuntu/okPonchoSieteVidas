@@ -106,7 +106,7 @@ Suggested first order (the character image has arrived): GDD-TEC-01, GDD-TEC-05,
 | GDD-WLD-25 | doing | Decided (user, 2026-12-30: "Ok let's build it"): lajas, crusts only a dive breaks; details Proposed; built, with a first plain look and sound |
 | GDD-WLD-26 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-1 "La Boca"; its beats Proposed; built with a stand-in look, to be played by the user; opened by its address only until World 4 is built |
 | GDD-WLD-29 | doing | Decided (user, 2026-12-30: "Ok let's build it"): popotes, thin stalactites that ring, hurt and break; details Proposed; built, with a first plain look and sounds |
-| GDD-WLD-27 | todo | Proposed: 5-2 "El Río Dormido", beats only, not laid out |
+| GDD-WLD-27 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-2 "El Río Dormido"; its beats Proposed; laid out and played by bots, not drawn yet |
 | GDD-WLD-28 | todo | Proposed: 5-3 "Las Dos Aguas", beats only, not laid out |
 | GDD-ENM-05 | todo | Decided (user, 2026-12-06): the Rana de ojos rojos, the Pejelagarto, the Mono araña and the Tejedora; rules Proposed (Open Question 66); the Hormigas arrieras a later idea; none built |
 | GDD-ENM-06 | doing | Proposed: World 5's Dama Blanca, Jicotea and Anguila; the Dama Blanca and the Jicotea built, not drawn yet; the Anguila not |

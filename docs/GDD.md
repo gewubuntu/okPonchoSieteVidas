@@ -1259,16 +1259,20 @@ Status: Decided (that it is built, with World 5's design: user, 2026-12-30: "Ok 
 
 ### GDD-WLD-27 Level 5-2
 
-Status: Proposed (the main session's design, part of what the user said to build, 2026-12-30: "Ok let's build it"; its numbers are targets). Not built.
+Status: Decided (that it is built, with World 5's design: user, 2026-12-30: "Ok let's build it"). Its name, beats and numbers are Proposed, the main session's. Built, not drawn yet.
 
-- **"El Río Dormido" (the sleeping river).** It asks "how loud?": something in the water hears a splash. About 240 x 34 tiles, one long dark river.
-- *El Ojo de Agua (the spring; columns 11 to 33).* A pool of rising bubbles (GDD-WLD-24) closed by a grille of roots whose foot is 5 under: sinking does nothing, a dive gets below it.
-- *The lid (columns 40 to 57).* A Jicotea (GDD-ENM-06) asleep like a cork in a well 3 wide. The way on is 9 under, 2 deeper than his own dive: he dives on her and rides her down.
-- *The window (columns 58 to 76).* He walks over a grille; under it a Dama Blanca (GDD-ENM-06) rushes at every falling drip. He learns her rule in safety. First ofrenda.
-- *La Que Oye (she who hears; columns 77 to 106), the level's key room.* The way on is an upright laja no dive can break. He glides down without a sound, swims over the Dama to the wall, hops and dives: she hears the splash, rushes it, and breaks the wall for him. From the splash to the broken wall 87 steps; his dive has him out of the water after 54 (the prototype's).
-- *La Catedral de Raíces (the root cathedral; columns 107 to 158).* A dark hall that each splash lights for 1.5 s. A launch 7 over between a root and a wall, then two kicks to a gallery 9 over. A bell tolls far off. Second and third ofrendas.
-- *Dos Llaves (two keys; columns 159 to 212).* A Dama in the open half, a Jicotea over the way down in the far half: he crosses in silence, dives onto the Jicotea, and is under the roots before the Dama arrives.
-- **Secret:** he stays on the Jicotea instead of stepping off, and is thrown up with her onto a ledge 10 over.
+- **"El Río Dormido" (the sleeping river).** It asks "how loud?": something in the water hears a splash (GDD-ENM-06). It follows 5-1 and is built ahead of its place as 5-1 is (GDD-WLD-26). It has no tip either.
+- **Size:** 220 x 34 tiles, one long dark river with one surface at row 14. A run with no mistake takes under a minute (a bot's, `src/levels/level5-2.test.ts`).
+- **Teaching order (kishōtenketsu, GDD-WLD-03):**
+  - *El Ojo de Agua (the spring; columns 11 to 33).* A pool of rising bubbles (GDD-WLD-24) closed by a grille of roots whose foot is 5 under: sinking does nothing, a dive gets below it.
+  - *La Tapa (the lid; columns 40 to 57).* A Jicotea (GDD-ENM-06) asleep like a cork in a well 3 wide. He can stand on her; the way on is 9 under, 2 deeper than his own dive: he dives on her and rides her down.
+  - *La Ventana (the window; columns 61 to 71).* He walks over a closed chamber where a Dama Blanca (GDD-ENM-06) rushes at one drip after another, one every 2 s, at its left end and its right in turn. He learns her rule in safety. The first ofrenda and a taco follow.
+  - *La Que Oye (she who hears; columns 81 to 101), the level's key room.* The way on is an upright laja (GDD-WLD-25) under a tooth of rock, which no dive can break. He glides down without a sound, swims over the Dama to the wall, hops and dives: she hears the splash, rushes it, and breaks the wall for him. From the splash to the broken wall 87 steps; his dive has him out of the water within 60. A splash at the bank sends her the wrong way.
+  - *La Catedral de Raíces (the root cathedral; columns 112 to 147).* The second ofrenda stands before it. Under a curtain of roots, then a launch from a floor 7 under, up between a root and a wall, 7 over: 2 short of the gallery, which one or two wall kicks reach. The third ofrenda and a taco are in the gallery.
+  - *Dos Llaves (two keys; columns 148 to 204).* A Dama in the open half, a Jicotea before the last roots, whose foot is 9 under. A glide off the gallery puts him down softly just before the Dama; he crosses over her in silence and dives onto the Jicotea; the splash calls the Dama, and he is under the roots before she is there. Bubbles all round the Jicotea send back whoever tries it without her.
+- **Secret:** he stays on the Jicotea instead of stepping off, and is thrown out with her, just before the Dama arrives, to a ledge 10 over the water with the veladora.
+- **Its 50 hilos:** 7 at the spring, 8 at the lid, 3 over the window, 5 with her who hears, 10 in the cathedral, 9 in the last room and 8 on the way to the ledge.
+- **Built:** `src/levels/level5-2.ts`, tested in `src/levels/level5-2.test.ts`.
 
 ### GDD-WLD-28 Level 5-3
 
