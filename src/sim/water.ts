@@ -1,4 +1,4 @@
-// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out, the hop and the currents. Pure logic, no Phaser (GDD-TEC-02).
+// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out, the hop, the currents and the ojos de agua. Pure logic, no Phaser (GDD-TEC-02).
 import { DIVE, GRAVITY, HITBOX, STEP, TILE, WATER } from '../config/tuning';
 import { EDGE, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
 import type { PlayerInput, PlayerState, World } from './movement';
@@ -27,8 +27,8 @@ const HALF_HEIGHT = HITBOX.height / 2;
 /** Whether the point (x, y) is in the rectangle of tiles `r`: its left and top edges are, its right and bottom edges are not. */
 const holds = (r: Pool, x: number, y: number): boolean => x >= r.col0 * TILE && x < (r.col1 + 1) * TILE && y >= r.row0 * TILE && y < (r.row1 + 1) * TILE;
 
-/** The level's tiles plus the water of its pools and, in a level with currents, how fast it runs. */
-export function withPools(world: TileGrid, pools: readonly Pool[], currents: readonly Current[] = []): TileGrid {
+/** The level's tiles plus the water of its pools and, in a level with currents, how fast it runs and, with ojos de agua, where they are. */
+export function withPools(world: TileGrid, pools: readonly Pool[], currents: readonly Current[] = [], ojos: readonly Pool[] = []): TileGrid {
   if (pools.length === 0) return world;
   return {
     ...world,
@@ -37,6 +37,7 @@ export function withPools(world: TileGrid, pools: readonly Pool[], currents: rea
       return at ? at.row0 * TILE : null;
     },
     ...(currents.length > 0 ? { currentAt: (x: number, y: number) => currents.find((c) => holds(c, x, y))?.speed ?? 0 } : {}),
+    ...(ojos.length > 0 ? { ojoAt: (x: number, y: number) => ojos.some((o) => holds(o, x, y)) } : {}),
   };
 }
 
@@ -84,8 +85,9 @@ function wet(s: PlayerState): void {
 export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
   const open = (s.jumpHeldSteps ?? 0) > 0;
   const { vx: vx0, vy: vy0 } = s;
-  // The current he is in at the step's start, before anything moves.
+  // The current he is in at the step's start, before anything moves, and the speed a shut poncho makes for: down, or up in an ojo de agua.
   const flow = world.currentAt?.(s.x, s.y - HALF_HEIGHT) ?? 0;
+  const sink = world.ojoAt?.(s.x, s.y - HALF_HEIGHT) ? WATER.sink - WATER.ojo : WATER.sink;
   wet(s);
 
   const move = Math.max(-1, Math.min(1, input.move));
@@ -100,7 +102,7 @@ export function swim(s: PlayerState, input: PlayerInput, world: World, surface: 
 
   let vy = open
     ? Math.max(vy0 - (WATER.lift + (vy0 > 0 ? WATER.drag : 0)) * STEP, -WATER.riseCap)
-    : approach(vy0, WATER.sink, (vy0 > WATER.sink ? WATER.drag : WATER.sinkAccel) * STEP);
+    : approach(vy0, sink, (vy0 > Math.max(sink, 0) ? WATER.drag : WATER.sinkAccel) * STEP);
   let y = s.y + ((vy0 + vy) / 2) * STEP;
   // The step is split at the surface, water under it and air over it, so the way out mirrors the way in.
   if (y - HALF_HEIGHT < surface) {

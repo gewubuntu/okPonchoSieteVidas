@@ -107,6 +107,8 @@ export interface World {
   waterAt?(x: number, y: number): number | null;
   /** GDD-WLD-24: how fast the water at (x, y) runs across, px/s, to the right if positive. Left out, a world has no currents. */
   currentAt?(x: number, y: number): number;
+  /** GDD-WLD-24: whether an ojo de agua holds the point (x, y). Left out, a world has no ojos. */
+  ojoAt?(x: number, y: number): boolean;
 }
 
 /** An endless flat floor whose top is at y = floorY (a multiple of the tile size). */

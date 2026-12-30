@@ -21,6 +21,7 @@ import { groundTop } from '../sim/slope';
 import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
+import type { Pool } from '../sim/water';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
 import { WORLD_PLACES } from '../ui/scenery/looks';
@@ -581,31 +582,44 @@ function poolProblems(level: Level): string[] {
 }
 
 /**
- * GDD-WLD-24, GDD-TEC-04: a current's corners are in order; it lies wholly inside one of the level's pools; it runs, no faster than
- * `LEVEL_RULES.maxCurrent` either way; and no two currents share a tile.
+ * GDD-WLD-24, GDD-TEC-04: what a level's currents and its ojos de agua share. Each one's corners are in order (else nothing more is said of
+ * it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one; and no two of
+ * a kind share a tile.
  */
-function currentProblems(level: Level): string[] {
+function inPoolProblems<T extends Pool>(level: Level, what: string, rects: readonly T[], own: (rect: T, pool: Pool | undefined, at: string) => string[]): string[] {
   const pools = level.pools ?? [];
-  const currents = level.currents ?? [];
   const problems: string[] = [];
-  const name = (c: (typeof currents)[number]) => `columns ${c.col0} to ${c.col1}, rows ${c.row0} to ${c.row1}`;
-  const ordered = currents.filter((c) => c.col0 <= c.col1 && c.row0 <= c.row1);
-  for (const c of currents) {
-    const at = `current at ${name(c)}`;
-    if (!ordered.includes(c)) {
+  const name = (r: T) => `columns ${r.col0} to ${r.col1}, rows ${r.row0} to ${r.row1}`;
+  const ordered = rects.filter((r) => r.col0 <= r.col1 && r.row0 <= r.row1);
+  for (const r of rects) {
+    const at = `${what} at ${name(r)}`;
+    if (!ordered.includes(r)) {
       problems.push(`${at} has its corners out of order`);
       continue;
     }
-    if (!pools.some((p) => c.col0 >= p.col0 && c.col1 <= p.col1 && c.row0 >= p.row0 && c.row1 <= p.row1)) problems.push(`${at} is not inside one pool`);
-    if (c.speed === 0) problems.push(`${at} stands still`);
-    if (Math.abs(c.speed) > LEVEL_RULES.maxCurrent) problems.push(`${at} runs at ${c.speed} px/s, at most ${LEVEL_RULES.maxCurrent}`);
+    const pool = pools.find((p) => r.col0 >= p.col0 && r.col1 <= p.col1 && r.row0 >= p.row0 && r.row1 <= p.row1);
+    if (!pool) problems.push(`${at} is not inside one pool`);
+    problems.push(...own(r, pool, at));
   }
   ordered.forEach((a, i) => {
     for (const b of ordered.slice(i + 1)) {
-      if (a.col0 <= b.col1 && b.col0 <= a.col1 && a.row0 <= b.row1 && b.row0 <= a.row1) problems.push(`currents at ${name(a)} and ${name(b)} overlap`);
+      if (a.col0 <= b.col1 && b.col0 <= a.col1 && a.row0 <= b.row1 && b.row0 <= a.row1) problems.push(`${what}s at ${name(a)} and ${name(b)} overlap`);
     }
   });
   return problems;
+}
+
+/** GDD-WLD-24, GDD-TEC-04: a current is in a pool (`inPoolProblems`) and runs, no faster than `LEVEL_RULES.maxCurrent` either way. */
+function currentProblems(level: Level): string[] {
+  return inPoolProblems(level, 'current', level.currents ?? [], (c, _pool, at) => [
+    ...(c.speed === 0 ? [`${at} stands still`] : []),
+    ...(Math.abs(c.speed) > LEVEL_RULES.maxCurrent ? [`${at} runs at ${c.speed} px/s, at most ${LEVEL_RULES.maxCurrent}`] : []),
+  ]);
+}
+
+/** GDD-WLD-24, GDD-TEC-04: an ojo de agua is in a pool (`inPoolProblems`) and its top row is that pool's. */
+function ojoProblems(level: Level): string[] {
+  return inPoolProblems(level, 'ojo', level.ojos ?? [], (o, pool, at) => (pool && o.row0 !== pool.row0 ? [`${at} does not reach the surface`] : []));
 }
 
 /**
@@ -736,8 +750,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25: the pools, their currents and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...lajaProblems(level), ...popoteProblems(level));
+  // GDD-WLD-24, GDD-WLD-25: the pools, their currents and ojos de agua, and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...lajaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

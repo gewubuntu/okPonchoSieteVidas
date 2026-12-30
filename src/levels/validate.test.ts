@@ -1863,3 +1863,58 @@ describe('GDD-WLD-25 crusts in the validator', () => {
     expect(crusted([laja(46, 48, 10), laja(40, 44, 10)], { solid: [...WIDE, [49, 10]] })).toEqual([]);
   });
 });
+
+/** GDD-WLD-24: the problems of a level with ojos de agua in `POOL`. */
+const sprung = (...ojos: ReturnType<typeof pool>[]) => pooled([POOL], { level: { ojos } });
+const OJO = 'ojo at columns 11 to 12, rows 12 to 13';
+const ojoAt = (o: ReturnType<typeof pool>) => `ojo at columns ${o.col0} to ${o.col1}, rows ${o.row0} to ${o.row1}`;
+/** The problem of the ojos `a` and `b` sharing a tile. */
+const ojosSharing = (a: string, b: string) => [`ojos at ${a} and ${b} overlap`];
+
+describe('GDD-WLD-24 ojos de agua in the validator', () => {
+  it('GDD-WLD-24 an ojo up to its surface passes, up to the size of the pool and down to one tile', () => {
+    expect(sprung(pool(11, 12, 12, 13))).toEqual([]);
+    expect(sprung(pool(10, 14, 12, 13))).toEqual([]);
+    expect(sprung(pool(12, 12, 12, 12))).toEqual([]);
+  });
+
+  it('GDD-WLD-24 the corners of an ojo are in order, and out of order nothing else is said of it', () => {
+    expect(sprung(pool(12, 11, 12, 13))).toEqual(['ojo at columns 12 to 11, rows 12 to 13 has its corners out of order']);
+    expect(sprung(pool(11, 12, 13, 12))).toEqual(['ojo at columns 11 to 12, rows 13 to 12 has its corners out of order']);
+    expect(sprung(pool(30, 12, 13, 13), pool(10, 14, 12, 13))).toEqual(['ojo at columns 30 to 12, rows 13 to 13 has its corners out of order']);
+    expect(sprung(pool(10, 14, 12, 13), pool(12, 11, 12, 13))).toEqual(['ojo at columns 12 to 11, rows 12 to 13 has its corners out of order']);
+  });
+
+  it('GDD-WLD-24 an ojo is wholly inside one pool, and one that is not is told no more', () => {
+    for (const o of [pool(11, 15, 12, 13), pool(9, 13, 12, 13), pool(11, 12, 11, 13), pool(11, 12, 13, 14)]) {
+      expect(sprung(o)).toEqual([`${ojoAt(o)} is not inside one pool`]);
+    }
+    // Two pools with a column of rock between them.
+    const beside = (o: ReturnType<typeof pool>) => pooled([POOL, pool(16, 20, 12, 13)], { solid: [...SIDES, ...side(21, 12, 13)], level: { ojos: [o] } });
+    expect(beside(pool(14, 16, 12, 13))).toEqual(['ojo at columns 14 to 16, rows 12 to 13 is not inside one pool']);
+    expect(beside(pool(17, 19, 12, 13))).toEqual([]);
+    // And no pool at all.
+    expect(validateLevel(entry({ level: { ojos: [pool(11, 12, 12, 13)] } }))).toEqual([`${OJO} is not inside one pool`]);
+  });
+
+  it('GDD-WLD-24 an ojo reaches the surface of its own pool', () => {
+    expect(sprung(pool(11, 12, 13, 13))).toEqual(['ojo at columns 11 to 12, rows 13 to 13 does not reach the surface']);
+    // A second pool whose surface is a row higher.
+    const second = (o: ReturnType<typeof pool>) => pooled([POOL, pool(16, 20, 11, 13)], { solid: [...SIDES, ...side(15, 11, 11), ...side(21, 11, 13)], level: { ojos: [o] } });
+    expect(second(pool(17, 18, 11, 13))).toEqual([]);
+    expect(second(pool(17, 18, 12, 13))).toEqual(['ojo at columns 17 to 18, rows 12 to 13 does not reach the surface']);
+  });
+
+  it('GDD-WLD-24 two ojos share no tile', () => {
+    const [west, east] = ['columns 10 to 12, rows 12 to 13', 'columns 12 to 14, rows 12 to 13'];
+    expect(sprung(pool(10, 12, 12, 13), pool(12, 14, 12, 13))).toEqual(ojosSharing(west, east));
+    expect(sprung(pool(12, 14, 12, 13), pool(10, 12, 12, 13))).toEqual(ojosSharing(east, west));
+    // Side by side they may be.
+    expect(sprung(pool(10, 12, 12, 13), pool(13, 14, 12, 13))).toEqual([]);
+    expect(sprung(pool(13, 14, 12, 13), pool(10, 12, 12, 13))).toEqual([]);
+  });
+
+  it('GDD-WLD-24 an ojo and a current may share tiles', () => {
+    expect(pooled([POOL], { level: { currents: [current(11, 13, 12, 13)], ojos: [pool(11, 12, 12, 13)] } })).toEqual([]);
+  });
+});
