@@ -920,9 +920,17 @@ test('GDD-PRG-02 Movement: a save from before the slide stick was the default, w
   expect(await settings(page)).toMatchObject({ master: 4, movement: 'stick' }); // the rest of the save is read
 });
 
-test('GDD-PRG-02 Movement: Buttons picked on the row is kept after a reload, and so is Stick picked after it', async ({ page, isMobile }) => {
-  await started(page);
-  for (const [key, want, value] of [['ArrowLeft', 'buttons', 'Buttons'], ['ArrowRight', 'stick', 'Stick']] as const) {
+// Two tests, one reload each, so each stays well inside the 30 s limit on a slow runner (L-118): the second starts from the first's save.
+for (const [key, want, value] of [['ArrowLeft', 'buttons', 'Buttons'], ['ArrowRight', 'stick', 'Stick']] as const) {
+  test(`GDD-PRG-02 Movement: ${value} picked on the row${want === 'stick' ? ', after Buttons was,' : ''} is kept after a reload`, async ({ page, isMobile }) => {
+    // The first test's save, put there once: `seedSettings` would put it back on the reload.
+    if (want === 'stick') {
+      await page.addInitScript(([slot, text]) => {
+        if (localStorage.getItem(slot) === null) localStorage.setItem(slot, text);
+      }, ['poncho-siete-vidas', JSON.stringify({ version: 1, settings: BUTTONS })] as const);
+    }
+    await started(page);
+    expect(await settings(page)).toMatchObject({ movement: want === 'stick' ? 'buttons' : 'stick' });
     await openFromPause(page);
     await chooseRow(page, 'movement');
     await press(page, key);
@@ -937,15 +945,15 @@ test('GDD-PRG-02 Movement: Buttons picked on the row is kept after a reload, and
     await press(page, 'Enter');
     await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
     expect((await settingsDrawn(page)).rows.find((r) => r.item === 'movement')).toMatchObject({ value });
-    // Back to the title, and into the level for the next turn.
+    // Back to the title, and into the level.
     await press(page, 'Escape');
     await page.waitForFunction(() => window.__PONCHO__!.titleDrawn().shown);
     await press(page, 'ArrowUp');
     await press(page, 'ArrowUp');
     await press(page, 'Enter');
     await page.waitForFunction(() => !window.__PONCHO__!.titleDrawn().shown && window.__PONCHO__!.ticks() > 10 && window.__PONCHO__!.state().grounded);
-  }
-});
+  });
+}
 
 // ---- GDD-UI-02, GDD-PRG-02: the Screen shake row ----
 const shakeRow = async (page: Page) => (await settingsDrawn(page)).rows.find((r) => r.item === 'shake')!;
@@ -1068,7 +1076,7 @@ test('GDD-UI-02 on a landscape phone a tap on the down arrow scrolls one row and
 });
 
 // Split from the test above so each stays well inside the 30 s limit on a slow runner (L-118): this one starts scrolled by a tap.
-test('GDD-UI-02 on a landscape phone a scrolled list is tapped where it is shown, scrolls back up, and opens again at its top', async ({ page, isMobile }) => {
+test('GDD-UI-02 on a landscape phone a scrolled list is tapped where it is shown and scrolls back up', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a landscape phone');
   await started(page);
   await tapButton(page, 'pause');
@@ -1086,7 +1094,17 @@ test('GDD-UI-02 on a landscape phone a scrolled list is tapped where it is shown
   await tapArrow(page, 'above');
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'master' && window.__PONCHO__!.settingsScroll().first === 0);
   expect((await scrollOf(page)).arrows.map((a) => a.dir)).toEqual(['below']);
-  // A tap on Back, reached with two taps on the arrow again, leaves; reopened, the list is at its top with Master volume chosen.
+});
+
+// Split from the test above (L-118).
+test('GDD-UI-02 on a landscape phone a scrolled list left by a tap on Back opens again at its top', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a landscape phone');
+  await started(page);
+  await tapButton(page, 'pause');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  await tapPauseSettings(page);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
+  // A tap on Back, reached with two taps on the arrow, leaves; reopened, the list is at its top with Master volume chosen.
   await tapArrow(page, 'below');
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'shake');
   await tapArrow(page, 'below');

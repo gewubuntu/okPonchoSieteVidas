@@ -648,9 +648,9 @@ export interface PonchoDebug {
    * each rollo's bundle frame, null once strung, and its line tiles), and from the run: Poncho's held rebounds in a row, the torn awnings
    * gone, each rollo's steps of growth (null while rolled up) and the latest rebound.
    */
+  market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
   /** GDD-WLD-24, GDD-WLD-25: what the last draw showed of the cenote's things, or null in a level without any. */
   cenote(): CenoteDrawn | null;
-  market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
   /** Where Poncho would respawn now (GDD-LIFE-02). */
   checkpoint(): { x: number; y: number };
   /** The power-up state (GDD-PWR-01), and the taco pickups the scene painted in the level (GDD-PWR-02). */

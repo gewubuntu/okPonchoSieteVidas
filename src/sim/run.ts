@@ -474,9 +474,10 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   let fruit = [...run.fruit.flatMap((f) => stepFruit(f, solid, phaseOf(run.boss!)) ?? []), ...(flown?.drop ? [flown.drop] : [])];
   // GDD-ENM-04: a rolling Armadillo outlives its stomp, so he bounces from its top: his feet are put there, clear of it.
   const ballTops = stomped.some(Boolean) ? ranOver.flatMap((e, i) => (stomped[i] && isRolling(e) ? [enemyBox(level.enemies[i]!, e).y0] : [])) : [];
-  // GDD-MOV-10: a dive's stomp always gives the high bounce, and ends the dive.
+  // GDD-MOV-10: a dive's stomp always gives the high bounce, and ends the dive. A press held at the stomp made its bounce, so it is no tap.
+  const spent = level.abilities?.dive === true ? { pressSpent: true as const } : {};
   const settled = stomped.some(Boolean)
-    ? { ...endDive(sprung), y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld || sprung.dive !== undefined, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps }
+    ? { ...endDive(sprung), y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld || sprung.dive !== undefined, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps, ...spent }
     : bounce(awning.player, level.springs);
   // GDD-WLD-19: a bounce or a rebound that settled this step comes before the catch, so it can carry him into a grip.
   const caught = catchLianas(lianaDefs, letsGo ? releaseLiana(ticked, held) : ticked, settled, input);

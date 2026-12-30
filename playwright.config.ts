@@ -15,8 +15,6 @@ export default defineConfig({
   // L-040: fails the run if a file under src/ or e2e/, or index.html, changed while it ran.
   globalSetup: './e2e/edit-guard.ts',
   fullyParallel: true,
-  // Playwright's own 30 s is too close: on CI's runners fourteen playtests take 20 to 28 s when they pass, and a slow runner puts them over it.
-  timeout: 60_000,
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${port}`,

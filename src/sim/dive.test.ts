@@ -195,9 +195,12 @@ describe('GDD-MOV-10 the dive: dry ground keeps the early jump', () => {
   });
 
   it('GDD-MOV-10 a press made high and let go near the floor is a tap', () => {
-    const states = play(ready({ y: 112, vy: 360 }), [...times(4, hold), idle], low);
-    expect(states[3]!.y).toBeGreaterThan(130);
-    expect(states[4]!.dive).toBe(1);
+    const states = play(ready({ y: 112, vy: 360 }), [...times(5, hold), idle], low);
+    // His last held step is well inside the 30 px over the floor: only where the press was made counts.
+    expect(overDryGround(low, 100, states[0]!.y)).toBe(false);
+    expect(overDryGround(low, 100, states[4]!.y)).toBe(true);
+    expect(states[4]!.grounded).toBe(false);
+    expect(states[5]!.dive).toBe(1);
   });
 
   it('GDD-MOV-10 a press while rising over the floor is a tap', () => {
@@ -439,6 +442,33 @@ describe('GDD-MOV-10 the dive in a run', () => {
     expect(r.stomped).toBe(true);
     expect(r.player.vy).toBe(-260);
     expect(r.player).not.toHaveProperty('tapKept');
+  });
+
+  it('GDD-MOV-10 a press held at a stomp makes its high bounce and is no tap', () => {
+    const level = levelOf({ enemies: [alacran] });
+    const from = runWith(level, inAir({ x: 200, y: 200, vy: 300, airSteps: 6 }));
+    const fall = playRun(level, from, times(40, idle));
+    const stomp = fall.findIndex((r) => r.stomped);
+    expect(stomp).toBeGreaterThan(6);
+    // Pressed up to 5 steps before it (from 6 on he glides by then), let go in the bounce within the tap's 12 steps.
+    for (let before = 1; before <= 5; before++) {
+      for (let after = 1; after <= 12 - before; after++) {
+        const states = playRun(level, from, [...times(stomp - before, idle), ...times(before + after, hold), ...times(20, idle)]);
+        const at = states.findIndex((r) => r.stomped);
+        expect(states[at]!.player.vy, `${before} before, ${after} after`).toBe(-410);
+        expect(states.slice(at).some((r) => r.player.dive !== undefined), `${before} before, ${after} after`).toBe(false);
+      }
+    }
+    // The next tap dives.
+    const again = playRun(level, from, [...times(stomp - 2, idle), ...times(5, hold), ...times(5, idle), hold, idle]);
+    expect(again.at(-1)!.player.dive).toBe(1);
+  });
+
+  it('GDD-MOV-10 a stomp in a level without the dive keeps no note of the press', () => {
+    const without = levelOf({ enemies: [alacran], abilities: { glide: true, wallCling: true } });
+    const plain = playRun(without, runWith(without, inAir({ x: 200, y: 200, vy: 300 })), [...times(16, idle), ...times(5, hold)]);
+    expect(plain.some((r) => r.stomped)).toBe(true);
+    for (const r of plain) expect(Object.keys(r.player)).not.toContain('pressSpent');
   });
 
   it('GDD-MOV-10 an enemy at his side in the tuck is a hit', () => {

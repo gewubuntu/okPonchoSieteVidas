@@ -70,7 +70,6 @@ export const RATTLE = { duration: 0.5, rate: 45, rateEnd: 12, jitter: 0.6, lo: 2
 
 const TAU = 2 * Math.PI;
 
-/** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 /**
  * El Clavado and the cenote (GDD-MOV-10, GDD-WLD-24, GDD-WLD-25; the main session's, Proposed). The dive: cloth snapping shut, band-passed noise falling `from`
  * to `to` Hz. The splash: noise whose low-pass falls `from` to `to` Hz over a plunge of a sine `plunge` Hz falling to `plungeTo`, then `bubbles`, short rising
@@ -82,6 +81,7 @@ export const SPLASH = { duration: 0.55, from: 4200, to: 450, tau: 0.12, plunge: 
 export const BREACH = { duration: 0.4, from: 500, to: 3600, attack: 0.02, tau: 0.12, rise: 180, riseTo: 520, peak: 0.6 };
 export const CRUST = { duration: 0.6, thump: 85, thumpTau: 0.09, crackHz: 1800, crackTau: 0.02, rate: 420, rateTau: 0.16, peak: 0.75 };
 
+/** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
