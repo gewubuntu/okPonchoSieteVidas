@@ -161,6 +161,24 @@ import whirlOgg from '../../assets/audio/sfx/whirl.ogg';
 import whirlMp3 from '../../assets/audio/sfx/whirl.mp3';
 import eelOgg from '../../assets/audio/sfx/eel.ogg';
 import eelMp3 from '../../assets/audio/sfx/eel.mp3';
+import bellFallOgg from '../../assets/audio/sfx/bellFall.ogg';
+import bellFallMp3 from '../../assets/audio/sfx/bellFall.mp3';
+import humOgg from '../../assets/audio/sfx/hum.ogg';
+import humMp3 from '../../assets/audio/sfx/hum.mp3';
+import tunkOgg from '../../assets/audio/sfx/tunk.ogg';
+import tunkMp3 from '../../assets/audio/sfx/tunk.mp3';
+import ringCrackedOgg from '../../assets/audio/sfx/ringCracked.ogg';
+import ringCrackedMp3 from '../../assets/audio/sfx/ringCracked.mp3';
+import ringHoarseOgg from '../../assets/audio/sfx/ringHoarse.ogg';
+import ringHoarseMp3 from '../../assets/audio/sfx/ringHoarse.mp3';
+import ringPureOgg from '../../assets/audio/sfx/ringPure.ogg';
+import ringPureMp3 from '../../assets/audio/sfx/ringPure.mp3';
+import sipOgg from '../../assets/audio/sfx/sip.ogg';
+import sipMp3 from '../../assets/audio/sfx/sip.mp3';
+import pourOgg from '../../assets/audio/sfx/pour.ogg';
+import pourMp3 from '../../assets/audio/sfx/pour.mp3';
+import boilOgg from '../../assets/audio/sfx/boil.ogg';
+import boilMp3 from '../../assets/audio/sfx/boil.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
@@ -168,6 +186,7 @@ import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, LIANA_ART, ROCK }
 import { catorcePlate, catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
+import { roncaStart, type RoncaState } from '../sim/ronca';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
 import { CATORCE_FX_FRAMES, CATORCE_FX_LOOKS, CATORCE_PLATE_LOOKS, lookInfo } from '../ui/catorceLooks';
@@ -175,6 +194,7 @@ import { chainCrop, hoistLerp, hoistPose, slingCrop } from '../ui/hoist';
 import { gripAt, hang, releaseLiana, type LianaState } from '../sim/liana';
 import { LIANA_GRIP_DEPTH, LIANA_VINE_DEPTH, lianaPose } from '../ui/lianaPose';
 import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
+import { roncaSounds } from '../ui/roncaSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
 import { blockAt } from '../sim/block';
@@ -244,8 +264,8 @@ import { layoutPauseMenu, layoutResultsMenu, layoutTitleMenu, pauseMenuItemAt, r
 import { languageValueX, layoutSettingsMenu, settingsTapAt, volumeBars, type SettingsMenuRow } from '../ui/settingsMenu';
 import { arrowTapTarget, rowsThatFit, scrollArrowAt, scrollArrows, scrollFirst, shownSettingsRows, type ScrollArrow } from '../ui/settingsScroll';
 import { LANGUAGE_NAMES, TEXT } from '../ui/text';
-import { BOSS_NAMES, bossBar } from '../ui/bossBar';
-import { bossFrame, bossFrameInfo, bossPipBoxes, bossPose, type BossLook } from '../ui/bossPose';
+import { BOSS_NAMES, bossBar, hasLowBar } from '../ui/bossBar';
+import { bossFrame, bossFrameInfo, bossPipBoxes, bossPose, lowNameAt, type BossLook } from '../ui/bossPose';
 import { activeTip, highlightBox, initialDevice, NO_TIP, pulse, stepTipFade, tipsDone as nextTipsDone, tipText, type Device, type TipFade } from '../ui/tips';
 import { preloadUi, RowPlates, uiBand, uiColour, uiImage, UiPanel } from '../ui/UiPanel';
 import { PixelText } from '../ui/PixelText';
@@ -256,6 +276,7 @@ import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
 import { CenoteThings, type CenoteDrawn } from '../ui/CenoteThings';
 import { hasCenoteThings } from '../ui/cenoteLook';
+import { RoncaThings, type RoncaDrawn } from '../ui/RoncaThings';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 import { fetchMapAhead, MapScene } from './MapScene';
 
@@ -318,6 +339,15 @@ const SFX_FILES = {
   rain: [rainOgg, rainMp3],
   whirl: [whirlOgg, whirlMp3],
   eel: [eelOgg, eelMp3],
+  bellFall: [bellFallOgg, bellFallMp3],
+  hum: [humOgg, humMp3],
+  tunk: [tunkOgg, tunkMp3],
+  ringCracked: [ringCrackedOgg, ringCrackedMp3],
+  ringHoarse: [ringHoarseOgg, ringHoarseMp3],
+  ringPure: [ringPureOgg, ringPureMp3],
+  sip: [sipOgg, sipMp3],
+  pour: [pourOgg, pourMp3],
+  boil: [boilOgg, boilMp3],
 } as const;
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
@@ -684,6 +714,11 @@ export interface PonchoDebug {
   market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
   /** GDD-WLD-24, GDD-WLD-25: what the last draw showed of the cenote's things, or null in a level without any. */
   cenote(): CenoteDrawn | null;
+  /** GDD-BOS-06: La Ronca in the run and what the last draw showed of her and her arena, both null in a level without her. */
+  ronca(): RoncaState | null;
+  roncaDrawn(): RoncaDrawn | null;
+  /** Test hook: La Ronca at the start of phase `hits + 1` (`roncaStart`), with `more` of her state on top. Nothing in a level without her. */
+  setRonca(hits: number, more?: Partial<RoncaState>): void;
   /** Where Poncho would respawn now (GDD-LIFE-02). */
   checkpoint(): { x: number; y: number };
   /** The power-up state (GDD-PWR-01), and the taco pickups the scene painted in the level (GDD-PWR-02). */
@@ -1124,6 +1159,8 @@ export class PlayScene extends Phaser.Scene {
   private market: MarketThings | null = null;
   /** GDD-WLD-24, GDD-WLD-25: the cenote's water and crusts, in a level that has any. */
   private cenote: CenoteThings | null = null;
+  /** GDD-BOS-06: La Ronca, her water and her arena, in the level that has her. */
+  private ronca: RoncaThings | null = null;
   private blockImages: Phaser.GameObjects.Image[][] = [];
   /**
    * GDD-WLD-15, GDD-ART-06: the railway's images (`railLook`, made once: rails do not move), each cart's back layer behind Poncho and its
@@ -1756,6 +1793,7 @@ export class PlayScene extends Phaser.Scene {
     this.renderPlatforms(1);
     this.market = hasMarketThings(this.level) ? new MarketThings(this, this.level) : null;
     this.cenote = hasCenoteThings(this.level) ? new CenoteThings(this, this.level) : null;
+    this.ronca = this.level.ronca ? new RoncaThings(this, this.level, (world) => this.scenery.regrid(world)) : null;
     this.blockImages = (this.level.blocks ?? []).map((b) => {
       const cols = b.w / TILE;
       const rows = b.h / TILE;
@@ -2285,6 +2323,12 @@ export class PlayScene extends Phaser.Scene {
         },
         crumbles: () => this.level.crumbles.map((c, i) => ({ ...c, ...this.run.crumbles[i]!, ...this.crumblesDrawn[i]! })),
         cenote: () => this.cenote?.drawn ?? null,
+        ronca: () => this.run.ronca ?? null,
+        roncaDrawn: () => this.ronca?.drawn ?? null,
+        setRonca: (hits, more = {}) => {
+          if (!this.level.ronca) return;
+          this.devRun({ ...this.run, ronca: { ...roncaStart(this.level.ronca, hits), ...more } });
+        },
         market: () => ({
           ...(this.market?.drawn ?? { awnings: [], rollos: [] }),
           chain: this.run.player.awningChain ?? 0,
@@ -2328,7 +2372,7 @@ export class PlayScene extends Phaser.Scene {
         fruitDrawn: () => this.fruitPainted,
         rocks: () => this.run.rocks.map((r) => ({ x: r.x, y: r.y, mode: r.mode })),
         rocksDrawn: () => this.rocksPainted,
-        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted, pipTop: BOSS_BAR.pipTop + this.bossBarGfx.y }),
+        bossBar: () => ({ shown: this.bossName.visible, name: this.bossName.text, nameY: this.bossName.y, pips: this.bossPipsPainted, outlines: this.bossOutlinesPainted, pipTop: bossPipBoxes(1, hasLowBar(levelBoss(this.level)) ? 0 : undefined)[0]!.y + this.bossBarGfx.y }),
         setBoss: (hits) => {
           if (!this.level.boss) return;
           this.devRun({ ...this.run, boss: bossStart(this.level.boss, hits), fruit: [] });
@@ -3032,7 +3076,7 @@ export class PlayScene extends Phaser.Scene {
     this.bossOutlinesPainted = 0;
     const bar = bossBar(this.level, this.run);
     if (!bar) return;
-    bossPipBoxes(bar.pips).forEach((p, i) => {
+    bossPipBoxes(bar.pips, hasLowBar(levelBoss(this.level)) ? this.bossName.textWidth : undefined).forEach((p, i) => {
       const filled = i < bar.left;
       // GDD-ART-07: a 1 px ink line outside the pip, then its 1 px edge and its inside: red with a cream edge while he has the hit, dark with
       // a dimmed edge once it is taken (GDD-UI-03: dark against red, not two hues).
@@ -3111,9 +3155,10 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** GDD-WLD-24, GDD-WLD-25: the water, the crusts and the dive's lines, once his body and the camera are placed. */
+  /** GDD-WLD-24, GDD-WLD-25, GDD-BOS-06: the water, the crusts, La Ronca and the dive's lines, once his body and the camera are placed. */
   private drawCenote(): void {
     this.cenote?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2, this.scrollX);
+    this.ronca?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2);
   }
 
   /** Fragile walls (GDD-WLD-05, GDD-ART-01): cracked wooden cedar crate sprites; broken tiles are hidden. */
@@ -3251,8 +3296,11 @@ export class PlayScene extends Phaser.Scene {
   private placeHud(): void {
     const { left, top } = this.touch.safeInsets();
     this.hud.setPosition(left, top);
-    this.bossName.setY(BOSS_BAR.nameY + top);
-    this.bossBarGfx.setY(top);
+    // GDD-BOS-06: a bar at the bottom of the screen is under no notch.
+    const low = hasLowBar(levelBoss(this.level));
+    const name = low ? lowNameAt(bossBar(this.level, this.run)!.pips) : { x: BASE_WIDTH / 2, y: BOSS_BAR.nameY + top };
+    this.bossName.setPosition(name.x, name.y);
+    this.bossBarGfx.setY(low ? 0 : top);
     this.tipBox.setY(top);
   }
 
@@ -3550,6 +3598,7 @@ export class PlayScene extends Phaser.Scene {
     this.shake = nextShake(this.shake, slam !== null && (stops.shake === null || slam.px >= stops.shake.px) ? slam : stops.shake);
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
     this.cenote?.step(before, this.run);
+    this.ronca?.step(before, this.run);
     this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.catorceHeld = this.level.catorce ? heldCart(before, this.run, this.level) : null; // and the cart the hit holds, with them
     this.rangLeft = stepRang(this.rangLeft, this.run);
@@ -3557,6 +3606,7 @@ export class PlayScene extends Phaser.Scene {
     this.hiloCombo = combo;
     for (const sound of sounds) this.playSfx(sound.name, sound.semitones);
     for (const sound of catorceSounds(before, this.run, this.level)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-04: after the others, the same way
+    for (const sound of roncaSounds(before, this.run)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-06: so La Ronca's
     const vibration = stepVibration(before, this.run);
     if (vibration !== null) this.vibrate(vibration);
     // Do not smear the picture across a respawn: only interpolate while playing on both sides of the step.

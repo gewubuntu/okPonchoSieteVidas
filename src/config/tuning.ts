@@ -1190,6 +1190,69 @@ export const CATORCE_FX = {
 } as const;
 
 /**
+ * GDD-BOS-06: La Ronca, World 5's boss: a bell `width` x `height` px, its lip at `high` when she hangs from her beam, between `minX` and `maxX`
+ * across, her clapper's tip `clapper` px under her lip. Arrays have one entry per phase. A launch at `line` px/s or faster at the clapper rings
+ * her; slower is a tunk that sends him down at `tunkSpeed`. Phase 1: she follows him at `followSpeed` for `slideSteps`, then plays the next of
+ * `attacks`: a telegraph of `telegraphSteps` and a fall to the water in `fallSteps`, whose two waves (`wave`: its size, how far under the
+ * water's skin it reaches, its speed) run out while she is wound up in `windSteps`; or the same telegraph, a toll of `tollSteps` and
+ * `dazedSteps` stunned; or she comes down to the water in `lowerSteps` and for `sipSteps` sucks in the water down to `sipDeep` at `sipSpeed`, her
+ * lip `lip` px high a hit. A ring that ends a phase leaves her hurt for `hurtSteps`. Phase 2: she drinks for `drinkSteps`; after a fall she lies
+ * low for `lowSteps`, tolls, and slumps for `slumpSteps`, her lip `slumpUnder` px under the low water, her crown a `crown` px wide floor; a dive on
+ * it throws him `throwX`, `throwY` and pours the pool back in `pourSteps`, it stays `openSteps` and runs out in `drainSteps`. Phase 3: everything
+ * breaks for `breakSteps` (the banks `breakAtSteps` in), and she waits `waitSteps`. Her bar: the toll, the water's skin thrown up in the steps of `boil`, and at `barSteps`
+ * the next, her lip trembling for the last telegraph of it; a true ring starts the next bar at once. She drifts a tile in the first
+ * `driftSteps`. `peal` rings in a row defeat her. The raft is `raft.width` wide, `raft.over` px out of the water, and sinks in
+ * `raft.sinkSteps`. Defeated, the water comes up to `homeSurface` and lifts him at up to `homeLift` px/s; the level is clear after `defeatSteps`.
+ */
+export const RONCA = {
+  width: 64,
+  height: 56,
+  high: 52,
+  clapper: 6,
+  minX: 152,
+  maxX: 328,
+  hits: 3,
+  line: [340, 340, 520],
+  tunkSpeed: 60,
+  followSpeed: 60,
+  slideSteps: 60,
+  attacks: ['rattle', 'tremble', 'lower'],
+  telegraphSteps: [30, 20, 25],
+  fallSteps: 12,
+  windSteps: 100,
+  tollSteps: 20,
+  dazedSteps: 100,
+  lowerSteps: 30,
+  sipSteps: 120,
+  sipDeep: 3 * TILE,
+  sipSpeed: 90,
+  lip: 8,
+  wave: { width: 12, height: 16, under: 4, speed: 240 },
+  hurtSteps: 60,
+  drinkSteps: 90,
+  lowSteps: 55,
+  slumpSteps: 120,
+  slumpUnder: 8,
+  crown: 48,
+  throwX: 100,
+  throwY: 410,
+  pourSteps: 45,
+  openSteps: 150,
+  drainSteps: 60,
+  breakSteps: 90,
+  breakAtSteps: 30,
+  waitSteps: 90,
+  barSteps: 100,
+  boil: { from: 45, to: 57 },
+  driftSteps: 25,
+  peal: 3,
+  raft: { width: 48, over: 4, sinkSteps: 45 },
+  homeSurface: 40,
+  homeLift: 240,
+  defeatSteps: Math.round(1.0 * TICK_HZ),
+} as const;
+
+/**
  * GDD-BOS-01: the hit-stop. On the step a hit lands on a boss the scene's loop runs no step for `hurtSteps` (67 ms) after a hit that
  * leaves him hurt and `defeatSteps` (200 ms) after the hit that defeats him, so everything waits and the hit's frame stays on screen.
  */
@@ -1212,10 +1275,12 @@ export const SHAKE = {
   catorceSlam: { px: 1, steps: 6, dying: false },
   catorceStop: { px: 2, steps: 10, dying: false },
   catorceDefeat: { px: 3, steps: 16, dying: false },
+  roncaFall: { px: 2, steps: 10, dying: false },
+  roncaBreak: { px: 4, steps: 20, dying: true },
 } as const;
 
-/** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. */
-export const BOSS_BAR = { nameY: 10, pipTop: 18, pipSize: 6, pipGap: 4 } as const;
+/** GDD-UI-01: the boss bar at the top middle: the name's middle `nameY` px from the top, and pips `pipSize` px square, `pipGap` apart, their top `pipTop` px from the top. La Ronca hangs there, so hers is one line at the bottom (GDD-BOS-06): its middle at `lowY`, the pips `lowGap` px after the name. */
+export const BOSS_BAR = { nameY: 10, pipTop: 18, pipSize: 6, pipGap: 4, lowY: 262, lowGap: 8 } as const;
 
 /**
  * GDD-BOS-02, GDD-ART-01: the size of Don Zopilote's art in game px: one frame of his sheet (`frameW` x `frameH`, `columns` across; his box's
@@ -1277,6 +1342,9 @@ export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_H
  * ("her telegraph whistle a step higher in each phase", a whole tone each), so the ear hears the phase.
  */
 export const CATORCE_SFX = { whistleSemitones: [0, 2, 4] } as const;
+
+/** GDD-BOS-06, GDD-AUD-02: La Ronca's sounds (Proposed): the peal's three rings climb a chord to her true note, and she gulps every `gulpSteps` as she drinks. */
+export const RONCA_SFX = { pealSemitones: [-7, -3, 0], gulpSteps: 54 } as const;
 
 /**
  * GDD-UI-05: tutorial tips. A tip fades in and out over `fadeSteps` (0.2 s); its highlight pulses every `pulseSteps` (0.8 s), growing

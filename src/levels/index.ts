@@ -23,6 +23,7 @@ import { LEVEL_3_4 } from './level3-4';
 import { LEVEL_5_1 } from './level5-1';
 import { LEVEL_5_2 } from './level5-2';
 import { LEVEL_5_3 } from './level5-3';
+import { LEVEL_5_4 } from './level5-4';
 import { SANDBOX_LEVEL } from './sandbox';
 import { SLOPES_LEVEL } from './slopes';
 import { LAB_2M_LEVEL } from './lab2m';
@@ -90,6 +91,8 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1 },
   { id: '5-2', name: 'El Río Dormido', world: 5, test: false, ahead: true, level: LEVEL_5_2 },
   { id: '5-3', name: 'Las Dos Aguas', world: 5, test: false, ahead: true, level: LEVEL_5_3 },
+  // GDD-BOS-06: World 5's boss arena.
+  { id: '5-4', name: 'El Campanario', world: 5, test: false, ahead: true, level: LEVEL_5_4 },
   SANDBOX,
   { id: 'slopes', world: 1, test: true, level: SLOPES_LEVEL },
   // GDD-WLD-10, GDD-WLD-11: the Mercado lab, a World 2 test level.

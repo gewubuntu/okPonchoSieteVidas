@@ -1,5 +1,6 @@
 import { BOSS, SHAKE } from '../config/tuning';
 import { catorcePhaseIndex, plateLanded } from './catorce';
+import { banksGone } from './ronca';
 import type { Level, RunState } from './run';
 
 /** GDD-BOS-01: what starts a shake: its size in px, how many steps it lasts, and whether it dies away over them. */
@@ -50,6 +51,13 @@ export function shakeStarts(before: RunState, after: RunState, level: Level): Sh
   if (c0 && c1 && before.phase === 'playing' && c0.mode === 'charge' && (c1.mode === 'rest' || c1.mode === 'telegraph') && catorcePhaseIndex(c1.hits) >= 1) found.push(SHAKE.catorceSlam);
   // Her plate's first touch on the floor (GDD-BOS-04), while playing as the slam: the step `touched` turns true, not its bounce's rest. `catorcePlate` is null unless she is defeated.
   if (c0 && c1 && before.phase === 'playing' && plateLanded(level.catorce!, c0, c1)) found.push(SHAKE.catorceDefeat);
+  // GDD-BOS-06: La Ronca's fall onto the water, and the step her beam and the banks break.
+  const r0 = before.ronca;
+  const r1 = after.ronca;
+  if (r0 && r1 && before.phase === 'playing') {
+    if (r0.mode === 'fall' && (r1.mode === 'wind' || r1.mode === 'low' || r1.mode === 'slump')) found.push(SHAKE.roncaFall);
+    if (!banksGone(r0) && banksGone(r1)) found.push(SHAKE.roncaBreak);
+  }
   return found.reduce<ShakeDef | null>((best, s) => (best === null || s.px > best.px ? s : best), null);
 }
 

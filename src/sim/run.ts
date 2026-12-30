@@ -5,6 +5,7 @@ import { BOSS, CART, CATORCE, EXIT, FANTASMA, FIREBALL, FLIP, GAME_OVER, GLIDE, 
 import { bossBox, bossHarms, bossHittable, bossStart, broken, freshRocks, fruitBox, hitBoss, knock, phaseOf, ponchoBox, rockBox, stepBoss, stepFruit, stepRock, type Boss, type BossState, type Fruit, type RockState } from './boss';
 import { catorceCleared, catorceStart, stepCatorce, type Catorce, type CatorceState } from './catorce';
 import { estrellaCleared, estrellaStart, stepEstrella, type Estrella, type EstrellaState, type Tejocote } from './estrella';
+import { landOnRonca, roncaCleared, roncaSpawn, roncaStart, roncaWorld, stepRonca, type Ronca, type RoncaState } from './ronca';
 import { freshCrumbles, stepCrumbles, withCrumbles, type Crumble, type CrumbleState } from './crumble';
 import { boxTouchesTile, clawBox, IDLE_CLAW, stepClaw, type ClawState } from './claw';
 import { withFragiles, type Fragile } from './fragile';
@@ -108,6 +109,8 @@ export interface Level {
   readonly estrella?: Estrella;
   /** GDD-BOS-04: La Catorce's arena (a boss level, one screen, cleared by beating her). Left out means none. */
   readonly catorce?: Catorce;
+  /** GDD-BOS-06: La Ronca's arena (a boss level, one screen, cleared by ringing her). Left out means none. */
+  readonly ronca?: Ronca;
   /** GDD-WLD-15: the rails, each with its cart. Left out means none. */
   readonly rails?: readonly Rail[];
   /** GDD-WLD-19: the lianas. Left out means none. */
@@ -265,6 +268,8 @@ export interface RunState {
   readonly anguilas?: readonly AnguilaState[];
   /** GDD-WLD-30: one count per `Level.lluvias` entry: the step of its round, 0 while it waits for him. A lost life ends every round. Left out in a level without any. */
   readonly lluvias?: readonly number[];
+  /** GDD-BOS-06: La Ronca, and the water she drinks and spills. Left out in a level without her. */
+  readonly ronca?: RoncaState;
 }
 
 /**
@@ -274,7 +279,7 @@ export interface RunState {
  */
 export function startRun(level: Level, savedHilos?: readonly boolean[], lives: number = LIVES_MAX): RunState {
   const hilosSaved = savedHilos ?? freshHilos(level.hilos ?? []);
-  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: freshLianas(level.lianas ?? []), ...(level.lajas ? { lajasBroken: freshFlags(level.lajas) } : {}), ...(level.muros ? { murosBroken: freshFlags(level.muros) } : {}), ...(level.damas ? { damas: freshDamas(level.damas) } : {}), ...(level.popotes ? { popotes: freshPopotes(level.popotes) } : {}), ...(level.jicoteas ? { jicoteas: freshJicoteas(level.jicoteas) } : {}), ...(level.anguilas ? { anguilas: freshAnguilas(level.anguilas) } : {}), ...(level.lluvias ? { lluvias: freshLluvias(level.lluvias) } : {}) };
+  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: freshLianas(level.lianas ?? []), ...(level.lajas ? { lajasBroken: freshFlags(level.lajas) } : {}), ...(level.muros ? { murosBroken: freshFlags(level.muros) } : {}), ...(level.damas ? { damas: freshDamas(level.damas) } : {}), ...(level.popotes ? { popotes: freshPopotes(level.popotes) } : {}), ...(level.jicoteas ? { jicoteas: freshJicoteas(level.jicoteas) } : {}), ...(level.anguilas ? { anguilas: freshAnguilas(level.anguilas) } : {}), ...(level.lluvias ? { lluvias: freshLluvias(level.lluvias) } : {}), ...(level.ronca ? { ronca: roncaStart(level.ronca, 0) } : {}) };
 }
 
 /**
@@ -331,7 +336,9 @@ export function touchesOfrenda(player: PlayerState, o: Ofrenda): boolean {
  * spent his last life (GDD-LIFE-02, GDD-LIFE-05). The respawn flip lands here too.
  */
 export function respawnPoint(run: RunState, level: Level): Point {
-  return isOutOfLives(run.lives) ? level.spawn : run.checkpoint;
+  if (isOutOfLives(run.lives)) return level.spawn;
+  // GDD-BOS-06: in La Ronca's phase 3 there is no bank left to stand on: he comes back on a piece of her beam.
+  return (level.ronca && run.ronca && roncaSpawn(level.ronca, run.ronca)) ?? run.checkpoint;
 }
 
 /** GDD-LIFE-05: whether the step from `before` to `after` was the press that ended the Siete vidas gastadas screen, which restarts the world. */
@@ -399,7 +406,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
       player: { ...spawn(back.x, back.y), jumpWasHeld: true },
       lives: run.lives,
       livesIn: run.livesIn,
-      checkpoint: back,
+      checkpoint: level.ronca ? run.checkpoint : back,
       checkpointIndex: run.checkpointIndex,
       phase: 'playing',
       wait: 0,
@@ -460,6 +467,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
       ...(level.jicoteas ? { jicoteas: freshJicoteas(level.jicoteas) } : {}),
       ...(level.anguilas ? { anguilas: freshAnguilas(level.anguilas) } : {}),
       ...(level.lluvias ? { lluvias: freshLluvias(level.lluvias) } : {}),
+      // GDD-BOS-06: La Ronca keeps the phases won and starts the one she is in again, the water with her.
+      ...(level.ronca && run.ronca ? { ronca: roncaStart(level.ronca, run.restarting ? 0 : run.ronca.hits) } : {}),
     };
   }
 
@@ -468,7 +477,9 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const crumbling = withCrumbles(withSprings(level.world, level.springs), level.crumbles, run.crumbles);
   const built = withFragiles(withDoors(withPinatas(level.catorce && run.catorce ? withCrumbles(crumbling, level.catorce.home, run.catorce.home) : crumbling, level.pinatas), level.doors, run.doorsOpen), level.fragiles, run.fragilesBroken);
   // GDD-WLD-24, GDD-WLD-25: the water, and the crusts still whole (`base` is the world without them, for the step one breaks).
-  const base = withPools(withMuros(built, level.muros ?? [], run.murosBroken ?? []), level.pools ?? [], level.currents ?? [], level.ojos ?? [], level.salts ?? []);
+  const pooled = withPools(withMuros(built, level.muros ?? [], run.murosBroken ?? []), level.pools ?? [], level.currents ?? [], level.ojos ?? [], level.salts ?? []);
+  // GDD-BOS-06: La Ronca's arena is as she has made it: its water, its salt and its banks.
+  const base = level.ronca && run.ronca ? roncaWorld(pooled, level.ronca, run.ronca) : pooled;
   const flags = run.lajasBroken ?? [];
   const solid = withLajas(base, level.lajas ?? [], flags);
   // GDD-WLD-15: an empty cart at its rail's end comes back to its start; a rolling cart moves along its rail and carries him the same way,
@@ -515,7 +526,9 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   // GDD-ENM-06: then on a Jicotea's shell, which a dive wakes. Both states this step returns in play hold her new count.
   const shelled = landOnJicoteas(pushed.player, landOnPlatforms(pushed.player, strung, level.platforms, run.platformTick, solid), shells, counts, turned, solid);
   const woken = run.jicoteas ? { jicoteas: shelled.jicoteas } : {};
-  const onFloor = landInCarts(run.player, pushed.player, shelled.player, rails, back, started, solid);
+  // GDD-BOS-06: then on La Ronca's crown while she lies low, which a dive tips, and on the raft.
+  const crowned = level.ronca && run.ronca ? landOnRonca(level.ronca, run.ronca, pushed.player, shelled.player, solid) : null;
+  const onFloor = landInCarts(run.player, pushed.player, crowned?.player ?? shelled.player, rails, back, started, solid);
   // GDD-WLD-15: a rider is anchored at the middle of a waiting or rolling cart; off a rolling cart's floor he keeps its speed across (the carry rule), also when it
   // leaves a broken end under him.
   // GDD-WLD-19: while he hangs nothing moves, lands or carries him: he is where the grip is.
@@ -678,7 +691,10 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   // his rise, so `fighter` is the Poncho the step ends with. Everything else reads `player`, which a bump moves down by less than a step's
   // rise (and her arena has no spike, enemy or ofrenda). A bump is no landing: the awning chain (GDD-WLD-10) goes on.
   const fought = level.estrella && run.estrella ? stepEstrella(level.estrella, { estrella: run.estrella, tejocotes: run.tejocotes }, { before: run.player, after: player, claw: box, fireballs: fireballs.map(fireballBox), awnings: tops.awnings, world: solid }) : null;
-  const fighter = fought?.player ?? player;
+  // GDD-BOS-06: La Ronca plays on, the water moves with whoever floats on it, and his hat meets her clapper. A ring or a tunk stops his rise.
+  const rung = level.ronca && run.ronca ? stepRonca(level.ronca, run.ronca, { before: run.player, after: player, tipped: crowned!.tipped, world: solid }) : null;
+  const bell = rung ? { ronca: rung.ronca } : {};
+  const fighter = fought?.player ?? rung?.player ?? player;
   // GDD-BOS-04: La Catorce runs her cycle and her home tiles crumble; a falling cart (after this step's roll) that meets her breaks on her, and
   // hits her unless it was ridden off or she is armoured, hurt or defeated; a fireball is used up on her. Her own touch is settled below.
   const train = level.catorce && run.catorce
@@ -722,11 +738,12 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const starTouch = exposed ? fought?.touch : undefined;
   // GDD-BOS-04: La Catorce's touch, in the same slot, settled after a cart's hit on her like La Estrella's.
   const engineTouch = exposed ? train?.touch : undefined;
+  const bellTouch = exposed ? rung?.touch : undefined;
   const strawTouch = exposed ? straws?.hit : undefined;
   const damaTouch = exposed ? prowl?.hit : undefined;
   const eelTouch = exposed ? eels?.hit : undefined;
   const rainTouch = exposed && rain ? lluviaHit(level.lluvias!, rain, player, solid) : undefined;
-  const hitFrom = spike ? spike.col * TILE + TILE / 2 : strawTouch ?? damaTouch ?? eelTouch ?? rainTouch ?? (enemy >= 0 ? enemies[enemy]!.x : bossTouch ? bossTouch.x : fruitTouch ? fruitTouch.x : starTouch ?? engineTouch);
+  const hitFrom = spike ? spike.col * TILE + TILE / 2 : strawTouch ?? damaTouch ?? eelTouch ?? rainTouch ?? (enemy >= 0 ? enemies[enemy]!.x : bossTouch ? bossTouch.x : fruitTouch ? fruitTouch.x : starTouch ?? engineTouch ?? bellTouch);
   if (hitFrom !== undefined && power === 'base') {
     return { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
   }
@@ -763,7 +780,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const meeting = started.map((c, i) => (train?.broken[i] ? { phase: 'gone' as const, m: c.m, ...(c.empty !== undefined ? { empty: c.empty } : {}) } : c));
   const carts = train?.hit && train.catorce.mode === 'defeated' ? meeting.map((c) => ({ phase: 'gone' as const, m: c.m })) : meeting;
   // GDD-WLD-15: a waiting cart he stands in at the end of the step starts rolling; it first moves on the next step.
-  const next: RunState = { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, player: hurt, crumbles, platformTick, lives, checkpoint, checkpointIndex, power, hilosTaken, tacosTaken, pinatasOpen, items, keysHeld, keysTaken, doorsOpen, fragilesBroken, fireballs: inFlight, enemies, boss, fruit, rocks, awningsGone: tornAway, awningBounce, rollos, estrella: fought?.estrella ?? null, tejocotes: fought?.tejocotes ?? [], catorce: train?.catorce ?? null, stomped: stomped.some(Boolean), fuegoHeld: input.fuego ?? false, claw: hitFrom !== undefined ? { ...claw, phase: 'idle', steps: 0 } : claw, invulnerable: hitFrom !== undefined ? HIT.invulnerableSteps : Math.max(0, run.invulnerable - 1), fantasma: Math.max(0, fantasma - 1), carts: boardCarts(rails, carts, hurt, riderRails(level.enemies, enemies)), lianas };
+  const next: RunState = { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, ...bell, player: hurt, crumbles, platformTick, lives, checkpoint, checkpointIndex, power, hilosTaken, tacosTaken, pinatasOpen, items, keysHeld, keysTaken, doorsOpen, fragilesBroken, fireballs: inFlight, enemies, boss, fruit, rocks, awningsGone: tornAway, awningBounce, rollos, estrella: fought?.estrella ?? null, tejocotes: fought?.tejocotes ?? [], catorce: train?.catorce ?? null, stomped: stomped.some(Boolean), fuegoHeld: input.fuego ?? false, claw: hitFrom !== undefined ? { ...claw, phase: 'idle', steps: 0 } : claw, invulnerable: hitFrom !== undefined ? HIT.invulnerableSteps : Math.max(0, run.invulnerable - 1), fantasma: Math.max(0, fantasma - 1), carts: boardCarts(rails, carts, hurt, riderRails(level.enemies, enemies)), lianas };
   // GDD-WLD-03: reaching the exit ends the level. A hit in Base, a pit and a crush returned above, so they win; a hit the taco or
   // the Fuego absorbed does not. `wait` is already 0 in play. The buttons down now are held, so one held as Poncho reaches the exit
   // is no new press for the reveal (GDD-UI-02).
@@ -774,5 +791,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   if (fought && estrellaCleared(fought.estrella)) return { ...next, phase: 'clear', buttonsHeld: buttonsDown(input) };
   // GDD-BOS-04: and 1.0 s after the hit that defeats La Catorce.
   if (train && catorceCleared(train.catorce)) return { ...next, phase: 'clear', buttonsHeld: buttonsDown(input) };
+  // GDD-BOS-06: and 1.0 s after the ring that defeats La Ronca.
+  if (rung && roncaCleared(rung.ronca)) return { ...next, phase: 'clear', buttonsHeld: buttonsDown(input) };
   return next;
 }

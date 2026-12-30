@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, ROLLO, STEP, TILE } from '../config/tuning';
+import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, ROLLO, RONCA, STEP, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -8,6 +8,7 @@ import { cartFloor, railGround, railLength, type Rail } from '../sim/cart';
 import { catorceStart } from '../sim/catorce';
 import { hypot } from '../sim/detmath';
 import { estrellaStart } from '../sim/estrella';
+import { roncaSpawn, roncaStart } from '../sim/ronca';
 import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
 import { freshCrumbles, withCrumbles } from '../sim/crumble';
@@ -955,6 +956,16 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
       const start = catorceStart(level.catorce, hits);
       const d = hypot(start.x - level.spawn.x, level.catorce.floor - CATORCE.height / 2 - level.spawn.y);
       if (d < LEVEL_RULES.enemyClearance) problems.push(`La Catorce starts phase ${hits + 1} ${Math.floor(d)} px from the spawn, under ${LEVEL_RULES.enemyClearance}`);
+    }
+  }
+
+  // GDD-BOS-06: and La Ronca, by her box's middle, from where he starts each phase.
+  if (level.ronca) {
+    for (const hits of [0, 1, 2]) {
+      const start = roncaStart(level.ronca, hits);
+      const from = roncaSpawn(level.ronca, start) ?? level.spawn;
+      const d = hypot(start.x - from.x, start.y - RONCA.height / 2 - from.y);
+      if (d < LEVEL_RULES.enemyClearance) problems.push(`La Ronca starts phase ${hits + 1} ${Math.floor(d)} px from where he starts it, under ${LEVEL_RULES.enemyClearance}`);
     }
   }
 

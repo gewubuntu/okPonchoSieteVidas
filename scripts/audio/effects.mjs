@@ -110,6 +110,20 @@ export const RAIN = { duration: 0.9, count: 34, lo: 1700, hi: 4800, tau: 0.03, h
 export const WHIRL = { duration: 0.5, from: 160, to: 420, beat: 9, beatTo: 22, peak: 0.5 };
 export const EEL = { duration: 0.3, snap: 0.004, from: 260, to: 900, tau: 0.08, peak: 0.65 };
 
+/**
+ * La Ronca's (GDD-BOS-06; the main session's, Proposed). Her fall: a boom sliding from `boom` to `boomTo` Hz, the water she throws up, and her bronze shivering at `hz` in it. Her lip's
+ * hum: two tones `apart` Hz apart that beat, growing to the end. A tunk: a launch too slow, two dull knocks with no ring in them. Her three true rings, on D4: cracked (every partial split
+ * `split` apart and a buzz over it), hoarse (a breath `breath` as loud as the bell) and pure (a clean bell). The sip: water sucked up in gulps, `gulp` a second, faster to `gulpTo`. The
+ * pour: a rush that falls from `from` to `to` Hz, with glugs. The boil: bubbles thrown up all at once.
+ */
+export const BELL_FALL = { duration: 0.8, boom: 130, boomTo: 38, boomTau: 0.2, from: 3600, to: 300, waterTau: 0.18, hz: 146.8, peak: 0.75 };
+export const HUM = { duration: 0.45, hz: 146.8, apart: 13, from: 0.25, peak: 0.55 };
+export const TUNK = { duration: 0.2, hz: [196, 311], tau: 0.03, peak: 0.6 };
+export const TRUE_RING = { duration: 0.95, hz: 293.7, partials: [0.5, 1, 1.19, 1.5, 2, 2.5, 3], amps: [0.6, 1, 0.5, 0.35, 0.4, 0.15, 0.1], taus: [0.7, 0.6, 0.45, 0.35, 0.3, 0.15, 0.1], split: 0.035, breath: 1.6, peak: 0.7 };
+export const SIP = { duration: 0.9, from: 260, to: 620, gulp: 7, gulpTo: 13, peak: 0.45 };
+export const POUR = { duration: 0.8, from: 2600, to: 700, glug: 9, peak: 0.5 };
+export const BOIL = { duration: 0.4, count: 16, lo: 260, hi: 900, spread: 0.2, peak: 0.55 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -909,4 +923,117 @@ export function renderCrust() {
       0.8 * Math.exp(-t / 0.22) * pebble(grain * noise());
   }
   return finish(out, 0.05, CRUST.peak);
+}
+
+/** La Ronca comes down on the water (GDD-BOS-06): a boom, the water thrown up, and a shiver of bronze. */
+export function renderBellFall() {
+  const out = buffer(BELL_FALL.duration);
+  const water = glidingNoise(noiseSource(53), BELL_FALL.from, BELL_FALL.to, BELL_FALL.duration * 0.6);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    phase += (TAU * (BELL_FALL.boomTo + (BELL_FALL.boom - BELL_FALL.boomTo) * Math.exp(-t / 0.09))) / SAMPLE_RATE;
+    const shiver = 0.25 * struck(t, BELL_FALL.hz, TOLL.partials, TOLL.taus, TOLL.amps);
+    out[i] = Math.min(1, t / 0.003) * (Math.exp(-t / BELL_FALL.boomTau) * Math.sin(phase) + 1.8 * Math.exp(-t / BELL_FALL.waterTau) * water(t) + shiver);
+  }
+  return finish(out, 0.1, BELL_FALL.peak);
+}
+
+/** Her lip trembles (GDD-BOS-06): a hum that beats and grows until she tolls. */
+export function renderHum() {
+  const out = buffer(HUM.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const grown = HUM.from + (1 - HUM.from) * (t / HUM.duration) ** 1.5;
+    const reed = (hz) => Math.sin(TAU * hz * t) + 0.5 * Math.sin(TAU * 2 * hz * t) + 0.3 * Math.sin(TAU * 3 * hz * t);
+    out[i] = Math.min(1, t / 0.01) * grown * (reed(HUM.hz) + reed(HUM.hz + HUM.apart));
+  }
+  return finish(out, 0.04, HUM.peak);
+}
+
+/** He is in the clapper too slowly (GDD-BOS-06): it knocks and she does not ring. */
+export function renderTunk() {
+  const out = buffer(TUNK.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.001) * Math.exp(-t / TUNK.tau) * TUNK.hz.reduce((sum, hz) => sum + Math.sin(TAU * hz * t), 0);
+  }
+  return finish(out, 0.03, TUNK.peak);
+}
+
+/** A true ring of hers from `voice(t, i)` seconds in: a struck bell on D4 with what still ails her over it. */
+function trueRing(voice) {
+  const out = buffer(TRUE_RING.duration);
+  for (let i = 0; i < out.length; i++) out[i] = voice(i / SAMPLE_RATE);
+  return finish(out, 0.15, TRUE_RING.peak);
+}
+
+/** Her first true ring (GDD-BOS-06): cracked, each partial against itself a little sharp, with a buzz where the crack is. */
+export function renderRingCracked() {
+  const noise = noiseSource(61);
+  const buzz = bandPass(2100, 0.5);
+  return trueRing((t) => {
+    const bell = struck(t, TRUE_RING.hz, TRUE_RING.partials, TRUE_RING.taus, TRUE_RING.amps) + 0.8 * struck(t, TRUE_RING.hz * (1 + TRUE_RING.split), TRUE_RING.partials, TRUE_RING.taus, TRUE_RING.amps);
+    return Math.min(1, t / 0.001) * (bell + 1.5 * Math.exp(-t / 0.2) * Math.abs(Math.sin(TAU * 0.5 * TRUE_RING.hz * t)) * buzz(noise()));
+  });
+}
+
+/** Her second (GDD-BOS-06): whole again and hoarse, half of it breath. */
+export function renderRingHoarse() {
+  const noise = noiseSource(67);
+  const breath = bandPass(2 * TRUE_RING.hz, 0.35);
+  return trueRing((t) => Math.min(1, t / 0.001) * (struck(t, TRUE_RING.hz, TRUE_RING.partials, TRUE_RING.taus, TRUE_RING.amps) + TRUE_RING.breath * Math.exp(-t / 0.35) * breath(noise())));
+}
+
+/** Her third and last, and each of the peal's (GDD-BOS-06): pure. */
+export function renderRingPure() {
+  return trueRing((t) => Math.min(1, t / 0.001) * (struck(t, TRUE_RING.hz, TRUE_RING.partials, TRUE_RING.taus, TRUE_RING.amps) + 0.25 * struck(t, TRUE_RING.hz * 4, [1], [0.5])));
+}
+
+/** She drinks (GDD-BOS-06): water sucked up in gulps. */
+export function renderSip() {
+  const out = buffer(SIP.duration);
+  const noise = noiseSource(73);
+  const wet = bandPass(900, 0.5);
+  let phase = 0;
+  let gulp = 0;
+  for (let i = 0; i < out.length; i++) {
+    const done = i / out.length;
+    gulp += (TAU * (SIP.gulp + (SIP.gulpTo - SIP.gulp) * done)) / SAMPLE_RATE;
+    const open = Math.max(0, Math.sin(gulp)) ** 0.7;
+    phase += (TAU * (SIP.from + (SIP.to - SIP.from) * ((gulp / TAU) % 1))) / SAMPLE_RATE;
+    out[i] = Math.min(1, done / 0.03) * (open * (Math.sin(phase) + 0.4 * Math.sin(2 * phase)) + (0.5 + 0.9 * open) * wet(noise()));
+  }
+  return finish(out, 0.08, SIP.peak);
+}
+
+/** He tips her over (GDD-BOS-06): all she drank pours out. */
+export function renderPour() {
+  const out = buffer(POUR.duration);
+  const water = glidingNoise(noiseSource(79), POUR.from, POUR.to, POUR.duration);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const glug = (t * POUR.glug) % 1;
+    phase += (TAU * (150 + 210 * glug)) / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.04) * (1 - 0.6 * (t / POUR.duration)) * (1.6 * water(t) + 0.5 * Math.sin(Math.PI * glug) * Math.sin(phase));
+  }
+  return finish(out, 0.2, POUR.peak);
+}
+
+/** The skin of the water is thrown up from wall to wall (GDD-BOS-06): bubbles bursting all at once. */
+export function renderBoil() {
+  const out = buffer(BOIL.duration);
+  const noise = noiseSource(89);
+  const chance = () => (noise() + 1) / 2;
+  const bubbles = Array.from({ length: BOIL.count }, (_, k) => ({ at: BOIL.spread * (k / BOIL.count) ** 1.4, hz: BOIL.lo + (BOIL.hi - BOIL.lo) * chance(), amp: 0.5 + 0.5 * chance() }));
+  const wash = bandPass(1800, 0.5);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = bubbles.reduce((sum, b) => {
+      const since = t - b.at;
+      return since < 0 || since > 0.12 ? sum : sum + b.amp * Math.min(1, since / 0.002) * Math.exp(-since / 0.025) * Math.sin(TAU * (b.hz + 3500 * since) * since);
+    }, 1.1 * Math.exp(-t / 0.12) * wash(noise()));
+  }
+  return finish(out, 0.06, BOIL.peak);
 }

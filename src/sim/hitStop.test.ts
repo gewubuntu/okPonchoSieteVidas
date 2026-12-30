@@ -4,8 +4,10 @@ import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_1_4 } from '../levels/level1-4';
 import { LEVEL_2_4 } from '../levels/level2-4';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { LEVEL_5_4 } from '../levels/level5-4';
 import { bossStart, type BossState } from './boss';
 import { catorceStart } from './catorce';
+import { ringRonca, roncaStart } from './ronca';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { hitStopSteps } from './hitStop';
 import { spawn, type PlayerInput } from './movement';
@@ -37,6 +39,7 @@ function holds(run: RunState, level: Level, n: number, input: (i: number) => Pla
   return out;
 }
 const claw = (i: number): PlayerInput => ({ ...STILL, claw: i === 1 });
+const rung = (r: RunState): RunState => ({ ...r, ronca: ringRonca(r.ronca!) });
 
 describe('GDD-BOS-01 hit-stop', () => {
   it('GDD-BOS-01 hit-stop: a claw hit that leaves Don Zopilote hurt holds 4 steps', () => {
@@ -104,6 +107,15 @@ describe('GDD-BOS-01 hit-stop', () => {
     expect(after).toMatchObject({ phase: 'respawning', lives: { lives: 6 } });
     expect(after.estrella!.hits).toBe(0);
     expect(hitStopSteps(run, after)).toBe(0);
+  });
+
+  it('GDD-BOS-06 hit-stop: a ring of La Ronca holds 4 steps, one of her peal too, the last 12', () => {
+    const run = startRun(LEVEL_5_4);
+    const from = (hits: number, peal: number): RunState => ({ ...run, ronca: { ...roncaStart(LEVEL_5_4.ronca!, hits), peal } });
+    expect([from(0, 0), from(1, 0), from(2, 0), from(2, 1), from(2, 2)].map((r) => hitStopSteps(r, rung(r)))).toEqual([4, 4, 4, 4, 12]);
+    // A bar she takes one back in, and a step with no ring, hold nothing.
+    expect(hitStopSteps(from(2, 2), from(2, 1))).toBe(0);
+    expect(hitStopSteps(from(1, 0), from(1, 0))).toBe(0);
   });
 
   it('GDD-BOS-04 hit-stop: a hit that leaves La Catorce hurt holds 4 steps, the one that defeats her 12', () => {

@@ -53,6 +53,8 @@ export interface UiText {
   readonly estrella: string;
   /** GDD-BOS-04, GDD-UI-01: La Catorce's name on the boss bar, the same in every language. */
   readonly catorce: string;
+  /** GDD-BOS-06, GDD-UI-01: La Ronca's name on the boss bar, the same in every language. */
+  readonly ronca: string;
   /** GDD-UI-07: the world map's pick, for the current game and for a level cleared before, and the word before the number of a level without a name. */
   readonly play: string;
   readonly replay: string;
@@ -100,6 +102,7 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    ronca: 'La Ronca',
     play: 'Play',
     replay: 'Replay',
     level: 'Level',
@@ -143,6 +146,7 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    ronca: 'La Ronca',
     play: 'Jugar',
     replay: 'Repetir',
     level: 'Nivel',
@@ -186,6 +190,7 @@ export const TEXT: Record<Language, UiText> = {
     zopilote: 'Don Zopilote',
     estrella: 'La Estrella',
     catorce: 'La Catorce',
+    ronca: 'La Ronca',
     play: 'Spielen',
     replay: 'Nochmal',
     level: 'Level',
