@@ -105,6 +105,8 @@ export interface World {
   crustAt?(tx: number, ty: number): boolean;
   /** GDD-WLD-24: the y of the surface of the water at (x, y), or null where there is none. Left out, a world has no water. */
   waterAt?(x: number, y: number): number | null;
+  /** GDD-WLD-24: how fast the water at (x, y) runs across, px/s, to the right if positive. Left out, a world has no currents. */
+  currentAt?(x: number, y: number): number;
 }
 
 /** An endless flat floor whose top is at y = floorY (a multiple of the tile size). */

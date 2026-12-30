@@ -1703,6 +1703,62 @@ describe('GDD-WLD-24 pools in the validator', () => {
   });
 });
 
+/** GDD-WLD-24: a current over columns `col0` to `col1` and rows `row0` to `row1`. */
+const current = (col0: number, col1: number, row0: number, row1: number, speed = 60) => ({ ...pool(col0, col1, row0, row1), speed });
+/** The problems of a level with `currents` in `POOL`. */
+const flowing = (...currents: ReturnType<typeof current>[]) => pooled([POOL], { level: { currents } });
+const FLOW = 'current at columns 11 to 13, rows 12 to 13';
+/** The problem of the currents `a` and `b` sharing a tile. */
+const sharing = (a: string, b: string) => [`currents at ${a} and ${b} overlap`];
+
+describe('GDD-WLD-24 currents in the validator', () => {
+  it('GDD-WLD-24 a current in a pool passes, up to the size of the pool and down to one tile', () => {
+    expect(flowing(current(11, 13, 12, 13))).toEqual([]);
+    expect(flowing(current(10, 14, 12, 13))).toEqual([]);
+    expect(flowing(current(12, 12, 13, 13))).toEqual([]);
+  });
+
+  it('GDD-WLD-24 its corners are in order, and out of order nothing else is said of it', () => {
+    expect(flowing(current(13, 12, 12, 13))).toEqual(['current at columns 13 to 12, rows 12 to 13 has its corners out of order']);
+    expect(flowing(current(11, 13, 13, 12))).toEqual(['current at columns 11 to 13, rows 13 to 12 has its corners out of order']);
+    expect(flowing(current(30, 12, 12, 13, 0), current(10, 14, 12, 13))).toEqual(['current at columns 30 to 12, rows 12 to 13 has its corners out of order']);
+    expect(flowing(current(10, 14, 12, 13), current(13, 11, 12, 13, 200))).toEqual(['current at columns 13 to 11, rows 12 to 13 has its corners out of order']);
+  });
+
+  it('GDD-WLD-24 it is wholly inside one pool', () => {
+    for (const c of [current(11, 15, 12, 13), current(9, 13, 12, 13), current(11, 13, 11, 13), current(11, 13, 12, 14)]) {
+      expect(flowing(c)).toEqual([`current at columns ${c.col0} to ${c.col1}, rows ${c.row0} to ${c.row1} is not inside one pool`]);
+    }
+    // Two pools with a column of rock between them.
+    const beside = (c: ReturnType<typeof current>) => pooled([POOL, pool(16, 20, 12, 13)], { solid: [...SIDES, ...side(21, 12, 13)], level: { currents: [c] } });
+    expect(beside(current(14, 16, 12, 13))).toEqual(['current at columns 14 to 16, rows 12 to 13 is not inside one pool']);
+    expect(beside(current(17, 19, 12, 13))).toEqual([]);
+    // And no pool at all.
+    expect(validateLevel(entry({ level: { currents: [current(11, 13, 12, 13)] } }))).toEqual([`${FLOW} is not inside one pool`]);
+  });
+
+  it('GDD-WLD-24 it runs, at most at 150 px/s either way', () => {
+    for (const speed of [150, -150, 1, -1]) expect(flowing(current(11, 13, 12, 13, speed)), String(speed)).toEqual([]);
+    expect(flowing(current(11, 13, 12, 13, 0))).toEqual([`${FLOW} stands still`]);
+    expect(flowing(current(11, 13, 12, 13, 151))).toEqual([`${FLOW} runs at 151 px/s, at most 150`]);
+    expect(flowing(current(11, 13, 12, 13, -151))).toEqual([`${FLOW} runs at -151 px/s, at most 150`]);
+  });
+
+  it('GDD-WLD-24 two currents share no tile', () => {
+    const [west, east] = ['columns 10 to 12, rows 12 to 13', 'columns 12 to 14, rows 12 to 13'];
+    expect(flowing(current(10, 12, 12, 13), current(12, 14, 12, 13))).toEqual(sharing(west, east));
+    expect(flowing(current(12, 14, 12, 13), current(10, 12, 12, 13))).toEqual(sharing(east, west));
+    const [both, foot] = ['columns 10 to 14, rows 12 to 13', 'columns 10 to 14, rows 13 to 13'];
+    expect(flowing(current(10, 14, 12, 13), current(10, 14, 13, 13))).toEqual(sharing(both, foot));
+    expect(flowing(current(10, 14, 13, 13), current(10, 14, 12, 13))).toEqual(sharing(foot, both));
+    // Side by side, or one right over the other, they may be.
+    expect(flowing(current(10, 12, 12, 13), current(13, 14, 12, 13, -60))).toEqual([]);
+    expect(flowing(current(13, 14, 12, 13, -60), current(10, 12, 12, 13))).toEqual([]);
+    expect(flowing(current(10, 14, 12, 12), current(10, 14, 13, 13))).toEqual([]);
+    expect(flowing(current(10, 14, 13, 13), current(10, 14, 12, 12))).toEqual([]);
+  });
+});
+
 /** GDD-WLD-25: a crust over columns `col0` to `col1` of row `row`. */
 const laja = (col0: number, col1: number, row: number) => ({ col0, col1, row });
 /** A crust of one tile at column 42, row 10, and the level tiles at its ends. */
