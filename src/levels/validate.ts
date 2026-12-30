@@ -584,9 +584,9 @@ function poolProblems(level: Level): string[] {
 }
 
 /**
- * GDD-WLD-24, GDD-TEC-04: what a level's currents and its ojos de agua share. Each one's corners are in order (else nothing more is said of
- * it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one; and no two of
- * a kind share a tile.
+ * GDD-WLD-24, GDD-TEC-04: what a level's currents, its ojos de agua and its salt water share. Each one's corners are in order (else nothing
+ * more is said of it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one;
+ * and no two of a kind share a tile.
  */
 function inPoolProblems<T extends Pool>(level: Level, what: string, rects: readonly T[], own: (rect: T, pool: Pool | undefined, at: string) => string[]): string[] {
   const pools = level.pools ?? [];
@@ -622,6 +622,27 @@ function currentProblems(level: Level): string[] {
 /** GDD-WLD-24, GDD-TEC-04: an ojo de agua is in a pool (`inPoolProblems`) and its top row is that pool's. */
 function ojoProblems(level: Level): string[] {
   return inPoolProblems(level, 'ojo', level.ojos ?? [], (o, pool, at) => (pool && o.row0 !== pool.row0 ? [`${at} does not reach the surface`] : []));
+}
+
+/**
+ * GDD-WLD-24, GDD-TEC-04: a salt is in a pool (`inPoolProblems`), down to its floor, with `LEVEL_RULES.freshOverSalt` rows of fresh water over
+ * it, and solid tiles beside it in all its rows: one problem a side, from the first open row. Beyond the level's edge the grid is solid.
+ */
+function saltProblems(level: Level): string[] {
+  const [fewest, most] = LEVEL_RULES.freshOverSalt;
+  return inPoolProblems(level, 'salt', level.salts ?? [], (salt, pool, at) => {
+    if (!pool) return [];
+    const fresh = salt.row0 - pool.row0;
+    const rows = Array.from({ length: salt.row1 - salt.row0 + 1 }, (_, i) => salt.row0 + i);
+    return [
+      ...(salt.row1 !== pool.row1 ? [`${at} does not reach the pool's floor`] : []),
+      ...(fresh < fewest || fresh > most ? [`${at} lies ${fresh} tiles under the surface, ${fewest} to ${most}`] : []),
+      ...[salt.col0 - 1, salt.col1 + 1].flatMap((col) => {
+        const row = rows.find((r) => !level.world.solidTile(col, r));
+        return row === undefined ? [] : [`${at} is open at column ${col}, row ${row}`];
+      }),
+    ];
+  });
 }
 
 /**
@@ -851,8 +872,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents and ojos de agua, the Jicoteas on them, and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level));
+  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents, ojos de agua and salt, the Jicoteas on them, and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...saltProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

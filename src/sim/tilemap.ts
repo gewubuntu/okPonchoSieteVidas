@@ -35,6 +35,8 @@ export interface TileGrid {
   currentAt?(x: number, y: number): number;
   /** GDD-WLD-24: as in `World`; only the grids that `withPools` builds for a level with ojos have it. */
   ojoAt?(x: number, y: number): boolean;
+  /** GDD-WLD-24: as in `World`; only the grids that `withPools` builds for a level with salt have it. */
+  cloudAt?(x: number, y: number): number | null;
 }
 
 /**

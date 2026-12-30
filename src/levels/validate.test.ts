@@ -2052,3 +2052,49 @@ describe('GDD-ENM-06 the jicotea in the validator', () => {
     expect(wide(220, 184)).toEqual([]);
   });
 });
+
+/** GDD-WLD-24: the problems of a level 24 rows tall with a pool over columns 10 to 14, rows 12 to 20, its sides beside it, and `salts` in it. */
+const BRINE = pool(10, 14, 12, 20);
+const WALLS = [...side(9, 12, 20), ...side(15, 12, 20)];
+const salty = (salts: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ height: 24, solid: WALLS, ...o, level: { pools: [BRINE], salts, ...o.level } }));
+const saltAt = (s: ReturnType<typeof pool>) => `salt at columns ${s.col0} to ${s.col1}, rows ${s.row0} to ${s.row1}`;
+
+describe('GDD-WLD-24 salt water in the validator', () => {
+  it('GDD-WLD-24 salt to the floor, 3 to 5 rows under the surface, passes', () => {
+    for (const row0 of [15, 16, 17]) expect(salty([pool(10, 14, row0, 20)]), `row ${row0}`).toEqual([]);
+  });
+
+  it('GDD-WLD-24 2 rows of fresh water over it or 6 fail', () => {
+    expect(salty([pool(10, 14, 14, 20)])).toEqual([`${saltAt(pool(10, 14, 14, 20))} lies 2 tiles under the surface, 3 to 5`]);
+    expect(salty([pool(10, 14, 18, 20)])).toEqual([`${saltAt(pool(10, 14, 18, 20))} lies 6 tiles under the surface, 3 to 5`]);
+  });
+
+  it("GDD-WLD-24 its last row is the pool's", () => {
+    expect(salty([pool(10, 14, 15, 19)])).toEqual([`${saltAt(pool(10, 14, 15, 19))} does not reach the pool's floor`]);
+  });
+
+  it('GDD-WLD-24 the tiles beside it are solid, one problem a side, from the first row', () => {
+    const name = saltAt(pool(10, 14, 15, 20));
+    expect(salty([pool(10, 14, 15, 20)], { solid: [...side(9, 12, 16), ...side(15, 12, 20)] })).toContain(`${name} is open at column 9, row 17`);
+    const open = salty([pool(10, 14, 15, 20)], { solid: [...side(9, 12, 14), ...side(15, 12, 17)] });
+    expect(open.filter((p) => p.startsWith(name))).toEqual([`${name} is open at column 9, row 15`, `${name} is open at column 15, row 18`]);
+    // Its own columns are not beside it, and a row over it is none of its rows.
+    expect(salty([pool(10, 14, 15, 20)], { solid: [...side(9, 15, 20), ...side(15, 15, 20), ...side(9, 12, 14), ...side(15, 12, 14)] })).toEqual([]);
+    // A salt narrower than the pool is open where the pool's water goes on.
+    expect(salty([pool(11, 14, 15, 20)])).toEqual([`${saltAt(pool(11, 14, 15, 20))} is open at column 10, row 15`]);
+  });
+
+  it("GDD-WLD-24 at the level's edge the edge is its side", () => {
+    const west = validateLevel(entry({ height: 24, solid: side(5, 12, 20), level: { pools: [pool(0, 4, 12, 20)], salts: [pool(0, 4, 15, 20)] } }));
+    expect(west).toEqual([]);
+    const east = validateLevel(entry({ height: 24, solid: side(84, 12, 20), level: { pools: [pool(85, 89, 12, 20)], salts: [pool(85, 89, 15, 20)] } }));
+    expect(east).toEqual([]);
+  });
+
+  it('GDD-WLD-24 its corners are in order, it is inside one pool and no two salts share a tile', () => {
+    expect(salty([pool(14, 10, 15, 20)])).toEqual([`${saltAt(pool(14, 10, 15, 20))} has its corners out of order`]);
+    expect(salty([pool(10, 15, 15, 20)])).toEqual([`${saltAt(pool(10, 15, 15, 20))} is not inside one pool`]);
+    const shared = salty([pool(10, 14, 15, 20), pool(10, 14, 16, 20)]);
+    expect(shared).toEqual(['salts at columns 10 to 14, rows 15 to 20 and columns 10 to 14, rows 16 to 20 overlap']);
+  });
+});

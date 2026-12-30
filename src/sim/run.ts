@@ -111,6 +111,8 @@ export interface Level {
   readonly currents?: readonly Current[];
   /** GDD-WLD-24: ojos de agua, columns of bubbles in the pools that lift a shut poncho. Left out means none. */
   readonly ojos?: readonly Pool[];
+  /** GDD-WLD-24: salt water at the bottom of the pools; the top edge of each is the cloud. Left out means none. */
+  readonly salts?: readonly Pool[];
   /** GDD-WLD-25: crusts, which only a dive breaks. Left out means none. */
   readonly lajas?: readonly Laja[];
   /** GDD-WLD-25: upright crusts, walls which only a Dama Blanca breaks. Left out means none. */
@@ -447,7 +449,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const crumbling = withCrumbles(withSprings(level.world, level.springs), level.crumbles, run.crumbles);
   const built = withFragiles(withDoors(withPinatas(level.catorce && run.catorce ? withCrumbles(crumbling, level.catorce.home, run.catorce.home) : crumbling, level.pinatas), level.doors, run.doorsOpen), level.fragiles, run.fragilesBroken);
   // GDD-WLD-24, GDD-WLD-25: the water, and the crusts still whole (`base` is the world without them, for the step one breaks).
-  const base = withPools(withMuros(built, level.muros ?? [], run.murosBroken ?? []), level.pools ?? [], level.currents ?? [], level.ojos ?? []);
+  const base = withPools(withMuros(built, level.muros ?? [], run.murosBroken ?? []), level.pools ?? [], level.currents ?? [], level.ojos ?? [], level.salts ?? []);
   const flags = run.lajasBroken ?? [];
   const solid = withLajas(base, level.lajas ?? [], flags);
   // GDD-WLD-15: an empty cart at its rail's end comes back to its start; a rolling cart moves along its rail and carries him the same way,

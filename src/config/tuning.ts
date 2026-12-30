@@ -78,9 +78,11 @@ export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, st
  * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
  * `lift` (and `drag` as well while he still goes down) to at most `riseCap`; across `run` at `runAccel`. Slower than `floatSpeed` he stays at the
  * surface, and from there a press is a jump. In faster than `splashSpeed` is a splash. `cornerPx` is the corner correction of his way up.
- * `current` is how fast 5-1's current carries him across. `ojo` is how fast an ojo de agua lifts a shut poncho, against his `sink`.
+ * `current` is how fast 5-1's current carries him across, `flume` how fast 5-3's does. `ojo` is how fast an ojo de agua lifts a shut poncho,
+ * against his `sink`. In the salt under the cloud he is pushed up at `saltLift` open, to at most `saltCap`; shut he brakes at `saltDrag`
+ * while he goes down and drifts up at `saltRise`; the cloud holds him at `cloudSpeed` or slower.
  */
-export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90 } as const;
+export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90, saltLift: 3000, saltDrag: 1500, saltRise: 60, saltCap: 760, cloudSpeed: 250, flume: 150 } as const;
 
 /**
  * GDD-ENM-06: the Jicotea, a sleeping turtle. Her shell is `width` x `height` px and floats with its top `overPx` out of the water. A dive
@@ -1247,6 +1249,8 @@ export const LEVEL_RULES = {
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
   enemyClearance: 3 * TILE,
   maxCurrent: 150,
+  // GDD-WLD-24: the rows of fresh water over a salt: there a dive goes through the cloud and no fall does.
+  freshOverSalt: [3, 5] as const,
 } as const;
 
 /**
