@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, HITBOX, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
+import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -12,6 +12,7 @@ import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
 import { freshCrumbles, withCrumbles } from '../sim/crumble';
 import { freshFlags, withDoors } from '../sim/door';
+import type { Jicotea } from '../sim/jicotea';
 import { freshEnemies, kindOf, overlaps, stepEnemy, type Box, type Enemy } from '../sim/enemy';
 import { spawn } from '../sim/movement';
 import { murcielagoAt } from '../sim/murcielago';
@@ -623,6 +624,46 @@ function ojoProblems(level: Level): string[] {
 }
 
 /**
+ * GDD-ENM-06, GDD-TEC-04: a Jicotea lies on a pool's surface with her whole shell over that pool (else nothing more is said of her); the
+ * tiles her shell and his box on it pass from asleep to the bottom hold nothing solid or sharp and do not go below the pool; and no two
+ * shells overlap across.
+ */
+function jicoteaProblems(level: Level): string[] {
+  const problems: string[] = [];
+  const half = JICOTEA.width / 2;
+  const blocking = heldTiles(level).filter(([what]) => what !== 'crumbling tile');
+  const afloat: Jicotea[] = [];
+  for (const j of level.jicoteas ?? []) {
+    const at = `jicotea at ${j.x},${j.y}`;
+    const pool = (level.pools ?? []).find((p) => p.row0 * TILE === j.y && p.col0 * TILE <= j.x - half && (p.col1 + 1) * TILE >= j.x + half);
+    if (!pool) {
+      problems.push(`${at} lies on no pool's surface`);
+      continue;
+    }
+    afloat.push(j);
+    // A surface is a tile's edge, so neither end of the way lies on one.
+    const top = j.y - JICOTEA.overPx;
+    const firstRow = Math.floor((top - HITBOX.height) / TILE);
+    const lastRow = Math.floor((top + JICOTEA.depth + JICOTEA.height) / TILE);
+    const firstCol = Math.floor((j.x - half) / TILE);
+    const lastCol = Math.ceil((j.x + half) / TILE) - 1;
+    const way = Array.from({ length: lastRow - firstRow + 1 }, (_, r) => Array.from({ length: lastCol - firstCol + 1 }, (_c, c) => ({ col: firstCol + c, row: firstRow + r }))).flat();
+    const stop = way.find(
+      (t) =>
+        t.row > pool.row1 ||
+        level.world.solidTile(t.col, t.row) ||
+        (level.lajas ?? []).some((l) => tileIn(t, l.col0, l.col1, l.row, l.row)) ||
+        blocking.some(([, h]) => h.col === t.col && h.row === t.row),
+    );
+    if (stop) problems.push(`${at} has no clear way down at ${stop.col},${stop.row}`);
+  }
+  afloat.forEach((a, i) => {
+    for (const b of afloat.slice(i + 1)) if (Math.abs(a.x - b.x) < JICOTEA.width) problems.push(`jicoteas at ${a.x},${a.y} and ${b.x},${b.y} overlap`);
+  });
+  return problems;
+}
+
+/**
  * GDD-WLD-25, GDD-TEC-04: a crust's ends are in order and inside the level; its run holds no level tile, slope, spike, spring, crumbling
  * tile, piñata, fragile wall, door, other crust or water; and a level tile stands at both its ends (the level's edge is one).
  */
@@ -750,8 +791,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25: the pools, their currents and ojos de agua, and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...lajaProblems(level), ...popoteProblems(level));
+  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents and ojos de agua, the Jicoteas on them, and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

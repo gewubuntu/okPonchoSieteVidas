@@ -60,7 +60,7 @@ export function hopsOff(p: PlayerState, pressed: boolean, surface: number): bool
  * What the water ends (GDD-WLD-24): everything of the ground, the wall and the air. A press that was on in the water is no tap (GDD-MOV-10).
  * A hop needs no line here: `enterWater` ends one before it calls this, and `swim` never runs during one (`surfaceOver`).
  */
-function wet(s: PlayerState): void {
+export function wet(s: PlayerState): void {
   s.grounded = false;
   s.coyote = 0;
   s.jumpBuffer = 0;
@@ -79,17 +79,11 @@ function wet(s: PlayerState): void {
 }
 
 /**
- * A step in the water, under `surface`. `s` is the step's own copy, with the last step's place and speed and this step's `jumpHeldSteps`
- * already counted: the poncho is open for a press the game saw.
+ * His move across in the water: he steers at WATER.run, on top of a current's `flow` px/s, and a wall stops him. Changes `s`, a step's own
+ * copy. Shared by the swim and the ride on a Jicotea (GDD-ENM-06), which no current carries.
  */
-export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
-  const open = (s.jumpHeldSteps ?? 0) > 0;
-  const { vx: vx0, vy: vy0 } = s;
-  // The current he is in at the step's start, before anything moves, and the speed a shut poncho makes for: down, or up in an ojo de agua.
-  const flow = world.currentAt?.(s.x, s.y - HALF_HEIGHT) ?? 0;
-  const sink = world.ojoAt?.(s.x, s.y - HALF_HEIGHT) ? WATER.sink - WATER.ojo : WATER.sink;
-  wet(s);
-
+export function swimAcross(s: PlayerState, input: PlayerInput, world: World, flow = 0): void {
+  const vx0 = s.vx;
   const move = Math.max(-1, Math.min(1, input.move));
   s.vx = approach(vx0, move * WATER.run + flow, WATER.runAccel * STEP);
   if (move !== 0) s.facing = move > 0 ? 1 : -1;
@@ -99,6 +93,20 @@ export function swim(s: PlayerState, input: PlayerInput, world: World, surface: 
     s.x = besideWall(s.x, dx);
     s.vx = 0;
   }
+}
+
+/**
+ * A step in the water, under `surface`. `s` is the step's own copy, with the last step's place and speed and this step's `jumpHeldSteps`
+ * already counted: the poncho is open for a press the game saw.
+ */
+export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
+  const open = (s.jumpHeldSteps ?? 0) > 0;
+  const vy0 = s.vy;
+  // The current he is in at the step's start, before anything moves, and the speed a shut poncho makes for: down, or up in an ojo de agua.
+  const flow = world.currentAt?.(s.x, s.y - HALF_HEIGHT) ?? 0;
+  const sink = world.ojoAt?.(s.x, s.y - HALF_HEIGHT) ? WATER.sink - WATER.ojo : WATER.sink;
+  wet(s);
+  swimAcross(s, input, world, flow);
 
   let vy = open
     ? Math.max(vy0 - (WATER.lift + (vy0 > 0 ? WATER.drag : 0)) * STEP, -WATER.riseCap)

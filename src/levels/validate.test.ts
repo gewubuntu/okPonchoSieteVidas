@@ -1918,3 +1918,77 @@ describe('GDD-WLD-24 ojos de agua in the validator', () => {
     expect(pooled([POOL], { level: { currents: [current(11, 13, 12, 13)], ojos: [pool(11, 12, 12, 13)] } })).toEqual([]);
   });
 });
+
+/** GDD-ENM-06: the narrowest and shallowest well: columns 10 to 12, rows 1 to 13, walls beside it, over the floor at row 14. */
+const WELL = pool(10, 12, 1, 13);
+const WELL_SIDES = [...side(9, 1, 13), ...side(13, 1, 13)];
+/** A shell in the middle of column 11 on that well's surface. */
+const SHELL = { x: 184, y: 16 };
+const welled = (jicoteas: { x: number; y: number }[], o: Options = {}, pools = [WELL]) => validateLevel(entry({ solid: WELL_SIDES, ...o, level: { pools, jicoteas, ...o.level } }));
+const jicoteaAt = (x: number, y = 16) => `jicotea at ${x},${y}`;
+const noWay = (col: number, row: number, x = 184, y = 16) => `${jicoteaAt(x, y)} has no clear way down at ${col},${row}`;
+/** A well from row 4 to row `row1` of a 30-row level, on a bed of its own, and the shell on it. */
+const deepWell = (row1: number, solid: readonly (readonly [number, number])[] = []) =>
+  validateLevel(entry({ height: 30, solid: [...side(9, 4, row1), ...side(13, 4, row1), ...bed(10, 12, row1 + 1), ...solid], level: { pools: [pool(10, 12, 4, row1)], jicoteas: [{ x: 184, y: 64 }] } }));
+
+const afloat = (x: number, y: number) => [`${jicoteaAt(x, y)} lies on no pool's surface`];
+/** Shells on the surface of a well seven columns wide. */
+const wide = (...xs: number[]) => welled(xs.map((x) => ({ x, y: 16 })), { solid: [...side(9, 1, 13), ...side(17, 1, 13)] }, [pool(10, 16, 1, 13)]);
+
+const inWay = (problems: readonly string[]) => problems.filter((p) => p.includes('no clear way down'));
+
+describe('GDD-ENM-06 the jicotea in the validator', () => {
+  it('GDD-ENM-06 a shell passes in the narrowest and shallowest well, at either side of it', () => {
+    for (const x of [178, 184, 190]) expect(welled([{ x, y: 16 }]), `at ${x}`).toEqual([]);
+  });
+
+  it('GDD-ENM-06 she lies on the surface of a pool with her whole shell over it', () => {
+    expect(welled([{ x: 177, y: 16 }])).toEqual(afloat(177, 16));
+    expect(welled([{ x: 191, y: 16 }])).toEqual(afloat(191, 16));
+    expect(welled([{ x: 184, y: 32 }])).toEqual(afloat(184, 32));
+    expect(welled([{ x: 184, y: 0 }])).toEqual(afloat(184, 0));
+    // With no pool at all nothing else is said of her, nor of two that would overlap.
+    expect(validateLevel(entry({ level: { jicoteas: [SHELL] } }))).toEqual(afloat(184, 16));
+    expect(welled([{ x: 300, y: 16 }, { x: 300, y: 16 }])).toEqual([...afloat(300, 16), ...afloat(300, 16)]);
+  });
+
+  it('GDD-ENM-06 a level tile in her way down is told once, the first in reading order', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [10, 8], [12, 5], [11, 9]] })).toEqual([noWay(12, 5)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [11, 0]] })).toEqual([noWay(11, 0)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [10, 13]] })).toEqual([noWay(10, 13)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [12, 13]] })).toEqual([noWay(12, 13)]);
+  });
+
+  it('GDD-ENM-06 a crust, a door, a fragile wall, a piñata, a spike or a spring in her way is one too', () => {
+    const ends = [...WELL_SIDES, [8, 0], [14, 0]] as const;
+    expect(welled([SHELL], { solid: ends, level: { lajas: [laja(9, 13, 0)] } })).toEqual([noWay(10, 0)]);
+    for (const [name, o] of things(11, 0)) if (name !== 'a crumbling tile') expect(welled([SHELL], o), name).toEqual([noWay(11, 0)]);
+    for (const [name, o] of things(11, 7)) if (name !== 'a crumbling tile') expect(welled([SHELL], o), name).toContain(noWay(11, 7));
+  });
+
+  it('GDD-ENM-06 a crust or a thing out of her way is none', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [39, 8], [43, 8]], level: { lajas: [laja(40, 42, 8)] } })).toEqual([]);
+    // In a row of her way but beside it, and in a column of it but under it.
+    for (const [name, o] of [...things(20, 7), ...things(11, 15)]) expect(inWay(welled([SHELL], o)), name).toEqual([]);
+  });
+
+  it('GDD-ENM-06 the way starts 32 px over her shell and ends with it', () => {
+    expect(deepWell(16)).toEqual([]);
+    expect(deepWell(16, [[11, 0]])).toEqual([]);
+    expect(deepWell(16, [[11, 1]])).toEqual([noWay(11, 1, 184, 64)]);
+  });
+
+  it('GDD-ENM-06 a pool a tile too shallow is no way down', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, ...bed(10, 12, 13)] }, [pool(10, 12, 1, 12)])).toEqual([noWay(10, 13)]);
+    // With no floor under it either: the row under the pool is where her way ends.
+    expect(welled([SHELL], {}, [pool(10, 12, 1, 12)])).toContain(noWay(10, 13));
+    expect(deepWell(15)).toEqual([noWay(10, 16, 184, 64)]);
+  });
+
+  it('GDD-ENM-06 two shells do not overlap across', () => {
+    expect(wide(184, 219)).toEqual(['jicoteas at 184,16 and 219,16 overlap']);
+    expect(wide(219, 184)).toEqual(['jicoteas at 219,16 and 184,16 overlap']);
+    expect(wide(184, 220)).toEqual([]);
+    expect(wide(220, 184)).toEqual([]);
+  });
+});

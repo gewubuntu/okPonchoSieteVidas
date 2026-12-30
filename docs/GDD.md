@@ -1263,7 +1263,7 @@ Status: Proposed (the main session's design, part of what the user said to build
 
 - **"El Río Dormido" (the sleeping river).** It asks "how loud?": something in the water hears a splash. About 240 x 34 tiles, one long dark river.
 - *El Ojo de Agua (the spring; columns 11 to 33).* A pool of rising bubbles (GDD-WLD-24) closed by a grille of roots whose foot is 5 under: sinking does nothing, a dive gets below it.
-- *The lid (columns 40 to 57).* A Jicotea (GDD-ENM-06) asleep like a cork in a well. The way on is 9 under, 2 deeper than his own dive: he dives on her and rides her down.
+- *The lid (columns 40 to 57).* A Jicotea (GDD-ENM-06) asleep like a cork in a well 3 wide. The way on is 9 under, 2 deeper than his own dive: he dives on her and rides her down.
 - *The window (columns 58 to 76).* He walks over a grille; under it a Dama Blanca (GDD-ENM-06) rushes at every falling drip. He learns her rule in safety. First ofrenda.
 - *La Que Oye (she who hears; columns 77 to 106), the level's key room.* The way on is an upright laja no dive can break. He glides down without a sound, swims over the Dama to the wall, hops and dives: she hears the splash, rushes it, and breaks the wall for him. From the splash to the broken wall 87 steps; his dive has him out of the water after 54 (the prototype's).
 - *La Catedral de Raíces (the root cathedral; columns 107 to 158).* A dark hall that each splash lights for 1.5 s. A launch 7 over between a root and a wall, then two kicks to a gallery 9 over. A bell tolls far off. Second and third ofrendas.
@@ -1646,7 +1646,7 @@ Balam is the stone jaguar that guards the sanctuary on the pyramid's crown, woke
 
 ### GDD-ENM-06 World 5 bestiary
 
-Status: Proposed (the main session's design, part of what the user said to build, 2026-12-30: "Ok let's build it"; every number a target). None is built.
+Status: Proposed (the main session's design, part of what the user said to build, 2026-12-30: "Ok let's build it"; every number a target). The Jicotea is built (`src/sim/jicotea.ts`, `JICOTEA` in `src/config/tuning.ts`), not drawn yet; the others are not.
 
 Three animals of the Yucatán's caves, no people (GDD-VIS-04). Each changes when, where or why he dives, and each is met alone in safety first (GDD-ENM-01). The Murciélago (GDD-ENM-04) returns in 5-1.
 
@@ -1657,7 +1657,13 @@ Three animals of the Yucatán's caves, no people (GDD-VIS-04). Each changes when
 | Anguila ciega (its blind cave eel) | Strikes from the cloud where he stands still | Nothing: he moves on, or a dive beside her scares her off for 3 s | 5-3 |
 
 - **Dama Blanca:** 22 x 10 px. Any splash in her pool wakes her; a quiet entry and swimming do not, nor a hop that comes down on an open poncho. 30 steps of telegraph (her feelers snap round to the splash), then a straight rush at 150 px/s along her lane, 3.5 tiles under, to the splash and 3 tiles past it. She rests 60 steps and drifts home at 40 px/s. Her touch is a hit (GDD-CMB-03).
-- **Jicotea:** a shell of 36 x 14 px that always floats. A dive on it drives her down 11 tiles with him standing on it; a quarter of a second at the bottom, then she shoots back up. Touching her side is a nudge, no hit.
+- **Jicotea:** a sleeping turtle, a shell of 36 x 14 px that floats with its top 6 px out of the water, in a well no wider than she lets by. **What goes down with her comes up with her.**
+  - *Asleep* her shell is a floor from above, like a platform (GDD-WLD-05): he stands, walks and jumps on it dry. Her sides and her belly stop nothing and hurt nobody.
+  - *A dive that lands on her* (GDD-MOV-10) drives her down with him standing on her: one step for the blow, then 12 tiles in 48 steps, from his dive's 480 px/s to rest, 15 steps at the bottom (0.25 s), and back up in 32 steps, faster and faster, to 720 px/s. There she lies asleep again.
+  - *On her under water* he steers as when he swims, 90 px/s at 600 px/s², and neither sinks nor floats. He is off her when his box is no longer over her shell, when rock stops him, or with a press of jump, which opens his poncho; he then swims on at her speed. Riding down his hat gets 9.6 tiles under, so the way on is 9 under, 2 deeper than his own dive.
+  - *Still on her at the top* he is thrown out at her 720 px/s, a rise no letting go cuts, like the water's (GDD-WLD-24): about 11 tiles over. Coming down on her, or in the way of her rise from above, he is on her again.
+  - A dive on her counts as a splash (GDD-ENM-06, the Dama). After a lost life she is asleep at the top.
+  - Level data: `Level.jicoteas`, each with the x of her middle and the y of the surface she lies on. The validator checks that surface, and that her way down, his box on her included, is clear.
 - **Anguila:** a line in the mist that follows him at 60 px/s. When he stands still on the cloud for more than 0.5 s, the mist whirls under his feet for 30 steps, then she strikes straight up, 4 tiles high, for 12 steps, and settles for 90.
 
 ### GDD-BOS-06 World 5 boss

@@ -83,6 +83,12 @@ export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, st
 export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90 } as const;
 
 /**
+ * GDD-ENM-06: the Jicotea, a sleeping turtle. Her shell is `width` x `height` px and floats with its top `overPx` out of the water. A dive
+ * that lands on her drives her down `depth` px in `downSteps` after the step of the blow, she stays `bottomSteps` and is back up in `upSteps`.
+ */
+export const JICOTEA = { width: 36, height: 14, overPx: 6, depth: 12 * TILE, downSteps: 48, bottomSteps: 15, upSteps: 32 } as const;
+
+/**
  * GDD-MOV-09: on the ground a body steps up and down a sand slope by up to `stepPx` in one step without leaving it; a higher rise is a
  * wall (a slope's high side) and a deeper drop a fall. At the run speed a 45-degree slope rises 2 px a step.
  */
