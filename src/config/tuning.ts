@@ -304,6 +304,8 @@ export const CAMERA = {
   panSpeed: 180,
   leadSpeed: 120,
   maxSpeed: 480,
+  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
+  waterMaxSpeed: 780,
   spawnFeet: 136,
   bottomCutPx: 2,
   // GDD-UI-04, the look-ahead up and down (Proposed): standing this far above (the look-up) or below (the look-down on the ground) where he

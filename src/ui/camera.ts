@@ -66,10 +66,10 @@ export const cameraLimits = (levelHeightPx: number, floorY: number = levelHeight
  * the look-down to `downFeet`, at his own speed (how far his feet moved since the step before, if he stood on it; 0 on a landing) plus `leadSpeed`, but 3 px a step
  * at least. In the air it keeps the look and the reference, forgets `last`, goes up with him past the air's top line, and in a fall that takes his feet below the band
  * (below `upFeet + riseTrigger` in the look-up, so a drop of less than two tiles from the line lands in it) and on while it lasts it looks down, at his fall speed plus `leadSpeed` until his feet are at
- * `downFeet`, then at his fall speed; landing or rising ends that. Never more than `maxSpeed` a step, never past the limits, but for a
+ * `downFeet`, then at his fall speed; landing or rising ends that. Never more than `maxSpeed` a step (in a level with water, GDD-WLD-24, `waterMaxSpeed`), never past the limits, but for a
  * bottom limit that has just risen above it, which it pans up to at `panSpeed`. Not rounded: `cameraDrawY` rounds what is drawn.
  */
-export function followCameraY(state: CameraY, input: CameraYInput, limits: CameraLimits): CameraY {
+export function followCameraY(state: CameraY, input: CameraYInput, limits: CameraLimits, maxSpeed: number = CAMERA.maxSpeed): CameraY {
   if (input.hidden) return state;
   const { feetY, vy } = input;
   const on = feetY - state.y;
@@ -107,7 +107,7 @@ export function followCameraY(state: CameraY, input: CameraYInput, limits: Camer
       wanted = Math.min(state.y + (vy + CAMERA.leadSpeed) * STEP, feetY - CAMERA.downFeet);
     }
   }
-  const most = CAMERA.maxSpeed * STEP;
+  const most = maxSpeed * STEP;
   const moved = state.y + Math.max(-most, Math.min(most, wanted - state.y));
   // A bottom limit that has risen above the camera (he walked onto a raised bottom, GDD-WLD-03) is reached at the pan, never by a jump.
   const bottom = Math.max(limits.bottom, state.y - CAMERA.panSpeed * STEP);
@@ -157,7 +157,7 @@ export function stepCameraY(state: CameraY, before: RunState, after: RunState, l
     return { camera, from: camera.y };
   }
   const { player } = after;
-  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x));
+  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x), level.pools ? CAMERA.waterMaxSpeed : CAMERA.maxSpeed);
   return { camera, from: state.y };
 }
 

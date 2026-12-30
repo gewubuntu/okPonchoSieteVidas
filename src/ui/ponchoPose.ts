@@ -1,6 +1,6 @@
 // GDD-ART-04: which of Poncho's frames shows, step by step, and what is drawn with it (the taco or chile he holds, the claw swipe,
 // the flame of the spit and the crumbs of a bite), and where. Pure, no Phaser: the scene feeds it each simulation step and draws what it says.
-import { HIT, PONCHO_ART, TACO } from '../config/tuning';
+import { DIVE, HIT, PONCHO_ART, TACO } from '../config/tuning';
 import { clawBox, type ClawState } from '../sim/claw';
 import type { PlayerState } from '../sim/movement';
 import { flipPose } from '../sim/respawnFlip';
@@ -85,6 +85,12 @@ export function glideLook(n: number): PonchoLook {
 }
 
 /**
+ * GDD-MOV-10: the dive's look on its step `n` (from 1). He has no frames of his own for it yet (GDD-ART-04), so the respawn flip's stand in:
+ * an eighth of a turn on each step of the tuck, then upside down, like a cliff diver, for the drop.
+ */
+export const diveLook = (n: number): PonchoLook => FLIP[Math.min(n, DIVE.tuckSteps)]!;
+
+/**
  * The pose after a step from `before` to `after`. Priority, the first that applies wins: the victory on the level clear screen; the
  * respawn flip; hurt (a hit that cost his power, not a life); the claw (its wind-up, its swing and the follow-through after it); the spit
  * (a fireball spat this step); eating (a taco or chile that raised his power); in the air (hanging from a liana, the apex; gliding, then the take-off, then by his vertical speed);
@@ -115,7 +121,9 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
   const food: Food = ate ? (after.power === 'fuego' || chiles(after) < chiles(before) ? 'chile' : 'taco') : prev.food;
   const takeoff = age(p.takeoff !== undefined, prev.takeoff, PONCHO_ART.takeoffSteps);
   const land = age(both && !before.player.grounded && p.grounded && before.player.vy >= PONCHO_ART.landMinVy, prev.land, PONCHO_ART.landSteps);
-  const glide = p.gliding ? prev.glide + 1 : 0;
+  // GDD-WLD-24: under water with jump held his poncho is open, as in a glide.
+  const open = p.gliding === true || (p.swimming === true && (p.jumpHeldSteps ?? 0) > 0);
+  const glide = open ? prev.glide + 1 : 0;
   const counters = { hurt, follow, spit, eat, food, takeoff, land, glide };
   const facingLeft = p.facing < 0;
   /** The held item for a frame by what it holds: a paw holding the taco (and the chile in Fuego), or the food he eats. */
@@ -145,6 +153,7 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
   if (!p.grounded) {
     // GDD-WLD-19: hanging from a liana he has no frame of his own yet (GDD-ART-02): the apex, whatever a take-off left running.
     if (p.liana !== undefined) return show('apex');
+    if (p.dive !== undefined) return show(diveLook(p.dive));
     if (glide > 0) return show(glideLook(glide));
     if (takeoff > 0) return show('jump0');
     return show(p.vy < PONCHO_ART.riseVy ? 'jump1' : p.vy < PONCHO_ART.apexVy ? 'apex' : p.vy < PONCHO_ART.fastFallVy ? 'fall0' : 'fall1');

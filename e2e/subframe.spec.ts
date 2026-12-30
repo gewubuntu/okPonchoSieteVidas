@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { TILE } from '../src/config/tuning';
+import { LAB_5C_POOLS } from '../src/levels/lab5c';
 import { layoutStops } from '../src/ui/mapLayout';
 import { boot, BUTTONS, onMap, openGame, openMap, resultsRowCentre, seedMapSave, seedSettings, waitForResults } from './helpers';
 
@@ -168,6 +170,31 @@ test('L-006 a touch tap in Jump\'s zone, off its box, shorter than one frame sti
   const jump = await buttonBox(page, 'jump');
   await tapTouch(page, await gameAt(page, jump.x + jump.w / 2, jump.y - 20)); // GDD-CTL-03: 20 px above Jump's box, its zone
   await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
+});
+
+/** High over the open sky's water of `lab-5c` (GDD-WLD-26), far enough for a dive to start before he is in it. */
+const overTheCenote = (page: Page) => page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: 104 * TILE, y: LAB_5C_POOLS[1].row0 * TILE - 200 });
+
+test('GDD-MOV-10 a jump tap in the air shorter than one frame starts the dive (L-006)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keyboard test');
+  await boot(page, '/?level=lab-5c');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  await overTheCenote(page);
+  await tapKey(page, 'Space', 32, 1);
+  await page.waitForFunction(() => window.__PONCHO__!.sfx().includes('dive'));
+  await page.waitForFunction(() => window.__PONCHO__!.sfx().includes('splash'));
+  expect((await api(page, () => window.__PONCHO__!.sfx())).filter((s) => s === 'dive')).toHaveLength(1);
+});
+
+test('GDD-MOV-10 a touch tap on the Jump button in the air shorter than one frame starts the dive (L-006)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await boot(page, '/?level=lab-5c');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  const jump = await buttonCentre(page, 'jump');
+  await overTheCenote(page);
+  await tapTouch(page, jump);
+  await page.waitForFunction(() => window.__PONCHO__!.sfx().includes('dive'));
+  await page.waitForFunction(() => window.__PONCHO__!.sfx().includes('splash'));
 });
 
 test('GDD-CTL-01 a real keyboard press of C and of K spits a fireball, and a tap inside one frame does too', async ({ page, isMobile }) => {

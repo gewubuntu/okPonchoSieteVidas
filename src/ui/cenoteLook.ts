@@ -1,0 +1,209 @@
+// GDD-WLD-24, GDD-WLD-25, GDD-MOV-10, GDD-ART-06: what the cenote's things look like, worked out without Phaser: where the water is seen, what
+// stands behind each tile of a cave, the crusts' cracks, and the drops, bubbles and chips of a splash, a breach and a broken crust. A first, simple
+// look until World 5 is drawn (Open Question 73). `CenoteThings.ts` draws it.
+import { DIVE, HITBOX, STEP, TILE } from '../config/tuning';
+import type { Laja } from '../sim/laja';
+import type { Level, RunState } from '../sim/run';
+
+/** A rectangle of game px. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Does the level have anything this draws? */
+export const hasCenoteThings = (level: Level): boolean => (level.pools?.length ?? 0) + (level.lajas?.length ?? 0) > 0;
+
+/** The runs of tiles in a row for which `is` holds, each as [first column, last column]. */
+function runs(col0: number, col1: number, is: (col: number) => boolean): [number, number][] {
+  const found: [number, number][] = [];
+  for (let col = col0; col <= col1; col++) {
+    if (!is(col)) continue;
+    const last = found.at(-1);
+    if (last && last[1] === col - 1) last[1] = col;
+    else found.push([col, col]);
+  }
+  return found;
+}
+
+/** The water that is seen: every pool's tiles but the rock standing in it, one rectangle per run of tiles in a row. */
+export function waterRects(level: Level): Rect[] {
+  return (level.pools ?? []).flatMap((p) =>
+    Array.from({ length: p.row1 - p.row0 + 1 }, (_, i) => p.row0 + i).flatMap((row) =>
+      runs(p.col0, p.col1, (col) => !level.world.solidTile(col, row)).map(([a, b]) => ({ x: a * TILE, y: row * TILE, w: (b - a + 1) * TILE, h: TILE })),
+    ),
+  );
+}
+
+/** The stretches of open surface: a pool's top row where there is no rock in it and none (a crust is none) right over it. */
+export function surfaces(level: Level): { readonly x: number; readonly y: number; readonly w: number }[] {
+  const { world } = level;
+  return (level.pools ?? []).flatMap((p) =>
+    runs(p.col0, p.col1, (col) => !world.solidTile(col, p.row0) && !world.solidTile(col, p.row0 - 1)).map(([a, b]) => ({ x: a * TILE, y: p.row0 * TILE, w: (b - a + 1) * TILE })),
+  );
+}
+
+/**
+ * What stands behind a tile that is not rock, and how much of it: `night`, a cave no light reaches; `beam`, a cave's wall where light falls down
+ * an open shaft, fading to `night` with every row; `sky`, the open sky, a little darker with every row below the ground.
+ */
+export interface Backing {
+  readonly kind: 'night' | 'beam' | 'sky';
+  /** 0 to 1: of the sky, how dark; of the beam, how far to night. */
+  readonly shade: number;
+}
+
+/** Light that came through an opening up to `shaftCols` wide falls into a cave; through wider ones it is the open sky, which darkens below row `skyRow`. */
+export const SHADE = { shaftCols: 15, beamRows: 26, skyRow: 12, skyPerRow: 0.03, skyMost: 0.3 } as const;
+
+/**
+ * What stands behind tile (col, row), or null in rock. Light falls straight down, so a column is lit down to its first rock (GDD-WLD-24, "light
+ * and dark"), and the narrowest opening it came through, this row's included, says whether it is a shaft or the sky.
+ */
+export function backingAt(level: Level, col: number, row: number): Backing | null {
+  const { world } = level;
+  if (world.solidTile(col, row)) return null;
+  let narrowest = Infinity;
+  for (let r = 0; r <= row; r++) {
+    if (world.solidTile(col, r)) return { kind: 'night', shade: 1 };
+    let left = col;
+    let right = col;
+    while (!world.solidTile(left - 1, r)) left--;
+    while (!world.solidTile(right + 1, r)) right++;
+    narrowest = Math.min(narrowest, right - left + 1);
+  }
+  if (narrowest <= SHADE.shaftCols) return { kind: 'beam', shade: Math.min(1, row / SHADE.beamRows) };
+  return { kind: 'sky', shade: Math.min(SHADE.skyMost, Math.max(0, (row - SHADE.skyRow) * SHADE.skyPerRow)) };
+}
+
+/** The backings as rectangles, runs of one kind and shade in a row; the bright open sky left out. */
+export function backingRects(level: Level): (Rect & Backing)[] {
+  const { width, height } = level.world;
+  const rects: (Rect & Backing)[] = [];
+  for (let row = 0; row < height; row++) {
+    const tiles = Array.from({ length: width }, (_, col) => backingAt(level, col, row));
+    let start = 0;
+    for (let col = 1; col <= width; col++) {
+      const from = tiles[start]!;
+      if (col < width && tiles[col]?.kind === from?.kind && tiles[col]?.shade === from?.shade) continue;
+      if (from !== null && !(from.kind === 'sky' && from.shade === 0)) rects.push({ x: start * TILE, y: row * TILE, w: (col - start) * TILE, h: TILE, ...from });
+      start = col;
+    }
+  }
+  return rects;
+}
+
+/** GDD-WLD-25: a crust's three cracks, each a line of points in game px: one in each third of it, always the same three. */
+export function crackLines(l: Laja): (readonly { readonly x: number; readonly y: number }[])[] {
+  const x0 = l.col0 * TILE;
+  const w = (l.col1 - l.col0 + 1) * TILE;
+  const y0 = l.row * TILE;
+  const shapes = [
+    [[0, 0], [3, 5], [-1, 9], [2, 16]],
+    [[0, 0], [-3, 4], [1, 8], [-2, 12], [0, 16]],
+    [[0, 0], [2, 6], [-2, 11], [1, 16]],
+  ];
+  return shapes.map((points, i) => {
+    const middle = Math.round(x0 + (w * (i + 0.5)) / 3);
+    return points.map(([dx, dy]) => ({ x: middle + dx!, y: y0 + dy! }));
+  });
+}
+
+/** Something seen for a moment at the water or a crust: `x` and `y` in game px, `age` in steps since it began, `power` 0 to 1. */
+export interface CenoteFx {
+  readonly kind: 'splash' | 'out' | 'chips' | 'bubble';
+  readonly x: number;
+  readonly y: number;
+  readonly age: number;
+  readonly power: number;
+  /** The chips' crust, in the level's list. */
+  readonly laja?: number;
+}
+
+/** How long each lasts, in steps. */
+export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30 } as const;
+/** An open poncho going up under water leaves a bubble every this many steps. */
+const BUBBLE_EVERY = 5;
+
+/** The effects after a step from `before` to `after`: the old ones a step older, and those the step began. */
+export function stepCenoteFx(fx: readonly CenoteFx[], before: RunState, after: RunState, level: Level): readonly CenoteFx[] {
+  if (after.phase !== 'playing') return fx.length === 0 ? fx : [];
+  const p = after.player;
+  const next: CenoteFx[] = fx.map((e) => ({ ...e, age: e.age + 1 })).filter((e) => e.age < CENOTE_FX_STEPS[e.kind]);
+  if (p.water === 'splash') next.push({ kind: 'splash', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, p.vy / DIVE.speed) });
+  if (p.water === 'out') next.push({ kind: 'out', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, Math.abs(p.vy) / DIVE.speed) });
+  (after.lajasBroken ?? []).forEach((broken, i) => {
+    if (broken && before.lajasBroken?.[i] !== true) next.push({ kind: 'chips', x: p.x, y: level.lajas![i]!.row * TILE, age: 0, power: 1, laja: i });
+  });
+  if (p.swimming && (p.jumpHeldSteps ?? 0) > 0 && p.vy < 0 && after.clock % BUBBLE_EVERY === 0) next.push({ kind: 'bubble', x: p.x + ((after.clock / BUBBLE_EVERY) % 3 - 1) * 5, y: p.y - 4, age: 0, power: 1 });
+  return next;
+}
+
+/** The surface of the pool whose top is nearest his middle in his column (he is at it on the steps this is asked). */
+function surfaceNear(level: Level, x: number, y: number): number {
+  const middle = y - HITBOX.height / 2;
+  const tops = (level.pools ?? []).filter((p) => x >= p.col0 * TILE && x < (p.col1 + 1) * TILE).map((p) => p.row0 * TILE);
+  return tops.reduce((best, top) => (Math.abs(top - middle) < Math.abs(best - middle) ? top : best), tops[0] ?? middle);
+}
+
+export type FxTone = 'foam' | 'water' | 'crust' | 'crustDark';
+/** A small square of an effect: its middle and side in game px. */
+export interface Drop {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly tone: FxTone;
+  readonly alpha: number;
+}
+
+/** Each thrown bit falls at this, px/s² (looks only). */
+const FALL = 620;
+/** The same scatter for every effect: bit `i` of `n` thrown to one side and up, by fixed fractions, so nothing here is random. */
+const scatter = (i: number): number => ((i * 37) % 17) / 16;
+
+/** An effect's squares at its age. */
+export function fxDrops(e: CenoteFx, level: Level): Drop[] {
+  const t = e.age * STEP;
+  const life = 1 - e.age / CENOTE_FX_STEPS[e.kind];
+  if (e.kind === 'bubble') return [{ x: e.x, y: e.y - 14 * t, size: 2, tone: 'foam', alpha: 0.8 * life }];
+  if (e.kind === 'chips') {
+    const l = level.lajas![e.laja!]!;
+    const n = (l.col1 - l.col0 + 1) * 3;
+    return Array.from({ length: n }, (_, i): Drop => {
+      const x0 = l.col0 * TILE + ((i + 0.5) * (l.col1 - l.col0 + 1) * TILE) / n;
+      const away = (x0 - e.x) * 1.6;
+      const up = 60 + 90 * scatter(i);
+      return { x: x0 + away * t, y: e.y + 6 - up * t + (FALL / 2) * t * t, size: i % 3 === 0 ? 5 : 3, tone: i % 2 === 0 ? 'crust' : 'crustDark', alpha: Math.min(1, life * 2) };
+    });
+  }
+  const n = e.kind === 'splash' ? 14 : 10;
+  return Array.from({ length: n }, (_, i): Drop => {
+    const side = i % 2 === 0 ? 1 : -1;
+    const out = (20 + 70 * scatter(i)) * (0.4 + 0.6 * e.power);
+    const up = (90 + 130 * scatter(i + 5)) * (0.4 + 0.6 * e.power);
+    const y = e.y - up * t + (FALL / 2) * t * t;
+    return { x: e.x + side * (5 + out * t), y, size: i % 3 === 0 ? 3 : 2, tone: i % 3 === 1 ? 'water' : 'foam', alpha: y > e.y ? 0 : Math.min(1, life * 2) };
+  }).filter((d) => d.alpha > 0);
+}
+
+/** How far the surface stands off its line at `x`, in whole game px down: small waves, and higher ones round a splash or a breach while it lasts. */
+export function waveAt(x: number, clock: number, fx: readonly CenoteFx[]): number {
+  let y = 0.6 * Math.sin(x / 11 + clock / 24);
+  for (const e of fx) {
+    if (e.kind !== 'splash' && e.kind !== 'out') continue;
+    const d = Math.abs(x - e.x);
+    const front = e.age * 2.2;
+    if (d <= front + 10) y += 3 * e.power * (1 - e.age / CENOTE_FX_STEPS[e.kind]) * Math.cos((d - front) / 5);
+  }
+  return Math.round(y);
+}
+
+/** GDD-MOV-10: the lines behind a dive once it drops: each a thin upright rectangle over his head, `body` being his box's middle across and his feet. */
+export function diveLines(dive: number | undefined, x: number, feet: number): Rect[] {
+  if (dive === undefined || dive <= DIVE.tuckSteps) return [];
+  const long = Math.min(1, (dive - DIVE.tuckSteps) / 6);
+  const top = feet - HITBOX.height;
+  return [[-7, 26, 2], [0, 38, 0], [6, 30, 4]].map(([dx, h, gap]) => ({ x: x + dx!, y: top - gap! - h! * long, w: 1, h: h! * long }));
+}

@@ -12,9 +12,9 @@ const pngSize = (set: string, file: string): [number, number] => {
 };
 
 describe('GDD-ART-06 a look per world', () => {
-  it('GDD-ART-06 World 4 is drawn in the Selva, World 3 in the Sierra, World 2 in the Mercado, Worlds 0 and 1 in the desert', () => {
-    // Worlds 5 to 7 are not drawn yet: the desert.
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map(artSetFor)).toEqual(['desierto', 'desierto', 'mercado', 'sierra', 'selva', 'desierto', 'desierto', 'desierto']);
+  it('GDD-ART-06 World 4 is drawn in the Selva, and World 5 until it has its own look, World 3 in the Sierra, World 2 in the Mercado, Worlds 0 and 1 in the desert', () => {
+    // Worlds 5 to 7 are not drawn yet: World 5 borrows the Selva (Open Question 73), the others the desert.
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(artSetFor)).toEqual(['desierto', 'desierto', 'mercado', 'sierra', 'selva', 'selva', 'desierto', 'desierto']);
   });
 
   it('GDD-ART-06 artset of every level: World 2 levels the Mercado, World 3 labs the Sierra, the rest (the World 1 test levels too) the desert', () => {
@@ -43,6 +43,7 @@ describe('GDD-ART-06 a look per world', () => {
       'lab-3k': 'sierra',
       'lab-4r': 'selva',
       'lab-4l': 'selva',
+      'lab-5c': 'selva',
     });
   });
 
@@ -196,14 +197,14 @@ describe('GDD-ART-06 a look per world', () => {
 });
 
 describe('GDD-ART-06 a World 3 or World 4 level chooses its place', () => {
-  it('GDD-ART-06 place of every World 3 and World 4 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, World 4\'s labs lab-4r and lab-4l the ruinas, none outside Worlds 3 and 4', () => {
+  it('GDD-ART-06 place of every World 3 and World 4 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, World 4\'s labs lab-4r and lab-4l and World 5\'s lab-5c the ruinas, none outside Worlds 3 to 5', () => {
     const places = Object.fromEntries(LEVELS.map((e) => [e.id, placeFor(e.world, e.place)]));
-    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina', 'lab-4r': 'ruinas', 'lab-4l': 'ruinas' });
+    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina', 'lab-4r': 'ruinas', 'lab-4l': 'ruinas', 'lab-5c': 'ruinas' });
     // Each world's places, its first the one a level gets when it names none.
-    expect(WORLD_PLACES).toEqual({ 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'] });
-    // Left out, a World 3 level's place is the barranca and a World 4 level's the ruinas; outside Worlds 3 and 4 there is none, whatever is asked.
+    expect(WORLD_PLACES).toEqual({ 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'], 5: ['ruinas'] });
+    // Left out, a World 3 level's place is the barranca and a World 4 level's the ruinas; World 5 borrows the ruinas; outside Worlds 3 to 5 there is none, whatever is asked.
     expect([placeFor(3), placeFor(3, 'mina'), placeFor(3, 'casa'), placeFor(3, 'cumbres'), placeFor(2), placeFor(2, 'mina'), placeFor(2, 'casa'), placeFor(2, 'cumbres'), placeFor(1, 'barranca')]).toEqual(['barranca', 'mina', 'casa', 'cumbres', null, null, null, null, null]);
-    expect([placeFor(4), placeFor(4, 'ruinas'), placeFor(5)]).toEqual(['ruinas', 'ruinas', null]);
+    expect([placeFor(4), placeFor(4, 'ruinas'), placeFor(5), placeFor(6)]).toEqual(['ruinas', 'ruinas', 'ruinas', null]);
   });
 
   it('GDD-ART-06 the ruins look is the Selva look, with the set\'s own texture keys', () => {

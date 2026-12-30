@@ -71,6 +71,17 @@ export const RATTLE = { duration: 0.5, rate: 45, rateEnd: 12, jitter: 0.6, lo: 2
 const TAU = 2 * Math.PI;
 
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
+/**
+ * El Clavado and the cenote (GDD-MOV-10, GDD-WLD-24, GDD-WLD-25; the main session's, Proposed). The dive: cloth snapping shut, band-passed noise falling `from`
+ * to `to` Hz. The splash: noise whose low-pass falls `from` to `to` Hz over a plunge of a sine `plunge` Hz falling to `plungeTo`, then `bubbles`, short rising
+ * blips at those times. The breach, out of the water: the same turned round, noise opening `from` to `to` over a sine rising `rise` to `riseTo` Hz. The crust: a
+ * low thump at `thump` Hz, a hard crack, then pebbles, about `rate` a second and fewer with `rateTau`.
+ */
+export const DIVE_SNAP = { duration: 0.14, from: 2600, to: 700, attack: 0.004, tau: 0.035, peak: 0.55 };
+export const SPLASH = { duration: 0.55, from: 4200, to: 450, tau: 0.12, plunge: 190, plungeTo: 60, plungeTau: 0.09, bubbles: [0.2, 0.28, 0.35, 0.44], peak: 0.7 };
+export const BREACH = { duration: 0.4, from: 500, to: 3600, attack: 0.02, tau: 0.12, rise: 180, riseTo: 520, peak: 0.6 };
+export const CRUST = { duration: 0.6, thump: 85, thumpTau: 0.09, crackHz: 1800, crackTau: 0.02, rate: 420, rateTau: 0.16, peak: 0.75 };
+
 function noiseSource(seed) {
   let s = seed;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
@@ -617,4 +628,84 @@ export function renderRattle() {
     out[i] *= Math.min(1, t / RATTLE.attack);
   }
   return finish(out, RATTLE.fade, RATTLE.peak);
+}
+
+/** El Clavado's start (GDD-MOV-10): cloth snapping shut. */
+export function renderDiveSnap() {
+  const out = buffer(DIVE_SNAP.duration);
+  const noise = noiseSource(71);
+  const q = 1 / 3;
+  let low = 0;
+  let band = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const f = 2 * Math.sin((Math.PI * DIVE_SNAP.from * (DIVE_SNAP.to / DIVE_SNAP.from) ** (t / DIVE_SNAP.duration)) / SAMPLE_RATE);
+    const high = noise() - low - q * band;
+    band += f * high;
+    low += f * band;
+    out[i] = Math.min(1, t / DIVE_SNAP.attack) * Math.exp(-Math.max(0, t - DIVE_SNAP.attack) / DIVE_SNAP.tau) * band;
+  }
+  return finish(out, 0.02, DIVE_SNAP.peak);
+}
+
+/** Noise through a two-pole low-pass whose cutoff glides `from` to `to` Hz over the sound. */
+function glidingNoise(noise, from, to, duration) {
+  let a = 0;
+  let b = 0;
+  return (t) => {
+    const k = 1 - Math.exp((-TAU * from * (to / from) ** Math.min(1, t / duration)) / SAMPLE_RATE);
+    a += k * (noise() - a);
+    b += k * (a - b);
+    return b;
+  };
+}
+
+/** Into the water (GDD-WLD-24): the slap, the plunge and a few bubbles. */
+export function renderSplash() {
+  const out = buffer(SPLASH.duration);
+  const water = glidingNoise(noiseSource(23), SPLASH.from, SPLASH.to, SPLASH.duration * 0.6);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    phase += (TAU * (SPLASH.plungeTo + (SPLASH.plunge - SPLASH.plungeTo) * Math.exp(-t / 0.08))) / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.003) * (2.2 * Math.exp(-t / SPLASH.tau) * water(t) + 0.55 * Math.exp(-t / SPLASH.plungeTau) * Math.sin(phase));
+    SPLASH.bubbles.forEach((at, k) => {
+      const since = t - at;
+      if (since >= 0 && since < 0.06) out[i] += 0.16 * Math.sin(Math.PI * (since / 0.06)) * Math.sin(TAU * (380 + 70 * k + 4500 * since) * since);
+    });
+  }
+  return finish(out, 0.05, SPLASH.peak);
+}
+
+/** Out of the water (GDD-WLD-24): a rush that opens up as he is thrown out. */
+export function renderBreach() {
+  const out = buffer(BREACH.duration);
+  const water = glidingNoise(noiseSource(41), BREACH.from, BREACH.to, 0.16);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    phase += (TAU * (BREACH.rise + (BREACH.riseTo - BREACH.rise) * Math.min(1, t / 0.2))) / SAMPLE_RATE;
+    const envelope = Math.min(1, t / BREACH.attack) * Math.exp(-Math.max(0, t - 0.05) / BREACH.tau);
+    out[i] = envelope * (2 * water(t) + 0.3 * Math.sin(phase));
+  }
+  return finish(out, 0.05, BREACH.peak);
+}
+
+/** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */
+export function renderCrust() {
+  const out = buffer(CRUST.duration);
+  const noise = noiseSource(97);
+  const crack = lowPass(CRUST.crackHz);
+  const pebble = bandPass(1300, 0.4);
+  let grain = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    if ((noise() + 1) / 2 < (CRUST.rate * Math.exp(-t / CRUST.rateTau)) / SAMPLE_RATE) grain = 1;
+    grain *= 0.985;
+    out[i] =
+      0.9 * Math.exp(-t / CRUST.thumpTau) * Math.sin(TAU * CRUST.thump * t) +
+      2.4 * Math.exp(-t / CRUST.crackTau) * crack(noise()) +
+      0.8 * Math.exp(-t / 0.22) * pebble(grain * noise());
+  }
+  return finish(out, 0.05, CRUST.peak);
 }

@@ -208,22 +208,25 @@ describe('GDD-TEC-04 and GDD-WLD-03 gaps', () => {
 });
 
 describe('GDD-ART-06 a level place in the validator', () => {
-  it("GDD-ART-06 a level chooses its place among its world's: World 3's four, World 4's ruins, none elsewhere", () => {
+  it("GDD-ART-06 a level chooses its place among its world's: World 3's four, World 4's ruins, World 5's borrowed ruins, none elsewhere", () => {
     for (const place of ['barranca', 'mina', 'casa', 'cumbres'] as const) {
       expect(validateLevel({ ...entry({ world: 3 }), place }), place).toEqual([]);
       expect(validateLevel({ ...entry({ world: 4 }), place }), `World 4 ${place}`).toEqual([`a place (${place}), not one of World 4's (ruinas)`]);
     }
     expect(validateLevel({ ...entry({ world: 4 }), place: 'ruinas' })).toEqual([]);
+    // World 5 borrows World 4's place until it is drawn (Open Question 73).
+    expect(validateLevel({ ...entry({ world: 5 }), place: 'ruinas' })).toEqual([]);
+    expect(validateLevel({ ...entry({ world: 5 }), place: 'mina' })).toEqual(["a place (mina), not one of World 5's (ruinas)"]);
     expect(validateLevel({ ...entry({ world: 3 }), place: 'ruinas' })).toEqual(["a place (ruinas), not one of World 3's (barranca, mina, cumbres, casa)"]);
     for (const place of ['barranca', 'mina', 'casa', 'cumbres', 'ruinas'] as const) {
-      for (const world of [0, 1, 2, 5, 6]) {
+      for (const world of [0, 1, 2, 6]) {
         // World 6 has no length or gap limit yet: those problems come first.
         const unlimited = world === 6 ? ['no length limit for World 6', 'no gap limit for World 6'] : [];
-        expect(validateLevel({ ...entry({ world }), place }), `World ${world} ${place}`).toEqual([...unlimited, `a place (${place}), only a World 3 or World 4 level chooses one`]);
+        expect(validateLevel({ ...entry({ world }), place }), `World ${world} ${place}`).toEqual([...unlimited, `a place (${place}), only a World 3, World 4 or World 5 level chooses one`]);
       }
     }
     // A test level too.
-    expect(validateLevel({ ...entry({ world: 2, test: true, exit: null }), place: 'mina' })).toEqual(['a place (mina), only a World 3 or World 4 level chooses one']);
+    expect(validateLevel({ ...entry({ world: 2, test: true, exit: null }), place: 'mina' })).toEqual(['a place (mina), only a World 3, World 4 or World 5 level chooses one']);
   });
 });
 
