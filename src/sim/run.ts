@@ -28,7 +28,7 @@ import { touchesSpike, type Spike } from './hazards';
 import { collectHilos, freshHilos, type Hilo } from './hilo';
 import { eat, freshTacos, touchesTaco, type Power, type Taco } from './taco';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife, startWorld, type LivesState } from './lives';
-import { spawn, step, type Abilities, type PlayerInput, type PlayerState } from './movement';
+import { endDive, spawn, step, type Abilities, type PlayerInput, type PlayerState } from './movement';
 import type { SavedRun } from './save';
 import type { TileGrid } from './tilemap';
 import { touchesVeladora, veladoraId, type Veladora } from './veladora';
@@ -454,8 +454,9 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   let fruit = [...run.fruit.flatMap((f) => stepFruit(f, solid, phaseOf(run.boss!)) ?? []), ...(flown?.drop ? [flown.drop] : [])];
   // GDD-ENM-04: a rolling Armadillo outlives its stomp, so he bounces from its top: his feet are put there, clear of it.
   const ballTops = stomped.some(Boolean) ? ranOver.flatMap((e, i) => (stomped[i] && isRolling(e) ? [enemyBox(level.enemies[i]!, e).y0] : [])) : [];
+  // GDD-MOV-10: a dive's stomp always gives the high bounce, and ends the dive.
   const settled = stomped.some(Boolean)
-    ? { ...sprung, y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps }
+    ? { ...endDive(sprung), y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld || sprung.dive !== undefined, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps }
     : bounce(awning.player, level.springs);
   // GDD-WLD-19: a bounce or a rebound that settled this step comes before the catch, so it can carry him into a grip.
   const caught = catchLianas(lianaDefs, letsGo ? releaseLiana(ticked, held) : ticked, settled, input);
@@ -627,6 +628,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
     const away = Math.sign(player.x - hitFrom) || -player.facing;
     hurt = { ...fighter, vx: away * HIT.knockback };
     delete hurt.carry; // GDD-WLD-15, GDD-CMB-03: a hit in the air ends a carried speed, so it does not undo the knockback
+    delete hurt.dive; // GDD-MOV-10: and ends a dive, and a tap kept for one
+    delete hurt.tapKept;
     // GDD-WLD-19: a hit that pushes him takes him off the liana he hangs from; it settles like an empty one.
     if (hurt.liana !== undefined) {
       lianas = releaseLiana(lianas, hurt.liana);

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GLIDE } from '../config/tuning';
+import { DIVE, GLIDE } from '../config/tuning';
 import { ABILITY_OFF_TESTS } from './all-abilities.setup';
 import { flatWorld, spawn, step } from './movement';
 
@@ -25,5 +25,8 @@ describe('L-024 the all-abilities run', () => {
   it.runIf(process.env['PONCHO_ALL_ABILITIES'] === '1')('switches the abilities on for a test that names none', () => {
     const falling = { ...spawn(0, 0), y: -400, vy: 300, grounded: false, jumpWasHeld: true, jumpHeldSteps: GLIDE.holdSteps };
     expect(step(falling, { move: 0, jumpHeld: true }, flatWorld(0)).gliding).toBe(true);
+    // GDD-MOV-10: a press let go high in the air is a dive.
+    const tapped = { ...falling, jumpHeldSteps: 1, airSteps: DIVE.minAirSteps };
+    expect(step(tapped, { move: 0, jumpHeld: false }, flatWorld(0)).dive).toBe(1);
   });
 });
