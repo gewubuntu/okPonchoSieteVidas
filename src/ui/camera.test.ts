@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_HEIGHT, CAMERA, GLIDE, GRAVITY, STEP, TILE } from '../config/tuning';
 import { LEVEL_5_1 } from '../levels/level5-1';
+import { LEVEL_5_2 } from '../levels/level5-2';
 import { LEVELS, levelById } from '../levels';
 import { LAB_3C_FLOOR_Y, LAB_3C_LEVEL } from '../levels/lab3c';
 import { cartFloor, type CartState } from '../sim/cart';
@@ -376,6 +377,25 @@ describe('GDD-UI-04 the camera follows up and down', () => {
     const run = startRun(LEVEL_5_1);
     const under = { ...run, player: { ...run.player, y: 500, vy: 0, grounded: false, swimming: true as const } };
     expect(placeCameraY(500, limits).y - stepCameraY(placeCameraY(500, limits), under, under, LEVEL_5_1).camera.y).toBeCloseTo(3, 9);
+  });
+
+  it('GDD-UI-04 afloat he sees down into the water too: his feet go to 168, and back to 224 as soon as he sinks', () => {
+    const limits = { top: 0, bottom: 2000 };
+    let cam = placeCameraY(1000, limits);
+    for (let i = 0; i < 60; i++) cam = followCameraY(cam, { ...swim(1000, 0), afloat: true }, limits, 780);
+    expect(1000 - cam.y).toBe(168);
+    expect(followCameraY(cam, swim(1001, 60), limits, 780).y).toBeLessThan(cam.y);
+    // In 5-2 the Dama's lane, 56 px under the surface, and her whole box are then on the screen.
+    const surface = LEVEL_5_2.pools![3]!.row0 * TILE;
+    const run = startRun(LEVEL_5_2);
+    const lying = (y: number) => ({ ...run, player: { ...run.player, x: 90 * TILE, y, vy: 0, grounded: false, swimming: true as const } });
+    let at = placeCameraY(surface + 16, cameraLimits(LEVEL_5_2.world.height * TILE));
+    for (let i = 0; i < 60; i++) at = stepCameraY(at, lying(surface + 16), lying(surface + 16), LEVEL_5_2).camera;
+    expect(surface + 16 - at.y).toBe(168);
+    expect(LEVEL_5_2.damas![1]!.y + 5 - at.y).toBeLessThan(BASE_HEIGHT - 40);
+    // A px under it he is not afloat.
+    for (let i = 0; i < 60; i++) at = stepCameraY(at, lying(surface + 17), lying(surface + 17), LEVEL_5_2).camera;
+    expect(surface + 17 - at.y).toBe(224);
   });
 
   it('GDD-UI-04 a level 17 rows tall never moves it: every level in the game today', () => {

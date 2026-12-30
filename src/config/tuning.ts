@@ -325,6 +325,8 @@ export const CAMERA = {
   // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
   // 12 tiles over his hat in view.
   swimFeet: 224,
+  // and afloat at `floatFeet`: the surface at y 152, 118 px of water in view under it (a Dama's lane is 56 under, GDD-ENM-06).
+  floatFeet: 168,
   plungeSpeed: 90,
   spawnFeet: 136,
   bottomCutPx: 2,
