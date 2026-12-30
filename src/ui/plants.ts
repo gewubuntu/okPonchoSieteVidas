@@ -66,6 +66,7 @@ function thingTiles(level: Level): { col: number; row: number }[] {
  * World 2's awnings, cordeles and rollos (GDD-WLD-10, GDD-WLD-11) count as blocks in every tile their top crosses, and their poles stand
  * at both ends: a top tile within 2 columns of an end, below it, gets no plant either. World 3's rails (GDD-WLD-15) count as blocks in
  * every tile they cross, and a rail's cart at its start, its end and its warning post stand within 2 columns like the things above.
+ * Under World 5's water (GDD-WLD-24) nothing taller than a tile grows: no tree stands in a pool.
  */
 export function plantSpots(level: Level, sizes: readonly { readonly h: number }[] = PLANTS): PlantSpot[] {
   const solid = (tx: number, ty: number) => level.world.solidTile(tx, ty);
@@ -86,6 +87,7 @@ export function plantSpots(level: Level, sizes: readonly { readonly h: number }[
       if (!solid(col, row) || !isTopTile(ground, col, row)) continue;
       if ((37 * col + 11 * row) % 9 > 1) continue;
       const kind = (3 * col + 5 * row) % 7;
+      if (sizes[kind]!.h > TILE && (level.pools ?? []).some((p) => col >= p.col0 && col <= p.col1 && row - 1 >= p.row0 && row - 1 <= p.row1)) continue;
       const tiles = Math.ceil(sizes[kind]!.h / TILE);
       if (Array.from({ length: tiles }, (_, i) => filled(col, row - 1 - i)).some(Boolean)) continue;
       if (things.some((t) => Math.abs(t.col - col) <= 2 && (t.row === row || t.row === row - 1))) continue;

@@ -1251,7 +1251,7 @@ export const LEVEL_RULES = {
  * GDD-AUD-02: the land sound needs a fall at `landMinSpeed` px/s or faster. Hilos within `hiloWindowSteps` (0.75 s) of the
  * previous one climb the major scale `hiloScale` (semitones above the root G5, up to the octave), where they stay.
  */
-export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_HZ), hiloScale: [0, 2, 4, 5, 7, 9, 11, 12] } as const;
+export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_HZ), hiloScale: [0, 2, 4, 5, 7, 9, 11, 12], nearPx: 240 } as const;
 
 /**
  * GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (the main session's readings, Proposed). Her telegraph's whistle is raised `whistleSemitones[phase]` semitones in her phase 1, 2 and 3

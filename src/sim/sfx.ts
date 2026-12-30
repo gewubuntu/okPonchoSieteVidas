@@ -1,6 +1,7 @@
 // GDD-AUD-02: which sound effects a simulation step asks for, worked out from the states before and after it. Pure logic,
 // no Phaser (GDD-TEC-02). The scene plays them.
 import { AWNING, SFX } from '../config/tuning';
+import { drips, type Gotera } from './dama';
 import { isStunned } from './enemy';
 import { hilosCollected } from './hilo';
 import { isOutOfLives } from './lives';
@@ -17,7 +18,9 @@ export type SfxName =
   // GDD-BOS-04: the hoist's chain (`src/ui/catorceSounds.ts`).
   | 'rattle'
   // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, into and out of the water, and a crust breaking. GDD-WLD-29: a popote rings, and breaks.
-  | 'dive' | 'splash' | 'breach' | 'crust' | 'ring' | 'straws';
+  | 'dive' | 'splash' | 'breach' | 'crust' | 'ring' | 'straws'
+  // GDD-ENM-06: a drip on the water, a Dama Blanca's warning, and a dive on a Jicotea.
+  | 'drip' | 'feelers' | 'shell';
 
 export interface Sfx {
   readonly name: SfxName;
@@ -58,9 +61,10 @@ export const shown = (run: RunState): boolean =>
 
 /**
  * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, straws, ring, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
+ * A drip, a Dama's warning and the shell come after the ring. `goteras` are the level's drips, heard as she is only within SFX.nearPx of him, which is on screen.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
-export function stepSounds(before: RunState, after: RunState, combo: HiloCombo): { sounds: Sfx[]; combo: HiloCombo } {
+export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, goteras: readonly Gotera[] = []): { sounds: Sfx[]; combo: HiloCombo } {
   const playing = before.phase === 'playing';
   // Hilos and lives change only on a step that starts in play (GDD-WLD-04, GDD-LIFE-02), so these two need no gate of their own.
   const note = stepHiloCombo(combo, hilosCollected(after.hilosTaken) - hilosCollected(before.hilosTaken));
@@ -90,6 +94,13 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo):
     const hung = after.popotes ?? [];
     if (hung.some((p, i) => p.broken && !before.popotes![i]!.broken)) sounds.push({ name: 'straws' });
     if (hung.some((p) => p.near === 1)) sounds.push({ name: 'ring' });
+    // GDD-ENM-06: what he can see he hears: a drip as it meets the water, and a Dama's warning as she turns to a sound. A dive on a Jicotea
+    // knocks. GDD-WLD-25: the wall a Dama breaks sounds as a crust does.
+    const near = (x: number): boolean => Math.abs(x - after.player.x) <= SFX.nearPx;
+    if (goteras.some((g) => near(g.x) && drips(g, after.platformTick))) sounds.push({ name: 'drip' });
+    if (after.damas?.some((d, i) => d.phase === 'hears' && before.damas![i]!.phase !== 'hears' && near(d.x))) sounds.push({ name: 'feelers' });
+    if (after.jicoteas?.some((t, i) => t === 1 && before.jicoteas![i] === 0)) sounds.push({ name: 'shell' });
+    if (after.murosBroken?.some((b, i) => b && !before.murosBroken![i])) sounds.push({ name: 'crust' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });

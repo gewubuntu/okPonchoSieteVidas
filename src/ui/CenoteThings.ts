@@ -1,10 +1,11 @@
-// GDD-WLD-24, GDD-WLD-25, GDD-WLD-29, GDD-MOV-10: draws the cenote's water, its dark, the crusts, the popotes and the splashes from `cenoteLook.ts`, as plain shapes until
-// World 5 is drawn (Open Question 73). The dark and the water's back are behind the ground tiles, so rock covers them; a thin veil of water is
+// GDD-WLD-24, GDD-WLD-25, GDD-WLD-29, GDD-MOV-10: draws the cenote's water, its dark, the crusts, the popotes and the splashes from `cenoteLook.ts`, and 5-2's
+// creatures, bubbles, drips, roots and dark hall (GDD-ENM-06, GDD-WLD-27) from `rioLook.ts`, as plain shapes until World 5 is drawn (Open Question 73). The dark and the water's back are behind the ground tiles, so rock covers them; a thin veil of water is
 // drawn over Poncho, so he is seen to be in it and never made dark (GDD-WLD-24).
 import type Phaser from 'phaser';
 import { BASE_WIDTH, TILE } from '../config/tuning';
 import type { Level, RunState } from '../sim/run';
 import { backingRects, crackLines, currentStreaks, diveLines, fxDrops, shiverAt, stepCenoteFx, strawsOf, surfaces, waterRects, waveAt, type CenoteFx, type FxTone } from './cenoteLook';
+import { damaBits, dripBits, hallDark, jicoteaBits, litAfter, muroBits, ojoBits, RIO_COLOURS, rootBits, roofOver, wormBits, type Bit } from './rioLook';
 
 const COLOURS = { night: 0x12232c, beam: 0x6f9184, deep: 0x0f6f7f, veil: 0x3fd8cf, foam: 0xe6fffa, water: 0x7fe9de, crust: 0xf0d9a4, crustLight: 0xfff3cf, crustDark: 0xb98a4c, crack: 0x6e4a26, line: 0xfff3dc, straw: 0xe4dcc6, strawLight: 0xfffbea, strawDark: 0xa89a7c } as const;
 const TONES: Readonly<Record<FxTone, number>> = { foam: COLOURS.foam, water: COLOURS.water, crust: COLOURS.crust, crustDark: COLOURS.crustDark, straw: COLOURS.straw, strawDark: COLOURS.strawDark };
@@ -15,6 +16,10 @@ const SHADE_DEPTH = 0.2;
 const WATER_DEPTH = 0.3;
 const CRUST_DEPTH = 1.05;
 const LINES_DEPTH = 2.8;
+/** A hall's dark, over the ground and what lies there (2) and under Poncho (3) and the creatures, so neither is ever dark. */
+const HALL_DEPTH = 2.6;
+/** The Jicoteas, the Damas and the drips, behind Poncho. */
+const CREATURE_DEPTH = 2.85;
 /** Over Poncho (3) and what he holds, under the fireballs (4) and the HUD (10). */
 const VEIL_DEPTH = 3.7;
 /** The surface is drawn in bits this wide, game px. */
@@ -29,7 +34,20 @@ export interface CenoteDrawn {
   /** The effects going on, by kind. */
   readonly fx: string[];
   readonly diveLines: number;
+  /** One flag per upright crust: drawn whole? */
+  readonly walls: boolean[];
+  /** The Jicoteas and the Damas in view. */
+  readonly creatures: number;
+  /** What each Dama is doing, and how far each Jicotea is on her ride (0 asleep). */
+  readonly damas: string[];
+  readonly jicoteas: number[];
+  /** How dark each hall is, 0 to 1. */
+  readonly halls: number[];
 }
+
+const paint = (g: Phaser.GameObjects.Graphics, bits: readonly Bit[]): void => {
+  for (const b of bits) g.fillStyle(RIO_COLOURS[b.tone], b.alpha ?? 1).fillRect(b.x, b.y, b.w, b.h);
+};
 
 export class CenoteThings {
   private readonly crusts: Phaser.GameObjects.Graphics[];
@@ -37,8 +55,18 @@ export class CenoteThings {
   private readonly live: Phaser.GameObjects.Graphics;
   private readonly lines: Phaser.GameObjects.Graphics;
   private readonly tops: ReturnType<typeof surfaces>;
+  private readonly walls: Phaser.GameObjects.Graphics[];
+  /** Each root's drawing and its span across, so that only those in view are drawn. */
+  private readonly roots: { readonly g: Phaser.GameObjects.Graphics; readonly x0: number; readonly x1: number }[];
+  private readonly halls: Phaser.GameObjects.Graphics[];
+  private readonly glow: Phaser.GameObjects.Graphics;
+  private readonly creatures: Phaser.GameObjects.Graphics;
+  /** The roof over each drip. */
+  private readonly roofs: number[];
+  /** How many steps ago a splash lit each hall; null, dark. */
+  private lit: (number | null)[];
   private fx: readonly CenoteFx[] = [];
-  drawn: CenoteDrawn = { crusts: [], straws: [], fx: [], diveLines: 0 };
+  drawn: CenoteDrawn = { crusts: [], straws: [], fx: [], diveLines: 0, walls: [], creatures: 0, damas: [], jicoteas: [], halls: [] };
 
   constructor(
     scene: Phaser.Scene,
@@ -81,6 +109,23 @@ export class CenoteThings {
       }
       return g;
     });
+    this.walls = (level.muros ?? []).map((m) => {
+      const g = scene.add.graphics().setDepth(CRUST_DEPTH);
+      paint(g, muroBits(m));
+      return g;
+    });
+    this.roots = (level.raices ?? []).map((r) => {
+      const g = scene.add.graphics().setDepth(CRUST_DEPTH);
+      paint(g, rootBits(r));
+      return { g, x0: r.col0 * TILE, x1: (r.col1 + 1) * TILE };
+    });
+    this.halls = (level.salas ?? []).map((r) =>
+      scene.add.graphics().setDepth(HALL_DEPTH).fillStyle(COLOURS.night, 1).fillRect(r.col0 * TILE, 0, (r.col1 - r.col0 + 1) * TILE, level.world.height * TILE),
+    );
+    this.lit = this.halls.map(() => null);
+    this.glow = scene.add.graphics().setDepth(HALL_DEPTH + 0.01);
+    this.creatures = scene.add.graphics().setDepth(CREATURE_DEPTH);
+    this.roofs = (level.goteras ?? []).map((g) => roofOver(level, g));
     this.live = scene.add.graphics().setDepth(VEIL_DEPTH);
     this.lines = scene.add.graphics().setDepth(LINES_DEPTH);
   }
@@ -88,6 +133,7 @@ export class CenoteThings {
   /** After a simulation step: what it began, a step older what it had. */
   step(before: RunState, after: RunState): void {
     this.fx = stepCenoteFx(this.fx, before, after, this.level);
+    this.lit = this.lit.map((ago, i) => litAfter(ago, this.level.salas![i]!, after));
   }
 
   /** Draws this run state, Poncho's feet drawn at (`x`, `feet`) and the view's left edge at `viewX` (game px). */
@@ -95,7 +141,31 @@ export class CenoteThings {
     const broken = run.lajasBroken ?? [];
     this.crusts.forEach((g, i) => g.setVisible(!broken[i]));
     (run.popotes ?? []).forEach((s, i) => this.straws[i]!.setVisible(!s.broken).setX(shiverAt(s)));
+    this.walls.forEach((g, i) => g.setVisible(run.murosBroken![i] !== true));
+    const inView = (x0: number, x1: number): boolean => x1 >= viewX && x0 <= viewX + BASE_WIDTH;
+    for (const r of this.roots) r.g.setVisible(inView(r.x0, r.x1));
+    this.glow.clear();
+    this.halls.forEach((g, i) => {
+      const r = this.level.salas![i]!;
+      g.setAlpha(hallDark(this.lit[i]!)).setVisible(inView(r.col0 * TILE, (r.col1 + 1) * TILE));
+      if (g.visible) paint(this.glow, wormBits(this.level, r, run.clock, this.lit[i]!));
+    });
+    this.creatures.clear();
+    let creatures = 0;
+    (this.level.jicoteas ?? []).forEach((j, i) => {
+      if (!inView(j.x - 32, j.x + 32)) return;
+      creatures++;
+      paint(this.creatures, jicoteaBits(j, run.jicoteas![i]!, run.clock));
+    });
+    (this.level.damas ?? []).forEach((d, i) => {
+      const s = run.damas![i]!;
+      if (!inView(s.x - 64, s.x + 64)) return;
+      creatures++;
+      paint(this.creatures, damaBits(d, s, run.clock));
+    });
+    (this.level.goteras ?? []).forEach((g, i) => inView(g.x, g.x) && paint(this.creatures, dripBits(g, run.platformTick, this.roofs[i]!)));
     this.live.clear();
+    paint(this.live, ojoBits(this.level, run.clock, viewX, viewX + BASE_WIDTH));
     for (const s of this.tops) {
       const from = Math.max(s.x, Math.floor((viewX - 8) / WAVE_BIT) * WAVE_BIT);
       const to = Math.min(s.x + s.w, viewX + BASE_WIDTH + 8);
@@ -113,6 +183,6 @@ export class CenoteThings {
     const lines = run.phase === 'playing' ? diveLines(run.player.dive, x, feet) : [];
     this.lines.clear().fillStyle(COLOURS.line, 0.7);
     for (const l of lines) this.lines.fillRect(Math.round(l.x), l.y, l.w, l.h);
-    this.drawn = { crusts: this.crusts.map((g) => g.visible), straws: this.straws.map((g) => g.visible), fx: this.fx.map((e) => e.kind), diveLines: lines.length };
+    this.drawn = { crusts: this.crusts.map((g) => g.visible), straws: this.straws.map((g) => g.visible), fx: this.fx.map((e) => e.kind), diveLines: lines.length, walls: this.walls.map((g) => g.visible), creatures, damas: (run.damas ?? []).map((d) => d.phase), jicoteas: [...(run.jicoteas ?? [])], halls: this.lit.map(hallDark) };
   }
 }

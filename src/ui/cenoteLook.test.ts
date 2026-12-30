@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL_5_1, LEVEL_5_1_CURRENT, LEVEL_5_1_LAJA, LEVEL_5_1_POOLS, LEVEL_5_1_POPOTES } from '../levels/level5-1';
+import { LEVEL_5_2, LEVEL_5_2_GOTERAS, LEVEL_5_2_LUCES, LEVEL_5_2_MURO } from '../levels/level5-2';
 import { startRun, type RunState } from '../sim/run';
 import { backingAt, backingRects, CENOTE_FX_STEPS, crackLines, currentStreaks, diveLines, fxDrops, hasCenoteThings, shiverAt, stepCenoteFx, STRAWS, strawsOf, surfaces, waterRects, waveAt, type CenoteFx } from './cenoteLook';
 
@@ -43,6 +44,42 @@ describe('GDD-WLD-24 the cenote drawn', () => {
     expect(backingAt(LEVEL_5_1, 105, 20)!.kind).toBe('sky');
     // The bright sky needs no rectangle.
     expect(backingRects(LEVEL_5_1).every((r) => r.kind !== 'sky' || r.shade > 0)).toBe(true);
+  });
+
+  it('GDD-WLD-27 under a closed roof a chink lets a beam fall, brightest at its top, and the rest is night', () => {
+    const light = LEVEL_5_2_LUCES[4];
+    expect(backingAt(LEVEL_5_2, light.col0, light.row0)).toEqual({ kind: 'beam', shade: 0 });
+    expect(backingAt(LEVEL_5_2, light.col1, light.row1)).toEqual({ kind: 'beam', shade: 19 / 26 });
+    expect(backingAt(LEVEL_5_2, light.col1 + 1, light.row1)).toEqual({ kind: 'night', shade: 1 });
+    expect(backingAt(LEVEL_5_2, light.col0, light.row0 - 1)).toBeNull();
+    // Every beam falls through air, from the roof to a floor.
+    for (const l of LEVEL_5_2_LUCES) {
+      for (let col = l.col0; col <= l.col1; col++) {
+        expect([LEVEL_5_2.world.solidTile(col, l.row0 - 1), LEVEL_5_2.world.solidTile(col, l.row1 + 1)], `${col}`).toEqual([true, true]);
+        for (let row = l.row0; row <= l.row1; row++) expect(LEVEL_5_2.world.solidTile(col, row), `${col},${row}`).toBe(false);
+      }
+    }
+  });
+
+  it('GDD-ENM-06 a drip makes a small splash on the step it meets the water', () => {
+    const river = startRun(LEVEL_5_2);
+    const [g] = LEVEL_5_2_GOTERAS;
+    const tick = (platformTick: number): RunState => ({ ...river, platformTick });
+    expect(stepCenoteFx([], river, tick(g!.first), LEVEL_5_2)).toEqual([{ kind: 'drip', x: g!.x, y: g!.y, age: 0, power: 0.3 }]);
+    expect(stepCenoteFx([], river, tick(g!.first + 1), LEVEL_5_2)).toEqual([]);
+    expect(fxDrops({ kind: 'drip', x: g!.x, y: g!.y, age: 4, power: 0.3 }, LEVEL_5_2)).toHaveLength(6);
+  });
+
+  it('GDD-WLD-25 a broken wall falls apart in lumps from where it stood, away from her and down', () => {
+    const river = startRun(LEVEL_5_2);
+    const broken = { ...river, murosBroken: [true] };
+    const [rubble] = stepCenoteFx([], river, broken, LEVEL_5_2);
+    expect(rubble).toMatchObject({ kind: 'rubble', muro: 0 });
+    expect(stepCenoteFx([], broken, broken, LEVEL_5_2)).toEqual([]);
+    const [early, late] = [0, 40].map((age) => fxDrops({ ...rubble!, age }, LEVEL_5_2));
+    expect(early).toHaveLength(4 * 2 * 7);
+    for (const d of early!) expect(d.x > LEVEL_5_2_MURO.col0 * 16 && d.x < (LEVEL_5_2_MURO.col1 + 1) * 16 && d.y > LEVEL_5_2_MURO.row0 * 16 && d.y < (LEVEL_5_2_MURO.row1 + 1) * 16).toBe(true);
+    early!.forEach((d, i) => expect(late![i]!.x > d.x && late![i]!.y > d.y).toBe(true));
   });
 
   it('GDD-WLD-25 a crust has the same three cracks, from its top to its foot, inside it', () => {

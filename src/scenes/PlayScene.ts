@@ -143,6 +143,12 @@ import ringOgg from '../../assets/audio/sfx/ring.ogg';
 import ringMp3 from '../../assets/audio/sfx/ring.mp3';
 import strawsOgg from '../../assets/audio/sfx/straws.ogg';
 import strawsMp3 from '../../assets/audio/sfx/straws.mp3';
+import dripOgg from '../../assets/audio/sfx/drip.ogg';
+import dripMp3 from '../../assets/audio/sfx/drip.mp3';
+import feelersOgg from '../../assets/audio/sfx/feelers.ogg';
+import feelersMp3 from '../../assets/audio/sfx/feelers.mp3';
+import shellOgg from '../../assets/audio/sfx/shell.ogg';
+import shellMp3 from '../../assets/audio/sfx/shell.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
@@ -291,6 +297,9 @@ const SFX_FILES = {
   crust: [crustOgg, crustMp3],
   ring: [ringOgg, ringMp3],
   straws: [strawsOgg, strawsMp3],
+  drip: [dripOgg, dripMp3],
+  feelers: [feelersOgg, feelersMp3],
+  shell: [shellOgg, shellMp3],
 } as const;
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
@@ -3526,7 +3535,7 @@ export class PlayScene extends Phaser.Scene {
     this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.catorceHeld = this.level.catorce ? heldCart(before, this.run, this.level) : null; // and the cart the hit holds, with them
     this.rangLeft = stepRang(this.rangLeft, this.run);
-    const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo);
+    const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo, this.level.goteras);
     this.hiloCombo = combo;
     for (const sound of sounds) this.playSfx(sound.name, sound.semitones);
     for (const sound of catorceSounds(before, this.run, this.level)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-04: after the others, the same way

@@ -123,6 +123,14 @@ export interface Level {
   readonly popotes?: readonly Popote[];
   /** GDD-ENM-06: the Jicoteas, turtles a dive drives down. Left out means none. */
   readonly jicoteas?: readonly Jicotea[];
+  /**
+   * GDD-WLD-27: how a dark cave looks, scenery only: `raices`, solid tiles drawn as hanging roots; `luces`, where a beam of light falls from a
+   * chink in the rock over it; `salas`, halls so dark that only a splash lights them for a moment. Rectangles of whole tiles, every bound
+   * included. Left out means none.
+   */
+  readonly raices?: readonly Pool[];
+  readonly luces?: readonly Pool[];
+  readonly salas?: readonly Pool[];
   /** GDD-WLD-03: raised bottoms, spans of columns whose bottom row is above the level's last (only Poncho is lost there). Left out means none. */
   readonly bottoms?: readonly Bottom[];
   /**

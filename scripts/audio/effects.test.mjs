@@ -10,6 +10,7 @@ import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
   renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
+  renderDrip, renderFeelers, renderShell,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -76,6 +77,10 @@ const sounds = [
   // GDD-WLD-29: the popotes.
   ['ring', renderStrawRing, 0.7],
   ['straws', renderStrawBreak, 0.5],
+  // GDD-ENM-06: a drip, the Dama Blanca's warning and the Jicotea's shell.
+  ['drip', renderDrip, 0.35],
+  ['feelers', renderFeelers, 0.5],
+  ['shell', renderShell, 0.7],
 ];
 
 for (const [name, render, seconds] of sounds) {

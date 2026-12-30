@@ -43,6 +43,21 @@ export const LEVEL_5_2_RAICES = [
   { col0: 193, col1: 195, row0: 1, row1: 22 },
 ] as const satisfies readonly Pool[];
 
+/** The light: a beam on the first bank, on each ofrenda's bank and the exit's, and wherever a dive belongs. */
+export const LEVEL_5_2_LUCES = [
+  { col0: 2, col1: 4, row0: 5, row1: 12 },
+  { col0: 12, col1: 14, row0: 5, row1: 23 },
+  { col0: 40, col1: 42, row0: 5, row1: 27 },
+  { col0: 74, col1: 76, row0: 3, row1: 12 },
+  { col0: 92, col1: 94, row0: 3, row1: 22 },
+  { col0: 106, col1: 108, row0: 1, row1: 12 },
+  { col0: 190, col1: 192, row0: 1, row1: 27 },
+  { col0: 212, col1: 214, row0: 3, row1: 9 },
+] as const satisfies readonly Pool[];
+
+/** The cathedral, dark but for a splash. */
+export const LEVEL_5_2_SALAS = [{ col0: 112, col1: 147, row0: 1, row1: 25 }] as const satisfies readonly Pool[];
+
 /** The bubbles: from the first bank to the grille's far side, and before the last curtain. */
 export const LEVEL_5_2_OJOS: readonly Pool[] = [
   { col0: 11, col1: 17, row0: 14, row1: 23 },
@@ -169,6 +184,9 @@ export const LEVEL_5_2: Level = {
   jicoteas: LEVEL_5_2_JICOTEAS,
   damas: LEVEL_5_2_DAMAS,
   goteras: LEVEL_5_2_GOTERAS,
+  raices: LEVEL_5_2_RAICES,
+  luces: LEVEL_5_2_LUCES,
+  salas: LEVEL_5_2_SALAS,
   // GDD-PRG-01: World 5 is played with the glide, the wall cling and the dive.
   abilities: { glide: true, wallCling: true, dive: true },
 };
