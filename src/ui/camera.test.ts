@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_HEIGHT, CAMERA, GLIDE, GRAVITY, STEP, TILE } from '../config/tuning';
-import { LAB_5C_LEVEL } from '../levels/lab5c';
+import { LEVEL_5_1 } from '../levels/level5-1';
 import { LEVELS, levelById } from '../levels';
 import { LAB_3C_FLOOR_Y, LAB_3C_LEVEL } from '../levels/lab3c';
 import { cartFloor, type CartState } from '../sim/cart';
@@ -12,6 +12,9 @@ import { cameraDrawY, cartLeadDraw, cameraLimits, cameraLimitsAt, cameraScroll, 
 // The screen is 480 px wide, so the dead zone, 32 px in the middle, is 224 to 256 px from the screen's left edge. The level is
 // 1440 px wide unless stated, so the camera's scroll goes from 0 to 960.
 const WIDTH = 1440;
+
+/** Poncho in the water, at `vy` px/s. */
+const swim = (feetY: number, vy: number) => ({ feetY, grounded: false, vy, swimming: true, hidden: false });
 
 describe('GDD-UI-04 the camera', () => {
   it('GDD-UI-04 camera stays still while Poncho is in the dead zone', () => {
@@ -345,18 +348,40 @@ describe('GDD-UI-04 the camera follows up and down', () => {
     const thrown = { feetY: 100, grounded: false, vy: -620, hidden: false };
     expect(from.y - followCameraY(from, thrown, limits, 780).y).toBeCloseTo(13, 9);
     expect(from.y - followCameraY(from, thrown, limits).y).toBeCloseTo(8, 9);
-    const run = startRun(LAB_5C_LEVEL);
+    const run = startRun(LEVEL_5_1);
     const down = { ...run, player: { ...run.player, ...diving } };
     const cam = { ...placeCameraY(200, limits), lead: true };
-    expect(stepCameraY(cam, down, down, LAB_5C_LEVEL).camera.y - cam.y).toBeCloseTo(10, 9);
-    const { pools: _pools, ...dry } = LAB_5C_LEVEL;
+    expect(stepCameraY(cam, down, down, LEVEL_5_1).camera.y - cam.y).toBeCloseTo(10, 9);
+    const { pools: _pools, ...dry } = LEVEL_5_1;
     expect(stepCameraY(cam, down, down, dry).camera.y - cam.y).toBeCloseTo(8, 9);
   });
 
+  it('GDD-UI-04 in the water it looks up: sinking or rising his feet go to 224, 12 tiles over his hat in view; in a plunge it looks down', () => {
+    const limits = { top: 0, bottom: 2000 };
+    let cam = placeCameraY(1000, limits);
+    // At rest it goes at the pan, 3 px a step, and stops there.
+    expect(cam.y - followCameraY(cam, swim(1000, 0), limits, 780).y).toBeCloseTo(3, 9);
+    for (let i = 0; i < 60; i++) cam = followCameraY(cam, swim(1000, 0), limits, 780);
+    expect(1000 - cam.y).toBe(224);
+    // Rising at 300 px/s it gains 2 px a step on him, as every look does.
+    const high = placeCameraY(1000, limits);
+    expect(high.y - followCameraY(high, swim(1000, -300), limits, 780).y).toBeCloseTo(7, 9);
+    // 90 px/s down is still sinking; faster is a plunge, which it follows down like a fall.
+    expect(followCameraY(high, swim(1000, 90), limits, 780).y).toBeLessThan(high.y);
+    const plunge = followCameraY(high, swim(1080, 91), limits, 780);
+    expect(plunge.y).toBeGreaterThan(high.y);
+    expect(plunge.lead).toBe(true);
+    // Out of the water the air's rule is back: it stands still while his feet are between 56 and 156 or over 224 rising.
+    expect(followCameraY(cam, { feetY: 900, grounded: false, vy: -200, hidden: false }, limits, 780).y).toBe(cam.y);
+    const run = startRun(LEVEL_5_1);
+    const under = { ...run, player: { ...run.player, y: 500, vy: 0, grounded: false, swimming: true as const } };
+    expect(placeCameraY(500, limits).y - stepCameraY(placeCameraY(500, limits), under, under, LEVEL_5_1).camera.y).toBeCloseTo(3, 9);
+  });
+
   it('GDD-UI-04 a level 17 rows tall never moves it: every level in the game today', () => {
-    // Every level but 3-1 (51 rows, GDD-WLD-16), 3-3 (37 rows, GDD-WLD-18), the tall lab and World 5's lab (34 rows, GDD-WLD-26) is 17 rows
+    // Every level but 3-1 (51 rows, GDD-WLD-16), 3-3 (37 rows, GDD-WLD-18), 5-1 (51 rows, GDD-WLD-26) and the tall lab is 17 rows
     // (272 px): its camera has no room to move (the approved screenshots hold).
-    expect(LEVELS.filter((e) => e.level.world.height !== 17).map((e) => e.id)).toEqual(['3-1', '3-3', 'lab-3t', 'lab-5c']);
+    expect(LEVELS.filter((e) => e.level.world.height !== 17).map((e) => e.id)).toEqual(['3-1', '3-3', '5-1', 'lab-3t']);
     for (const e of LEVELS.filter((l) => l.level.world.height === 17)) expect(cameraLimits(e.level.world.height * TILE), e.id).toEqual({ top: 0, bottom: 0 });
     // Any inputs at all: it stays at 0.
     const limits = cameraLimits(17 * TILE);
@@ -483,7 +508,7 @@ describe('GDD-UI-04 the camera follows up and down', () => {
     expect(cutCameraY({ ...waiting, checkpoint: { x: 20 * TILE, y: 480 }, player: spawn(12 * TILE, 900) }, level)).toEqual(stood(344, 480));
   });
 
-  it('GDD-UI-04 the level start is a cut to his feet at 136, which in every level built but 3-1, 3-3 and lab-5c is the camera at 0', () => {
+  it('GDD-UI-04 the level start is a cut to his feet at 136, which in every level built but 3-1, 3-3 and 5-1 is the camera at 0', () => {
     // A start low in a tall level: the cut puts his feet at 136.
     const level = { ...levelOf(rowsOf(30, () => 30)), spawn: { x: 200, y: 480 } };
     expect(cutCameraY(startRun(level), level)).toEqual(stood(344, 480));
@@ -491,8 +516,8 @@ describe('GDD-UI-04 the camera follows up and down', () => {
     // changes nothing there (lab-3t's start is on its plateau at row 8, his feet at y 128). 3-1 starts on its rim at row 9 (GDD-WLD-16), his
     // feet at y 144: the cut puts them at 136, the camera at 8. 3-3 starts on G0 at row 34 (GDD-WLD-18), his feet at y 544, 37 rows down:
     // the cut would put the camera at 408, and the level's bottom holds it at 320 (592 - 272), his feet at 224, as
-    // `level3-3.camera.test.ts` measures at the start clock 0. lab-5c starts on its ground at row 12, his feet at y 192, the camera at 56.
-    for (const e of LEVELS.filter((l) => l.id !== '3-1' && l.id !== '3-3' && l.id !== 'lab-5c')) {
+    // `level3-3.camera.test.ts` measures at the start clock 0. 5-1 starts on its ground at row 12, his feet at y 192, the camera at 56.
+    for (const e of LEVELS.filter((l) => l.id !== '3-1' && l.id !== '3-3' && l.id !== '5-1')) {
       const run = startRun(e.level);
       expect(cutCameraY(run, e.level), e.id).toEqual(stood(0, run.player.y));
     }

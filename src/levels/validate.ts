@@ -645,6 +645,37 @@ function lajaProblems(level: Level): string[] {
   return problems;
 }
 
+/**
+ * GDD-WLD-29, GDD-TEC-04: a popote's corners are in order and inside the level; it hangs from rock over every one of its columns, in open air:
+ * no level tile, water, crust or other popote is in it, nor anything else that holds a tile.
+ */
+function popoteProblems(level: Level): string[] {
+  const { world } = level;
+  const popotes = level.popotes ?? [];
+  const problems: string[] = [];
+  const held = heldTiles(level);
+  popotes.forEach((p, i) => {
+    const at = `popote at columns ${p.col0} to ${p.col1}, rows ${p.row0} to ${p.row1}`;
+    if (p.col0 > p.col1 || p.row0 > p.row1) {
+      problems.push(`${at} has its corners out of order`);
+      return;
+    }
+    if (p.col0 < 0 || p.row0 < 0 || p.col1 >= world.width || p.row1 >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      return;
+    }
+    for (let col = p.col0; col <= p.col1; col++) {
+      if (!world.solidTile(col, p.row0 - 1)) problems.push(`${at} hangs from nothing in column ${col}`);
+      for (let row = p.row0; row <= p.row1; row++) if (world.solidTile(col, row) || world.slopeAt(col, row) !== null) problems.push(`${at} has a level tile at ${col},${row}`);
+    }
+    for (const w of level.pools ?? []) if (p.col0 <= w.col1 && w.col0 <= p.col1 && p.row0 <= w.row1 && w.row0 <= p.row1) problems.push(`${at} hangs in the water`);
+    for (const l of level.lajas ?? []) if (tileIn({ col: Math.max(l.col0, p.col0), row: l.row }, p.col0, Math.min(p.col1, l.col1), p.row0, p.row1)) problems.push(`${at} holds a crust in row ${l.row}`);
+    for (const [what, t] of held) if (tileIn(t, p.col0, p.col1, p.row0, p.row1)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+    for (const o of popotes.slice(i + 1)) if (p.col0 <= o.col1 && o.col0 <= p.col1 && p.row0 <= o.row1 && o.row0 <= p.row1) problems.push(`${at} overlaps another`);
+  });
+  return problems;
+}
+
 /** Every problem with the level, as one sentence each; empty when it passes. */
 export function validateLevel(entry: LevelEntry): readonly string[] {
   const { level } = entry;
@@ -706,7 +737,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
   // GDD-WLD-24, GDD-WLD-25: the pools, their currents and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...lajaProblems(level));
+  problems.push(...poolProblems(level), ...currentProblems(level), ...lajaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

@@ -81,6 +81,13 @@ export const SPLASH = { duration: 0.55, from: 4200, to: 450, tau: 0.12, plunge: 
 export const BREACH = { duration: 0.4, from: 500, to: 3600, attack: 0.02, tau: 0.12, rise: 180, riseTo: 520, peak: 0.6 };
 export const CRUST = { duration: 0.6, thump: 85, thumpTau: 0.09, crackHz: 1800, crackTau: 0.02, rate: 420, rateTau: 0.16, peak: 0.75 };
 
+/**
+ * The popotes (GDD-WLD-29; the main session's, Proposed), hollow straws of stone. The ring: they hum against each other, four soft high tones that start one
+ * after another at `at`, each shivering at `shiver` Hz. The break: `count` thin clinks between `lo` and `hi` Hz, close together at first, falling away over `spread`.
+ */
+export const STRAW_RING = { duration: 0.7, hz: [1318.5, 1568, 1975.5, 2349.3], at: [0, 0.05, 0.11, 0.18], tau: 0.22, shiver: 17, peak: 0.34 };
+export const STRAW_BREAK = { duration: 0.5, count: 16, lo: 1900, hi: 5200, spread: 0.3, tau: 0.035, tick: 0.002, peak: 0.55 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -689,6 +696,40 @@ export function renderBreach() {
     out[i] = envelope * (2 * water(t) + 0.3 * Math.sin(phase));
   }
   return finish(out, 0.05, BREACH.peak);
+}
+
+/** A popote rings as he comes near (GDD-WLD-29): high tones one after another, shivering. */
+export function renderStrawRing() {
+  const out = buffer(STRAW_RING.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = STRAW_RING.hz.reduce((sum, hz, k) => {
+      const since = t - STRAW_RING.at[k];
+      if (since <= 0) return sum;
+      const shiver = 0.75 + 0.25 * Math.sin(TAU * STRAW_RING.shiver * since + k);
+      return sum + Math.min(1, since / 0.004) * Math.exp(-since / STRAW_RING.tau) * shiver * (Math.sin(TAU * hz * since) + 0.25 * Math.sin(TAU * hz * 2.76 * since));
+    }, 0);
+  }
+  return finish(out, 0.12, STRAW_RING.peak);
+}
+
+/** A popote breaks (GDD-WLD-29): thin clinks, many at once, then a few. */
+export function renderStrawBreak() {
+  const out = buffer(STRAW_BREAK.duration);
+  const noise = noiseSource(53);
+  const chance = () => (noise() + 1) / 2;
+  const clinks = Array.from({ length: STRAW_BREAK.count }, (_, k) => ({ at: STRAW_BREAK.spread * (k / STRAW_BREAK.count) ** 1.8, hz: STRAW_BREAK.lo + (STRAW_BREAK.hi - STRAW_BREAK.lo) * chance(), amp: 0.45 + 0.55 * chance() }));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const hiss = noise();
+    out[i] = clinks.reduce((sum, c) => {
+      const since = t - c.at;
+      if (since < 0) return sum;
+      const click = since < STRAW_BREAK.tick ? 0.6 * hiss : 0;
+      return sum + c.amp * (click + Math.exp(-since / STRAW_BREAK.tau) * (Math.sin(TAU * c.hz * since) + 0.4 * Math.sin(TAU * c.hz * 1.51 * since)));
+    }, 0);
+  }
+  return finish(out, 0.08, STRAW_BREAK.peak);
 }
 
 /** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */

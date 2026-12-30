@@ -3,7 +3,7 @@ import { IDLE_CLAW, type ClawState } from '../sim/claw';
 import type { Fireball } from '../sim/fireball';
 import { spawn, type PlayerState } from '../sim/movement';
 import { HIT } from '../config/tuning';
-import { LAB_5C_LEVEL } from '../levels/lab5c';
+import { LEVEL_5_1 } from '../levels/level5-1';
 import { startRun } from '../sim/run';
 import { diveLook, flipLook, glideLook, pickupLook, ponchoParts, startPose, stepPose, victoryLook, type PonchoPose, type PoseRun } from './ponchoPose';
 
@@ -383,14 +383,14 @@ const gliding = (o: Partial<PoseRun> = {}, po: Partial<PlayerState> = {}) => run
 describe('GDD-ART-04, GDD-MOV-10 the dive and the water, until he has frames of his own', () => {
   it('GDD-MOV-10 in the tuck he turns an eighth a step, then drops upside down', () => {
     expect([1, 2, 3, 4, 5, 20].map(diveLook)).toEqual(['flip1', 'flip2', 'flip3', 'flip4', 'flip4', 'flip4']);
-    const r = startRun(LAB_5C_LEVEL);
+    const r = startRun(LEVEL_5_1);
     const diving = (dive: number) => ({ ...r, player: { ...r.player, grounded: false, vy: 480, dive } });
     expect(stepPose(startPose(0), r, diving(1)).look).toBe('flip1');
     expect(stepPose(startPose(0), diving(8), diving(9)).look).toBe('flip4');
   });
 
   it('GDD-WLD-24 in the water his poncho is open with jump held, as in a glide, and shut without', () => {
-    const r = startRun(LAB_5C_LEVEL);
+    const r = startRun(LEVEL_5_1);
     const swimming = (jumpHeldSteps: number, vy: number) => ({ ...r, player: { ...r.player, grounded: false, swimming: true as const, vy, jumpHeldSteps } });
     expect(stepPose(startPose(0), r, swimming(1, -25)).look).toBe('glide0');
     expect(stepPose({ ...startPose(0), glide: 4 }, r, swimming(5, -200)).look).toBe('glide1');

@@ -16,7 +16,7 @@ import { centre, enemyPhase, feetOf, type Box, type EnemyKind } from '../sim/ene
 import { defeatLook, stepDefeats, type DefeatFx } from '../ui/defeatFx';
 import { frameLook, sheetOf, sheetsFor, type EnemyLook, type Sheet } from '../ui/enemyLooks';
 import { enemyPose, stepRang } from '../ui/enemyPose';
-import { levelById, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
+import { inGame, levelById, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, TUTORIAL_ID, unlockedAbilities, withUnlocks, worldAtAfter, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry, type StartSave } from '../levels';
 import { leftOn, nextPick, retryPick, type MapPick } from '../levels/worldMap';
 import { FixedStepper } from '../sim/fixedStep';
 import { RunRecorder, writeRecord } from '../sim/replay';
@@ -139,6 +139,10 @@ import breachOgg from '../../assets/audio/sfx/breach.ogg';
 import breachMp3 from '../../assets/audio/sfx/breach.mp3';
 import crustOgg from '../../assets/audio/sfx/crust.ogg';
 import crustMp3 from '../../assets/audio/sfx/crust.mp3';
+import ringOgg from '../../assets/audio/sfx/ring.ogg';
+import ringMp3 from '../../assets/audio/sfx/ring.mp3';
+import strawsOgg from '../../assets/audio/sfx/straws.ogg';
+import strawsMp3 from '../../assets/audio/sfx/straws.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
@@ -285,6 +289,8 @@ const SFX_FILES = {
   splash: [splashOgg, splashMp3],
   breach: [breachOgg, breachMp3],
   crust: [crustOgg, crustMp3],
+  ring: [ringOgg, ringMp3],
+  straws: [strawsOgg, strawsMp3],
 } as const;
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
@@ -3536,8 +3542,8 @@ export class PlayScene extends Phaser.Scene {
     if (this.run.phase !== before.phase) this.phaseSince = this.ticks;
     if (this.run.phase === 'clear' && before.phase !== 'clear') {
       this.results = openResults(this.hasNext());
-      this.saveClear(); // a test level has no exit, so never clears
-    } else if (!this.entry.test && this.run.phase === 'gameover' && before.phase !== 'gameover') {
+      if (inGame(this.entry)) this.saveClear(); // a test level has no exit; one built ahead of its place (GDD-WLD-26) saves nothing
+    } else if (inGame(this.entry) && this.run.phase === 'gameover' && before.phase !== 'gameover') {
       // GDD-PRG-02, GDD-LIFE-05: the hilos the run collected are kept for good, and the current game moves on (`moveGame`). A test level
       // touches none of them.
       this.setProgress(recordHilos(this.progress[this.entry.id], this.run));
@@ -3545,7 +3551,7 @@ export class PlayScene extends Phaser.Scene {
       this.writeProgress();
       // `activeWallet` is only non-null with `CHAIN_FEATURES`, and `syncCurrentWalletSlot` gates its body on `CHAIN_FEATURES` (L-025).
       if (this.activeWallet !== null) this.syncCurrentWalletSlot(this.activeWallet);
-    } else if (!this.entry.test && !this.replay && this.run.checkpointIndex > before.checkpointIndex) {
+    } else if (inGame(this.entry) && !this.replay && this.run.checkpointIndex > before.checkpointIndex) {
       this.setSavedRun(checkpointRun(this.run, this.entry.id)); // GDD-PRG-02: the checkpoint moved on
       this.writeProgress();
     }

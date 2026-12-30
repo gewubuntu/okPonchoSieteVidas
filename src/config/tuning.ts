@@ -192,6 +192,9 @@ export const PONCHO_ART = {
 /** GDD-WLD-05: a spike tile hurts only in its lower half, the full tile wide, so a graze over the points is safe. */
 export const SPIKE = { height: TILE / 2 } as const;
 
+/** GDD-WLD-29: a popote hurts through its tiles without `rimPx` at each side and the last `tipPx` of its tips, and rings when his body box comes within `ringPx` of that. */
+export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
+
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
   delaySteps: Math.round(0.8 * TICK_HZ),
@@ -307,6 +310,10 @@ export const CAMERA = {
   maxSpeed: 480,
   // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
   waterMaxSpeed: 780,
+  // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
+  // 12 tiles over his hat in view.
+  swimFeet: 224,
+  plungeSpeed: 90,
   spawnFeet: 136,
   bottomCutPx: 2,
   // GDD-UI-04, the look-ahead up and down (Proposed): standing this far above (the look-up) or below (the look-down on the ground) where he

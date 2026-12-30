@@ -16,8 +16,8 @@ export type SfxName =
   | 'crash' | 'clang' | 'splinter' | 'whistleFall' | 'sigh' | 'bell'
   // GDD-BOS-04: the hoist's chain (`src/ui/catorceSounds.ts`).
   | 'rattle'
-  // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, into and out of the water, and a crust breaking.
-  | 'dive' | 'splash' | 'breach' | 'crust';
+  // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, into and out of the water, and a crust breaking. GDD-WLD-29: a popote rings, and breaks.
+  | 'dive' | 'splash' | 'breach' | 'crust' | 'ring' | 'straws';
 
 export interface Sfx {
   readonly name: SfxName;
@@ -57,7 +57,7 @@ export const shown = (run: RunState): boolean =>
   run.phase === 'playing' || (run.phase === 'respawning' && !isOutOfLives(run.lives) && flipPose(run.wait).visible);
 
 /**
- * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
+ * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, straws, ring, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
 export function stepSounds(before: RunState, after: RunState, combo: HiloCombo): { sounds: Sfx[]; combo: HiloCombo } {
@@ -86,6 +86,10 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo):
     if (after.lajasBroken !== undefined && after.lajasBroken.some((b, i) => b && !before.lajasBroken![i])) sounds.push({ name: 'crust' });
     if (after.player.water === 'splash') sounds.push({ name: 'splash' });
     if (after.player.water === 'out') sounds.push({ name: 'breach' });
+    // GDD-WLD-29: a popote he comes near rings, and one that breaks tinkles.
+    const hung = after.popotes ?? [];
+    if (hung.some((p, i) => p.broken && !before.popotes![i]!.broken)) sounds.push({ name: 'straws' });
+    if (hung.some((p) => p.near === 1)) sounds.push({ name: 'ring' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });

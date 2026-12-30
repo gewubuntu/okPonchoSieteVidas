@@ -7,7 +7,7 @@ import type { MovingBlock } from './block';
 import { resumeRun, startRun, stepRun, type Level, type RunState } from './run';
 import { NO_COMBO, noteRate, stepHiloCombo, stepSounds, type HiloCombo, type Sfx, type SfxName } from './sfx';
 import { parseTiles } from './tilemap';
-import { LAB_5C_LEVEL } from '../levels/lab5c';
+import { LEVEL_5_1 } from '../levels/level5-1';
 
 const idle: PlayerInput = { move: 0, jumpHeld: false };
 const right: PlayerInput = { move: 1, jumpHeld: false };
@@ -65,10 +65,10 @@ const fallen = (r: RunState = startRun(pit)): RunState => {
 const firstWith = (beats: Beat[], name: SfxName): number => beats.findIndex((b) => b.names.includes(name));
 const count = (beats: Beat[], name: SfxName): number => beats.filter((b) => b.names.includes(name)).length;
 
-const inTheLab = (before: RunState, input: PlayerInput) => soundsOf(before, input, LAB_5C_LEVEL);
+const inTheLab = (before: RunState, input: PlayerInput) => soundsOf(before, input, LEVEL_5_1);
 
 describe('GDD-AUD-02 the dive, the water and the crusts', () => {
-  const lab = startRun(LAB_5C_LEVEL);
+  const lab = startRun(LEVEL_5_1);
   const put = (o: Partial<PlayerState>, extra: Partial<RunState> = {}): RunState => ({ ...lab, ...extra, player: { ...lab.player, grounded: false, ...o } });
 
   it('GDD-MOV-10 the dive snaps on its first step only', () => {
@@ -85,6 +85,19 @@ describe('GDD-AUD-02 the dive, the water and the crusts', () => {
     expect(inTheLab(put({ x: 1150, y: 222, vy: 480, dive: 9 }), idle)).toEqual(['splash']);
     expect(inTheLab(put({ x: 1150, y: 223.5, vy: 70 }), idle)).toEqual([]);
     expect(inTheLab(put({ x: 1150, y: 226, vy: -400, swimming: true, jumpHeldSteps: 30, jumpWasHeld: true }), jump)).toEqual(['breach']);
+  });
+});
+
+describe('GDD-AUD-02 the popotes', () => {
+  /** A cluster under a roof whose bottom is at y 32: it hurts down to y 61, and rings from 32 px under that. */
+  const straws: Level = { ...flat, world: parseTiles(Array.from({ length: 20 }, (_, r) => (r < 2 || r === 19 ? '#' : '.').repeat(40))), popotes: [{ col0: 10, col1: 14, row0: 2, row1: 3 }] };
+  const at = (y: number, o: Partial<RunState> = {}): RunState => ({ ...startRun(straws), ...o, player: { ...spawn(200, y), grounded: false, coyote: 0 } });
+
+  it('GDD-WLD-29 one rings on the step he comes near, and tinkles on the step it breaks', () => {
+    expect(soundsOf(at(120), idle, straws)).toEqual(['ring']);
+    expect(soundsOf(at(120, { popotes: [{ broken: false, near: 1 }] }), idle, straws)).toEqual([]);
+    expect(soundsOf(at(80, { invulnerable: 9, popotes: [{ broken: false, near: 5 }] }), idle, straws)).toEqual(['straws']);
+    expect(soundsOf(at(80, { popotes: [{ broken: true, near: 0 }] }), idle, straws)).toEqual([]);
   });
 });
 

@@ -1759,6 +1759,46 @@ describe('GDD-WLD-24 currents in the validator', () => {
   });
 });
 
+/** Popotes over columns 40 to 42, rows 6 to 7, and the rock over them they hang from. */
+const STRAWS = pool(40, 42, 6, 7);
+const ROOF = bed(40, 42, 5);
+const HANGS = 'popote at columns 40 to 42, rows 6 to 7';
+const hung = (popotes: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ solid: ROOF, ...o, level: { popotes, ...o.level } }));
+
+describe('GDD-WLD-29 popotes in the validator', () => {
+  it('GDD-WLD-29 a cluster under rock passes, beside another too, and at the edges of the level', () => {
+    expect(hung([STRAWS])).toEqual([]);
+    expect(hung([STRAWS, pool(43, 44, 6, 9)], { solid: bed(40, 44, 5) })).toEqual([]);
+    expect(hung([pool(0, 2, 6, 7)], { solid: bed(0, 2, 5) })).toEqual([]);
+    expect(hung([pool(88, 89, 6, 7)], { solid: bed(88, 89, 5) })).toEqual([]);
+  });
+
+  it('GDD-WLD-29 its corners are in order and inside the level', () => {
+    expect(hung([pool(42, 40, 6, 7)])).toEqual(['popote at columns 42 to 40, rows 6 to 7 has its corners out of order']);
+    expect(hung([pool(40, 42, 7, 6)])).toEqual(['popote at columns 40 to 42, rows 7 to 6 has its corners out of order']);
+    for (const p of [pool(-1, 2, 6, 7), pool(88, 90, 6, 7), pool(40, 42, -1, 7), pool(40, 42, 6, 17)]) {
+      expect(hung([p])).toEqual([`popote at columns ${p.col0} to ${p.col1}, rows ${p.row0} to ${p.row1} reaches outside the level`]);
+    }
+  });
+
+  it('GDD-WLD-29 it hangs from rock over every column, and none stands in it', () => {
+    expect(hung([STRAWS], { solid: bed(40, 41, 5) })).toEqual([`${HANGS} hangs from nothing in column 42`]);
+    expect(hung([STRAWS], { solid: [...ROOF, [41, 7]] })).toEqual([`${HANGS} has a level tile at 41,7`]);
+    expect(hung([STRAWS], { solid: [...ROOF, [39, 6], [43, 7], [41, 8]] })).toEqual([]);
+  });
+
+  it('GDD-WLD-29 no water, crust or other thing shares a tile with it, nor another cluster', () => {
+    const wet = 'popote at columns 11 to 13, rows 11 to 12';
+    expect(pooled([POOL], { solid: [...SIDES, ...bed(11, 13, 10)], level: { popotes: [pool(11, 13, 11, 12)] } })).toEqual([`${wet} hangs in the water`]);
+    expect(pooled([POOL], { solid: [...SIDES, ...bed(11, 13, 9)], level: { popotes: [pool(11, 13, 10, 11)] } })).toEqual([]);
+    const ends = [[39, 7], [43, 7]] as const;
+    expect(hung([STRAWS], { solid: [...ROOF, ...ends], level: { lajas: [{ col0: 40, col1: 42, row: 7 }] } })).toContain(`${HANGS} holds a crust in row 7`);
+    for (const [name, o] of things(41, 7)) expect(hung([STRAWS], o), name).toContain(`${HANGS} holds ${name} at 41,7`);
+    expect(hung([STRAWS, pool(42, 44, 6, 9)], { solid: bed(40, 44, 5) })).toEqual([`${HANGS} overlaps another`]);
+    expect(hung([pool(42, 44, 6, 9), STRAWS], { solid: bed(40, 44, 5) })).toEqual(['popote at columns 42 to 44, rows 6 to 9 overlaps another']);
+  });
+});
+
 /** GDD-WLD-25: a crust over columns `col0` to `col1` of row `row`. */
 const laja = (col0: number, col1: number, row: number) => ({ col0, col1, row });
 /** A crust of one tile at column 42, row 10, and the level tiles at its ends. */

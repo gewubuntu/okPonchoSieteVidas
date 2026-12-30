@@ -38,11 +38,13 @@ export interface CameraY {
   readonly last: number | null;
 }
 
-/** What the camera reads of Poncho after a step: his feet's level y, whether he stands on anything, his speed down (px/s, negative rising), whether he is hidden. */
+/** What the camera reads of Poncho after a step: his feet's level y, whether he stands on anything, his speed down (px/s, negative rising), whether he is in the water, whether he is hidden. */
 export interface CameraYInput {
   readonly feetY: number;
   readonly grounded: boolean;
   readonly vy: number;
+  /** GDD-WLD-24: in the water, or floating on it; left out, he is not. */
+  readonly swimming?: boolean;
   readonly hidden: boolean;
 }
 
@@ -66,7 +68,8 @@ export const cameraLimits = (levelHeightPx: number, floorY: number = levelHeight
  * the look-down to `downFeet`, at his own speed (how far his feet moved since the step before, if he stood on it; 0 on a landing) plus `leadSpeed`, but 3 px a step
  * at least. In the air it keeps the look and the reference, forgets `last`, goes up with him past the air's top line, and in a fall that takes his feet below the band
  * (below `upFeet + riseTrigger` in the look-up, so a drop of less than two tiles from the line lands in it) and on while it lasts it looks down, at his fall speed plus `leadSpeed` until his feet are at
- * `downFeet`, then at his fall speed; landing or rising ends that. Never more than `maxSpeed` a step (in a level with water, GDD-WLD-24, `waterMaxSpeed`), never past the limits, but for a
+ * `downFeet`, then at his fall speed; landing or rising ends that. In the water, but for a plunge faster than `plungeSpeed` (a fall like any other), it goes to his feet at `swimFeet`, at his own speed
+ * plus `leadSpeed` and at least the pan. Never more than `maxSpeed` a step (in a level with water, GDD-WLD-24, `waterMaxSpeed`), never past the limits, but for a
  * bottom limit that has just risen above it, which it pans up to at `panSpeed`. Not rounded: `cameraDrawY` rounds what is drawn.
  */
 export function followCameraY(state: CameraY, input: CameraYInput, limits: CameraLimits, maxSpeed: number = CAMERA.maxSpeed): CameraY {
@@ -96,6 +99,12 @@ export function followCameraY(state: CameraY, input: CameraYInput, limits: Camer
     // In a look it gains `leadSpeed` on him as in a fall (GDD-UI-04), never slower than the band's pan; `maxSpeed` caps it below.
     const pan = Math.max(CAMERA.panSpeed * STEP, look === 'band' ? 0 : speed + CAMERA.leadSpeed * STEP);
     wanted = state.y + Math.max(-pan, Math.min(pan, edge - state.y));
+  } else if (input.swimming && vy <= CAMERA.plungeSpeed) {
+    // In the water it looks up (GDD-UI-04): how high he will come out is what he looks at.
+    still = 0;
+    last = null;
+    const pan = Math.max(CAMERA.panSpeed, Math.abs(vy) + CAMERA.leadSpeed) * STEP;
+    wanted = state.y + Math.max(-pan, Math.min(pan, feetY - CAMERA.swimFeet - state.y));
   } else {
     // A landing counts no speed of its own: `last` is a grounded step's height only, so the step he lands moves at the pan.
     still = 0;
@@ -157,7 +166,7 @@ export function stepCameraY(state: CameraY, before: RunState, after: RunState, l
     return { camera, from: camera.y };
   }
   const { player } = after;
-  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x), level.pools ? CAMERA.waterMaxSpeed : CAMERA.maxSpeed);
+  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, swimming: player.swimming === true, hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x), level.pools ? CAMERA.waterMaxSpeed : CAMERA.maxSpeed);
   return { camera, from: state.y };
 }
 
