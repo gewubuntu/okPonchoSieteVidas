@@ -201,6 +201,12 @@ export const SPIKE = { height: TILE / 2 } as const;
 /** GDD-WLD-29: a popote hurts through its tiles without `rimPx` at each side and the last `tipPx` of its tips, and rings when his body box comes within `ringPx` of that. */
 export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
 
+/**
+ * GDD-ENM-06: the Dama Blanca, `width` x `height` px. She hears a splash, warns for `hearSteps`, rushes at `speed` px/s to `pastPx` past it,
+ * rests `restSteps` and drifts home at `homeSpeed`.
+ */
+export const DAMA = { width: 22, height: 10, hearSteps: 30, speed: 150, pastPx: 3 * TILE, restSteps: 60, homeSpeed: 40 } as const;
+
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
   delaySteps: Math.round(0.8 * TICK_HZ),

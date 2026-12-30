@@ -1759,6 +1759,66 @@ describe('GDD-WLD-24 currents in the validator', () => {
   });
 });
 
+/** An upright crust over columns 40 to 41, rows 11 to 13, between the floor and the rock over it. */
+const WALL = pool(40, 41, 11, 13);
+const LINTEL = bed(40, 41, 10);
+const STANDS = 'muro at columns 40 to 41, rows 11 to 13';
+const upright = (muros: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ solid: LINTEL, ...o, level: { muros, ...o.level } }));
+
+describe('GDD-WLD-25 upright crusts in the validator', () => {
+  it('GDD-WLD-25 one between rock over it and under it passes, in water too', () => {
+    expect(upright([WALL])).toEqual([]);
+    expect(pooled([POOL], { solid: [...SIDES, [12, 11]], level: { muros: [pool(12, 12, 12, 13)] } })).toEqual([]);
+  });
+
+  it('GDD-WLD-25 its corners are in order and inside the level', () => {
+    expect(upright([pool(41, 40, 11, 13)])).toEqual(['muro at columns 41 to 40, rows 11 to 13 has its corners out of order']);
+    expect(upright([pool(40, 41, 13, 11)])).toEqual(['muro at columns 40 to 41, rows 13 to 11 has its corners out of order']);
+    for (const m of [pool(-1, 2, 11, 13), pool(88, 90, 11, 13), pool(40, 41, -1, 13), pool(40, 41, 11, 17)]) {
+      expect(upright([m])).toEqual([`muro at columns ${m.col0} to ${m.col1}, rows ${m.row0} to ${m.row1} reaches outside the level`]);
+    }
+  });
+
+  it('GDD-WLD-25 rock stands over and under each of its columns, and none in it', () => {
+    expect(upright([WALL], { solid: bed(40, 40, 10) })).toEqual([`${STANDS} has no level tile over column 41`]);
+    expect(upright([pool(40, 41, 11, 12)])).toEqual([40, 41].map((c) => `muro at columns 40 to 41, rows 11 to 12 has no level tile under column ${c}`));
+    expect(upright([WALL], { solid: [...LINTEL, [41, 12]] })).toEqual([`${STANDS} has a level tile at 41,12`]);
+  });
+
+  it('GDD-WLD-25 it shares no tile with a crust, another thing or another upright one', () => {
+    for (const [name, o] of things(41, 13)) expect(upright([WALL], o), name).toContain(`${STANDS} holds ${name} at 41,13`);
+    expect(upright([WALL], { level: { lajas: [{ col0: 40, col1: 41, row: 12 }] } })).toContain(`${STANDS} holds a crust in row 12`);
+    expect(upright([WALL, pool(41, 42, 11, 13)], { solid: bed(40, 42, 10) })).toEqual([`${STANDS} overlaps another`]);
+    expect(upright([WALL, pool(42, 42, 11, 13)], { solid: bed(40, 42, 10) })).toEqual([]);
+  });
+});
+
+/** A drip on (x, y) every `every` steps. */
+const drip = (x: number, y: number, every = 120) => ({ x, y, every, first: 0 });
+
+describe('GDD-ENM-06 the Dama Blanca and the drips in the validator', () => {
+  const FAR = { solid: [...side(39, 12, 13), ...side(45, 12, 13)] };
+  const LAKE = pool(40, 44, 12, 13);
+  const lake = (level: NonNullable<Options['level']>) => pooled([LAKE], { ...FAR, level });
+
+  it('GDD-ENM-06 her whole box at home is in one pool and in no rock, 3 tiles from a respawn', () => {
+    expect(lake({ damas: [{ x: 651, y: 197 }] })).toEqual([]);
+    expect(lake({ damas: [{ x: 650.9, y: 197 }] })).toEqual(['dama at 650.9,197 is not inside one pool', 'dama at 650.9,197 is in the rock at 39,12']);
+    expect(lake({ damas: [{ x: 680, y: 196.9 }] })).toEqual(['dama at 680,196.9 is not inside one pool']);
+    expect(pooled([LAKE], { solid: [...FAR.solid, [42, 13]], level: { damas: [{ x: 680, y: 210 }] } })).toEqual(['dama at 680,210 is in the rock at 42,13']);
+    expect(lake({ damas: [{ x: 680, y: 200 }], spawn: { x: 727, y: 224 } })).toEqual([]);
+    expect(lake({ damas: [{ x: 680, y: 200 }], spawn: { x: 704, y: 192 } })).toContain('dama at 680,200 is 25 px from the respawn at 704,192, under 48');
+  });
+
+  it('GDD-ENM-06 a drip falls through air on a pool, no oftener than she warns and rests', () => {
+    expect(lake({ goteras: [drip(680, 192), drip(680, 192, 90)] })).toEqual([]);
+    expect(lake({ goteras: [drip(680, 208)] })).toEqual(['gotera at 680,208 falls on no water']);
+    expect(lake({ goteras: [drip(560, 192)] })).toEqual(['gotera at 560,192 falls on no water']);
+    expect(lake({ goteras: [drip(680, 192, 89)] })).toEqual(['gotera at 680,192 falls every 89 steps, at least 90']);
+    expect(pooled([LAKE], { solid: [...FAR.solid, [42, 11]], level: { goteras: [drip(680, 192)] } })).toEqual(['gotera at 680,192 has rock right over the water']);
+  });
+});
+
 /** Popotes over columns 40 to 42, rows 6 to 7, and the rock over them they hang from. */
 const STRAWS = pool(40, 42, 6, 7);
 const ROOF = bed(40, 42, 5);

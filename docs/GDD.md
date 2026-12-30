@@ -1220,7 +1220,7 @@ Real cenotes open when the limestone roof falls in. A laja is that roof: a pale,
 - **The rule:** a run of tiles in one row, solid like ground for everything. Walking, landing and stomping on it do nothing. A dive (GDD-MOV-10) whose feet come down on any part of it breaks the whole crust, and he goes on falling at the dive's speed; with a foot over the solid ground beside it he lands there, and the crust breaks all the same. It counts as a landing for the side he kicked off (GDD-MOV-08).
 - **It stays broken** until the level starts again, also through a lost life, unlike a fragile wall (GDD-WLD-05): the hole is the way on, and often the way back. A run gone on with later (GDD-PRG-02) starts with every crust whole, as with all else.
 - **Look:** always amber-cream with the same three cracks, so shape and colour both say it (GDD-UI-03).
-- **Upright lajas (5-2, not built):** a wall of it no dive can break, since a dive only goes down; the Dama Blanca breaks it (GDD-ENM-06).
+- **Upright lajas (5-2):** a wall of it no dive can break, since a dive only goes down; the Dama Blanca breaks it (GDD-ENM-06). It stays broken as the others do. Level data: `Level.muros`, rectangles of whole tiles, in water or out of it; the validator checks that each is inside the level, has rock over and under every column, and shares no tile with the ground, a crust or another thing.
 - **Level data:** `Level.lajas`, each a run of columns in one row. The validator checks that a crust is inside the level, a level tile at both its ends, and shares no tile with the level's ground, other things or water.
 - **Built:** `src/sim/laja.ts`, tests in `src/sim/laja.test.ts`; drawn and played as the water is (GDD-WLD-24).
 
@@ -1646,7 +1646,7 @@ Balam is the stone jaguar that guards the sanctuary on the pyramid's crown, woke
 
 ### GDD-ENM-06 World 5 bestiary
 
-Status: Proposed (the main session's design, part of what the user said to build, 2026-12-30: "Ok let's build it"; every number a target). The Jicotea is built (`src/sim/jicotea.ts`, `JICOTEA` in `src/config/tuning.ts`), not drawn yet; the others are not.
+Status: Proposed (the main session's design, part of what the user said to build, 2026-12-30: "Ok let's build it"; every number a target). The Dama Blanca and the Jicotea are built (`src/sim/dama.ts`, `src/sim/jicotea.ts`; `DAMA`, `JICOTEA` in `src/config/tuning.ts`), not drawn yet; the Anguila is not.
 
 Three animals of the Yucatán's caves, no people (GDD-VIS-04). Each changes when, where or why he dives, and each is met alone in safety first (GDD-ENM-01). The Murciélago (GDD-ENM-04) returns in 5-1.
 
@@ -1656,7 +1656,8 @@ Three animals of the Yucatán's caves, no people (GDD-VIS-04). Each changes when
 | Jicotea (a freshwater turtle) | A lid and a lift: what goes down with her comes up with her | Nothing: a stomp bounces off her and she blinks | 5-2 |
 | Anguila ciega (its blind cave eel) | Strikes from the cloud where he stands still | Nothing: he moves on, or a dive beside her scares her off for 3 s | 5-3 |
 
-- **Dama Blanca:** 22 x 10 px. Any splash in her pool wakes her; a quiet entry and swimming do not, nor a hop that comes down on an open poncho. 30 steps of telegraph (her feelers snap round to the splash), then a straight rush at 150 px/s along her lane, 3.5 tiles under, to the splash and 3 tiles past it. She rests 60 steps and drifts home at 40 px/s. Her touch is a hit (GDD-CMB-03).
+- **Dama Blanca:** 22 x 10 px, in a lane 3.5 tiles under, so whoever floats is over her. Any splash in her pool wakes her (GDD-WLD-24: in faster than 200 px/s, a ride down on a Jicotea too), and so does a drip from the roof; a quiet entry and swimming do not, nor a hop that comes down on an open poncho. 30 steps of telegraph (her feelers snap round to the splash), then a straight rush at 150 px/s along her lane to the splash and 3 tiles past it. She rests 60 steps and drifts home at 40 px/s. While she warns or rushes she hears nothing new; resting or on her way home she does. Rock stops her; an upright laja (GDD-WLD-25) in her way breaks, and stops her too. Her touch is a hit (GDD-CMB-03). Nothing defeats her, the Chile Fantasma included: with it she only does no harm. After a lost life she is at home.
+  - Level data: `Level.damas` (where she lies) and `Level.goteras` (a drip's place on the water, its period and first step). The validator checks that she lies in one pool, in no rock, 3 tiles from a respawn (GDD-ENM-01), and that a drip falls through air onto water, no oftener than she warns and rests.
 - **Jicotea:** a sleeping turtle, a shell of 36 x 14 px that floats with its top 6 px out of the water, in a well no wider than she lets by. **What goes down with her comes up with her.**
   - *Asleep* her shell is a floor from above, like a platform (GDD-WLD-05): he stands, walks and jumps on it dry. Her sides and her belly stop nothing and hurt nobody.
   - *A dive that lands on her* (GDD-MOV-10) drives her down with him standing on her: one step for the blow, then 12 tiles in 48 steps, from his dive's 480 px/s to rest, 15 steps at the bottom (0.25 s), and back up in 32 steps, faster and faster, to 720 px/s. There she lies asleep again.

@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
+import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -12,6 +12,7 @@ import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
 import { freshCrumbles, withCrumbles } from '../sim/crumble';
 import { freshFlags, withDoors } from '../sim/door';
+import { damaBox, freshDamas } from '../sim/dama';
 import type { Jicotea } from '../sim/jicotea';
 import { freshEnemies, kindOf, overlaps, stepEnemy, type Box, type Enemy } from '../sim/enemy';
 import { spawn } from '../sim/movement';
@@ -701,6 +702,65 @@ function lajaProblems(level: Level): string[] {
 }
 
 /**
+ * GDD-WLD-25, GDD-TEC-04: an upright crust's corners are in order and inside the level; no level tile, slope, crust, other upright crust nor
+ * anything else that holds a tile is in it (water may be); and a level tile stands over and under every one of its columns.
+ */
+function muroProblems(level: Level): string[] {
+  const { world } = level;
+  const muros = level.muros ?? [];
+  const problems: string[] = [];
+  const held = heldTiles(level);
+  muros.forEach((m, i) => {
+    const at = `muro at columns ${m.col0} to ${m.col1}, rows ${m.row0} to ${m.row1}`;
+    if (m.col0 > m.col1 || m.row0 > m.row1) {
+      problems.push(`${at} has its corners out of order`);
+      return;
+    }
+    if (m.col0 < 0 || m.row0 < 0 || m.col1 >= world.width || m.row1 >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      return;
+    }
+    for (let col = m.col0; col <= m.col1; col++) {
+      for (let row = m.row0; row <= m.row1; row++) if (world.solidTile(col, row) || world.slopeAt(col, row) !== null) problems.push(`${at} has a level tile at ${col},${row}`);
+      if (!world.solidTile(col, m.row0 - 1)) problems.push(`${at} has no level tile over column ${col}`);
+      if (!world.solidTile(col, m.row1 + 1)) problems.push(`${at} has no level tile under column ${col}`);
+    }
+    for (const l of level.lajas ?? []) if (l.row >= m.row0 && l.row <= m.row1 && l.col0 <= m.col1 && m.col0 <= l.col1) problems.push(`${at} holds a crust in row ${l.row}`);
+    for (const [what, t] of held) if (tileIn(t, m.col0, m.col1, m.row0, m.row1)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+    for (const o of muros.slice(i + 1)) if (m.col0 <= o.col1 && o.col0 <= m.col1 && m.row0 <= o.row1 && o.row0 <= m.row1) problems.push(`${at} overlaps another`);
+  });
+  return problems;
+}
+
+/**
+ * GDD-ENM-06, GDD-TEC-04: a Dama Blanca's whole box is in one pool, and in no rock, at home, no nearer to a respawn point than any
+ * enemy; and a drip falls through air on a pool's surface, no oftener than she warns and rests.
+ */
+function damaProblems(level: Level): string[] {
+  const problems: string[] = [];
+  const pools = level.pools ?? [];
+  for (const d of level.damas ?? []) {
+    const at = `dama at ${d.x},${d.y}`;
+    const b = damaBox(d, freshDamas([d])[0]!);
+    if (!pools.some((p) => b.x0 >= p.col0 * TILE && b.x1 <= (p.col1 + 1) * TILE && b.y0 >= p.row0 * TILE && b.y1 <= (p.row1 + 1) * TILE)) problems.push(`${at} is not inside one pool`);
+    for (let col = Math.floor(b.x0 / TILE); col * TILE < b.x1; col++) for (let row = Math.floor(b.y0 / TILE); row * TILE < b.y1; row++) if (level.world.solidTile(col, row)) problems.push(`${at} is in the rock at ${col},${row}`);
+    for (const r of [level.spawn, ...level.ofrendas]) {
+      const far = hypot(d.x - r.x, d.y - r.y);
+      if (far < LEVEL_RULES.enemyClearance) problems.push(`${at} is ${Math.floor(far)} px from the respawn at ${r.x},${r.y}, under ${LEVEL_RULES.enemyClearance}`);
+    }
+  }
+  const least = DAMA.hearSteps + DAMA.restSteps;
+  for (const g of level.goteras ?? []) {
+    const at = `gotera at ${g.x},${g.y}`;
+    const col = Math.floor(g.x / TILE);
+    if (!pools.some((p) => p.row0 * TILE === g.y && col >= p.col0 && col <= p.col1) || level.world.solidTile(col, g.y / TILE)) problems.push(`${at} falls on no water`);
+    else if (level.world.solidTile(col, g.y / TILE - 1)) problems.push(`${at} has rock right over the water`);
+    if (g.every < least) problems.push(`${at} falls every ${g.every} steps, at least ${least}`);
+  }
+  return problems;
+}
+
+/**
  * GDD-WLD-29, GDD-TEC-04: a popote's corners are in order and inside the level; it hangs from rock over every one of its columns, in open air:
  * no level tile, water, crust or other popote is in it, nor anything else that holds a tile.
  */
@@ -792,7 +852,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
   // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents and ojos de agua, the Jicoteas on them, and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...popoteProblems(level));
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];
