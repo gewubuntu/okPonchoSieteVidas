@@ -22,6 +22,7 @@ import { LEVEL_3_3 } from './level3-3';
 import { LEVEL_3_4 } from './level3-4';
 import { LEVEL_5_1 } from './level5-1';
 import { LEVEL_5_2 } from './level5-2';
+import { LEVEL_5_3 } from './level5-3';
 import { SANDBOX_LEVEL } from './sandbox';
 import { SLOPES_LEVEL } from './slopes';
 import { LAB_2M_LEVEL } from './lab2m';
@@ -88,6 +89,7 @@ export const LEVELS: readonly LevelEntry[] = [
   // GDD-WLD-26: World 5's first level, built before World 4's: until those lead to it, only its address opens it.
   { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1 },
   { id: '5-2', name: 'El Río Dormido', world: 5, test: false, ahead: true, level: LEVEL_5_2 },
+  { id: '5-3', name: 'Las Dos Aguas', world: 5, test: false, ahead: true, level: LEVEL_5_3 },
   SANDBOX,
   { id: 'slopes', world: 1, test: true, level: SLOPES_LEVEL },
   // GDD-WLD-10, GDD-WLD-11: the Mercado lab, a World 2 test level.

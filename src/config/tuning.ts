@@ -209,6 +209,19 @@ export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
  */
 export const DAMA = { width: 22, height: 10, hearSteps: 30, speed: 150, pastPx: 3 * TILE, restSteps: 60, homeSpeed: 40 } as const;
 
+/**
+ * GDD-ENM-06: the Anguila, `width` px across. She follows him along the cloud at `speed` px/s; once he has stood still on it for more than
+ * `stillSteps` with her under him the mist whirls for `whirlSteps`, then she strikes `height` px up, all the way after `shootSteps`, for
+ * `strikeSteps`, and settles for `settleSteps`. A dive through the cloud within `scarePx` of her scares her off for `goneSteps`.
+ */
+export const ANGUILA = { width: 14, speed: 60, stillSteps: 30, whirlSteps: 30, height: 4 * TILE, shootSteps: 4, strikeSteps: 12, settleSteps: 90, scarePx: 2 * TILE, goneSteps: 180 } as const;
+
+/**
+ * GDD-WLD-30: the bell tolls `strokes` times, `beatSteps` apart (a beat at 144 a minute), and a beat after the last the straws fall, `length`
+ * px of them, at `speed` px/s.
+ */
+export const LLUVIA = { strokes: 3, beatSteps: 25, speed: 360, length: 24 } as const;
+
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
   delaySteps: Math.round(0.8 * TICK_HZ),
