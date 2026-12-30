@@ -192,8 +192,18 @@ describe('GDD-TEC-04 and GDD-WLD-03 gaps', () => {
     expect(validateLevel(entry({ width: 270, world: 4 }))).toEqual(['270 tiles wide, expected 90 to 240 (3 to 8 screens)']);
   });
 
+  it('GDD-WLD-03 a World 5 level is at most 8 screens wide', () => {
+    expect(validateLevel(entry({ width: 240, world: 5 }))).toEqual([]);
+    expect(validateLevel(entry({ width: 270, world: 5 }))).toEqual(['270 tiles wide, expected 90 to 240 (3 to 8 screens)']);
+  });
+
+  it("GDD-WLD-03 World 5's gaps follow World 3's rule", () => {
+    expect(validateLevel(entry({ world: 5, pits: cols(10, 15) }))).toEqual([]);
+    expect(validateLevel(entry({ world: 5, pits: cols(10, 16) }))).toEqual(['gap of 7 tiles at columns 10 to 16, World 5 allows 6']);
+  });
+
   it('a world with no gap limit and no length limit is a problem, once for each', () => {
-    expect(validateLevel(entry({ world: 5 }))).toEqual(['no length limit for World 5', 'no gap limit for World 5']);
+    expect(validateLevel(entry({ world: 6 }))).toEqual(['no length limit for World 6', 'no gap limit for World 6']);
   });
 });
 
@@ -206,9 +216,9 @@ describe('GDD-ART-06 a level place in the validator', () => {
     expect(validateLevel({ ...entry({ world: 4 }), place: 'ruinas' })).toEqual([]);
     expect(validateLevel({ ...entry({ world: 3 }), place: 'ruinas' })).toEqual(["a place (ruinas), not one of World 3's (barranca, mina, cumbres, casa)"]);
     for (const place of ['barranca', 'mina', 'casa', 'cumbres', 'ruinas'] as const) {
-      for (const world of [0, 1, 2, 5]) {
-        // World 5 has no length or gap limit yet: those problems come first.
-        const unlimited = world === 5 ? ['no length limit for World 5', 'no gap limit for World 5'] : [];
+      for (const world of [0, 1, 2, 5, 6]) {
+        // World 6 has no length or gap limit yet: those problems come first.
+        const unlimited = world === 6 ? ['no length limit for World 6', 'no gap limit for World 6'] : [];
         expect(validateLevel({ ...entry({ world }), place }), `World ${world} ${place}`).toEqual([...unlimited, `a place (${place}), only a World 3 or World 4 level chooses one`]);
       }
     }
@@ -1586,5 +1596,171 @@ describe('GDD-WLD-19 lianas', () => {
       validateLevel(entry({ width: 30, ofrendas: [], exit: null, boss: BOSS, world: 4, test: true, solid: [[12, 3], ...solid], level: { lianas: [{ x: 200, y: 64, length: 64 }] } }));
     expect(arena([])).toEqual([]);
     expect(arena([[15, 7]])).toEqual(arc());
+  });
+});
+
+/** GDD-WLD-24: a pool over columns `col0` to `col1` and rows `row0` to `row1`. */
+const pool = (col0: number, col1: number, row0: number, row1: number) => ({ col0, col1, row0, row1 });
+/** Level tiles down column `col` in rows `row0` to `row1`. */
+const side = (col: number, row0: number, row1: number) => Array.from({ length: row1 - row0 + 1 }, (_, i) => [col, row0 + i] as const);
+/** Level tiles along row `row` from column `col0` to `col1`. */
+const bed = (col0: number, col1: number, row: number) => cols(col0, col1).map((c) => [c, row] as const);
+/** Columns 10 to 14, rows 12 and 13, over the floor at row 14, and its two sides in the columns beside it. */
+const POOL = pool(10, 14, 12, 13);
+const SIDES = [...side(9, 12, 13), ...side(15, 12, 13)];
+const AT = 'pool at columns 10 to 14, rows 12 to 13';
+const pooled = (pools: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ solid: SIDES, ...o, level: { pools, ...o.level } }));
+/** The problem of `POOL` and the pool `b` being too near. */
+const touch = (b: string) => `pools at columns 10 to 14, rows 12 to 13 and ${b} touch or overlap`;
+/** One of each thing that may stand in no pool and no crust, at [col, row]. */
+const things = (col: number, row: number): (readonly [string, Options])[] => [
+  ['a spike', { level: { spikes: [{ col, row }] } }],
+  ['a spring', { level: { springs: [{ col, row }] } }],
+  ['a crumbling tile', { level: { crumbles: [{ col, row }] } }],
+  ['a piñata', { level: { pinatas: [{ col, row }] } }],
+  ['a fragile wall', { level: { fragiles: [{ col, row }] } }],
+  ['a door', { level: { doors: [{ col, row, height: 1 }] } }],
+];
+
+describe('GDD-WLD-24 pools in the validator', () => {
+  it('GDD-WLD-24 a pool over solid ground, closed at its sides beside it or in its own columns, passes', () => {
+    expect(pooled([POOL])).toEqual([]);
+    expect(pooled([POOL], { solid: [...side(10, 12, 13), ...side(14, 12, 13)] })).toEqual([]);
+    // The floor may be the pool's own bottom row, and the level's last row.
+    expect(pooled([pool(10, 14, 12, 14)])).toEqual([]);
+    expect(pooled([pool(10, 14, 12, 16)])).toEqual([]);
+    // At the level's edge, the edge is a wall.
+    expect(pooled([pool(0, 4, 12, 13)], { solid: side(5, 12, 13) })).toEqual([]);
+    expect(pooled([pool(85, 89, 12, 13)], { solid: side(84, 12, 13) })).toEqual([]);
+  });
+
+  it('GDD-WLD-24 one tile is a pool, at the top row too', () => {
+    expect(pooled([pool(10, 10, 13, 13)], { solid: [[9, 13], [11, 13]] })).toEqual([]);
+    expect(pooled([pool(10, 14, 0, 1)], { solid: [...bed(10, 14, 2), ...side(9, 0, 1), ...side(15, 0, 1)] })).toEqual([]);
+  });
+
+  it('GDD-WLD-24 nothing is read outside its own columns and rows', () => {
+    // Its sides in its edge columns: the column beside them has no floor under it and holds a slope.
+    const inner = [...side(10, 12, 13), ...side(14, 12, 13)];
+    expect(pooled([POOL], { solid: inner, pits: [15] })).toEqual([]);
+    expect(pooled([POOL], { solid: inner, slopes: [[15, 13, '/']] })).toEqual([]);
+    expect(pooled([POOL], { slopes: [[14, 13, '/']] })).toEqual([`${AT} holds a slope at 14,13`]);
+    for (const [col, row] of [[10, 12], [14, 13]] as const) expect(pooled([POOL], { level: { spikes: [{ col, row }] } })).toEqual([`${AT} holds a spike at ${col},${row}`]);
+    for (const [col, row] of [[9, 12], [15, 13], [12, 11], [12, 14]] as const) expect(pooled([POOL], { level: { spikes: [{ col, row }] } }), `${col},${row}`).toEqual([]);
+  });
+
+  it('GDD-WLD-24 its corners are in order and inside the level', () => {
+    expect(pooled([pool(11, 10, 12, 13)])).toEqual(['pool at columns 11 to 10, rows 12 to 13 has its corners out of order']);
+    expect(pooled([pool(14, 10, 12, 13)])).toEqual(['pool at columns 14 to 10, rows 12 to 13 has its corners out of order']);
+    expect(pooled([pool(10, 14, 13, 12)])).toEqual(['pool at columns 10 to 14, rows 13 to 12 has its corners out of order']);
+    for (const p of [pool(-1, 14, 12, 13), pool(10, 90, 12, 13), pool(10, 14, -1, 13), pool(10, 14, 12, 17)]) {
+      expect(pooled([p])).toEqual([`pool at columns ${p.col0} to ${p.col1}, rows ${p.row0} to ${p.row1} reaches outside the level`]);
+    }
+  });
+
+  it('GDD-WLD-24 every column has a floor in its bottom row or the row under it', () => {
+    const higher = 'pool at columns 10 to 14, rows 11 to 12';
+    expect(pooled([pool(10, 14, 11, 12)], { solid: [...side(9, 11, 12), ...side(15, 11, 12), [10, 13]] })).toEqual([11, 12, 13, 14].map((c) => `${higher} has no floor in column ${c}`));
+    expect(pooled([POOL], { pits: [12] })).toEqual([`${AT} has no floor in column 12`]);
+  });
+
+  it('GDD-WLD-24 every row is closed at both sides', () => {
+    expect(pooled([POOL], { solid: [...side(9, 13, 13), ...side(15, 12, 13)] })).toEqual([`${AT} is open at its left side in row 12`]);
+    expect(pooled([POOL], { solid: [...side(9, 12, 13), ...side(15, 12, 12)] })).toEqual([`${AT} is open at its right side in row 13`]);
+    // Two columns away is no side.
+    expect(pooled([POOL], { solid: [...side(8, 12, 13), ...side(16, 12, 13)] })).toHaveLength(4);
+  });
+
+  it('GDD-WLD-24 no spring, spike, crumbling tile, door, fragile wall, piñata or slope stands in it', () => {
+    for (const [name, o] of things(12, 13)) expect(pooled([POOL], o), name).toEqual([`${AT} holds ${name} at 12,13`]);
+    expect(pooled([POOL], { slopes: [[12, 13, '/']] })).toEqual([`${AT} holds a slope at 12,13`]);
+    expect(pooled([POOL], { level: { doors: [{ col: 14, row: 11, height: 2 }] } })).toEqual([`${AT} holds a door at 14,12`]);
+    // Beside it, they may.
+    for (const [name, o] of things(16, 13)) expect(pooled([POOL], o), name).toEqual([]);
+  });
+
+  it('GDD-WLD-24 two pools neither share a tile nor touch', () => {
+    const walls = (...xs: number[]) => xs.flatMap((x) => side(x, 12, 13));
+    // Side by side: a column between them, or none, or one shared.
+    expect(pooled([POOL, pool(16, 20, 12, 13)], { solid: walls(9, 15, 21) })).toEqual([]);
+    expect(pooled([pool(16, 20, 12, 13), POOL], { solid: walls(9, 15, 21) })).toEqual([]);
+    expect(pooled([POOL, pool(15, 19, 12, 13)], { solid: walls(9, 15, 20) })).toEqual([touch('columns 15 to 19, rows 12 to 13')]);
+    expect(pooled([pool(15, 19, 12, 13), POOL], { solid: walls(9, 15, 20) })).toEqual(['pools at columns 15 to 19, rows 12 to 13 and columns 10 to 14, rows 12 to 13 touch or overlap']);
+    expect(pooled([POOL, pool(14, 19, 12, 13)], { solid: walls(9, 14, 15, 20) })).toEqual([touch('columns 14 to 19, rows 12 to 13')]);
+    // One over the other: a row between them, or none.
+    const upper = [...bed(10, 14, 10), ...side(9, 9, 10), ...side(15, 9, 10), ...SIDES];
+    expect(pooled([POOL, pool(10, 14, 9, 10)], { solid: upper })).toEqual([]);
+    expect(pooled([pool(10, 14, 9, 10), POOL], { solid: upper })).toEqual([]);
+    const flush = [...bed(10, 14, 11), ...side(9, 10, 11), ...side(15, 10, 11), ...SIDES];
+    expect(pooled([POOL, pool(10, 14, 10, 11)], { solid: flush })).toEqual([touch('columns 10 to 14, rows 10 to 11')]);
+    expect(pooled([pool(10, 14, 10, 11), POOL], { solid: flush })).toEqual(['pools at columns 10 to 14, rows 10 to 11 and columns 10 to 14, rows 12 to 13 touch or overlap']);
+    // Corner to corner is touching too.
+    const corner = [...bed(15, 19, 11), ...side(14, 10, 11), ...side(20, 10, 11), ...SIDES];
+    expect(pooled([POOL, pool(15, 19, 10, 11)], { solid: corner })).toEqual([touch('columns 15 to 19, rows 10 to 11')]);
+  });
+});
+
+/** GDD-WLD-25: a crust over columns `col0` to `col1` of row `row`. */
+const laja = (col0: number, col1: number, row: number) => ({ col0, col1, row });
+/** A crust of one tile at column 42, row 10, and the level tiles at its ends. */
+const ONE = laja(42, 42, 10);
+const ENDS = [[41, 10], [43, 10]] as const;
+const ON = 'laja at columns 42 to 42, row 10';
+const crusted = (lajas: ReturnType<typeof laja>[], o: Options = {}) => validateLevel(entry({ solid: ENDS, ...o, level: { lajas, ...o.level } }));
+/** Level tiles at both ends of a crust over columns 40 to 44 of row 10. */
+const WIDE = [[39, 10], [45, 10]] as const;
+
+describe('GDD-WLD-25 crusts in the validator', () => {
+  it('GDD-WLD-25 a crust between two level tiles passes, and two apart', () => {
+    expect(crusted([ONE])).toEqual([]);
+    expect(crusted([laja(40, 44, 10)], { solid: WIDE })).toEqual([]);
+    expect(crusted([laja(40, 44, 10), laja(46, 48, 10), laja(40, 44, 8)], { solid: [...WIDE, [49, 10], [39, 8], [45, 8]] })).toEqual([]);
+  });
+
+  it('GDD-WLD-25 it may reach any edge of the level', () => {
+    expect(crusted([laja(0, 4, 10)], { solid: [[5, 10]] })).toEqual([]);
+    expect(crusted([laja(85, 89, 10)], { solid: [[84, 10]] })).toEqual([]);
+    expect(crusted([laja(42, 42, 0)], { solid: [[41, 0], [43, 0]] })).toEqual([]);
+    expect(crusted([laja(42, 42, 16)], { pits: [42] })).toEqual([]);
+  });
+
+  it('GDD-WLD-25 its ends are in order and inside the level', () => {
+    expect(crusted([laja(43, 42, 10)])).toEqual(['laja at columns 43 to 42, row 10 has its ends out of order']);
+    expect(crusted([laja(44, 40, 10)])).toEqual(['laja at columns 44 to 40, row 10 has its ends out of order']);
+    for (const l of [laja(-1, 4, 10), laja(85, 90, 10), laja(40, 44, -1), laja(40, 44, 17)]) {
+      expect(crusted([l])).toEqual([`laja at columns ${l.col0} to ${l.col1}, row ${l.row} reaches outside the level`]);
+    }
+  });
+
+  it('GDD-WLD-25 no level tile or slope lies in its run, and a level tile stands at both its ends', () => {
+    const wide = 'laja at columns 40 to 44, row 10';
+    expect(crusted([laja(40, 44, 10)], { solid: [...WIDE, [40, 10], [44, 10]] })).toEqual([`${wide} has a level tile at 40,10`, `${wide} has a level tile at 44,10`]);
+    expect(crusted([laja(40, 44, 10)], { solid: [...WIDE, [42, 11]], slopes: [[42, 10, '/']] })).toEqual([`${wide} has a slope at 42,10`]);
+    expect(crusted([ONE], { solid: [[43, 10]] })).toEqual([`${ON} has no level tile at its left end`]);
+    expect(crusted([ONE], { solid: [[41, 10]] })).toEqual([`${ON} has no level tile at its right end`]);
+  });
+
+  it('GDD-WLD-25 nothing else stands in it, no other crust and no pool', () => {
+    for (const [name, o] of things(42, 10)) expect(crusted([ONE], o), name).toEqual([`${ON} holds ${name} at 42,10`]);
+    for (const [name, o] of things(42, 9)) expect(crusted([ONE], o), name).toEqual([]);
+    expect(crusted([ONE, ONE])).toEqual([`lajas at columns 42 to 42, row 10 and columns 42 to 42, row 10 overlap`]);
+    const flooded = [...ENDS, ...side(37, 10, 13), ...side(47, 10, 13)];
+    expect(crusted([ONE], { solid: flooded, level: { pools: [pool(38, 46, 10, 13)] } })).toEqual([`${ON} holds water at 42,10`]);
+    // A pool right under it does not.
+    const under = [...ENDS, ...side(37, 11, 13), ...side(47, 11, 13)];
+    expect(crusted([ONE], { solid: under, level: { pools: [pool(38, 46, 11, 13)] } })).toEqual([]);
+  });
+
+  it('GDD-WLD-25 two crusts share no tile, and two that only touch do not overlap', () => {
+    const solid = [...WIDE, [43, 10], [49, 10]] as const;
+    const overlaps = (a: ReturnType<typeof laja>, b: ReturnType<typeof laja>) => crusted([a, b], { solid }).filter((p) => p.endsWith('overlap'));
+    // Columns 44 to 48 and 40 to 44 share column 44; 45 to 48 only touches. Each pair also lacks an end or two.
+    const [first, shared, next] = [laja(40, 44, 10), laja(44, 48, 10), laja(45, 48, 10)];
+    expect(overlaps(first, shared)).toEqual(['lajas at columns 40 to 44, row 10 and columns 44 to 48, row 10 overlap']);
+    expect(overlaps(shared, first)).toEqual(['lajas at columns 44 to 48, row 10 and columns 40 to 44, row 10 overlap']);
+    expect(overlaps(first, next)).toEqual([]);
+    expect(overlaps(next, first)).toEqual([]);
+    // Apart, in either order.
+    expect(crusted([laja(46, 48, 10), laja(40, 44, 10)], { solid: [...WIDE, [49, 10]] })).toEqual([]);
   });
 });

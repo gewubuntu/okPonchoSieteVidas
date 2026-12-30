@@ -86,7 +86,7 @@ export function openGaps(level: Level): readonly Gap[] {
 }
 
 /**
- * GDD-WLD-03: World 3's gaps, the open gaps read left to right, and World 4's, which follow World 3's rule (Proposed); each message names
+ * GDD-WLD-03: World 3's gaps, the open gaps read left to right, and World 4's and World 5's, which follow World 3's rule (Proposed); each message names
  * the level's world, `worldNo`. In a level whose ledges come back (GDD-WLD-05) a pit column holding a
  * crumbling tile is a bank at its highest crumbling tile's row, not a pit column. A gap's banks are the columns either side of it, each at
  * that row or else at its ground's top, and its limit is set by the drop from the left bank to the right: `base` plus a tile per tile of
@@ -525,6 +525,98 @@ function backWallProblems(level: Level, world: number): string[] {
   return problems;
 }
 
+type Tile = { readonly col: number; readonly row: number };
+
+/** The level's tiles that are not its `#` rows or its slopes, each with its name. */
+function heldTiles(level: Level): (readonly [string, Tile])[] {
+  return [
+    ...level.spikes.map((t) => ['spike', t] as const),
+    ...level.springs.map((t) => ['spring', t] as const),
+    ...level.crumbles.map((t) => ['crumbling tile', t] as const),
+    ...level.pinatas.map((t) => ['piñata', t] as const),
+    ...level.fragiles.map((t) => ['fragile wall', t] as const),
+    ...level.doors.flatMap((d) => Array.from({ length: d.height }, (_, i) => ['door', { col: d.col, row: d.row + i }] as const)),
+  ];
+}
+
+/** Whether tile `t` lies in the columns and rows given, every bound included. */
+const tileIn = (t: Tile, col0: number, col1: number, row0: number, row1: number): boolean => t.col >= col0 && t.col <= col1 && t.row >= row0 && t.row <= row1;
+
+/**
+ * GDD-WLD-24, GDD-TEC-04: a pool's corners are in order and inside the level; every column has a solid tile in the pool's bottom row or the
+ * row under it (the level's bottom is open); in every row each side has one in the pool's edge column or the column beside it; no slope,
+ * spring, crumbling tile, spike, door, fragile wall or piñata is in it; and no two pools share a tile or touch: at least a tile lies between
+ * them in columns or in rows.
+ */
+function poolProblems(level: Level): string[] {
+  const { world } = level;
+  const pools = level.pools ?? [];
+  const problems: string[] = [];
+  const name = (p: (typeof pools)[number]) => `columns ${p.col0} to ${p.col1}, rows ${p.row0} to ${p.row1}`;
+  const held = heldTiles(level);
+  for (const p of pools) {
+    const at = `pool at ${name(p)}`;
+    if (p.col0 > p.col1 || p.row0 > p.row1) {
+      problems.push(`${at} has its corners out of order`);
+      continue;
+    }
+    if (p.col0 < 0 || p.row0 < 0 || p.col1 >= world.width || p.row1 >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      continue;
+    }
+    for (let col = p.col0; col <= p.col1; col++) if (!world.solidTile(col, p.row1) && !world.solidTile(col, p.row1 + 1)) problems.push(`${at} has no floor in column ${col}`);
+    for (let row = p.row0; row <= p.row1; row++) {
+      if (!world.solidTile(p.col0, row) && !world.solidTile(p.col0 - 1, row)) problems.push(`${at} is open at its left side in row ${row}`);
+      if (!world.solidTile(p.col1, row) && !world.solidTile(p.col1 + 1, row)) problems.push(`${at} is open at its right side in row ${row}`);
+      for (let col = p.col0; col <= p.col1; col++) if (world.slopeAt(col, row) !== null) problems.push(`${at} holds a slope at ${col},${row}`);
+    }
+    for (const [what, t] of held) if (tileIn(t, p.col0, p.col1, p.row0, p.row1)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+  }
+  pools.forEach((a, i) => {
+    for (const b of pools.slice(i + 1)) {
+      if (a.col0 <= b.col1 + 1 && b.col0 <= a.col1 + 1 && a.row0 <= b.row1 + 1 && b.row0 <= a.row1 + 1) problems.push(`pools at ${name(a)} and ${name(b)} touch or overlap`);
+    }
+  });
+  return problems;
+}
+
+/**
+ * GDD-WLD-25, GDD-TEC-04: a crust's ends are in order and inside the level; its run holds no level tile, slope, spike, spring, crumbling
+ * tile, piñata, fragile wall, door, other crust or water; and a level tile stands at both its ends (the level's edge is one).
+ */
+function lajaProblems(level: Level): string[] {
+  const { world } = level;
+  const lajas = level.lajas ?? [];
+  const problems: string[] = [];
+  const name = (l: (typeof lajas)[number]) => `columns ${l.col0} to ${l.col1}, row ${l.row}`;
+  const held = heldTiles(level);
+  for (const l of lajas) {
+    const at = `laja at ${name(l)}`;
+    if (l.col0 > l.col1) {
+      problems.push(`${at} has its ends out of order`);
+      continue;
+    }
+    if (l.col0 < 0 || l.row < 0 || l.col1 >= world.width || l.row >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      continue;
+    }
+    for (let col = l.col0; col <= l.col1; col++) {
+      if (world.solidTile(col, l.row)) problems.push(`${at} has a level tile at ${col},${l.row}`);
+      if (world.slopeAt(col, l.row) !== null) problems.push(`${at} has a slope at ${col},${l.row}`);
+      if ((level.pools ?? []).some((p) => tileIn({ col, row: l.row }, p.col0, p.col1, p.row0, p.row1))) problems.push(`${at} holds water at ${col},${l.row}`);
+    }
+    if (!world.solidTile(l.col0 - 1, l.row)) problems.push(`${at} has no level tile at its left end`);
+    if (!world.solidTile(l.col1 + 1, l.row)) problems.push(`${at} has no level tile at its right end`);
+    for (const [what, t] of held) if (tileIn(t, l.col0, l.col1, l.row, l.row)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+  }
+  lajas.forEach((a, i) => {
+    for (const b of lajas.slice(i + 1)) {
+      if (a.row === b.row && a.col0 <= b.col1 && b.col0 <= a.col1) problems.push(`lajas at ${name(a)} and ${name(b)} overlap`);
+    }
+  });
+  return problems;
+}
+
 /** Every problem with the level, as one sentence each; empty when it passes. */
 export function validateLevel(entry: LevelEntry): readonly string[] {
   const { level } = entry;
@@ -557,10 +649,10 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-19: a liana's length, its anchor and its arc.
   for (const def of level.lianas ?? []) problems.push(...lianaProblems(level, def));
 
-  // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof, and World 4's gaps follow World 3's rule
-  // (Proposed).
+  // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof, and World 4's and World 5's gaps follow
+  // World 3's rule (Proposed).
   const limit = LEVEL_RULES.maxGapTiles[entry.world];
-  if (entry.world === 3 || entry.world === 4) problems.push(...world3GapProblems(level, entry.world));
+  if (entry.world === 3 || entry.world === 4 || entry.world === 5) problems.push(...world3GapProblems(level, entry.world));
   else if (limit === undefined) problems.push(`no gap limit for World ${entry.world}`);
   else {
     for (const g of openGaps(level)) {
@@ -584,6 +676,9 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
 
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
+
+  // GDD-WLD-24, GDD-WLD-25: the pools and the crusts.
+  problems.push(...poolProblems(level), ...lajaProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];
@@ -628,14 +723,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
 
   // GDD-MOV-09: every sand slope tile has a level tile directly under it (so none hangs in the air or sits in the bottom row) and holds
   // none of the level's other tiles.
-  const held: (readonly [string, { readonly col: number; readonly row: number }])[] = [
-    ...level.spikes.map((t) => ['spike', t] as const),
-    ...level.springs.map((t) => ['spring', t] as const),
-    ...level.crumbles.map((t) => ['crumbling tile', t] as const),
-    ...level.pinatas.map((t) => ['piñata', t] as const),
-    ...level.fragiles.map((t) => ['fragile wall', t] as const),
-    ...level.doors.flatMap((d) => Array.from({ length: d.height }, (_, i) => ['door', { col: d.col, row: d.row + i }] as const)),
-  ];
+  const held = heldTiles(level);
   for (let row = 0; row < level.world.height; row++) {
     for (let col = 0; col < level.world.width; col++) {
       if (level.world.slopeAt(col, row) === null) continue;

@@ -298,7 +298,7 @@ World 1's signature element (GDD-WLD-02): ramps of sand in the ground that Ponch
 
 ### GDD-MOV-10 El Clavado (the dive)
 
-Status: Decided (World 5's new move: user, 2026-12-30: "Ok let's build it", of the main session's World 5 design, a document that showed this move, its water, its crusts, the levels 5-1 to 5-3 and the boss). Every rule, number and detail below is Proposed, the main session's, until the user has played it. Built in the air; the water (GDD-WLD-24) and the crusts (GDD-WLD-25) that go with it, his frames and the sounds are not built.
+Status: Decided (World 5's new move: user, 2026-12-30: "Ok let's build it", of the main session's World 5 design, a document that showed this move, its water, its crusts, the levels 5-1 to 5-3 and the boss). Every rule, number and detail below is Proposed, the main session's, until the user has played it. Built: the move, with the water (GDD-WLD-24) and the crusts (GDD-WLD-25). Not built: his frames and the sounds.
 
 A tap of Jump in the air: Poncho snaps his poncho shut and drops straight down, like a cliff diver. **Its one idea:** the glide (GDD-MOV-07) is the poncho open, the dive is the poncho shut, both on the one button: hold to open, tap to shut. It is made for World 5's water (GDD-WLD-24), which throws him back up as high as he went deep.
 
@@ -308,7 +308,7 @@ A tap of Jump in the air: Poncho snaps his poncho shut and drops straight down, 
 - **What ends it:** jump pressed again and held past the glide's 0.1 s (the poncho opens and he glides on), a press at a wall he can kick off (the kick), a landing, the water, a hit he survives and a liana's catch.
 - **The landing:** on ground he stands at once and loses nothing. On a stompable enemy it is a stomp, always with the high bounce (GDD-CMB-01); any other touch, in the tuck too, is a hit as ever (GDD-CMB-03). A crust breaks and he goes on falling (GDD-WLD-25). Into a pit it is a fall like any other (GDD-LIFE-02).
 - **Where he has it:** an ability like the glide and the wall cling (`abilities.dive`). World 5's levels turn it on, with the other two; after them see GDD-PRG-01. World 5 has no awnings, cordeles, platforms, carts or springs, so how the dive meets those is written before that unlock (Open Question 72 (d)). No new button on any device: the touch Jump button's quick taps count as they do now (GDD-CTL-04).
-- **Planned:** `src/sim/movement.ts`, `DIVE` in `src/config/tuning.ts`, a one-task tap test in `e2e/subframe.spec.ts`. His dive frames, the snap and the thud: GDD-ART-04, GDD-AUD-02, drawn and made after the first rooms are played.
+- **Built:** `src/sim/movement.ts`, `DIVE` in `src/config/tuning.ts`, tests in `src/sim/dive.test.ts`. **Planned:** a one-task tap test in `e2e/subframe.spec.ts`. His dive frames, the snap and the thud: GDD-ART-04, GDD-AUD-02, drawn and made after the first rooms are played.
 - **Open (Open Question 72).**
 
 ## 5. Combat and interaction
@@ -1182,7 +1182,7 @@ Status: Proposed (the main session's design, 2026-12-06, written before any code
 
 ### GDD-WLD-24 Cenote water
 
-Status: Decided (World 5's water, with the dive: user, 2026-12-30: "Ok let's build it", GDD-MOV-10). Every rule, number and detail below is Proposed, the main session's. Not built. Fresh water is built first, with 5-1's first rooms (GDD-WLD-26); salt water, the springs and the current come with the levels that need them.
+Status: Decided (World 5's water, with the dive: user, 2026-12-30: "Ok let's build it", GDD-MOV-10). Every rule, number and detail below is Proposed, the main session's. Built: fresh water, its rules in the simulation. Not built: its look and sounds, salt water, the springs and the current, which come with the levels that need them.
 
 For four worlds a hole in the floor has cost a life. Here it is the road. **Its one idea: hat under, feet over.** However many tiles his hat goes under, his feet come out that many over. A shut poncho sinks; an open one (jump held) fills with air and throws him back out.
 
@@ -1190,30 +1190,30 @@ For four worlds a hole in the floor has cost a life. Here it is the road. **Its 
 - **No drowning:** there is no air meter, and the water never costs a life by itself. A pool has a floor, so it is no pit (GDD-LIFE-02).
 - **Shut (jump not held):** falling faster than 60 px/s he is slowed by 900 px/s²; slower, he sinks, reaching 60 px/s at 600 px/s².
 - **Open (jump held, from a press the game saw):** he is pushed up at 1500 px/s², and slowed by the 900 as well while he still goes down, to at most 620 px/s up. A press in the water only opens the poncho: it is no jump and is not remembered as one, on the pool's floor either.
-- **Across:** 90 px/s at 600 px/s² either way, on the floor too.
+- **Across:** 90 px/s at 600 px/s² either way, on the floor too. Where the floor is one tile under the surface he stands, runs and jumps as on dry ground.
 - **Out:** the step is split at the surface, water under it and air over it, so the way out mirrors the way in. He is then in the air at the speed he had, and letting go of jump does not cut that rise. Slower than 90 px/s he does not leave the water: with jump held he floats, the middle of his box on the surface and his hat dry.
 - **The hop:** floating, or with his hat dry and moving up or down at 90 px/s or less, a press is an ordinary jump (GDD-MOV-02), 2.5 tiles over from the float. The water does nothing to him until that jump is out of it.
 - **In:** faster than 200 px/s he splashes; slower, as under an open poncho, he goes in without a splash or a sound. In 5-2 that is the difference between heard and not (GDD-ENM-06).
-- **What he cannot do there:** claw, spit, glide, cling or kick. The water ends a dive, a carried speed (GDD-WLD-15) and the side he kicked off, as a landing does.
+- **What he cannot do there:** start a claw swipe (one begun in the air goes on), spit, glide, cling or kick. A button held on the way out starts nothing. The water ends a dive, a carried speed (GDD-WLD-15) and the side he kicked off, as a landing does.
 - **Forgiveness:** on the way up under water and out of it, the corner correction (GDD-MOV-03) reaches 6 px, not 4.
-- **Reach (measured by the main session's scratch prototype on the real `step`, 2026-12-30, not in the repository: targets until a test pins them):**
+- **Reach (measured, `src/sim/water.test.ts`):** the rule holds almost to the pixel.
 
 | Hat's deepest point (tiles under) | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Feet over at the top (tiles) | 1.1 | 2.1 | 3.1 | 4.1 | 5.1 | 6.0 | 7.0 |
+| Feet over at the top (tiles) | 1.0 | 2.0 | 3.0 | 4.0 | 5.0 | 6.0 | 6.9 |
 
-  His own dive takes his hat about 7 under, so 7 over is his best in fresh water, and a main route asks for at most 6. One dive, from the tap at the top round to the next top, takes 100 steps: a 4/4 bar at 144 beats a minute (GDD-AUD-01).
+  His own dive takes his hat about 7 under, so 7 over is his best in fresh water, and a main route asks for at most 6. One dive, from the tap at the top round to the next top, takes about 100 steps (102 with the poncho opened at the deepest point), near a 4/4 bar at 144 beats a minute (GDD-AUD-01).
 - **Salt water (5-3; not built):** a white cloud lies where fresh water meets salt. A shut poncho rests on it as on a floor, from above and from below; only a dive goes through. In the salt a shut poncho drifts up at 60 px/s, a tap dives again at 480 px/s, and an open one is thrown up twice as hard, to at most 760 px/s and about 11 tiles over.
 - **Ojos de agua (5-2; not built):** columns of rising bubbles in which a shut poncho cannot sink. Only a dive's speed gets under.
 - **The current (the end of 5-1 and 5-3; not built):** water that carries him across, 60 px/s in 5-1 and 150 in 5-3.
 - **Light and dark (GDD-WLD-02's "darkness with light spots"):** light falls from above, and a lit pool is always deep enough to dive into. Darkness hides rewards, never dangers, and Poncho, enemies and hazards are never drawn darker for it (GDD-UI-03, as in 3-2, GDD-ART-06).
-- **Level data (planned):** a level's pools are rectangles of whole tiles, their surface the top edge of their top row. The validator is to check that a pool is inside the level, over solid ground in every column, closed at its sides by solid tiles, and holds no slope, spring, crumbling tile, spike or door.
-- **Planned:** `src/sim/water.ts` (planned), `WATER` in `src/config/tuning.ts`.
+- **Level data:** a level's pools are rectangles of whole tiles (`Level.pools`), their surface the top edge of their top row. Rock may stand in one, so a room, the tunnel out of it and the next room are one pool with one surface. The validator checks that a pool is inside the level, over solid ground in every column, closed at its sides by solid tiles, a tile away from any other pool, and holds no slope, spring, crumbling tile, spike, door, fragile wall or piñata.
+- **Built:** `src/sim/water.ts`, `WATER` in `src/config/tuning.ts`, tests in `src/sim/water.test.ts`. Enemies, lianas and the Chile Fantasma in the water are written with the levels that put them there.
 - **Open (Open Question 72).**
 
 ### GDD-WLD-25 Lajas (crusts)
 
-Status: Decided (part of World 5's design: user, 2026-12-30: "Ok let's build it", GDD-MOV-10). The details are Proposed, the main session's. Not built.
+Status: Decided (part of World 5's design: user, 2026-12-30: "Ok let's build it", GDD-MOV-10). The details are Proposed, the main session's. Built in the simulation; its look and sound are not.
 
 Real cenotes open when the limestone roof falls in. A laja is that roof: a pale, cracked floor that holds until he dives on it.
 
@@ -1221,7 +1221,8 @@ Real cenotes open when the limestone roof falls in. A laja is that roof: a pale,
 - **It stays broken** until the level starts again, also through a lost life, unlike a fragile wall (GDD-WLD-05): the hole is the way on, and often the way back. A run gone on with later (GDD-PRG-02) starts with every crust whole, as with all else.
 - **Look:** always amber-cream with the same three cracks, so shape and colour both say it (GDD-UI-03).
 - **Upright lajas (5-2, not built):** a wall of it no dive can break, since a dive only goes down; the Dama Blanca breaks it (GDD-ENM-06).
-- **Planned:** `src/sim/laja.ts` (planned).
+- **Level data:** `Level.lajas`, each a run of columns in one row. The validator checks that a crust is inside the level, a level tile at both its ends, and shares no tile with the level's ground, other things or water.
+- **Built:** `src/sim/laja.ts`, tests in `src/sim/laja.test.ts`.
 
 ### GDD-WLD-26 Level 5-1
 

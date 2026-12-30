@@ -28,6 +28,9 @@ export interface TileGrid {
    * solid (`solidTile` is false for it).
    */
   slopeAt(tx: number, ty: number): SlopeChar | null;
+  /** GDD-WLD-25, GDD-WLD-24: as in `World`; only the grids that `withLajas` and `withPools` build have them. */
+  crustAt?(tx: number, ty: number): boolean;
+  waterAt?(x: number, y: number): number | null;
 }
 
 /**
