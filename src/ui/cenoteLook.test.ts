@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL_5_1, LEVEL_5_1_CURRENT, LEVEL_5_1_LAJA, LEVEL_5_1_POOLS, LEVEL_5_1_POPOTES } from '../levels/level5-1';
+import { LEVEL_5_3, LEVEL_5_3_SALTS } from '../levels/level5-3';
 import { LEVEL_5_2, LEVEL_5_2_GOTERAS, LEVEL_5_2_LUCES, LEVEL_5_2_MURO } from '../levels/level5-2';
 import { startRun, type RunState } from '../sim/run';
 import { backingAt, backingRects, CENOTE_FX_STEPS, crackLines, currentStreaks, diveLines, fxDrops, hasCenoteThings, shiverAt, stepCenoteFx, STRAWS, strawsOf, surfaces, waterRects, waveAt, type CenoteFx } from './cenoteLook';
@@ -11,6 +12,9 @@ const splash: CenoteFx = { kind: 'splash', x: 100, y: 208, age: 0, power: 1 };
 
 /** 5-1's current's streaks at `clock`. */
 const at = (clock: number) => currentStreaks(LEVEL_5_1, clock);
+
+/** The middle, up and down, of all an effect of 5-3's throws. */
+const middle = (e: CenoteFx) => fxDrops(e, LEVEL_5_3).reduce((sum, d, _, all) => sum + d.y / all.length, 0);
 
 describe('GDD-WLD-24 the cenote drawn', () => {
   it('GDD-WLD-24 only a level with water, crusts or popotes has any of it', () => {
@@ -147,6 +151,22 @@ describe('GDD-WLD-24 the cenote drawn', () => {
     const [early, late] = [4, 40].map((age) => fxDrops({ ...shards, age }, LEVEL_5_1));
     expect(early).toHaveLength(strawsOf(LEVEL_5_1_POPOTES[1]!).length * 2);
     early!.forEach((d, i) => expect(late![i]!.y).toBeGreaterThan(d.y));
+  });
+
+  it('GDD-WLD-24 going through the cloud leaves torn mist the way he went, and a tap in the salt a gush that rises', () => {
+    const deep = startRun(LEVEL_5_3);
+    const y = LEVEL_5_3_SALTS[0].row0 * 16;
+    const wet = (water: 'cloud' | 'plunge', vy: number, feet: number): RunState => ({ ...deep, player: { ...deep.player, x: 320, y: feet, vy, grounded: false, swimming: true, water } });
+    expect(stepCenoteFx([], deep, wet('cloud', 240, y + 18), LEVEL_5_3)).toEqual([{ kind: 'mist', x: 320, y, age: 0, power: 1 }]);
+    expect(stepCenoteFx([], deep, wet('cloud', -300, y + 8), LEVEL_5_3)).toEqual([{ kind: 'mist', x: 320, y, age: 0, power: -1 }]);
+    const [gush] = stepCenoteFx([], deep, wet('plunge', 480, y + 40), LEVEL_5_3);
+    expect(gush).toMatchObject({ kind: 'gush', x: 320, age: 0 });
+    expect(middle({ ...gush!, age: 20 })).toBeLessThan(middle(gush!) - 5);
+    const torn: CenoteFx = { kind: 'mist', x: 320, y, age: 20, power: 1 };
+    expect(middle(torn)).toBeGreaterThan(y);
+    expect(middle({ ...torn, power: -1 })).toBeLessThan(y);
+    // The water's surface has nothing to do with either.
+    expect(waveAt(320, 0, [torn, gush!])).toBe(waveAt(320, 0, []));
   });
 
   it("GDD-WLD-24 a current's streaks stay in it, run its way and come round again", () => {

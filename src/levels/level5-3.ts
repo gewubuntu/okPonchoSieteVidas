@@ -18,7 +18,7 @@ import type { Anguila } from '../sim/anguila';
 import type { Hilo } from '../sim/hilo';
 import type { Laja } from '../sim/laja';
 import type { Lluvia } from '../sim/lluvia';
-import type { Level, Ofrenda } from '../sim/run';
+import type { Hundido, Level, Ofrenda } from '../sim/run';
 import { parseTiles } from '../sim/tilemap';
 import type { Current, Pool } from '../sim/water';
 
@@ -83,6 +83,19 @@ export const LEVEL_5_3_LUCES = [
   { col0: 96, col1: 98, row0: 4, row1: 32 },
   { col0: 134, col1: 136, row0: 1, row1: 32 },
 ] as const satisfies readonly Pool[];
+
+/** The drowned: a forest that stands through the cloud, a giant sloth asleep on the ark's first bank and a gomphothere's tusks in its second half. */
+export const LEVEL_5_3_HUNDIDOS = [
+  { kind: 'arbol', col0: 12, col1: 16, row0: 20, row1: 30 },
+  { kind: 'arbol', col0: 21, col1: 24, row0: 23, row1: 30 },
+  { kind: 'arbol', col0: 36, col1: 40, row0: 21, row1: 30 },
+  { kind: 'arbol', col0: 82, col1: 86, row0: 20, row1: 32 },
+  { kind: 'arbol', col0: 86, col1: 90, row0: 23, row1: 32 },
+  { kind: 'arbol', col0: 94, col1: 97, row0: 26, row1: 32 },
+  { kind: 'arbol', col0: 97, col1: 100, row0: 21, row1: 32 },
+  { kind: 'perezoso', col0: 105, col1: 110, row0: 8, row1: 10 },
+  { kind: 'colmillos', col0: 127, col1: 134, row0: 28, row1: 32 },
+] as const satisfies readonly Hundido[];
 
 export const LEVEL_5_3_ROWS: readonly string[] = [
   '######################################################################################################################################################################################################################################.........#',
@@ -165,7 +178,7 @@ export const LEVEL_5_3: Level = {
   platforms: [],
   hilos: LEVEL_5_3_HILOS,
   // Before the bait and before the ark.
-  tacos: [{ col: 48, row: LEVEL_5_3_FLOOR_ROW - 1 }, { col: 107, row: LEVEL_5_3_HIGH_ROW - 1 }],
+  tacos: [{ col: 48, row: LEVEL_5_3_FLOOR_ROW - 1 }, { col: 102, row: LEVEL_5_3_HIGH_ROW - 1 }],
   pinatas: [],
   doors: [],
   keys: [],
@@ -179,6 +192,7 @@ export const LEVEL_5_3: Level = {
   anguilas: LEVEL_5_3_ANGUILAS,
   lluvias: LEVEL_5_3_LLUVIAS,
   luces: LEVEL_5_3_LUCES,
+  hundidos: LEVEL_5_3_HUNDIDOS,
   // GDD-PRG-01: World 5 is played with the glide, the wall cling and the dive.
   abilities: { glide: true, wallCling: true, dive: true },
 };

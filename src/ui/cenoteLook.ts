@@ -6,6 +6,7 @@ import { drips } from '../sim/dama';
 import type { Laja } from '../sim/laja';
 import type { Popote, PopoteState } from '../sim/popote';
 import type { Level, RunState } from '../sim/run';
+import type { Pool } from '../sim/water';
 
 /** A rectangle of game px. */
 export interface Rect {
@@ -30,14 +31,17 @@ function runs(col0: number, col1: number, is: (col: number) => boolean): [number
   return found;
 }
 
-/** The water that is seen: every pool's tiles but the rock standing in it, one rectangle per run of tiles in a row. */
-export function waterRects(level: Level): Rect[] {
-  return (level.pools ?? []).flatMap((p) =>
+/** What is seen of `areas`: their tiles but the rock standing in them, one rectangle per run of tiles in a row. */
+export function openRects(level: Level, areas: readonly Pool[]): Rect[] {
+  return areas.flatMap((p) =>
     Array.from({ length: p.row1 - p.row0 + 1 }, (_, i) => p.row0 + i).flatMap((row) =>
       runs(p.col0, p.col1, (col) => !level.world.solidTile(col, row)).map(([a, b]) => ({ x: a * TILE, y: row * TILE, w: (b - a + 1) * TILE, h: TILE })),
     ),
   );
 }
+
+/** The water that is seen. */
+export const waterRects = (level: Level): Rect[] => openRects(level, level.pools ?? []);
 
 /** The stretches of open surface: a pool's top row where there is no rock in it and none (a crust is none) right over it. */
 export function surfaces(level: Level): { readonly x: number; readonly y: number; readonly w: number }[] {
@@ -138,7 +142,7 @@ export const shiverAt = (s: PopoteState): number => (s.near === 0 || s.near > ST
 
 /** Something seen for a moment at the water, a crust or a popote: `x` and `y` in game px, `age` in steps since it began, `power` 0 to 1. */
 export interface CenoteFx {
-  readonly kind: 'splash' | 'out' | 'chips' | 'bubble' | 'shards' | 'drip' | 'rubble';
+  readonly kind: 'splash' | 'out' | 'chips' | 'bubble' | 'shards' | 'drip' | 'rubble' | 'mist' | 'gush';
   readonly x: number;
   readonly y: number;
   readonly age: number;
@@ -152,7 +156,7 @@ export interface CenoteFx {
 }
 
 /** How long each lasts, in steps. */
-export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30, shards: 50, drip: 26, rubble: 70 } as const;
+export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30, shards: 50, drip: 26, rubble: 70, mist: 55, gush: 26 } as const;
 /** An open poncho going up under water leaves a bubble every this many steps. */
 const BUBBLE_EVERY = 5;
 
@@ -168,6 +172,9 @@ export function stepCenoteFx(fx: readonly CenoteFx[], before: RunState, after: R
   if (after.phase !== 'playing') return next.filter((e) => e.kind === 'shards' && after.phase === 'respawning');
   if (p.water === 'splash') next.push({ kind: 'splash', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, p.vy / DIVE.speed) });
   if (p.water === 'out') next.push({ kind: 'out', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, Math.abs(p.vy) / DIVE.speed) });
+  // GDD-WLD-24: the cloud opens where he goes through it, and a tap's dive in the salt leaves a gush of bubbles.
+  if (p.water === 'cloud') next.push({ kind: 'mist', x: p.x, y: cloudNear(level, p.x, p.y), age: 0, power: p.vy > 0 ? 1 : -1 });
+  if (p.water === 'plunge') next.push({ kind: 'gush', x: p.x, y: p.y - HITBOX.height / 2, age: 0, power: 1 });
   (after.lajasBroken ?? []).forEach((broken, i) => {
     if (broken && before.lajasBroken?.[i] !== true) next.push({ kind: 'chips', x: p.x, y: level.lajas![i]!.row * TILE, age: 0, power: 1, laja: i });
   });
@@ -180,14 +187,16 @@ export function stepCenoteFx(fx: readonly CenoteFx[], before: RunState, after: R
   return next;
 }
 
-/** The surface of the pool whose top is nearest his middle in his column (he is at it on the steps this is asked). */
-function surfaceNear(level: Level, x: number, y: number): number {
+/** The top edge nearest his middle, of the pools or the salts in his column (he is at it on the steps this is asked). */
+const surfaceNear = (level: Level, x: number, y: number): number => topNear(level.pools ?? [], x, y);
+const cloudNear = (level: Level, x: number, y: number): number => topNear(level.salts ?? [], x, y);
+function topNear(areas: readonly Pool[], x: number, y: number): number {
   const middle = y - HITBOX.height / 2;
-  const tops = (level.pools ?? []).filter((p) => x >= p.col0 * TILE && x < (p.col1 + 1) * TILE).map((p) => p.row0 * TILE);
+  const tops = areas.filter((p) => x >= p.col0 * TILE && x < (p.col1 + 1) * TILE).map((p) => p.row0 * TILE);
   return tops.reduce((best, top) => (Math.abs(top - middle) < Math.abs(best - middle) ? top : best), tops[0] ?? middle);
 }
 
-export type FxTone = 'foam' | 'water' | 'crust' | 'crustDark' | 'straw' | 'strawDark';
+export type FxTone = 'foam' | 'water' | 'crust' | 'crustDark' | 'straw' | 'strawDark' | 'mist';
 /** A small square of an effect: its middle and side in game px. */
 export interface Drop {
   readonly x: number;
@@ -207,6 +216,15 @@ export function fxDrops(e: CenoteFx, level: Level): Drop[] {
   const t = e.age * STEP;
   const life = 1 - e.age / CENOTE_FX_STEPS[e.kind];
   if (e.kind === 'bubble') return [{ x: e.x, y: e.y - 14 * t, size: 2, tone: 'foam', alpha: 0.8 * life }];
+  if (e.kind === 'mist') {
+    // Puffs torn out of the cloud, the way he went, that hang a while.
+    return Array.from({ length: 10 }, (_, i): Drop => {
+      const side = i % 2 === 0 ? 1 : -1;
+      const slow = 0.3 * (1 - Math.exp(-t / 0.3));
+      return { x: e.x + side * (6 + (24 + 70 * scatter(i)) * slow), y: e.y + e.power * (30 + 60 * scatter(i + 3)) * slow * (i % 3 === 0 ? -0.6 : 1), size: 3 + (i % 3) * 2, tone: 'mist', alpha: 0.8 * life };
+    });
+  }
+  if (e.kind === 'gush') return Array.from({ length: 9 }, (_, i): Drop => ({ x: e.x + 14 * (scatter(i) - 0.5) + (i % 2 === 0 ? 1 : -1) * 16 * t, y: e.y - (20 + 60 * scatter(i + 2)) * t, size: 2 + (i % 2), tone: 'foam', alpha: 0.85 * life }));
   if (e.kind === 'shards') {
     // Two bits of each straw, falling from where they hung.
     return strawsOf(level.popotes![e.popote!]!).flatMap((s, i) =>

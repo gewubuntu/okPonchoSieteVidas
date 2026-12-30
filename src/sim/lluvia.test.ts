@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fallsAt, freshLluvias, lluviaHit, stepLluvias, strawFloor, strawsAt, tolls, type Lluvia } from './lluvia';
+import { fallsAt, freshLluvias, heardAt, lluviaHit, stepLluvias, strawFloor, strawsAt, tolls, type Lluvia } from './lluvia';
 import { spawn, type PlayerInput, type PlayerState } from './movement';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { parseTiles } from './tilemap';
@@ -37,6 +37,8 @@ const level = (o: Partial<Level> = {}): Level => ({
   ...o,
 });
 const at = (x: number, y: number, o: Partial<PlayerState> = {}): PlayerState => ({ ...spawn(x, y), ...o });
+/** Each step of a round on which straws are heard, and where. */
+const heard = (l: Lluvia) => Array.from({ length: 600 }, (_, t) => [t, heardAt(l, t)] as const).filter(([, col]) => col !== null);
 
 describe('GDD-WLD-30 the bell and the rain of straws', () => {
   it('GDD-WLD-30 the round waits for him, begins on the step he is under it, runs to its end without him, and begins again while he is there', () => {
@@ -44,6 +46,11 @@ describe('GDD-WLD-30 the bell and the rain of straws', () => {
     expect(freshLluvias([ALL, SWEEP])).toEqual([0, 0]);
     expect([round(0, 47.9), round(0, 48), round(0, 399.9), round(0, 400)]).toEqual([0, 1, 1, 0]);
     expect([round(1, 20), round(299, 20), round(300, 20), round(300, 100)]).toEqual([2, 300, 0, 1]);
+  });
+
+  it('GDD-WLD-30, GDD-AUD-02 a fall all at once is heard once, a front at every sixth column to its last', () => {
+    expect(heard(ALL)).toEqual([[76, 3]]);
+    expect(heard(SWEEP)).toEqual([[76, 3], [124, 9], [172, 15], [220, 21]]);
   });
 
   it('GDD-WLD-30 the bell tolls three times, 25 steps apart, and a beat after the last the straws fall, all at once or one column after another', () => {

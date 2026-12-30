@@ -50,6 +50,11 @@ export interface Ofrenda extends Point {
   readonly id: string;
 }
 
+/** GDD-WLD-28: scenery only: a drowned tree, a giant sloth's bones, a gomphothere's skull and tusks. */
+export interface Hundido extends Pool {
+  readonly kind: 'arbol' | 'perezoso' | 'colmillos';
+}
+
 export interface Level {
   readonly world: TileGrid;
   /** Where Poncho appears: the middle of a tile, standing on the floor. */
@@ -139,6 +144,8 @@ export interface Level {
   readonly raices?: readonly Pool[];
   readonly luces?: readonly Pool[];
   readonly salas?: readonly Pool[];
+  /** GDD-WLD-28: scenery only: what lies drowned or asleep in the cave, drawn behind him in its box of whole tiles, its foot on the box's bottom edge. */
+  readonly hundidos?: readonly Hundido[];
   /** GDD-WLD-03: raised bottoms, spans of columns whose bottom row is above the level's last (only Poncho is lost there). Left out means none. */
   readonly bottoms?: readonly Bottom[];
   /**

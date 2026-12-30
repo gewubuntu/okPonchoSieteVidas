@@ -25,6 +25,14 @@ export const fallsAt = (l: Lluvia, col: number): number => LLUVIA.strokes * LLUV
 /** Is step `t` of a round one on which the bell tolls? */
 export const tolls = (t: number): boolean => t >= 1 && t <= LLUVIA.strokes * LLUVIA.beatSteps && (t - 1) % LLUVIA.beatSteps === 0;
 
+/** The column whose straws are heard to fall from step `t` on: the first of a stretch that falls all at once, every LLUVIA.heardCols-th of a front; or null. */
+export function heardAt(l: Lluvia, t: number): number | null {
+  const since = t - fallsAt(l, l.col0);
+  if (since < 0 || l.wait === 0) return since === 0 ? l.col0 : null;
+  const cols = since / l.wait;
+  return cols % LLUVIA.heardCols === 0 && l.col0 + cols <= l.col1 ? l.col0 + cols : null;
+}
+
 /** Where the straws of `col` end: the top of the first solid tile under the roof there, or the water. */
 export function strawFloor(l: Lluvia, col: number, world: TileGrid): number {
   for (let row = l.row0; row < world.height; row++) if (world.solidTile(col, row) || (world.waterAt?.((col + 0.5) * TILE, row * TILE) ?? null) !== null) return row * TILE;

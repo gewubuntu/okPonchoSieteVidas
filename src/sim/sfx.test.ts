@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TILE } from '../config/tuning';
+import { ANGUILA, HITBOX, TILE } from '../config/tuning';
+import type { AnguilaState } from './anguila';
 import { bossStart, type BossState } from './boss';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { loseLife } from './lives';
@@ -10,6 +11,7 @@ import { NO_COMBO, noteRate, stepHiloCombo, stepSounds, type HiloCombo, type Sfx
 import { parseTiles } from './tilemap';
 import { LEVEL_5_1 } from '../levels/level5-1';
 import { LEVEL_5_2, LEVEL_5_2_GOTERAS, LEVEL_5_2_JICOTEAS, LEVEL_5_2_MURO } from '../levels/level5-2';
+import { LEVEL_5_3, LEVEL_5_3_LLUVIAS, LEVEL_5_3_SALTS } from '../levels/level5-3';
 
 const idle: PlayerInput = { move: 0, jumpHeld: false };
 const right: PlayerInput = { move: 1, jumpHeld: false };
@@ -108,7 +110,7 @@ describe('GDD-AUD-02 the river that hears', () => {
   /** The sounds of one idle step of 5-2 from the run `o`, with him at column `col`, afloat unless `po` says otherwise. */
   const heard = (col: number, o: Partial<RunState> = {}, po: Partial<PlayerState> = { y: 240, swimming: true }): SfxName[] => {
     const before: RunState = { ...river, ...o, player: { ...river.player, x: col * TILE, grounded: false, ...po } };
-    return stepSounds(before, stepRun(before, idle, LEVEL_5_2), NO_COMBO, LEVEL_5_2.goteras).sounds.map((s) => s.name);
+    return stepSounds(before, stepRun(before, idle, LEVEL_5_2), NO_COMBO, LEVEL_5_2).sounds.map((s) => s.name);
   };
 
   it('GDD-ENM-06 a drip plinks on the step it meets the water and the Dama clicks on that step, if he is within half a screen', () => {
@@ -129,6 +131,54 @@ describe('GDD-AUD-02 the river that hears', () => {
     expect(heard(turtle.x / TILE, { jicoteas: [5, 0] }, { y: 260, swimming: true, jicotea: 0 })).toEqual([]);
     const rushing = river.damas!.map((d, i) => (i === 1 ? { ...d, phase: 'rush' as const, t: 9, to: 1500, x: LEVEL_5_2_MURO.col0 * TILE - 12 } : d));
     expect(heard(90, { damas: rushing })).toEqual(['crust']);
+  });
+});
+
+describe('GDD-AUD-02 the two waters', () => {
+  const deep = startRun(LEVEL_5_3);
+  /** The sounds of one idle step of 5-3 from the run `o`, with him at column `col` as `po` says. */
+  const heard = (col: number, o: Partial<RunState> = {}, po: Partial<PlayerState> = { y: 312, swimming: true }): SfxName[] => {
+    const before: RunState = { ...deep, ...o, player: { ...deep.player, x: col * TILE, grounded: false, ...po } };
+    return stepSounds(before, stepRun(before, idle, LEVEL_5_3), NO_COMBO, LEVEL_5_3).sounds.map((s) => s.name);
+  };
+  const [ark, front] = LEVEL_5_3_LLUVIAS;
+  /** The steps, of 100 from `from` on, on which the front's straws are heard at column `col`. */
+  const round = (from: number, col: number) => Array.from({ length: 100 }, (_, t) => from + t).filter((t) => heard(col, { lluvias: [0, t] }, { y: 300, swimming: true }).includes('rain')).map((t) => t + 1);
+
+  it('GDD-WLD-24 through the cloud is a breath, and a tap in the salt a dull thump', () => {
+    const over = LEVEL_5_3_SALTS[0].row0 * TILE + HITBOX.height / 2 - 1;
+    expect(heard(20, {}, { y: over, vy: 400, swimming: true })).toEqual(['cloud']);
+    expect(heard(20, {}, { y: over + 40, vy: 0, swimming: true })).toEqual([]);
+    expect(heard(20, {}, { y: over + 40, vy: 0, swimming: true, jumpHeldSteps: 3 })).toEqual(['plunge']);
+  });
+
+  it('GDD-WLD-30 the bell tolls on its three beats, and the straws are heard as they begin to fall', () => {
+    const steps = Array.from({ length: ark.every }, (_, t) => t);
+    const at = (name: SfxName) => steps.filter((t) => heard(114, { lluvias: [t, 0] }).includes(name)).map((t) => t + 1);
+    expect(at('toll')).toEqual([1, 26, 51]);
+    expect(at('rain')).toEqual([76]);
+    // Near the stretch they are heard, far from it not.
+    expect(heard(100, { lluvias: [75, 0] })).toEqual(['rain']);
+    expect(heard(87, { lluvias: [75, 0] })).toEqual([]);
+    expect(heard(87, { lluvias: [25, 0] })).toEqual([]);
+  });
+
+  it('GDD-WLD-30 the front is heard where it is, every sixth column of it', () => {
+    expect(round(70, 150)).toEqual([76, 124]);
+    expect(round(70, 167)).toEqual([124]);
+    expect(round(600, 220)).toEqual([604, 652]);
+    expect(front.wait).toBe(8);
+  });
+
+  it('GDD-ENM-06 the mist over an Anguila gurgles as it whirls, and she snaps, each once', () => {
+    const x = 60 * TILE;
+    const still = { y: LEVEL_5_3_SALTS[1].row0 * TILE + HITBOX.height / 2, vy: 0, swimming: true as const };
+    const eel = (o: Partial<AnguilaState>) => ({ anguilas: deep.anguilas!.map((a, i) => (i === 0 ? { ...a, x, ...o } : a)) });
+    expect(heard(60, eel({ still: ANGUILA.stillSteps }), still)).toEqual(['whirl']);
+    expect(heard(60, eel({ phase: 'whirl', t: 5 }), still)).toEqual([]);
+    expect(heard(58, eel({ phase: 'whirl', t: ANGUILA.whirlSteps - 1 }), still)).toEqual(['eel']);
+    expect(heard(58, eel({ phase: 'strike', t: 3, up: 60 }), still)).toEqual([]);
+    expect(heard(100, eel({ phase: 'whirl', t: ANGUILA.whirlSteps - 1 }), still)).toEqual([]);
   });
 });
 

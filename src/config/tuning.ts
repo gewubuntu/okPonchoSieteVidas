@@ -218,9 +218,9 @@ export const ANGUILA = { width: 14, speed: 60, stillSteps: 30, whirlSteps: 30, h
 
 /**
  * GDD-WLD-30: the bell tolls `strokes` times, `beatSteps` apart (a beat at 144 a minute), and a beat after the last the straws fall, `length`
- * px of them, at `speed` px/s.
+ * px of them, at `speed` px/s. Of a front, every `heardCols`-th column is heard (GDD-AUD-02).
  */
-export const LLUVIA = { strokes: 3, beatSteps: 25, speed: 360, length: 24 } as const;
+export const LLUVIA = { strokes: 3, beatSteps: 25, speed: 360, length: 24, heardCols: 6 } as const;
 
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {

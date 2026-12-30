@@ -243,7 +243,7 @@ describe('GDD-WLD-28 5-3', () => {
   });
 
   it('GDD-WLD-28, GDD-WLD-30 the ark: on the bank before it the bell tolls for him and no straw reaches him', () => {
-    const states = play(at(104.5, LEVEL_5_3_HIGH_ROW), function* (g) {
+    const states = play({ ...at(104.5, LEVEL_5_3_HIGH_ROW), power: 'taco' }, function* (g) {
       yield* walkTo(g, 109);
       yield* hold(900, press(0));
     });
@@ -254,7 +254,7 @@ describe('GDD-WLD-28 5-3', () => {
 
   it('GDD-WLD-28, GDD-WLD-30 the ark: whoever leaves the bank after a rain is through, unhurt, and so is who starts on the first stroke; under water is shelter, afloat is none', () => {
     for (const start of [1, 125, 150, 180, 210, 240, 270]) {
-      const states = play(at(107, LEVEL_5_3_HIGH_ROW), (g) => ark(g, start));
+      const states = play({ ...at(107, LEVEL_5_3_HIGH_ROW), power: 'taco' }, (g) => ark(g, start));
       expect(last(states).player, `${start}`).toMatchObject({ grounded: true, y: LEVEL_5_3_HIGH_ROW * TILE });
       expect(last(states).player.x, `${start}`).toBeGreaterThan(139 * TILE - 6);
       expect(last(states).power, `${start}`).toBe('taco');
