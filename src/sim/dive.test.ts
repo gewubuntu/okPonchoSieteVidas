@@ -7,7 +7,7 @@ import { startRun, stepRun, type Level, type RunState } from './run';
 import type { Spring } from './spring';
 import { parseTiles } from './tilemap';
 
-// GDD-MOV-10: the dive in the air. The expected numbers are the GDD's: a tap is a press let go within 6 steps, counted from the 6th step
+// GDD-MOV-10: the dive in the air. The expected numbers are the GDD's: a tap is a press let go within 12 steps, counted from the 6th step
 // after a take-off or a ledge; 4 steps of tuck, then 480 px/s (8 px a step); across at most 60 px/s; 30 px of dry ground keep the early
 // jump; a dive's stomp gives the 410 px/s bounce.
 const ABIL: Abilities = { glide: true, wallCling: true, dive: true };
@@ -70,21 +70,22 @@ describe('GDD-MOV-10 the dive: the tap', () => {
     expect(s).toMatchObject({ dive: 6, vy: 480, y: pressed.y + 16 });
   });
 
-  it('GDD-MOV-10 a press held 6 steps dives when it is let go', () => {
-    const s = play(last(play(inAir(), times(20, idle))), [...times(6, hold), idle]);
-    expect(last(s).dive).toBe(1);
-    expect(dives(s)).toEqual([6]);
-  });
-
-  it('GDD-MOV-10 a press held 7 steps has glided and is no tap', () => {
-    const s = play(last(play(inAir(), times(20, idle))), [...times(7, hold), ...times(12, idle)]);
+  it('GDD-MOV-10 a press held 12 steps dives when it is let go, out of the glide it had begun', () => {
+    const s = play(last(play(inAir(), times(20, idle))), [...times(12, hold), idle]);
     expect(s[6]).toMatchObject({ gliding: true, vy: 70 });
-    expect(dives(s)).toEqual([]);
-    expect(s[7]).not.toHaveProperty('tapKept');
+    expect(last(s)).toMatchObject({ dive: 1, vy: 0, gliding: false });
+    expect(dives(s)).toEqual([12]);
   });
 
-  it('GDD-MOV-10 a press held 7 steps is no tap with the glide locked away either', () => {
-    const s = play(last(play(inAir(), times(20, idle))), [...times(7, hold), ...times(12, idle)], deep, { dive: true, glide: false });
+  it('GDD-MOV-10 a press held 13 steps is a glide and no tap', () => {
+    const s = play(last(play(inAir(), times(20, idle))), [...times(13, hold), ...times(12, idle)]);
+    expect(s[12]).toMatchObject({ gliding: true, vy: 70 });
+    expect(dives(s)).toEqual([]);
+    expect(s[13]).not.toHaveProperty('tapKept');
+  });
+
+  it('GDD-MOV-10 a press held 13 steps is no tap with the glide locked away either', () => {
+    const s = play(last(play(inAir(), times(20, idle))), [...times(13, hold), ...times(12, idle)], deep, { dive: true, glide: false });
     expect(dives(s)).toEqual([]);
   });
 

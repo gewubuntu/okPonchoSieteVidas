@@ -67,12 +67,12 @@ export const GLIDE = { fallSpeed: 70, stompLockSteps: Math.round(0.15 * TICK_HZ)
 export const WALL = { slideSpeed: 60, kickX: 130, kickY: 380, lockSteps: Math.round(0.12 * TICK_HZ), graceSteps: FORGIVENESS.coyoteSteps } as const;
 
 /**
- * GDD-MOV-10: the dive. A press let go within `tapSteps` (the glide's hold) in the air, from the `minAirSteps`th step after a take-off or a
+ * GDD-MOV-10: the dive. A press let go within `tapSteps` (0.2 s: a thumb's quick tap on glass is about 0.1 s, and a frame can add to it) in the air, from the `minAirSteps`th step after a take-off or a
  * ledge on, tucks him for `tuckSteps`, then drops him at `speed`. He steers at up to `steer` px/s; his speed across comes down to it at
  * `tuckBrake` px/s² in the tuck, at the air acceleration (GDD-MOV-01) after it. A press while he falls with dry ground less than `dryPx`
  * under his feet stays an early jump (GDD-MOV-03).
  */
-export const DIVE = { tapSteps: GLIDE.holdSteps, minAirSteps: 6, tuckSteps: 4, speed: 480, steer: 60, tuckBrake: 1200, dryPx: 30 } as const;
+export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, steer: 60, tuckBrake: 1200, dryPx: 30 } as const;
 
 /**
  * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
