@@ -1240,7 +1240,7 @@ Status: Decided (that it is built, with World 5's design: user, 2026-12-30: "Ok 
   - *El Pozo (the well; columns 168 to 173).* Three crusts, one above the other, over deep water: one dive goes through all three.
   - *The way out.* A tunnel where the water pulls gently to the right.
 - **Secret:** the veladora stands on the cliff of the first room, in sight from the start. He comes back up through the hole he fell in: left of the shelf under the crust a trench goes 9 deep, and a dive there throws him onto the cliff.
-- **Built:** `src/levels/lab5c.ts`, 136 x 34 tiles: the first three rooms, with the veladora on the cliff, an ofrenda after each room and one at the start for the test level only, and 50 hilos along the dive's line, measured by `src/levels/lab5c.test.ts`. **Planned:** `src/levels/level5-1.ts` (planned).
+- **Built:** `src/levels/lab5c.ts`, 136 x 34 tiles: the first three rooms, with the veladora on the cliff, an ofrenda after the second and the third room and one at the start (only the lab's, since the validator asks a level for three), and 50 hilos along the dive's line, measured by `src/levels/lab5c.test.ts`. **Planned:** `src/levels/level5-1.ts` (planned).
 
 ### GDD-WLD-27 Level 5-2
 
