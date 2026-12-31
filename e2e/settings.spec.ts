@@ -439,7 +439,7 @@ test('GDD-PRG-02 with storage refused the game plays with defaults and no error'
   expect(errors).toEqual([]);
 });
 
-test('GDD-UI-02 on touch, tapping a volume row\'s halves lowers and raises it, and Back leaves', async ({ page, isMobile }) => {
+test('GDD-UI-02 on touch, tapping a volume row\'s halves lowers and raises it', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await started(page);
   await tapButton(page, 'pause');
@@ -456,6 +456,15 @@ test('GDD-UI-02 on touch, tapping a volume row\'s halves lowers and raises it, a
   await tapHalf(page, 'effects', 'left');
   await page.waitForFunction(() => window.__PONCHO__!.settings().effects === 9);
   expect(await settingsDrawn(page)).toMatchObject({ chosen: 'effects', rows: shownRows([{ value: 9 }, { value: 9 }, { value: 'English' }, { value: 'Medium' }, { value: 'Standard' }, { value: 'Stick' }, { value: 'On' }, { value: null }], isMobile) });
+});
+
+test('GDD-UI-02 on touch, the down arrow brings Back into view row by row, and a tap on it leaves', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await started(page);
+  await tapButton(page, 'pause');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  await tapPauseSettings(page);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().shown);
   // Back is two rows out of sight on the phone: each tap on the down arrow brings one row into view and chooses it, and a tap on Back leaves.
   await tapArrow(page, 'below');
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'shake');
@@ -809,38 +818,49 @@ test("GDD-UI-02 Movement: Left on the row puts the arrow buttons in the slide st
   expect((await settingsDrawn(page)).rows.find((r) => r.item === 'movement')).toMatchObject({ value: 'Stick', color: GREY, valueY: 249 });
 });
 
-test("GDD-UI-02 Movement: a tap on the row's left half chooses Buttons and a tap on its right half Stick, and chooses the row", async ({ page, isMobile }) => {
+// The Movement row chosen and pale, the touch controls and the save, read in one frame (L-033).
+const movementShows = (page: Page, mode: string) =>
+  page.waitForFunction(([m, key]) => {
+    const d = window.__PONCHO__!;
+    const ids = d.touch().buttons.map((b): string => b.id);
+    const moves = m === 'stick' ? ids.includes('stick') && !ids.includes('left') && !ids.includes('right') : ids.includes('left') && ids.includes('right') && !ids.includes('stick');
+    const text = localStorage.getItem(key);
+    const parsed: { settings?: { movement?: unknown } } | null = text === null ? null : JSON.parse(text);
+    const row = d.settingsDrawn().rows.find((r) => r.item === 'movement');
+    return d.settingsDrawn().chosen === 'movement' && row?.color === '#F1F3E3' && d.touch().mode === m && moves && parsed?.settings?.movement === m;
+  }, [mode, SAVE_KEY] as const);
+
+test("GDD-UI-02 Movement: a tap on the row's left half chooses Buttons, and chooses the row", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
   await started(page);
   await tapButton(page, 'pause');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
   await tapPauseSettings(page);
   await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'master');
-  // The row chosen and pale, the touch controls and the save, read in one frame (L-033).
-  const shows = (mode: string) =>
-    page.waitForFunction(([m, key]) => {
-      const d = window.__PONCHO__!;
-      const ids = d.touch().buttons.map((b): string => b.id);
-      const moves = m === 'stick' ? ids.includes('stick') && !ids.includes('left') && !ids.includes('right') : ids.includes('left') && ids.includes('right') && !ids.includes('stick');
-      const text = localStorage.getItem(key);
-      const parsed: { settings?: { movement?: unknown } } | null = text === null ? null : JSON.parse(text);
-      const row = d.settingsDrawn().rows.find((r) => r.item === 'movement');
-      return d.settingsDrawn().chosen === 'movement' && row?.color === '#F1F3E3' && d.touch().mode === m && moves && parsed?.settings?.movement === m;
-    }, [mode, SAVE_KEY] as const);
   await tapHalf(page, 'movement', 'left');
-  await shows('buttons');
+  await movementShows(page, 'buttons');
   // At Buttons the left half asks for the step before the first: no wrap-around.
   await tapHalf(page, 'movement', 'left');
   await frames(page);
   await frames(page);
-  await shows('buttons');
+  await movementShows(page, 'buttons');
+});
+
+test("GDD-UI-02 Movement: a tap on the row's right half chooses Stick, and chooses the row", async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch device only');
+  await seedSettings(page, BUTTONS);
+  await started(page);
+  await tapButton(page, 'pause');
+  await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.shown);
+  await tapPauseSettings(page);
+  await page.waitForFunction(() => window.__PONCHO__!.settingsDrawn().chosen === 'master');
   await tapHalf(page, 'movement', 'right');
-  await shows('stick');
+  await movementShows(page, 'stick');
   // Nor past Stick, the last.
   await tapHalf(page, 'movement', 'right');
   await frames(page);
   await frames(page);
-  await shows('stick');
+  await movementShows(page, 'stick');
 });
 
 test('GDD-UI-02 Movement: a finger that went down on the row is held back after the resume until it lifts', async ({ page, isMobile }) => {
@@ -958,7 +978,7 @@ for (const [key, want, value] of [['ArrowLeft', 'buttons', 'Buttons'], ['ArrowRi
 // ---- GDD-UI-02, GDD-PRG-02: the Screen shake row ----
 const shakeRow = async (page: Page) => (await settingsDrawn(page)).rows.find((r) => r.item === 'shake')!;
 
-test('GDD-UI-02 the Screen shake row: Right switches it to Off, it is saved and the game opens with it Off', async ({ page }) => {
+test('GDD-UI-02 the Screen shake row: Right switches it to Off, and it is saved', async ({ page }) => {
   await started(page);
   await openFromPause(page);
   expect(await settings(page)).toMatchObject({ shake: 'on' });
@@ -978,8 +998,11 @@ test('GDD-UI-02 the Screen shake row: Right switches it to Off, it is saved and 
   expect(await settings(page)).toMatchObject({ shake: 'off' });
   expect(await sfxPlayed(page)).toEqual([]); // a change of Screen shake plays no sound
   expect(await savedSettings(page)).toMatchObject({ shake: 'off' });
-  await page.reload();
-  await page.waitForFunction(() => window.__PONCHO__ !== undefined);
+});
+
+test('GDD-UI-02 the Screen shake row: the game opens with a saved Off, and Left switches it back to On', async ({ page }) => {
+  await seedSettings(page, { shake: 'off' });
+  await openGame(page);
   expect(await settings(page)).toMatchObject({ shake: 'off' });
   // The row shows it too: open the screen from the title and go down to the row.
   await press(page, 'ArrowDown');
