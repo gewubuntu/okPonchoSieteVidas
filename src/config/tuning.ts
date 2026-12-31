@@ -78,9 +78,15 @@ export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, st
  * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
  * `lift` (and `drag` as well while he still goes down) to at most `riseCap`; across `run` at `runAccel`. Slower than `floatSpeed` he stays at the
  * surface, and from there a press is a jump. In faster than `splashSpeed` is a splash. `cornerPx` is the corner correction of his way up.
- * `current` is how fast 5-1's current carries him across.
+ * `current` is how fast 5-1's current carries him across. `ojo` is how fast an ojo de agua lifts a shut poncho, against his `sink`.
  */
-export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60 } as const;
+export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90 } as const;
+
+/**
+ * GDD-ENM-06: the Jicotea, a sleeping turtle. Her shell is `width` x `height` px and floats with its top `overPx` out of the water. A dive
+ * that lands on her drives her down `depth` px in `downSteps` after the step of the blow, she stays `bottomSteps` and is back up in `upSteps`.
+ */
+export const JICOTEA = { width: 36, height: 14, overPx: 6, depth: 12 * TILE, downSteps: 48, bottomSteps: 15, upSteps: 32 } as const;
 
 /**
  * GDD-MOV-09: on the ground a body steps up and down a sand slope by up to `stepPx` in one step without leaving it; a higher rise is a
@@ -194,6 +200,12 @@ export const SPIKE = { height: TILE / 2 } as const;
 
 /** GDD-WLD-29: a popote hurts through its tiles without `rimPx` at each side and the last `tipPx` of its tips, and rings when his body box comes within `ringPx` of that. */
 export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
+
+/**
+ * GDD-ENM-06: the Dama Blanca, `width` x `height` px. She hears a splash, warns for `hearSteps`, rushes at `speed` px/s to `pastPx` past it,
+ * rests `restSteps` and drifts home at `homeSpeed`.
+ */
+export const DAMA = { width: 22, height: 10, hearSteps: 30, speed: 150, pastPx: 3 * TILE, restSteps: 60, homeSpeed: 40 } as const;
 
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
@@ -313,6 +325,8 @@ export const CAMERA = {
   // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
   // 12 tiles over his hat in view.
   swimFeet: 224,
+  // and afloat at `floatFeet`: the surface at y 152, 118 px of water in view under it (a Dama's lane is 56 under, GDD-ENM-06).
+  floatFeet: 168,
   plungeSpeed: 90,
   spawnFeet: 136,
   bottomCutPx: 2,
@@ -1239,7 +1253,7 @@ export const LEVEL_RULES = {
  * GDD-AUD-02: the land sound needs a fall at `landMinSpeed` px/s or faster. Hilos within `hiloWindowSteps` (0.75 s) of the
  * previous one climb the major scale `hiloScale` (semitones above the root G5, up to the octave), where they stay.
  */
-export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_HZ), hiloScale: [0, 2, 4, 5, 7, 9, 11, 12] } as const;
+export const SFX = { landMinSpeed: 60, hiloWindowSteps: Math.round(0.75 * TICK_HZ), hiloScale: [0, 2, 4, 5, 7, 9, 11, 12], nearPx: 240 } as const;
 
 /**
  * GDD-BOS-04, GDD-AUD-02: La Catorce's cycle sounds (the main session's readings, Proposed). Her telegraph's whistle is raised `whistleSemitones[phase]` semitones in her phase 1, 2 and 3

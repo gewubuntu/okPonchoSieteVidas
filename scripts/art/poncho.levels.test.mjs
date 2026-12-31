@@ -137,7 +137,7 @@ function respawns(level) {
 
 describe('GDD-ART-04 Poncho\'s frames fit the real levels (L-059)', () => {
   it('runs over every real level and the tutorial', () => {
-    expect(levels.map((e) => e.id)).toEqual(['0-1', '1-1', '1-2', '1-3', '1-4', '2-1', '2-2', '2-3', '2-4', '3-1', '3-2', '3-3', '3-4', '5-1']);
+    expect(levels.map((e) => e.id)).toEqual(['0-1', '1-1', '1-2', '1-3', '1-4', '2-1', '2-2', '2-3', '2-4', '3-1', '3-2', '3-3', '3-4', '5-1', '5-2']);
   });
 
   for (const entry of levels) {

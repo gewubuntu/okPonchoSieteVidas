@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TILE } from '../config/tuning';
 import { bossStart, type BossState } from './boss';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { loseLife } from './lives';
@@ -8,6 +9,7 @@ import { resumeRun, startRun, stepRun, type Level, type RunState } from './run';
 import { NO_COMBO, noteRate, stepHiloCombo, stepSounds, type HiloCombo, type Sfx, type SfxName } from './sfx';
 import { parseTiles } from './tilemap';
 import { LEVEL_5_1 } from '../levels/level5-1';
+import { LEVEL_5_2, LEVEL_5_2_GOTERAS, LEVEL_5_2_JICOTEAS, LEVEL_5_2_MURO } from '../levels/level5-2';
 
 const idle: PlayerInput = { move: 0, jumpHeld: false };
 const right: PlayerInput = { move: 1, jumpHeld: false };
@@ -98,6 +100,35 @@ describe('GDD-AUD-02 the popotes', () => {
     expect(soundsOf(at(120, { popotes: [{ broken: false, near: 1 }] }), idle, straws)).toEqual([]);
     expect(soundsOf(at(80, { invulnerable: 9, popotes: [{ broken: false, near: 5 }] }), idle, straws)).toEqual(['straws']);
     expect(soundsOf(at(80, { popotes: [{ broken: true, near: 0 }] }), idle, straws)).toEqual([]);
+  });
+});
+
+describe('GDD-AUD-02 the river that hears', () => {
+  const river = startRun(LEVEL_5_2);
+  /** The sounds of one idle step of 5-2 from the run `o`, with him at column `col`, afloat unless `po` says otherwise. */
+  const heard = (col: number, o: Partial<RunState> = {}, po: Partial<PlayerState> = { y: 240, swimming: true }): SfxName[] => {
+    const before: RunState = { ...river, ...o, player: { ...river.player, x: col * TILE, grounded: false, ...po } };
+    return stepSounds(before, stepRun(before, idle, LEVEL_5_2), NO_COMBO, LEVEL_5_2.goteras).sounds.map((s) => s.name);
+  };
+
+  it('GDD-ENM-06 a drip plinks on the step it meets the water and the Dama clicks on that step, if he is within half a screen', () => {
+    const first = LEVEL_5_2_GOTERAS[0]!;
+    const falling = { platformTick: first.first - 1 };
+    expect(heard(66, falling)).toEqual(['drip', 'feelers']);
+    expect(heard(66, { platformTick: first.first - 2 })).toEqual([]);
+    expect(heard(66, { platformTick: first.first })).toEqual([]);
+    // The drip is at column 63.5, the Dama at 66.5, and 240 px are 15 columns.
+    expect(heard(80, falling)).toEqual(['feelers']);
+    expect(heard(85, falling)).toEqual([]);
+  });
+
+  it('GDD-ENM-06 a dive on the Jicotea knocks once, and the wall a Dama breaks sounds as a crust does', () => {
+    const [turtle] = LEVEL_5_2_JICOTEAS;
+    expect(heard(turtle.x / TILE, {}, { y: turtle.y - 10, vy: 480, dive: 9 })).toContain('shell');
+    expect(heard(turtle.x / TILE, {}, { y: turtle.y - 10, vy: 200 })).not.toContain('shell');
+    expect(heard(turtle.x / TILE, { jicoteas: [5, 0] }, { y: 260, swimming: true, jicotea: 0 })).toEqual([]);
+    const rushing = river.damas!.map((d, i) => (i === 1 ? { ...d, phase: 'rush' as const, t: 9, to: 1500, x: LEVEL_5_2_MURO.col0 * TILE - 12 } : d));
+    expect(heard(90, { damas: rushing })).toEqual(['crust']);
   });
 });
 

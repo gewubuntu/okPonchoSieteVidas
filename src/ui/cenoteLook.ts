@@ -2,6 +2,7 @@
 // stands behind each tile of a cave, the crusts' cracks, and the drops, bubbles and chips of a splash, a breach and a broken crust. A first, simple
 // look until World 5 is drawn (Open Question 73). `CenoteThings.ts` draws it.
 import { DIVE, HITBOX, STEP, TILE } from '../config/tuning';
+import { drips } from '../sim/dama';
 import type { Laja } from '../sim/laja';
 import type { Popote, PopoteState } from '../sim/popote';
 import type { Level, RunState } from '../sim/run';
@@ -61,11 +62,14 @@ export const SHADE = { shaftCols: 15, beamRows: 26, skyRow: 12, skyPerRow: 0.03,
 
 /**
  * What stands behind tile (col, row), or null in rock. Light falls straight down, so a column is lit down to its first rock (GDD-WLD-24, "light
- * and dark"), and the narrowest opening it came through, this row's included, says whether it is a shaft or the sky.
+ * and dark"), and the narrowest opening it came through, this row's included, says whether it is a shaft or the sky. Under rock a chink
+ * (`Level.luces`) lets a beam in from its top row down.
  */
 export function backingAt(level: Level, col: number, row: number): Backing | null {
   const { world } = level;
   if (world.solidTile(col, row)) return null;
+  const chink = level.luces?.find((l) => col >= l.col0 && col <= l.col1 && row >= l.row0 && row <= l.row1);
+  if (chink) return { kind: 'beam', shade: Math.min(1, (row - chink.row0) / SHADE.beamRows) };
   let narrowest = Infinity;
   for (let r = 0; r <= row; r++) {
     if (world.solidTile(col, r)) return { kind: 'night', shade: 1 };
@@ -134,7 +138,7 @@ export const shiverAt = (s: PopoteState): number => (s.near === 0 || s.near > ST
 
 /** Something seen for a moment at the water, a crust or a popote: `x` and `y` in game px, `age` in steps since it began, `power` 0 to 1. */
 export interface CenoteFx {
-  readonly kind: 'splash' | 'out' | 'chips' | 'bubble' | 'shards';
+  readonly kind: 'splash' | 'out' | 'chips' | 'bubble' | 'shards' | 'drip' | 'rubble';
   readonly x: number;
   readonly y: number;
   readonly age: number;
@@ -143,10 +147,12 @@ export interface CenoteFx {
   readonly laja?: number;
   /** The shards' popote, in the level's list. */
   readonly popote?: number;
+  /** The rubble's upright crust, in the level's list. */
+  readonly muro?: number;
 }
 
 /** How long each lasts, in steps. */
-export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30, shards: 50 } as const;
+export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30, shards: 50, drip: 26, rubble: 70 } as const;
 /** An open poncho going up under water leaves a bubble every this many steps. */
 const BUBBLE_EVERY = 5;
 
@@ -165,6 +171,11 @@ export function stepCenoteFx(fx: readonly CenoteFx[], before: RunState, after: R
   (after.lajasBroken ?? []).forEach((broken, i) => {
     if (broken && before.lajasBroken?.[i] !== true) next.push({ kind: 'chips', x: p.x, y: level.lajas![i]!.row * TILE, age: 0, power: 1, laja: i });
   });
+  (after.murosBroken ?? []).forEach((broken, i) => {
+    if (broken && before.murosBroken?.[i] !== true) next.push({ kind: 'rubble', x: level.muros![i]!.col0 * TILE, y: level.muros![i]!.row0 * TILE, age: 0, power: 1, muro: i });
+  });
+  // GDD-ENM-06: a drip meets the water on the very step a Dama hears it.
+  for (const g of level.goteras ?? []) if (drips(g, after.platformTick)) next.push({ kind: 'drip', x: g.x, y: g.y, age: 0, power: 0.3 });
   if (p.swimming && (p.jumpHeldSteps ?? 0) > 0 && p.vy < 0 && after.clock % BUBBLE_EVERY === 0) next.push({ kind: 'bubble', x: p.x + ((after.clock / BUBBLE_EVERY) % 3 - 1) * 5, y: p.y - 4, age: 0, power: 1 });
   return next;
 }
@@ -212,7 +223,18 @@ export function fxDrops(e: CenoteFx, level: Level): Drop[] {
       return { x: x0 + away * t, y: e.y + 6 - up * t + (FALL / 2) * t * t, size: i % 3 === 0 ? 5 : 3, tone: i % 2 === 0 ? 'crust' : 'crustDark', alpha: Math.min(1, life * 2) };
     });
   }
-  const n = e.kind === 'splash' ? 14 : 10;
+  if (e.kind === 'rubble') {
+    // Four lumps to a tile, pushed the way she came and sinking slowly, as things do in water.
+    const m = level.muros![e.muro!]!;
+    const cols = (m.col1 - m.col0 + 1) * 2;
+    const n = cols * (m.row1 - m.row0 + 1) * 2;
+    return Array.from({ length: n }, (_, i): Drop => {
+      const push = 26 + 60 * scatter(i);
+      const slow = 0.35 * (1 - Math.exp(-t / 0.35));
+      return { x: e.x + (i % cols) * 8 + 4 + push * slow, y: e.y + Math.floor(i / cols) * 8 + 4 + (18 + 30 * scatter(i + 4)) * t, size: 3 + (i % 3), tone: i % 2 === 0 ? 'crust' : 'crustDark', alpha: Math.min(1, life * 1.6) };
+    });
+  }
+  const n = e.kind === 'splash' ? 14 : e.kind === 'drip' ? 6 : 10;
   return Array.from({ length: n }, (_, i): Drop => {
     const side = i % 2 === 0 ? 1 : -1;
     const out = (20 + 70 * scatter(i)) * (0.4 + 0.6 * e.power);
@@ -226,7 +248,7 @@ export function fxDrops(e: CenoteFx, level: Level): Drop[] {
 export function waveAt(x: number, clock: number, fx: readonly CenoteFx[]): number {
   let y = 0.6 * Math.sin(x / 11 + clock / 24);
   for (const e of fx) {
-    if (e.kind !== 'splash' && e.kind !== 'out') continue;
+    if (e.kind !== 'splash' && e.kind !== 'out' && e.kind !== 'drip') continue;
     const d = Math.abs(x - e.x);
     const front = e.age * 2.2;
     if (d <= front + 10) y += 3 * e.power * (1 - e.age / CENOTE_FX_STEPS[e.kind]) * Math.cos((d - front) / 5);

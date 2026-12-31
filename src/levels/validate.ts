@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, ESTRELLA, HITBOX, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
+import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -12,6 +12,8 @@ import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
 import { freshCrumbles, withCrumbles } from '../sim/crumble';
 import { freshFlags, withDoors } from '../sim/door';
+import { damaBox, freshDamas } from '../sim/dama';
+import type { Jicotea } from '../sim/jicotea';
 import { freshEnemies, kindOf, overlaps, stepEnemy, type Box, type Enemy } from '../sim/enemy';
 import { spawn } from '../sim/movement';
 import { murcielagoAt } from '../sim/murcielago';
@@ -21,6 +23,7 @@ import { groundTop } from '../sim/slope';
 import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
+import type { Pool } from '../sim/water';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
 import { WORLD_PLACES } from '../ui/scenery/looks';
@@ -581,29 +584,82 @@ function poolProblems(level: Level): string[] {
 }
 
 /**
- * GDD-WLD-24, GDD-TEC-04: a current's corners are in order; it lies wholly inside one of the level's pools; it runs, no faster than
- * `LEVEL_RULES.maxCurrent` either way; and no two currents share a tile.
+ * GDD-WLD-24, GDD-TEC-04: what a level's currents and its ojos de agua share. Each one's corners are in order (else nothing more is said of
+ * it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one; and no two of
+ * a kind share a tile.
  */
-function currentProblems(level: Level): string[] {
+function inPoolProblems<T extends Pool>(level: Level, what: string, rects: readonly T[], own: (rect: T, pool: Pool | undefined, at: string) => string[]): string[] {
   const pools = level.pools ?? [];
-  const currents = level.currents ?? [];
   const problems: string[] = [];
-  const name = (c: (typeof currents)[number]) => `columns ${c.col0} to ${c.col1}, rows ${c.row0} to ${c.row1}`;
-  const ordered = currents.filter((c) => c.col0 <= c.col1 && c.row0 <= c.row1);
-  for (const c of currents) {
-    const at = `current at ${name(c)}`;
-    if (!ordered.includes(c)) {
+  const name = (r: T) => `columns ${r.col0} to ${r.col1}, rows ${r.row0} to ${r.row1}`;
+  const ordered = rects.filter((r) => r.col0 <= r.col1 && r.row0 <= r.row1);
+  for (const r of rects) {
+    const at = `${what} at ${name(r)}`;
+    if (!ordered.includes(r)) {
       problems.push(`${at} has its corners out of order`);
       continue;
     }
-    if (!pools.some((p) => c.col0 >= p.col0 && c.col1 <= p.col1 && c.row0 >= p.row0 && c.row1 <= p.row1)) problems.push(`${at} is not inside one pool`);
-    if (c.speed === 0) problems.push(`${at} stands still`);
-    if (Math.abs(c.speed) > LEVEL_RULES.maxCurrent) problems.push(`${at} runs at ${c.speed} px/s, at most ${LEVEL_RULES.maxCurrent}`);
+    const pool = pools.find((p) => r.col0 >= p.col0 && r.col1 <= p.col1 && r.row0 >= p.row0 && r.row1 <= p.row1);
+    if (!pool) problems.push(`${at} is not inside one pool`);
+    problems.push(...own(r, pool, at));
   }
   ordered.forEach((a, i) => {
     for (const b of ordered.slice(i + 1)) {
-      if (a.col0 <= b.col1 && b.col0 <= a.col1 && a.row0 <= b.row1 && b.row0 <= a.row1) problems.push(`currents at ${name(a)} and ${name(b)} overlap`);
+      if (a.col0 <= b.col1 && b.col0 <= a.col1 && a.row0 <= b.row1 && b.row0 <= a.row1) problems.push(`${what}s at ${name(a)} and ${name(b)} overlap`);
     }
+  });
+  return problems;
+}
+
+/** GDD-WLD-24, GDD-TEC-04: a current is in a pool (`inPoolProblems`) and runs, no faster than `LEVEL_RULES.maxCurrent` either way. */
+function currentProblems(level: Level): string[] {
+  return inPoolProblems(level, 'current', level.currents ?? [], (c, _pool, at) => [
+    ...(c.speed === 0 ? [`${at} stands still`] : []),
+    ...(Math.abs(c.speed) > LEVEL_RULES.maxCurrent ? [`${at} runs at ${c.speed} px/s, at most ${LEVEL_RULES.maxCurrent}`] : []),
+  ]);
+}
+
+/** GDD-WLD-24, GDD-TEC-04: an ojo de agua is in a pool (`inPoolProblems`) and its top row is that pool's. */
+function ojoProblems(level: Level): string[] {
+  return inPoolProblems(level, 'ojo', level.ojos ?? [], (o, pool, at) => (pool && o.row0 !== pool.row0 ? [`${at} does not reach the surface`] : []));
+}
+
+/**
+ * GDD-ENM-06, GDD-TEC-04: a Jicotea lies on a pool's surface with her whole shell over that pool (else nothing more is said of her); the
+ * tiles her shell and his box on it pass from asleep to the bottom hold nothing solid or sharp and do not go below the pool; and no two
+ * shells overlap across.
+ */
+function jicoteaProblems(level: Level): string[] {
+  const problems: string[] = [];
+  const half = JICOTEA.width / 2;
+  const blocking = heldTiles(level).filter(([what]) => what !== 'crumbling tile');
+  const afloat: Jicotea[] = [];
+  for (const j of level.jicoteas ?? []) {
+    const at = `jicotea at ${j.x},${j.y}`;
+    const pool = (level.pools ?? []).find((p) => p.row0 * TILE === j.y && p.col0 * TILE <= j.x - half && (p.col1 + 1) * TILE >= j.x + half);
+    if (!pool) {
+      problems.push(`${at} lies on no pool's surface`);
+      continue;
+    }
+    afloat.push(j);
+    // A surface is a tile's edge, so neither end of the way lies on one.
+    const top = j.y - JICOTEA.overPx;
+    const firstRow = Math.floor((top - HITBOX.height) / TILE);
+    const lastRow = Math.floor((top + JICOTEA.depth + JICOTEA.height) / TILE);
+    const firstCol = Math.floor((j.x - half) / TILE);
+    const lastCol = Math.ceil((j.x + half) / TILE) - 1;
+    const way = Array.from({ length: lastRow - firstRow + 1 }, (_, r) => Array.from({ length: lastCol - firstCol + 1 }, (_c, c) => ({ col: firstCol + c, row: firstRow + r }))).flat();
+    const stop = way.find(
+      (t) =>
+        t.row > pool.row1 ||
+        level.world.solidTile(t.col, t.row) ||
+        (level.lajas ?? []).some((l) => tileIn(t, l.col0, l.col1, l.row, l.row)) ||
+        blocking.some(([, h]) => h.col === t.col && h.row === t.row),
+    );
+    if (stop) problems.push(`${at} has no clear way down at ${stop.col},${stop.row}`);
+  }
+  afloat.forEach((a, i) => {
+    for (const b of afloat.slice(i + 1)) if (Math.abs(a.x - b.x) < JICOTEA.width) problems.push(`jicoteas at ${a.x},${a.y} and ${b.x},${b.y} overlap`);
   });
   return problems;
 }
@@ -642,6 +698,65 @@ function lajaProblems(level: Level): string[] {
       if (a.row === b.row && a.col0 <= b.col1 && b.col0 <= a.col1) problems.push(`lajas at ${name(a)} and ${name(b)} overlap`);
     }
   });
+  return problems;
+}
+
+/**
+ * GDD-WLD-25, GDD-TEC-04: an upright crust's corners are in order and inside the level; no level tile, slope, crust, other upright crust nor
+ * anything else that holds a tile is in it (water may be); and a level tile stands over and under every one of its columns.
+ */
+function muroProblems(level: Level): string[] {
+  const { world } = level;
+  const muros = level.muros ?? [];
+  const problems: string[] = [];
+  const held = heldTiles(level);
+  muros.forEach((m, i) => {
+    const at = `muro at columns ${m.col0} to ${m.col1}, rows ${m.row0} to ${m.row1}`;
+    if (m.col0 > m.col1 || m.row0 > m.row1) {
+      problems.push(`${at} has its corners out of order`);
+      return;
+    }
+    if (m.col0 < 0 || m.row0 < 0 || m.col1 >= world.width || m.row1 >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      return;
+    }
+    for (let col = m.col0; col <= m.col1; col++) {
+      for (let row = m.row0; row <= m.row1; row++) if (world.solidTile(col, row) || world.slopeAt(col, row) !== null) problems.push(`${at} has a level tile at ${col},${row}`);
+      if (!world.solidTile(col, m.row0 - 1)) problems.push(`${at} has no level tile over column ${col}`);
+      if (!world.solidTile(col, m.row1 + 1)) problems.push(`${at} has no level tile under column ${col}`);
+    }
+    for (const l of level.lajas ?? []) if (l.row >= m.row0 && l.row <= m.row1 && l.col0 <= m.col1 && m.col0 <= l.col1) problems.push(`${at} holds a crust in row ${l.row}`);
+    for (const [what, t] of held) if (tileIn(t, m.col0, m.col1, m.row0, m.row1)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+    for (const o of muros.slice(i + 1)) if (m.col0 <= o.col1 && o.col0 <= m.col1 && m.row0 <= o.row1 && o.row0 <= m.row1) problems.push(`${at} overlaps another`);
+  });
+  return problems;
+}
+
+/**
+ * GDD-ENM-06, GDD-TEC-04: a Dama Blanca's whole box is in one pool, and in no rock, at home, no nearer to a respawn point than any
+ * enemy; and a drip falls through air on a pool's surface, no oftener than she warns and rests.
+ */
+function damaProblems(level: Level): string[] {
+  const problems: string[] = [];
+  const pools = level.pools ?? [];
+  for (const d of level.damas ?? []) {
+    const at = `dama at ${d.x},${d.y}`;
+    const b = damaBox(d, freshDamas([d])[0]!);
+    if (!pools.some((p) => b.x0 >= p.col0 * TILE && b.x1 <= (p.col1 + 1) * TILE && b.y0 >= p.row0 * TILE && b.y1 <= (p.row1 + 1) * TILE)) problems.push(`${at} is not inside one pool`);
+    for (let col = Math.floor(b.x0 / TILE); col * TILE < b.x1; col++) for (let row = Math.floor(b.y0 / TILE); row * TILE < b.y1; row++) if (level.world.solidTile(col, row)) problems.push(`${at} is in the rock at ${col},${row}`);
+    for (const r of [level.spawn, ...level.ofrendas]) {
+      const far = hypot(d.x - r.x, d.y - r.y);
+      if (far < LEVEL_RULES.enemyClearance) problems.push(`${at} is ${Math.floor(far)} px from the respawn at ${r.x},${r.y}, under ${LEVEL_RULES.enemyClearance}`);
+    }
+  }
+  const least = DAMA.hearSteps + DAMA.restSteps;
+  for (const g of level.goteras ?? []) {
+    const at = `gotera at ${g.x},${g.y}`;
+    const col = Math.floor(g.x / TILE);
+    if (!pools.some((p) => p.row0 * TILE === g.y && col >= p.col0 && col <= p.col1) || level.world.solidTile(col, g.y / TILE)) problems.push(`${at} falls on no water`);
+    else if (level.world.solidTile(col, g.y / TILE - 1)) problems.push(`${at} has rock right over the water`);
+    if (g.every < least) problems.push(`${at} falls every ${g.every} steps, at least ${least}`);
+  }
   return problems;
 }
 
@@ -736,8 +851,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25: the pools, their currents and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...lajaProblems(level), ...popoteProblems(level));
+  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents and ojos de agua, the Jicoteas on them, and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

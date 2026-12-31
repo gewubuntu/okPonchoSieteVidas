@@ -30,7 +30,7 @@ function replayInNode(text: string): Replayed {
 }
 
 test.describe('GDD-TEC-09 a bot record replays alike in this engine and in Node', () => {
-  // Measured: the longest of the fifteen takes 2.2 s in Firefox and 1.8 s in WebKit (3-3, about 2750 steps, most of it the page loading the
+  // Measured: the longest of the first fifteen takes 2.2 s in Firefox and 1.8 s in WebKit (3-3, about 2750 steps, most of it the page loading the
   // levels' modules from the dev server); 60 s leaves room for a cold dev server on a slow runner.
   test.setTimeout(60_000);
   for (const name of names) {

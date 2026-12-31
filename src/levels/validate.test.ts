@@ -1759,6 +1759,66 @@ describe('GDD-WLD-24 currents in the validator', () => {
   });
 });
 
+/** An upright crust over columns 40 to 41, rows 11 to 13, between the floor and the rock over it. */
+const WALL = pool(40, 41, 11, 13);
+const LINTEL = bed(40, 41, 10);
+const STANDS = 'muro at columns 40 to 41, rows 11 to 13';
+const upright = (muros: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ solid: LINTEL, ...o, level: { muros, ...o.level } }));
+
+describe('GDD-WLD-25 upright crusts in the validator', () => {
+  it('GDD-WLD-25 one between rock over it and under it passes, in water too', () => {
+    expect(upright([WALL])).toEqual([]);
+    expect(pooled([POOL], { solid: [...SIDES, [12, 11]], level: { muros: [pool(12, 12, 12, 13)] } })).toEqual([]);
+  });
+
+  it('GDD-WLD-25 its corners are in order and inside the level', () => {
+    expect(upright([pool(41, 40, 11, 13)])).toEqual(['muro at columns 41 to 40, rows 11 to 13 has its corners out of order']);
+    expect(upright([pool(40, 41, 13, 11)])).toEqual(['muro at columns 40 to 41, rows 13 to 11 has its corners out of order']);
+    for (const m of [pool(-1, 2, 11, 13), pool(88, 90, 11, 13), pool(40, 41, -1, 13), pool(40, 41, 11, 17)]) {
+      expect(upright([m])).toEqual([`muro at columns ${m.col0} to ${m.col1}, rows ${m.row0} to ${m.row1} reaches outside the level`]);
+    }
+  });
+
+  it('GDD-WLD-25 rock stands over and under each of its columns, and none in it', () => {
+    expect(upright([WALL], { solid: bed(40, 40, 10) })).toEqual([`${STANDS} has no level tile over column 41`]);
+    expect(upright([pool(40, 41, 11, 12)])).toEqual([40, 41].map((c) => `muro at columns 40 to 41, rows 11 to 12 has no level tile under column ${c}`));
+    expect(upright([WALL], { solid: [...LINTEL, [41, 12]] })).toEqual([`${STANDS} has a level tile at 41,12`]);
+  });
+
+  it('GDD-WLD-25 it shares no tile with a crust, another thing or another upright one', () => {
+    for (const [name, o] of things(41, 13)) expect(upright([WALL], o), name).toContain(`${STANDS} holds ${name} at 41,13`);
+    expect(upright([WALL], { level: { lajas: [{ col0: 40, col1: 41, row: 12 }] } })).toContain(`${STANDS} holds a crust in row 12`);
+    expect(upright([WALL, pool(41, 42, 11, 13)], { solid: bed(40, 42, 10) })).toEqual([`${STANDS} overlaps another`]);
+    expect(upright([WALL, pool(42, 42, 11, 13)], { solid: bed(40, 42, 10) })).toEqual([]);
+  });
+});
+
+/** A drip on (x, y) every `every` steps. */
+const drip = (x: number, y: number, every = 120) => ({ x, y, every, first: 0 });
+
+describe('GDD-ENM-06 the Dama Blanca and the drips in the validator', () => {
+  const FAR = { solid: [...side(39, 12, 13), ...side(45, 12, 13)] };
+  const LAKE = pool(40, 44, 12, 13);
+  const lake = (level: NonNullable<Options['level']>) => pooled([LAKE], { ...FAR, level });
+
+  it('GDD-ENM-06 her whole box at home is in one pool and in no rock, 3 tiles from a respawn', () => {
+    expect(lake({ damas: [{ x: 651, y: 197 }] })).toEqual([]);
+    expect(lake({ damas: [{ x: 650.9, y: 197 }] })).toEqual(['dama at 650.9,197 is not inside one pool', 'dama at 650.9,197 is in the rock at 39,12']);
+    expect(lake({ damas: [{ x: 680, y: 196.9 }] })).toEqual(['dama at 680,196.9 is not inside one pool']);
+    expect(pooled([LAKE], { solid: [...FAR.solid, [42, 13]], level: { damas: [{ x: 680, y: 210 }] } })).toEqual(['dama at 680,210 is in the rock at 42,13']);
+    expect(lake({ damas: [{ x: 680, y: 200 }], spawn: { x: 727, y: 224 } })).toEqual([]);
+    expect(lake({ damas: [{ x: 680, y: 200 }], spawn: { x: 704, y: 192 } })).toContain('dama at 680,200 is 25 px from the respawn at 704,192, under 48');
+  });
+
+  it('GDD-ENM-06 a drip falls through air on a pool, no oftener than she warns and rests', () => {
+    expect(lake({ goteras: [drip(680, 192), drip(680, 192, 90)] })).toEqual([]);
+    expect(lake({ goteras: [drip(680, 208)] })).toEqual(['gotera at 680,208 falls on no water']);
+    expect(lake({ goteras: [drip(560, 192)] })).toEqual(['gotera at 560,192 falls on no water']);
+    expect(lake({ goteras: [drip(680, 192, 89)] })).toEqual(['gotera at 680,192 falls every 89 steps, at least 90']);
+    expect(pooled([LAKE], { solid: [...FAR.solid, [42, 11]], level: { goteras: [drip(680, 192)] } })).toEqual(['gotera at 680,192 has rock right over the water']);
+  });
+});
+
 /** Popotes over columns 40 to 42, rows 6 to 7, and the rock over them they hang from. */
 const STRAWS = pool(40, 42, 6, 7);
 const ROOF = bed(40, 42, 5);
@@ -1861,5 +1921,134 @@ describe('GDD-WLD-25 crusts in the validator', () => {
     expect(overlaps(next, first)).toEqual([]);
     // Apart, in either order.
     expect(crusted([laja(46, 48, 10), laja(40, 44, 10)], { solid: [...WIDE, [49, 10]] })).toEqual([]);
+  });
+});
+
+/** GDD-WLD-24: the problems of a level with ojos de agua in `POOL`. */
+const sprung = (...ojos: ReturnType<typeof pool>[]) => pooled([POOL], { level: { ojos } });
+const OJO = 'ojo at columns 11 to 12, rows 12 to 13';
+const ojoAt = (o: ReturnType<typeof pool>) => `ojo at columns ${o.col0} to ${o.col1}, rows ${o.row0} to ${o.row1}`;
+/** The problem of the ojos `a` and `b` sharing a tile. */
+const ojosSharing = (a: string, b: string) => [`ojos at ${a} and ${b} overlap`];
+
+describe('GDD-WLD-24 ojos de agua in the validator', () => {
+  it('GDD-WLD-24 an ojo up to its surface passes, up to the size of the pool and down to one tile', () => {
+    expect(sprung(pool(11, 12, 12, 13))).toEqual([]);
+    expect(sprung(pool(10, 14, 12, 13))).toEqual([]);
+    expect(sprung(pool(12, 12, 12, 12))).toEqual([]);
+  });
+
+  it('GDD-WLD-24 the corners of an ojo are in order, and out of order nothing else is said of it', () => {
+    expect(sprung(pool(12, 11, 12, 13))).toEqual(['ojo at columns 12 to 11, rows 12 to 13 has its corners out of order']);
+    expect(sprung(pool(11, 12, 13, 12))).toEqual(['ojo at columns 11 to 12, rows 13 to 12 has its corners out of order']);
+    expect(sprung(pool(30, 12, 13, 13), pool(10, 14, 12, 13))).toEqual(['ojo at columns 30 to 12, rows 13 to 13 has its corners out of order']);
+    expect(sprung(pool(10, 14, 12, 13), pool(12, 11, 12, 13))).toEqual(['ojo at columns 12 to 11, rows 12 to 13 has its corners out of order']);
+  });
+
+  it('GDD-WLD-24 an ojo is wholly inside one pool, and one that is not is told no more', () => {
+    for (const o of [pool(11, 15, 12, 13), pool(9, 13, 12, 13), pool(11, 12, 11, 13), pool(11, 12, 13, 14)]) {
+      expect(sprung(o)).toEqual([`${ojoAt(o)} is not inside one pool`]);
+    }
+    // Two pools with a column of rock between them.
+    const beside = (o: ReturnType<typeof pool>) => pooled([POOL, pool(16, 20, 12, 13)], { solid: [...SIDES, ...side(21, 12, 13)], level: { ojos: [o] } });
+    expect(beside(pool(14, 16, 12, 13))).toEqual(['ojo at columns 14 to 16, rows 12 to 13 is not inside one pool']);
+    expect(beside(pool(17, 19, 12, 13))).toEqual([]);
+    // And no pool at all.
+    expect(validateLevel(entry({ level: { ojos: [pool(11, 12, 12, 13)] } }))).toEqual([`${OJO} is not inside one pool`]);
+  });
+
+  it('GDD-WLD-24 an ojo reaches the surface of its own pool', () => {
+    expect(sprung(pool(11, 12, 13, 13))).toEqual(['ojo at columns 11 to 12, rows 13 to 13 does not reach the surface']);
+    // A second pool whose surface is a row higher.
+    const second = (o: ReturnType<typeof pool>) => pooled([POOL, pool(16, 20, 11, 13)], { solid: [...SIDES, ...side(15, 11, 11), ...side(21, 11, 13)], level: { ojos: [o] } });
+    expect(second(pool(17, 18, 11, 13))).toEqual([]);
+    expect(second(pool(17, 18, 12, 13))).toEqual(['ojo at columns 17 to 18, rows 12 to 13 does not reach the surface']);
+  });
+
+  it('GDD-WLD-24 two ojos share no tile', () => {
+    const [west, east] = ['columns 10 to 12, rows 12 to 13', 'columns 12 to 14, rows 12 to 13'];
+    expect(sprung(pool(10, 12, 12, 13), pool(12, 14, 12, 13))).toEqual(ojosSharing(west, east));
+    expect(sprung(pool(12, 14, 12, 13), pool(10, 12, 12, 13))).toEqual(ojosSharing(east, west));
+    // Side by side they may be.
+    expect(sprung(pool(10, 12, 12, 13), pool(13, 14, 12, 13))).toEqual([]);
+    expect(sprung(pool(13, 14, 12, 13), pool(10, 12, 12, 13))).toEqual([]);
+  });
+
+  it('GDD-WLD-24 an ojo and a current may share tiles', () => {
+    expect(pooled([POOL], { level: { currents: [current(11, 13, 12, 13)], ojos: [pool(11, 12, 12, 13)] } })).toEqual([]);
+  });
+});
+
+/** GDD-ENM-06: the narrowest and shallowest well: columns 10 to 12, rows 1 to 13, walls beside it, over the floor at row 14. */
+const WELL = pool(10, 12, 1, 13);
+const WELL_SIDES = [...side(9, 1, 13), ...side(13, 1, 13)];
+/** A shell in the middle of column 11 on that well's surface. */
+const SHELL = { x: 184, y: 16 };
+const welled = (jicoteas: { x: number; y: number }[], o: Options = {}, pools = [WELL]) => validateLevel(entry({ solid: WELL_SIDES, ...o, level: { pools, jicoteas, ...o.level } }));
+const jicoteaAt = (x: number, y = 16) => `jicotea at ${x},${y}`;
+const noWay = (col: number, row: number, x = 184, y = 16) => `${jicoteaAt(x, y)} has no clear way down at ${col},${row}`;
+/** A well from row 4 to row `row1` of a 30-row level, on a bed of its own, and the shell on it. */
+const deepWell = (row1: number, solid: readonly (readonly [number, number])[] = []) =>
+  validateLevel(entry({ height: 30, solid: [...side(9, 4, row1), ...side(13, 4, row1), ...bed(10, 12, row1 + 1), ...solid], level: { pools: [pool(10, 12, 4, row1)], jicoteas: [{ x: 184, y: 64 }] } }));
+
+const afloat = (x: number, y: number) => [`${jicoteaAt(x, y)} lies on no pool's surface`];
+/** Shells on the surface of a well seven columns wide. */
+const wide = (...xs: number[]) => welled(xs.map((x) => ({ x, y: 16 })), { solid: [...side(9, 1, 13), ...side(17, 1, 13)] }, [pool(10, 16, 1, 13)]);
+
+const inWay = (problems: readonly string[]) => problems.filter((p) => p.includes('no clear way down'));
+
+describe('GDD-ENM-06 the jicotea in the validator', () => {
+  it('GDD-ENM-06 a shell passes in the narrowest and shallowest well, at either side of it', () => {
+    for (const x of [178, 184, 190]) expect(welled([{ x, y: 16 }]), `at ${x}`).toEqual([]);
+  });
+
+  it('GDD-ENM-06 she lies on the surface of a pool with her whole shell over it', () => {
+    expect(welled([{ x: 177, y: 16 }])).toEqual(afloat(177, 16));
+    expect(welled([{ x: 191, y: 16 }])).toEqual(afloat(191, 16));
+    expect(welled([{ x: 184, y: 32 }])).toEqual(afloat(184, 32));
+    expect(welled([{ x: 184, y: 0 }])).toEqual(afloat(184, 0));
+    // With no pool at all nothing else is said of her, nor of two that would overlap.
+    expect(validateLevel(entry({ level: { jicoteas: [SHELL] } }))).toEqual(afloat(184, 16));
+    expect(welled([{ x: 300, y: 16 }, { x: 300, y: 16 }])).toEqual([...afloat(300, 16), ...afloat(300, 16)]);
+  });
+
+  it('GDD-ENM-06 a level tile in her way down is told once, the first in reading order', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [10, 8], [12, 5], [11, 9]] })).toEqual([noWay(12, 5)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [11, 0]] })).toEqual([noWay(11, 0)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [10, 13]] })).toEqual([noWay(10, 13)]);
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [12, 13]] })).toEqual([noWay(12, 13)]);
+  });
+
+  it('GDD-ENM-06 a crust, a door, a fragile wall, a piñata, a spike or a spring in her way is one too', () => {
+    const ends = [...WELL_SIDES, [8, 0], [14, 0]] as const;
+    expect(welled([SHELL], { solid: ends, level: { lajas: [laja(9, 13, 0)] } })).toEqual([noWay(10, 0)]);
+    for (const [name, o] of things(11, 0)) if (name !== 'a crumbling tile') expect(welled([SHELL], o), name).toEqual([noWay(11, 0)]);
+    for (const [name, o] of things(11, 7)) if (name !== 'a crumbling tile') expect(welled([SHELL], o), name).toContain(noWay(11, 7));
+  });
+
+  it('GDD-ENM-06 a crust or a thing out of her way is none', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, [39, 8], [43, 8]], level: { lajas: [laja(40, 42, 8)] } })).toEqual([]);
+    // In a row of her way but beside it, and in a column of it but under it.
+    for (const [name, o] of [...things(20, 7), ...things(11, 15)]) expect(inWay(welled([SHELL], o)), name).toEqual([]);
+  });
+
+  it('GDD-ENM-06 the way starts 32 px over her shell and ends with it', () => {
+    expect(deepWell(16)).toEqual([]);
+    expect(deepWell(16, [[11, 0]])).toEqual([]);
+    expect(deepWell(16, [[11, 1]])).toEqual([noWay(11, 1, 184, 64)]);
+  });
+
+  it('GDD-ENM-06 a pool a tile too shallow is no way down', () => {
+    expect(welled([SHELL], { solid: [...WELL_SIDES, ...bed(10, 12, 13)] }, [pool(10, 12, 1, 12)])).toEqual([noWay(10, 13)]);
+    // With no floor under it either: the row under the pool is where her way ends.
+    expect(welled([SHELL], {}, [pool(10, 12, 1, 12)])).toContain(noWay(10, 13));
+    expect(deepWell(15)).toEqual([noWay(10, 16, 184, 64)]);
+  });
+
+  it('GDD-ENM-06 two shells do not overlap across', () => {
+    expect(wide(184, 219)).toEqual(['jicoteas at 184,16 and 219,16 overlap']);
+    expect(wide(219, 184)).toEqual(['jicoteas at 219,16 and 184,16 overlap']);
+    expect(wide(184, 220)).toEqual([]);
+    expect(wide(220, 184)).toEqual([]);
   });
 });

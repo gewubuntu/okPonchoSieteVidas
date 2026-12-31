@@ -398,6 +398,15 @@ describe('GDD-ART-04, GDD-MOV-10 the dive and the water, until he has frames of 
   });
 });
 
+describe('GDD-ENM-06 on a Jicotea', () => {
+  it('GDD-ENM-06 he crouches on her back all the way, in the water and out of it', () => {
+    const r = startRun(LEVEL_5_1);
+    const riding = (vy: number, o: Partial<PlayerState> = {}) => ({ ...r, player: { ...r.player, grounded: false, jicotea: 0, vy, ...o } });
+    expect(stepPose(startPose(0), r, riding(300)).look).toBe('land');
+    expect(stepPose(startPose(0), r, riding(-500, { swimming: true })).look).toBe('land');
+  });
+});
+
 describe('GDD-ART-04, GDD-MOV-07 glide', () => {
   it('GDD-MOV-07 glideLook plays glide0 for 4 steps then alternates glide1 and glide2 every 8 steps', () => {
     const steps = Array.from({ length: 4 + 24 }, (_, i) => i + 1);

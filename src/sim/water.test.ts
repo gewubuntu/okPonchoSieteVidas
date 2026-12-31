@@ -722,3 +722,122 @@ describe('GDD-WLD-24 water: the current', () => {
     for (const world of [withPools(banked, [POOL]), withPools(banked, [POOL], [])]) expect(Object.keys(world)).not.toContain('currentAt');
   });
 });
+
+/** The same water, with an ojo de agua everywhere. */
+const bubbling = (world: World = water): World => ({ ...world, ojoAt: () => true });
+/** How far his hat, the top of his box, is under the surface at y 160, in px. */
+const hatUnder = (s: PlayerState): number => s.y - 32 - 160;
+const ys = (states: readonly PlayerState[]): number[] => states.map((s) => Math.round(s.y * 1000) / 1000);
+/** Where he is and how fast, and only what goes across. */
+const moves = (states: readonly PlayerState[]): number[][] => states.map((s) => [s.x, s.y, s.vx, s.vy]);
+const across = (states: readonly PlayerState[]): number[][] => states.map((s) => [s.x, s.vx]);
+
+// The expected numbers are the GDD's: in an ojo de agua a shut poncho goes up at 30 px/s (the spring's 90 against his 60 down), slowed by the
+// 900 px/s² while he falls, 15 a step, and gaining the 30 at 600 px/s², 10 a step.
+describe('GDD-WLD-24 water: the ojos de agua', () => {
+  it('GDD-WLD-24 shut and at rest under water he goes up at 30 px/s', () => {
+    const states = play(swimmer(), times(10, idle), bubbling());
+    expect(vys(states)).toEqual([-10, -20, -30, -30, -30, -30, -30, -30, -30, -30]);
+    // By the average of the old and the new speed: 0.75 px in the first 3 steps, then half a px a step.
+    expect(ys(states.slice(2, 7))).toEqual([299.25, 298.75, 298.25, 297.75, 297.25]);
+    // Falling however slowly he is slowed by the 900, and only then.
+    expect(vys([0.5, 0, -0.5].map((vy) => step(swimmer({ vy }), idle, bubbling(), ABIL)))).toEqual([-14.5, -10, -10.5]);
+  });
+
+  it('GDD-WLD-24 a dive takes him 7 tiles under and the ojo brings him up', () => {
+    const states = play(floating({ vy: 480 }), times(100, idle), bubbling());
+    expect(vys(states.slice(0, 32))).toEqual(Array.from({ length: 32 }, (_, i) => 465 - 15 * i));
+    expect(vys(states.slice(32, 36))).toEqual([-10, -20, -30, -30]);
+    expect(hatUnder(states[31]!)).toBeCloseTo(112, 9);
+    expect(Math.max(...states.map(hatUnder))).toBeCloseTo(112, 9);
+    // 5 tiles or more under from the 16th step of the dive to the 97th.
+    expect(states.filter((s) => hatUnder(s) >= 80 - 1e-9)).toHaveLength(82);
+  });
+
+  it('GDD-WLD-24 the same dive without the ojo sinks on past 7 tiles under', () => {
+    const states = play(floating({ vy: 480 }), times(60, idle));
+    expect(hatUnder(last(states))).toBeGreaterThan(112);
+    expect(last(states).vy).toBe(60);
+  });
+
+  it('GDD-WLD-24 shut he lies at the surface of an ojo, and a press there is a hop', () => {
+    const rising = play(swimmer({ y: 196 }), times(60, idle), bubbling());
+    const up = rising.findIndex((s) => s.y === 176);
+    expect(up).toBeGreaterThan(0);
+    for (const s of rising.slice(up)) expect(s).toMatchObject({ y: 176, vy: 0, swimming: true });
+    const lying = play(floating(), times(60, idle), bubbling());
+    for (const s of lying) expect(s).toMatchObject({ y: 176, vy: 0, swimming: true });
+    const hop = play(last(lying), times(30, hold), bubbling());
+    expect(hop[0]).toMatchObject({ takeoff: 'jump', vy: -385 });
+    expect(hop[0]).not.toHaveProperty('swimming');
+    expect(Math.abs(over(hop) - 2.5)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('GDD-WLD-24 going up faster than 30 px/s he is slowed by 10 a step to 30', () => {
+    const states = play(swimmer({ y: 600, vy: -300 }), times(40, idle), bubbling(deep));
+    expect(vys(states.slice(0, 27))).toEqual(Array.from({ length: 27 }, (_, i) => -290 + 10 * i));
+    for (const s of states.slice(27)) expect(s.vy).toBeCloseTo(-30, 9);
+  });
+
+  it('GDD-WLD-24 an open poncho and all that goes across are as elsewhere', () => {
+    const start = swimmer({ y: 600, vy: 300 });
+    expect(moves(play(start, times(60, { move: 1, jumpHeld: true }), bubbling(deep)))).toEqual(moves(play(start, times(60, { move: 1, jumpHeld: true }), deep)));
+    const shut = play(start, times(60, right), bubbling(deep));
+    expect(across(shut)).toEqual(across(play(start, times(60, right), deep)));
+    expect(last(shut).vx).toBeCloseTo(90, 9);
+    // Up and down they differ.
+    expect(last(shut).vy).toBeCloseTo(-30, 9);
+  });
+
+  it('GDD-WLD-24 the middle of his box decides an ojo, where it is at the start of the step', () => {
+    // Columns 8 to 10 of row 11, x 128 to 176 and y 176 to 192, in the middle of the pool.
+    const world = withPools(banked, [POOL], [], [{ col0: 8, col1: 10, row0: 11, row1: 11 }]);
+    const vy = (x: number, middle: number, o: Partial<PlayerState> = {}) => Math.round(step(swimmer({ x, y: middle + 16, ...o }), idle, world, ABIL).vy * 1000) / 1000;
+    expect([127.99, 128, 175.99, 176].map((x) => vy(x, 184))).toEqual([10, -10, -10, 10]);
+    // Under it he is on the pool's floor.
+    expect([175.99, 176, 191.99, 192].map((y) => vy(150, y))).toEqual([10, -10, -10, 0]);
+    // On his way in he still sinks for this step, and on his way out he is still lifted.
+    expect([vy(127.99, 184, { vx: 60 }), vy(175.99, 184, { vx: 60 })]).toEqual([10, -10]);
+    expect(vy(150, 175.99, { vy: 60 })).toBe(60);
+  });
+
+  it('GDD-WLD-24 out of an ojo he sinks again', () => {
+    // An ojo left of x 112.
+    const world: World = { ...deep, ojoAt: (x) => x < 112 };
+    const states = play(swimmer({ vy: -30 }), times(45, right), world);
+    expect(vys(after(112, states).slice(0, 11))).toEqual([-20, -10, 0, 10, 20, 30, 40, 50, 60, 60, 60]);
+    expect(vys(states.slice(0, 3))).toEqual([-30, -30, -30]);
+  });
+
+  it('GDD-WLD-24 in an ojo inside a current both act', () => {
+    const states = play(swimmer(), times(4, idle), bubbling(stream(60)));
+    expect(vxs(states)).toEqual([10, 20, 30, 40]);
+    expect(vys(states)).toEqual([-10, -20, -30, -30]);
+  });
+
+  it('GDD-WLD-24 under rock an ojo holds him against it', () => {
+    // Rock over the whole width from y 224 to 240.
+    const roofed = bubbling(pool(160, 400, (_tx, ty) => ty === 14));
+    const states = play(swimmer({ y: 280 }), times(40, idle), roofed);
+    const under = states.findIndex((s) => s.y === 272);
+    expect(under).toBeGreaterThan(0);
+    for (const s of states.slice(under)) expect(s).toMatchObject({ x: 100, y: 272, vy: 0, swimming: true });
+  });
+
+  it('GDD-WLD-24 the grid holds each ojo, and nothing beside them', () => {
+    const world = withPools(banked, [POOL], [], [{ col0: 6, col1: 7, row0: 10, row1: 12 }, { col0: 10, col1: 10, row0: 11, row1: 11 }]);
+    expect([95.9, 96, 127.9, 128].map((x) => world.ojoAt!(x, 170))).toEqual([false, true, true, false]);
+    expect([159.9, 160, 207.9, 208].map((y) => world.ojoAt!(100, y))).toEqual([false, true, true, false]);
+    expect(world.ojoAt!(168, 184)).toBe(true);
+    // The water is where it was.
+    expect(world.waterAt!(168, 184)).toBe(160);
+    for (const none of [withPools(banked, [POOL]), withPools(banked, [POOL], [], [])]) expect(Object.keys(none)).not.toContain('ojoAt');
+  });
+
+  it("GDD-WLD-24 in a run a level's ojo lifts him, and without one he sinks", () => {
+    const ojos = [{ col0: 5, col1: 7, row0: 10, row1: 24 }];
+    const lifted = runs(swimmer(), times(4, idle), {}, { ...LEVEL, ojos }).map((r) => r.player);
+    expect(vys(lifted)).toEqual([-10, -20, -30, -30]);
+    expect(vys(runs(swimmer(), times(4, idle)).map((r) => r.player))).toEqual([10, 20, 30, 40]);
+  });
+});

@@ -88,6 +88,15 @@ export const CRUST = { duration: 0.6, thump: 85, thumpTau: 0.09, crackHz: 1800, 
 export const STRAW_RING = { duration: 0.7, hz: [1318.5, 1568, 1975.5, 2349.3], at: [0, 0.05, 0.11, 0.18], tau: 0.22, shiver: 17, peak: 0.34 };
 export const STRAW_BREAK = { duration: 0.5, count: 16, lo: 1900, hi: 5200, spread: 0.3, tau: 0.035, tick: 0.002, peak: 0.55 };
 
+/**
+ * 5-2's (GDD-ENM-06; the main session's, Proposed). The drip: a sine that jumps from `from` to `to` Hz, as a drop's bubble rings, and its echo at `echo` seconds,
+ * `echoAmp` as loud. The feelers, a Dama's warning: `clicks`, hard dry ticks at those times, each a short ping at its own `hz`, higher every time, over a low
+ * swell at `swell` Hz that grows to the end. The shell: a dive's knock on a Jicotea's back, two hollow tones of `knock` Hz, then her long low groan sliding `groan` to `groanTo` Hz.
+ */
+export const DRIP = { duration: 0.35, from: 900, to: 1900, rise: 0.03, tau: 0.045, echo: 0.13, echoAmp: 0.35, peak: 0.3 };
+export const FEELERS = { duration: 0.5, clicks: [0, 0.09, 0.17, 0.24, 0.3], hz: [1100, 1240, 1400, 1580, 1780], tau: 0.018, swell: 92, peak: 0.5 };
+export const SHELL = { duration: 0.7, knock: [210, 338], knockTau: 0.05, groan: 130, groanTo: 72, groanAt: 0.06, groanTau: 0.28, peak: 0.65 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -730,6 +739,48 @@ export function renderStrawBreak() {
     }, 0);
   }
   return finish(out, 0.08, STRAW_BREAK.peak);
+}
+
+/** A drip from the roof meets the water (GDD-ENM-06): one high plink and its echo in the cave. */
+export function renderDrip() {
+  const out = buffer(DRIP.duration);
+  const plink = (since) => {
+    if (since <= 0) return 0;
+    const up = Math.min(1, since / DRIP.rise);
+    const phase = TAU * (DRIP.from * since + (DRIP.to - DRIP.from) * (up * since - (up * Math.min(since, DRIP.rise)) / 2));
+    return Math.min(1, since / 0.002) * Math.exp(-since / DRIP.tau) * Math.sin(phase);
+  };
+  for (let i = 0; i < out.length; i++) out[i] = plink(i / SAMPLE_RATE) + DRIP.echoAmp * plink(i / SAMPLE_RATE - DRIP.echo);
+  return finish(out, 0.05, DRIP.peak);
+}
+
+/** A Dama Blanca has heard something (GDD-ENM-06): her feelers click, faster and higher, over a swell. */
+export function renderFeelers() {
+  const out = buffer(FEELERS.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const swell = 0.45 * Math.min(1, t / 0.35) * (Math.sin(TAU * FEELERS.swell * t) + 0.4 * Math.sin(TAU * FEELERS.swell * 2 * t));
+    out[i] = FEELERS.clicks.reduce((sum, at, k) => {
+      const since = t - at;
+      return since < 0 ? sum : sum + Math.min(1, since / 0.001) * Math.exp(-since / FEELERS.tau) * (Math.sin(TAU * FEELERS.hz[k] * since) + 0.5 * Math.sin(TAU * FEELERS.hz[k] * 2.4 * since));
+    }, swell);
+  }
+  return finish(out, 0.12, FEELERS.peak);
+}
+
+/** A dive lands on a Jicotea (GDD-ENM-06): a hollow knock on her shell and her groan on the way down. */
+export function renderShell() {
+  const out = buffer(SHELL.duration);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const knock = Math.min(1, t / 0.001) * Math.exp(-t / SHELL.knockTau) * SHELL.knock.reduce((sum, hz) => sum + Math.sin(TAU * hz * t), 0);
+    phase += (TAU * (SHELL.groanTo + (SHELL.groan - SHELL.groanTo) * Math.exp(-t / 0.25))) / SAMPLE_RATE;
+    const since = Math.max(0, t - SHELL.groanAt);
+    const groan = Math.min(1, since / 0.05) * Math.exp(-since / SHELL.groanTau) * (Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.3 * Math.sin(3 * phase));
+    out[i] = 0.8 * knock + 0.6 * groan;
+  }
+  return finish(out, 0.1, SHELL.peak);
 }
 
 /** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */

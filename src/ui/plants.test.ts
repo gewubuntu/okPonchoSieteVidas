@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACKDROP, MERCADO, PLANTS, SIERRA, TILE } from '../config/tuning';
+import { BACKDROP, MERCADO, PLANTS, SELVA, SIERRA, TILE } from '../config/tuning';
 import { LEVEL_0_1 } from '../levels/level0-1';
 import { LEVEL_1_2 } from '../levels/level1-2';
 import { LEVEL_1_3 } from '../levels/level1-3';
@@ -8,6 +8,7 @@ import { LEVEL_2_1 } from '../levels/level2-1';
 import { LEVEL_2_2 } from '../levels/level2-2';
 import { LEVEL_2_3 } from '../levels/level2-3';
 import { LEVEL_2_4 } from '../levels/level2-4';
+import { LEVEL_5_2 } from '../levels/level5-2';
 import { LAB_3C_LEVEL } from '../levels/lab3c';
 import { LEVEL_3_4 } from '../levels/level3-4';
 import { SANDBOX_LEVEL } from '../levels/sandbox';
@@ -492,5 +493,19 @@ describe('GDD-ART-06 World 3 decor and the rails', () => {
     expect(breaking(fixture(s, b, true), fixture(s, b, true).rails!)).toEqual([]);
     // The spots away from the rails are kept.
     expect([...spotsOf(fixture(s, b, false)).keys()].filter((k) => withRails.has(k)).length).toBeGreaterThan(0);
+  });
+});
+
+/** Does it stand in one of 5-2's pools? Is it a plant of Las Ruinas taller than a tile? */
+const inPool = (s: { col: number; row: number }) => LEVEL_5_2.pools!.some((p) => s.col >= p.col0 && s.col <= p.col1 && s.row - 1 >= p.row0 && s.row - 1 <= p.row1);
+const tall = (s: { kind: number }) => SELVA.decor[s.kind]!.h > TILE;
+
+describe('GDD-WLD-24 under water', () => {
+  it('GDD-ART-06 no plant taller than a tile stands in a pool, the small ones do, and out of the water nothing changes', () => {
+    const { pools: _pools, ...dry } = LEVEL_5_2;
+    const [wet, before] = [plantSpots(LEVEL_5_2, SELVA.decor), plantSpots(dry, SELVA.decor)];
+    expect(before.some((s) => inPool(s) && tall(s))).toBe(true);
+    expect(wet).toEqual(before.filter((s) => !(inPool(s) && tall(s))));
+    expect(wet.some(inPool)).toBe(true);
   });
 });

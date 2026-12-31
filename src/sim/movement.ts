@@ -51,6 +51,8 @@ export interface PlayerState {
   carry?: number;
   /** GDD-WLD-19: the index in Level.lianas of the liana he hangs from. Left out means none. */
   liana?: number;
+  /** GDD-ENM-06: the index in Level.jicoteas of the one he rides under water. Left out means none. */
+  jicotea?: number;
   // GDD-MOV-10: the dive's fields below are never written in a level without the dive, so its records stay as they were.
   /** GDD-MOV-10: the step of the dive, 1 on the step it starts; up to DIVE.tuckSteps he hangs, after that he drops. Left out means not diving. */
   dive?: number;
@@ -107,6 +109,8 @@ export interface World {
   waterAt?(x: number, y: number): number | null;
   /** GDD-WLD-24: how fast the water at (x, y) runs across, px/s, to the right if positive. Left out, a world has no currents. */
   currentAt?(x: number, y: number): number;
+  /** GDD-WLD-24: whether an ojo de agua holds the point (x, y). Left out, a world has no ojos. */
+  ojoAt?(x: number, y: number): boolean;
 }
 
 /** An endless flat floor whose top is at y = floorY (a multiple of the tile size). */

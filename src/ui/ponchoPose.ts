@@ -154,6 +154,8 @@ export function stepPose(prev: PonchoPose, before: PoseRun, after: PoseRun): Pon
     // GDD-WLD-19: hanging from a liana he has no frame of his own yet (GDD-ART-02): the apex, whatever a take-off left running.
     if (p.liana !== undefined) return show('apex');
     if (p.dive !== undefined) return show(diveLook(p.dive));
+    // GDD-ENM-06: on a Jicotea's back he crouches, down and up again.
+    if (p.jicotea !== undefined) return show('land');
     if (glide > 0) return show(glideLook(glide));
     if (takeoff > 0) return show('jump0');
     return show(p.vy < PONCHO_ART.riseVy ? 'jump1' : p.vy < PONCHO_ART.apexVy ? 'apex' : p.vy < PONCHO_ART.fastFallVy ? 'fall0' : 'fall1');

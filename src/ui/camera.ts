@@ -1,9 +1,10 @@
 // GDD-UI-04: the camera follows Poncho left and right, with a small dead zone in the middle of the screen, and up and down in a level
 // taller than one screen. Pure logic, no Phaser.
-import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, CAMERA, STEP, TILE } from '../config/tuning';
+import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, CAMERA, HITBOX, STEP, TILE } from '../config/tuning';
 import { floorYAt } from '../sim/bottoms';
 import { ridingCart } from '../sim/cart';
 import { isOutOfLives } from '../sim/lives';
+import type { PlayerState } from '../sim/movement';
 import { flipPose } from '../sim/respawnFlip';
 import { respawnPoint, type Level, type RunState } from '../sim/run';
 
@@ -45,6 +46,8 @@ export interface CameraYInput {
   readonly vy: number;
   /** GDD-WLD-24: in the water, or floating on it; left out, he is not. */
   readonly swimming?: boolean;
+  /** GDD-WLD-24: at rest on the surface, his hat dry; left out, he is not. */
+  readonly afloat?: boolean;
   readonly hidden: boolean;
 }
 
@@ -68,8 +71,8 @@ export const cameraLimits = (levelHeightPx: number, floorY: number = levelHeight
  * the look-down to `downFeet`, at his own speed (how far his feet moved since the step before, if he stood on it; 0 on a landing) plus `leadSpeed`, but 3 px a step
  * at least. In the air it keeps the look and the reference, forgets `last`, goes up with him past the air's top line, and in a fall that takes his feet below the band
  * (below `upFeet + riseTrigger` in the look-up, so a drop of less than two tiles from the line lands in it) and on while it lasts it looks down, at his fall speed plus `leadSpeed` until his feet are at
- * `downFeet`, then at his fall speed; landing or rising ends that. In the water, but for a plunge faster than `plungeSpeed` (a fall like any other), it goes to his feet at `swimFeet`, at his own speed
- * plus `leadSpeed` and at least the pan. Never more than `maxSpeed` a step (in a level with water, GDD-WLD-24, `waterMaxSpeed`), never past the limits, but for a
+ * `downFeet`, then at his fall speed; landing or rising ends that. In the water, but for a plunge faster than `plungeSpeed` (a fall like any other), it goes to his feet at `swimFeet`, afloat
+ * at `floatFeet`, at his own speed plus `leadSpeed` and at least the pan. Never more than `maxSpeed` a step (in a level with water, GDD-WLD-24, `waterMaxSpeed`), never past the limits, but for a
  * bottom limit that has just risen above it, which it pans up to at `panSpeed`. Not rounded: `cameraDrawY` rounds what is drawn.
  */
 export function followCameraY(state: CameraY, input: CameraYInput, limits: CameraLimits, maxSpeed: number = CAMERA.maxSpeed): CameraY {
@@ -100,11 +103,11 @@ export function followCameraY(state: CameraY, input: CameraYInput, limits: Camer
     const pan = Math.max(CAMERA.panSpeed * STEP, look === 'band' ? 0 : speed + CAMERA.leadSpeed * STEP);
     wanted = state.y + Math.max(-pan, Math.min(pan, edge - state.y));
   } else if (input.swimming && vy <= CAMERA.plungeSpeed) {
-    // In the water it looks up (GDD-UI-04): how high he will come out is what he looks at.
+    // In the water it looks up (GDD-UI-04): how high he will come out is what he looks at. Afloat it shows as much under him as over.
     still = 0;
     last = null;
     const pan = Math.max(CAMERA.panSpeed, Math.abs(vy) + CAMERA.leadSpeed) * STEP;
-    wanted = state.y + Math.max(-pan, Math.min(pan, feetY - CAMERA.swimFeet - state.y));
+    wanted = state.y + Math.max(-pan, Math.min(pan, feetY - (input.afloat ? CAMERA.floatFeet : CAMERA.swimFeet) - state.y));
   } else {
     // A landing counts no speed of its own: `last` is a grounded step's height only, so the step he lands moves at the pan.
     still = 0;
@@ -149,6 +152,12 @@ export function cutCameraY(run: RunState, level: Level): CameraY {
   return placeCameraY(at.y, cameraLimitsAt(level, at.x));
 }
 
+/** GDD-WLD-24: whether he lies on the surface: in the water, the middle of his box on its top edge. */
+const afloat = (p: PlayerState, level: Level): boolean => {
+  const middle = p.y - HITBOX.height / 2;
+  return p.swimming === true && (level.pools ?? []).some((w) => middle === w.row0 * TILE && p.x >= w.col0 * TILE && p.x < (w.col1 + 1) * TILE);
+};
+
 /** The camera after a step, and the y it is drawn from towards it: the y before the step, or after a cut the new one, so nothing is drawn between. */
 export interface CameraStepped {
   readonly camera: CameraY;
@@ -166,7 +175,7 @@ export function stepCameraY(state: CameraY, before: RunState, after: RunState, l
     return { camera, from: camera.y };
   }
   const { player } = after;
-  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, swimming: player.swimming === true, hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x), level.pools ? CAMERA.waterMaxSpeed : CAMERA.maxSpeed);
+  const camera = followCameraY(state, { feetY: player.y, grounded: player.grounded, vy: player.vy, swimming: player.swimming === true, afloat: afloat(player, level), hidden: after.phase !== 'playing' }, cameraLimitsAt(level, player.x), level.pools ? CAMERA.waterMaxSpeed : CAMERA.maxSpeed);
   return { camera, from: state.y };
 }
 
