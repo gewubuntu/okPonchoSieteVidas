@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JICOTEA, LIVES_MAX, TILE } from '../config/tuning';
 import type { PlayerInput, PlayerState } from '../sim/movement';
-import { startRun, stepRun, type RunState } from '../sim/run';
+import { startRun, stepRun as simStepRun, type RunState } from '../sim/run';
 import { levelById } from './index';
 import {
   LEVEL_5_2,
@@ -16,7 +16,12 @@ import {
   LEVEL_5_2_RAICES,
   LEVEL_5_2_SURFACE_ROW,
 } from './level5-2';
+import { keptRecordProblem, recordName } from './recordFiles';
+import { expectReplay, headerFor, tapeOf } from './tape';
 import { validateLevel } from './validate';
+
+const tape = tapeOf(simStepRun);
+const stepRun = tape.step;
 
 // GDD-WLD-27, GDD-ENM-06, GDD-WLD-24, GDD-WLD-25: 5-2 over the real level data (L-014), driven by small bots through `stepRun`. A bot is a
 // generator: it yields one input a step and reads the run it is in.
@@ -374,8 +379,19 @@ describe('GDD-WLD-27 5-2 from its start to its exit', () => {
       yield press(0, true);
       while (!g.p.swimming || g.p.vy < 0) yield press(0);
     }));
-expect(run.length).toBeGreaterThan(40);
+    expect(run.length).toBeGreaterThan(40);
     expect(hop).toEqual(['121,13']);
     expect(LEVEL_5_2_HILOS.map((h) => `${h.col},${h.row}`).filter((h) => ![...run, ...secret, ...hop].includes(h))).toEqual([]);
+  });
+
+  it('GDD-TEC-09 5-2 the run replays from its record', () => {
+    const taped = tape.record(() => void wholeRun(0));
+    const header = headerFor('5-2', LEVEL_5_2);
+    const replayed = expectReplay(taped, header, LEVEL_5_2);
+    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
+    expect(replayed.firstDiff).toBe(-1);
+    expect(replayed.steps).toBe(taped.inputs.length);
+    expect(replayed.clearReplay).toBe(replayed.clearTaped);
+    expect(replayed.clearReplay).toBe(taped.inputs.length);
   });
 });

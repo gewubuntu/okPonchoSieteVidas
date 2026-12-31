@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIVES_MAX, TILE } from '../config/tuning';
 import type { PlayerInput, PlayerState } from '../sim/movement';
-import { startRun, stepRun, type RunState } from '../sim/run';
+import { startRun, stepRun as simStepRun, type RunState } from '../sim/run';
 import { levelById } from './index';
 import {
   LEVEL_5_1_BALCONY_COL,
@@ -19,7 +19,12 @@ import {
   LEVEL_5_1_TWIN,
   LEVEL_5_1_WELL,
 } from './level5-1';
+import { keptRecordProblem, recordName } from './recordFiles';
+import { expectReplay, headerFor, tapeOf } from './tape';
 import { validateLevel } from './validate';
+
+const tape = tapeOf(simStepRun);
+const stepRun = tape.step;
 
 // GDD-WLD-26, GDD-MOV-10, GDD-WLD-24, GDD-WLD-25, GDD-WLD-29: 5-1 over the real level data (L-014), driven by small bots through `stepRun`.
 const SURFACE = LEVEL_5_1_POOLS[0].row0 * TILE;
@@ -240,13 +245,14 @@ describe('GDD-WLD-26 5-1, the straws, the well and the way out', () => {
     ]);
   });
 
-  it('GDD-WLD-26 Los Popotes: opening within 0.15 s of the hilos at that depth clears each sill, from the middle of the pool too', () => {
+  it('GDD-WLD-26 Los Popotes: opening within 0.15 s of the hilos at that depth clears each sill, from its right wall, and from its middle with Right held', () => {
     ([0, 1, 2] as const).forEach((k) => {
       // The hilos are in the row 4, 5 and 6 under the surface; he takes one once his feet, 2 tiles under his hat, are on it.
       const taken = 2 + k + 0.25;
       expect(LEVEL_5_1_HILOS.filter((h) => h.row === 26 + k && h.col >= LEVEL_5_1_POOLS[2 + k]!.col0 && h.col <= LEVEL_5_1_POOLS[2 + k]!.col1)).toHaveLength(2);
       // He sinks a pixel a step: 9 steps are 9 px.
-      for (const late of [0, 9 / 16]) expect(straw(k, taken + late, LEVEL_5_1_POOLS[2 + k]!.col1, true), `${k} ${late}`).toBe('over');
+      const { col0, col1 } = LEVEL_5_1_POOLS[2 + k]!;
+      for (const late of [0, 9 / 16]) for (const col of [col1, (col0 + col1) / 2]) expect(straw(k, taken + late, col, true), `${k} ${late} ${col}`).toBe('over');
     });
   });
 
@@ -381,5 +387,16 @@ describe('GDD-WLD-26 5-1 from its start to its exit', () => {
       expect(end.popotes!.some((p) => p.broken), `${wait}`).toBe(false);
       expect(states.length - wait, `${wait}`).toBeLessThan(3600);
     }
+  });
+
+  it('GDD-TEC-09 5-1 the run replays from its record', () => {
+    const taped = tape.record(() => void wholeRun(0));
+    const header = headerFor('5-1', LEVEL_5_1);
+    const replayed = expectReplay(taped, header, LEVEL_5_1);
+    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
+    expect(replayed.firstDiff).toBe(-1);
+    expect(replayed.steps).toBe(taped.inputs.length);
+    expect(replayed.clearReplay).toBe(replayed.clearTaped);
+    expect(replayed.clearReplay).toBe(taped.inputs.length);
   });
 });
