@@ -302,6 +302,15 @@ describe('GDD-ENM-06 Jicotea: on her under water', () => {
       for (const r of states.slice(0, 5)) expect(r.player.vy, `pressed at ${t}`).toBeLessThan(0);
     }
   });
+
+  it('GDD-ENM-06 pressed off past the open poncho\'s own 620 px/s he keeps the speed she has given him: 7 tiles out by a press before that, more by a later one, and most by none', () => {
+    const over = (t: number): number => (96 - Math.min(...play(pond(), at(t), times(120, hold)).map((r) => r.player.y))) / 16;
+    expect(stepRun(at(93), hold, pond()).player.vy).toBeCloseTo(at(93).player.vy, 9);
+    expect(over(91)).toBeCloseTo(7, 1);
+    expect(over(93)).toBeGreaterThan(over(91) + 0.5);
+    expect(over(95)).toBeGreaterThan(over(93) + 1);
+    expect(over(95)).toBeLessThan(9.6);
+  });
 });
 
 describe('GDD-ENM-06 Jicotea: rock in the way', () => {

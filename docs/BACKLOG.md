@@ -107,7 +107,7 @@ Suggested first order (the character image has arrived): GDD-TEC-01, GDD-TEC-05,
 | GDD-WLD-26 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-1 "La Boca"; its beats Proposed; built with a stand-in look, to be played by the user; opened by its address only until World 4 is built |
 | GDD-WLD-29 | doing | Decided (user, 2026-12-30: "Ok let's build it"): popotes, thin stalactites that ring, hurt and break; details Proposed; built, with a first plain look and sounds |
 | GDD-WLD-30 | doing | Proposed: the bell and the rain of straws; built, with a first plain look and sounds |
-| GDD-WLD-27 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-2 "El Río Dormido"; its beats Proposed; built with a stand-in look, to be played by the user; opened by its address only until World 4 is built |
+| GDD-WLD-27 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-2 "El Río Dormido"; its beats Proposed; built with a stand-in look, to be played by the user; with its own look the beam before the wall the Dama breaks moves a tile right, since a dive in its first half tile falls short; opened by its address only until World 4 is built |
 | GDD-WLD-28 | doing | Proposed: 5-3 "Las Dos Aguas" built and driven by bots, opened by its address; its look and the user's own play open |
 | GDD-ENM-05 | todo | Decided (user, 2026-12-06): the Rana de ojos rojos, the Pejelagarto, the Mono araña and the Tejedora; rules Proposed (Open Question 66); the Hormigas arrieras a later idea; none built |
 | GDD-ENM-06 | doing | Proposed: World 5's Dama Blanca, Jicotea and Anguila; all three built with a stand-in look |
