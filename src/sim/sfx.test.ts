@@ -7,6 +7,7 @@ import type { MovingBlock } from './block';
 import { resumeRun, startRun, stepRun, type Level, type RunState } from './run';
 import { NO_COMBO, noteRate, stepHiloCombo, stepSounds, type HiloCombo, type Sfx, type SfxName } from './sfx';
 import { parseTiles } from './tilemap';
+import { LAB_5C_LEVEL } from '../levels/lab5c';
 
 const idle: PlayerInput = { move: 0, jumpHeld: false };
 const right: PlayerInput = { move: 1, jumpHeld: false };
@@ -63,6 +64,29 @@ const fallen = (r: RunState = startRun(pit)): RunState => {
 /** The index of the first beat whose names include `name`, or -1. */
 const firstWith = (beats: Beat[], name: SfxName): number => beats.findIndex((b) => b.names.includes(name));
 const count = (beats: Beat[], name: SfxName): number => beats.filter((b) => b.names.includes(name)).length;
+
+const inTheLab = (before: RunState, input: PlayerInput) => soundsOf(before, input, LAB_5C_LEVEL);
+
+describe('GDD-AUD-02 the dive, the water and the crusts', () => {
+  const lab = startRun(LAB_5C_LEVEL);
+  const put = (o: Partial<PlayerState>, extra: Partial<RunState> = {}): RunState => ({ ...lab, ...extra, player: { ...lab.player, grounded: false, ...o } });
+
+  it('GDD-MOV-10 the dive snaps on its first step only', () => {
+    expect(inTheLab(put({ x: 520, y: 100, vy: 50, airSteps: 6, jumpWasHeld: true, jumpHeldSteps: 2 }), idle)).toEqual(['dive']);
+    expect(inTheLab(put({ x: 520, y: 100, vy: 0, dive: 1 }), idle)).toEqual([]);
+  });
+
+  it('GDD-WLD-25 a crust breaks with its own sound, once, and no landing', () => {
+    expect(inTheLab(put({ x: 520, y: 188, vy: 480, dive: 9 }), idle)).toEqual(['crust']);
+    expect(inTheLab(put({ x: 520, y: 100, vy: 480, dive: 9 }, { lajasBroken: [true] }), idle)).toEqual([]);
+  });
+
+  it('GDD-WLD-24 a fast way in splashes, a slow one is silent, and the way out has its sound', () => {
+    expect(inTheLab(put({ x: 1150, y: 222, vy: 480, dive: 9 }), idle)).toEqual(['splash']);
+    expect(inTheLab(put({ x: 1150, y: 223.5, vy: 70 }), idle)).toEqual([]);
+    expect(inTheLab(put({ x: 1150, y: 226, vy: -400, swimming: true, jumpHeldSteps: 30, jumpWasHeld: true }), jump)).toEqual(['breach']);
+  });
+});
 
 describe('GDD-AUD-02 sound triggers', () => {
   it('a jump from the ground plays jump', () => {

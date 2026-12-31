@@ -9,6 +9,7 @@ import * as effects from './effects.mjs';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
+  renderBreach, renderCrust, renderDiveSnap, renderSplash,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -67,6 +68,11 @@ const sounds = [
   ['bell', renderBell, 0.95],
   // GDD-BOS-04 phase H2: the hoist's chain rattle (the main session's reading, Proposed; its length is the hoist's, 0.5 s).
   ['rattle', renderRattle, 0.5],
+  // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, the water and the crust.
+  ['dive', renderDiveSnap, 0.14],
+  ['splash', renderSplash, 0.55],
+  ['breach', renderBreach, 0.4],
+  ['crust', renderCrust, 0.6],
 ];
 
 for (const [name, render, seconds] of sounds) {

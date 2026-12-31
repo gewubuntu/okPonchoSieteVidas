@@ -15,7 +15,9 @@ export type SfxName =
   // GDD-BOS-04: her hits and her defeat (`src/ui/catorceSounds.ts`).
   | 'crash' | 'clang' | 'splinter' | 'whistleFall' | 'sigh' | 'bell'
   // GDD-BOS-04: the hoist's chain (`src/ui/catorceSounds.ts`).
-  | 'rattle';
+  | 'rattle'
+  // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, into and out of the water, and a crust breaking.
+  | 'dive' | 'splash' | 'breach' | 'crust';
 
 export interface Sfx {
   readonly name: SfxName;
@@ -55,7 +57,7 @@ export const shown = (run: RunState): boolean =>
   run.phase === 'playing' || (run.phase === 'respawning' && !isOutOfLives(run.lives) && flipPose(run.wait).visible);
 
 /**
- * The sounds a step asks for, in the order lifeLost, meow, jump, land, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
+ * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
 export function stepSounds(before: RunState, after: RunState, combo: HiloCombo): { sounds: Sfx[]; combo: HiloCombo } {
@@ -78,6 +80,12 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo):
     // GDD-BOS-03: so does La Estrella's landing at the end of her drop, the thud on the floor and the drop onto an awning.
     const slam = (before.boss?.mode === 'dive' && after.boss?.mode === 'stuck') || (before.estrella?.mode === 'drop' && (after.estrella?.mode === 'rest' || after.estrella?.mode === 'bounce'));
     if ((after.phase === 'playing' && after.player.grounded && before.player.vy >= SFX.landMinSpeed) || slam || rebound?.tier === 0) sounds.push({ name: 'land' });
+    // GDD-MOV-10: his poncho snaps shut on the step a dive starts. GDD-WLD-25: a crust breaks. GDD-WLD-24: in at more than 200 px/s he
+    // splashes, slower he makes no sound, and thrown out he does.
+    if (after.player.dive === 1) sounds.push({ name: 'dive' });
+    if (after.lajasBroken !== undefined && after.lajasBroken.some((b, i) => b && !before.lajasBroken![i])) sounds.push({ name: 'crust' });
+    if (after.player.water === 'splash') sounds.push({ name: 'splash' });
+    if (after.player.water === 'out') sounds.push({ name: 'breach' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });

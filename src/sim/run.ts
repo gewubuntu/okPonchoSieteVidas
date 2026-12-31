@@ -22,13 +22,15 @@ import { asHeld, catchLianas, freshLianas, hang, letGo, releaseLiana, tickLianas
 import { carry, landOnPlatforms, type MovingPlatform } from './platform';
 import { awningTops, freshAwnings, landOnAwnings, type Awning, type AwningBounce } from './awning';
 import { freshRollos, growRollos, stillPlatforms, stringTops, touchesBundle, unrollTouched, type Cordel, type Rollo, type RolloState } from './papel';
+import { crackLajas, withLajas, type Laja } from './laja';
+import { withPools, type Pool } from './water';
 import { floorYAt, type Bottom } from './bottoms';
 import { bounce, withSprings, type Spring } from './spring';
 import { touchesSpike, type Spike } from './hazards';
 import { collectHilos, freshHilos, type Hilo } from './hilo';
 import { eat, freshTacos, touchesTaco, type Power, type Taco } from './taco';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife, startWorld, type LivesState } from './lives';
-import { spawn, step, type Abilities, type PlayerInput, type PlayerState } from './movement';
+import { endDive, spawn, step, type Abilities, type PlayerInput, type PlayerState } from './movement';
 import type { SavedRun } from './save';
 import type { TileGrid } from './tilemap';
 import { touchesVeladora, veladoraId, type Veladora } from './veladora';
@@ -100,6 +102,10 @@ export interface Level {
   readonly rails?: readonly Rail[];
   /** GDD-WLD-19: the lianas. Left out means none. */
   readonly lianas?: readonly Liana[];
+  /** GDD-WLD-24: pools of water. Left out means none. */
+  readonly pools?: readonly Pool[];
+  /** GDD-WLD-25: crusts, which only a dive breaks. Left out means none. */
+  readonly lajas?: readonly Laja[];
   /** GDD-WLD-03: raised bottoms, spans of columns whose bottom row is above the level's last (only Poncho is lost there). Left out means none. */
   readonly bottoms?: readonly Bottom[];
   /**
@@ -202,6 +208,11 @@ export interface RunState {
   readonly carts: readonly CartState[];
   /** GDD-WLD-19: one per Level.lianas entry, in the same order. A lost life stands every one at rest. */
   readonly lianas: readonly LianaState[];
+  /**
+   * GDD-WLD-25: one flag per `Level.lajas` entry: broken? A lost life does not mend them; a level started anew does. Left out in a level
+   * without crusts.
+   */
+  readonly lajasBroken?: readonly boolean[];
 }
 
 /**
@@ -211,7 +222,7 @@ export interface RunState {
  */
 export function startRun(level: Level, savedHilos?: readonly boolean[], lives: number = LIVES_MAX): RunState {
   const hilosSaved = savedHilos ?? freshHilos(level.hilos ?? []);
-  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: freshLianas(level.lianas ?? []) };
+  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: freshLianas(level.lianas ?? []), ...(level.lajas ? { lajasBroken: freshFlags(level.lajas) } : {}) };
 }
 
 /**
@@ -389,13 +400,19 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
       carts: freshCarts(level.rails ?? []),
       // GDD-WLD-19: every liana stands at rest again.
       lianas: freshLianas(level.lianas ?? []),
+      // GDD-WLD-25: a broken crust stays broken through a lost life; the restart after the last life mends every one.
+      ...(run.lajasBroken ? { lajasBroken: run.restarting ? freshFlags(run.lajasBroken) : run.lajasBroken } : {}),
     };
   }
 
   // GDD-WLD-05: a platform carries Poncho, then he lands on the one he came down on.
   // GDD-BOS-04: La Catorce's home tiles are ground like the level's crumbling ones (a falling cart breaks on them too).
   const crumbling = withCrumbles(withSprings(level.world, level.springs), level.crumbles, run.crumbles);
-  const solid = withFragiles(withDoors(withPinatas(level.catorce && run.catorce ? withCrumbles(crumbling, level.catorce.home, run.catorce.home) : crumbling, level.pinatas), level.doors, run.doorsOpen), level.fragiles, run.fragilesBroken);
+  const built = withFragiles(withDoors(withPinatas(level.catorce && run.catorce ? withCrumbles(crumbling, level.catorce.home, run.catorce.home) : crumbling, level.pinatas), level.doors, run.doorsOpen), level.fragiles, run.fragilesBroken);
+  // GDD-WLD-24, GDD-WLD-25: the water, and the crusts still whole (`base` is the world without them, for the step one breaks).
+  const base = withPools(built, level.pools ?? []);
+  const flags = run.lajasBroken ?? [];
+  const solid = withLajas(base, level.lajas ?? [], flags);
   // GDD-WLD-15: an empty cart at its rail's end comes back to its start; a rolling cart moves along its rail and carries him the same way,
   // then he lands in the one he came down into. A falling cart falls, and breaks on what it touches.
   const rails = level.rails ?? [];
@@ -419,7 +436,10 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const pushed = moveBlocks(carried, level.blocks ?? [], run.platformTick, solid);
   // His feet are no stomp while he hangs: `isStomp` needs `vy > 0` and the hang keeps it 0.
   const hung = held >= 0 && !letsGo ? hang(pushed.player, input, lianaDefs[held]!, asHeld(ticked[held]!), held) : null;
-  const stepped = step(letsGo ? letGo(pushed.player, input, lianaDefs[held]!, asHeld(ticked[held]!)) : pushed.player, input, solid, level.abilities, run.fantasma > 0 ? FANTASMA.runSpeed : RUN.maxSpeed);
+  const moved = step(letsGo ? letGo(pushed.player, input, lianaDefs[held]!, asHeld(ticked[held]!)) : pushed.player, input, solid, level.abilities, run.fantasma > 0 ? FANTASMA.runSpeed : RUN.maxSpeed);
+  // GDD-WLD-25: a dive that landed on a crust breaks it, and every state this step returns in play holds the new flags.
+  const { player: stepped, broken: cracked } = crackLajas(pushed.player, moved, base, level.lajas ?? [], flags);
+  const broke = cracked === flags ? {} : { lajasBroken: cracked };
   // GDD-WLD-11: the rollos that are unrolling grow, then Poncho lands on a cordel or a rollo's strung part like on a platform that stays put.
   const grown = growRollos(run.rollos);
   const strung = landOnPlatforms(pushed.player, stepped, stillPlatforms(stringTops(level.cordeles ?? [], level.rollos ?? [], grown)), 0, solid);
@@ -454,8 +474,10 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   let fruit = [...run.fruit.flatMap((f) => stepFruit(f, solid, phaseOf(run.boss!)) ?? []), ...(flown?.drop ? [flown.drop] : [])];
   // GDD-ENM-04: a rolling Armadillo outlives its stomp, so he bounces from its top: his feet are put there, clear of it.
   const ballTops = stomped.some(Boolean) ? ranOver.flatMap((e, i) => (stomped[i] && isRolling(e) ? [enemyBox(level.enemies[i]!, e).y0] : [])) : [];
+  // GDD-MOV-10: a dive's stomp always gives the high bounce, and ends the dive. A press held at the stomp made its bounce, so it is no tap.
+  const spent = level.abilities?.dive === true ? { pressSpent: true as const } : {};
   const settled = stomped.some(Boolean)
-    ? { ...sprung, y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps }
+    ? { ...endDive(sprung), y: Math.min(sprung.y, ...ballTops), vy: -stompBounce(input.jumpHeld || sprung.dive !== undefined, sprung.jumpBuffer), grounded: false, coyote: 0, jumpBuffer: 0, gliding: false, clinging: false, glideLock: GLIDE.stompLockSteps, ...spent }
     : bounce(awning.player, level.springs);
   // GDD-WLD-19: a bounce or a rebound that settled this step comes before the catch, so it can carry him into a grip.
   const caught = catchLianas(lianaDefs, letsGo ? releaseLiana(ticked, held) : ticked, settled, input);
@@ -470,7 +492,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   let lives = level.veladora && touchesVeladora(player, level.veladora) ? collectVeladora(run.lives, veladoraId(level.veladora)) : run.lives;
   if (pushed.crushed || isInPit(player, level.world, level.bottoms)) {
     // GDD-LIFE-02, GDD-CMB-03: a crush costs a life like a pit, in any power-up state and even while invulnerable.
-    return { ...run, player, crumbles, platformTick, hilosTaken, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean), fantasma: 0 };
+    return { ...run, ...broke, player, crumbles, platformTick, hilosTaken, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean), fantasma: 0 };
   }
   // GDD-PWR-02: touching a taco in Base picks it up. In Taco it stays where it is. Picked up before a hit is resolved,
   // so a taco grabbed in the same step as a spike hit is spent on it.
@@ -482,7 +504,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
     return true;
   });
   // GDD-CMB-02: the claw swing hits a box in front of Poncho. It breaks the fragile walls it overlaps for good (GDD-WLD-05).
-  const claw = stepClaw(run.claw, input.claw ?? false, player.facing);
+  // GDD-WLD-24: not while he swims.
+  const claw = stepClaw(run.claw, input.claw ?? false, player.facing, !player.swimming);
   const box = clawBox(player, claw);
   const fragilesBroken = level.fragiles.map((f, i) => run.fragilesBroken[i]! || (box !== null && boxTouchesTile(box, f.col, f.row)));
   // GDD-PWR-05: a head bump or a claw swipe opens a closed piñata once, if there is room above it for what it releases: a
@@ -510,7 +533,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   // GDD-PWR-04: protected when `fantasma > 0`. The step he eats it counts, like a taco picked up the step of a hit (GDD-PWR-01).
   const fantasma = ate ? FANTASMA.steps : run.fantasma;
   // GDD-PWR-03: in Fuego a press of the Fuego button spits a fireball, up to FIREBALL.maxActive at once. The ones in flight move on.
-  const spits = (input.fuego ?? false) && !run.fuegoHeld && run.power === 'fuego' && run.fireballs.length < FIREBALL.maxActive;
+  // GDD-WLD-24: not while he swims.
+  const spits = (input.fuego ?? false) && !run.fuegoHeld && run.power === 'fuego' && run.fireballs.length < FIREBALL.maxActive && !player.swimming;
   // With no room in front of Poncho (a wall right against him) the press does nothing, so a fireball never starts inside a wall (GDD-PWR-06).
   const spat = spits ? spawnFireball(player) : null;
   const fireballs = [
@@ -618,7 +642,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const engineTouch = exposed ? train?.touch : undefined;
   const hitFrom = spike ? spike.col * TILE + TILE / 2 : enemy >= 0 ? enemies[enemy]!.x : bossTouch ? bossTouch.x : fruitTouch ? fruitTouch.x : starTouch ?? engineTouch;
   if (hitFrom !== undefined && power === 'base') {
-    return { ...run, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
+    return { ...run, ...broke, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
   }
   let hurt = fighter;
   let lianas = caught.lianas;
@@ -627,6 +651,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
     const away = Math.sign(player.x - hitFrom) || -player.facing;
     hurt = { ...fighter, vx: away * HIT.knockback };
     delete hurt.carry; // GDD-WLD-15, GDD-CMB-03: a hit in the air ends a carried speed, so it does not undo the knockback
+    delete hurt.dive; // GDD-MOV-10: and ends a dive, and a tap kept for one
+    delete hurt.tapKept;
     // GDD-WLD-19: a hit that pushes him takes him off the liana he hangs from; it settles like an empty one.
     if (hurt.liana !== undefined) {
       lianas = releaseLiana(lianas, hurt.liana);
@@ -651,7 +677,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const meeting = started.map((c, i) => (train?.broken[i] ? { phase: 'gone' as const, m: c.m, ...(c.empty !== undefined ? { empty: c.empty } : {}) } : c));
   const carts = train?.hit && train.catorce.mode === 'defeated' ? meeting.map((c) => ({ phase: 'gone' as const, m: c.m })) : meeting;
   // GDD-WLD-15: a waiting cart he stands in at the end of the step starts rolling; it first moves on the next step.
-  const next: RunState = { ...run, player: hurt, crumbles, platformTick, lives, checkpoint, checkpointIndex, power, hilosTaken, tacosTaken, pinatasOpen, items, keysHeld, keysTaken, doorsOpen, fragilesBroken, fireballs: inFlight, enemies, boss, fruit, rocks, awningsGone: tornAway, awningBounce, rollos, estrella: fought?.estrella ?? null, tejocotes: fought?.tejocotes ?? [], catorce: train?.catorce ?? null, stomped: stomped.some(Boolean), fuegoHeld: input.fuego ?? false, claw: hitFrom !== undefined ? { ...claw, phase: 'idle', steps: 0 } : claw, invulnerable: hitFrom !== undefined ? HIT.invulnerableSteps : Math.max(0, run.invulnerable - 1), fantasma: Math.max(0, fantasma - 1), carts: boardCarts(rails, carts, hurt, riderRails(level.enemies, enemies)), lianas };
+  const next: RunState = { ...run, ...broke, player: hurt, crumbles, platformTick, lives, checkpoint, checkpointIndex, power, hilosTaken, tacosTaken, pinatasOpen, items, keysHeld, keysTaken, doorsOpen, fragilesBroken, fireballs: inFlight, enemies, boss, fruit, rocks, awningsGone: tornAway, awningBounce, rollos, estrella: fought?.estrella ?? null, tejocotes: fought?.tejocotes ?? [], catorce: train?.catorce ?? null, stomped: stomped.some(Boolean), fuegoHeld: input.fuego ?? false, claw: hitFrom !== undefined ? { ...claw, phase: 'idle', steps: 0 } : claw, invulnerable: hitFrom !== undefined ? HIT.invulnerableSteps : Math.max(0, run.invulnerable - 1), fantasma: Math.max(0, fantasma - 1), carts: boardCarts(rails, carts, hurt, riderRails(level.enemies, enemies)), lianas };
   // GDD-WLD-03: reaching the exit ends the level. A hit in Base, a pit and a crush returned above, so they win; a hit the taco or
   // the Fuego absorbed does not. `wait` is already 0 in play. The buttons down now are held, so one held as Poncho reaches the exit
   // is no new press for the reveal (GDD-UI-02).

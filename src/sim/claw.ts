@@ -20,13 +20,13 @@ export const IDLE_CLAW: ClawState = { phase: 'idle', steps: 0, cooldown: 0, dir:
 /**
  * Advances the claw one step. A press (the button down now and not on the last step) starts a swing facing `facing`, if
  * none is going on and the cooldown is over; a press at any other time is ignored, and holding the button never swings
- * again.
+ * again. With `allowed` false (under water, GDD-WLD-24) no swing starts: the button is still recorded, and a swing already going goes on.
  */
-export function stepClaw(claw: ClawState, held: boolean, facing: 1 | -1): ClawState {
+export function stepClaw(claw: ClawState, held: boolean, facing: 1 | -1, allowed = true): ClawState {
   const cooldown = Math.max(0, claw.cooldown - 1);
   const base = { cooldown, dir: claw.dir, held };
   if (claw.phase === 'idle') {
-    if (held && !claw.held && cooldown === 0) return { phase: 'windup', steps: 1, cooldown: CLAW.cooldownSteps, dir: facing, held };
+    if (allowed && held && !claw.held && cooldown === 0) return { phase: 'windup', steps: 1, cooldown: CLAW.cooldownSteps, dir: facing, held };
     return { ...base, phase: 'idle', steps: 0 };
   }
   if (claw.phase === 'windup') {

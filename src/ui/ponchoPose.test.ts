@@ -3,7 +3,9 @@ import { IDLE_CLAW, type ClawState } from '../sim/claw';
 import type { Fireball } from '../sim/fireball';
 import { spawn, type PlayerState } from '../sim/movement';
 import { HIT } from '../config/tuning';
-import { flipLook, glideLook, pickupLook, ponchoParts, startPose, stepPose, victoryLook, type PonchoPose, type PoseRun } from './ponchoPose';
+import { LAB_5C_LEVEL } from '../levels/lab5c';
+import { startRun } from '../sim/run';
+import { diveLook, flipLook, glideLook, pickupLook, ponchoParts, startPose, stepPose, victoryLook, type PonchoPose, type PoseRun } from './ponchoPose';
 
 // GDD-ART-04, GDD-MOV-07: the expected values are the plan's numbers: hurt 6 + 18 steps, the follow-through 10 (swipe2 3, swipe3 3), the spit 2 + 8
 // (flame0 4, flame1 4), eating 10 + 14 (crumbs0 6, crumbs1 6), gliding glide0 for 4 steps then glide1 and glide2 in turn for 8 steps each,
@@ -377,6 +379,24 @@ describe('GDD-ART-04 the victory', () => {
 
 /** A run in the air gliding at 70 px/s. */
 const gliding = (o: Partial<PoseRun> = {}, po: Partial<PlayerState> = {}) => run({ ...o, player: player({ grounded: false, vy: 70, gliding: true, ...po }) });
+
+describe('GDD-ART-04, GDD-MOV-10 the dive and the water, until he has frames of his own', () => {
+  it('GDD-MOV-10 in the tuck he turns an eighth a step, then drops upside down', () => {
+    expect([1, 2, 3, 4, 5, 20].map(diveLook)).toEqual(['flip1', 'flip2', 'flip3', 'flip4', 'flip4', 'flip4']);
+    const r = startRun(LAB_5C_LEVEL);
+    const diving = (dive: number) => ({ ...r, player: { ...r.player, grounded: false, vy: 480, dive } });
+    expect(stepPose(startPose(0), r, diving(1)).look).toBe('flip1');
+    expect(stepPose(startPose(0), diving(8), diving(9)).look).toBe('flip4');
+  });
+
+  it('GDD-WLD-24 in the water his poncho is open with jump held, as in a glide, and shut without', () => {
+    const r = startRun(LAB_5C_LEVEL);
+    const swimming = (jumpHeldSteps: number, vy: number) => ({ ...r, player: { ...r.player, grounded: false, swimming: true as const, vy, jumpHeldSteps } });
+    expect(stepPose(startPose(0), r, swimming(1, -25)).look).toBe('glide0');
+    expect(stepPose({ ...startPose(0), glide: 4 }, r, swimming(5, -200)).look).toBe('glide1');
+    expect(stepPose({ ...startPose(0), glide: 4 }, r, swimming(0, 60)).look).toBe('fall0');
+  });
+});
 
 describe('GDD-ART-04, GDD-MOV-07 glide', () => {
   it('GDD-MOV-07 glideLook plays glide0 for 4 steps then alternates glide1 and glide2 every 8 steps', () => {

@@ -114,6 +114,12 @@ export function hang(prev: PlayerState, input: PlayerInput, def: Liana, state: H
   delete p.takeoff;
   delete p.awningChain;
   delete p.awningLate;
+  // GDD-MOV-10: the catch ends a dive, and nothing of the air's counting is left.
+  delete p.dive;
+  delete p.tapKept;
+  delete p.thud;
+  delete p.airSteps;
+  delete p.pressSpent;
   return p;
 }
 

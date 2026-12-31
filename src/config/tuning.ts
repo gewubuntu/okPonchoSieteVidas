@@ -67,6 +67,21 @@ export const GLIDE = { fallSpeed: 70, stompLockSteps: Math.round(0.15 * TICK_HZ)
 export const WALL = { slideSpeed: 60, kickX: 130, kickY: 380, lockSteps: Math.round(0.12 * TICK_HZ), graceSteps: FORGIVENESS.coyoteSteps } as const;
 
 /**
+ * GDD-MOV-10: the dive. A press let go within `tapSteps` (0.2 s: a thumb's quick tap on glass is about 0.1 s, and a frame can add to it) in the air, from the `minAirSteps`th step after a take-off or a
+ * ledge on, tucks him for `tuckSteps`, then drops him at `speed`. He steers at up to `steer` px/s; his speed across comes down to it at
+ * `tuckBrake` px/s² in the tuck, at the air acceleration (GDD-MOV-01) after it. A press while he falls with dry ground less than `dryPx`
+ * under his feet stays an early jump (GDD-MOV-03).
+ */
+export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, steer: 60, tuckBrake: 1200, dryPx: 30 } as const;
+
+/**
+ * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
+ * `lift` (and `drag` as well while he still goes down) to at most `riseCap`; across `run` at `runAccel`. Slower than `floatSpeed` he stays at the
+ * surface, and from there a press is a jump. In faster than `splashSpeed` is a splash. `cornerPx` is the corner correction of his way up.
+ */
+export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6 } as const;
+
+/**
  * GDD-MOV-09: on the ground a body steps up and down a sand slope by up to `stepPx` in one step without leaving it; a higher rise is a
  * wall (a slope's high side) and a deeper drop a fall. At the run speed a 45-degree slope rises 2 px a step.
  */
@@ -289,6 +304,8 @@ export const CAMERA = {
   panSpeed: 180,
   leadSpeed: 120,
   maxSpeed: 480,
+  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
+  waterMaxSpeed: 780,
   spawnFeet: 136,
   bottomCutPx: 2,
   // GDD-UI-04, the look-ahead up and down (Proposed): standing this far above (the look-up) or below (the look-down on the ground) where he
@@ -1189,10 +1206,10 @@ export const STOMP = { bounce: 260, boostBounce: 410, tolerance: 4 } as const;
 
 /**
  * GDD-TEC-04: what the level validator checks. GDD-WLD-03: a level is `minScreens` to `maxScreens` (for its world: 6 in Worlds 0 and 1, 8 from
- * World 2 on, user, 2026-11-04, World 4 too) screens of BASE_WIDTH wide, has 3 ofrendas,
+ * World 2 on, user, 2026-11-04, Worlds 4 and 5 too) screens of BASE_WIDTH wide, has 3 ofrendas,
  * and its gaps never exceed `maxGapTiles` for its world (Worlds 1 and 2 have a limit so far, World 2 a tile more, and the tutorial 0-1, outside the seven worlds, follows World 1: GDD-WLD-01). GDD-ENM-01: no enemy starts
- * closer than 3 tiles to a respawn. GDD-WLD-03: World 3's gaps follow `world3Gap` instead, World 3's gap rule, which World 4's levels follow
- * too (Proposed): `base` tiles plus `perDropTile` for each tile the
+ * closer than 3 tiles to a respawn. GDD-WLD-03: World 3's gaps follow `world3Gap` instead, World 3's gap rule, which World 4's and World 5's levels
+ * follow too (Proposed): `base` tiles plus `perDropTile` for each tile the
  * right bank lies below the left, counting at most `maxDropTiles`; `byRise` with the right bank 1, 2 or 3 tiles higher, and no higher rise
  * over a pit; `perMissingRoofTile` off for each tile of headroom over the left bank under `roofTiles`, never under 1, and a headroom under
  * `minHeadroomLevel` not allowed where the gap does not drop.
@@ -1202,7 +1219,7 @@ export const LEVEL_RULES = {
   // GDD-WLD-03: 17 to 51 rows tall (one to three screens); a boss level is one screen tall, 17 rows.
   minRows: 17,
   maxRows: 51,
-  maxScreens: { 0: 6, 1: 6, 2: 8, 3: 8, 4: 8 } as Readonly<Record<number, number>>,
+  maxScreens: { 0: 6, 1: 6, 2: 8, 3: 8, 4: 8, 5: 8 } as Readonly<Record<number, number>>,
   ofrendas: 3,
   maxGapTiles: { 0: 3, 1: 3, 2: 4 } as Readonly<Record<number, number>>,
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },

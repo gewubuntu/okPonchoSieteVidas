@@ -131,6 +131,14 @@ import bellOgg from '../../assets/audio/sfx/bell.ogg';
 import bellMp3 from '../../assets/audio/sfx/bell.mp3';
 import rattleOgg from '../../assets/audio/sfx/rattle.ogg';
 import rattleMp3 from '../../assets/audio/sfx/rattle.mp3';
+import diveOgg from '../../assets/audio/sfx/dive.ogg';
+import diveMp3 from '../../assets/audio/sfx/dive.mp3';
+import splashOgg from '../../assets/audio/sfx/splash.ogg';
+import splashMp3 from '../../assets/audio/sfx/splash.mp3';
+import breachOgg from '../../assets/audio/sfx/breach.ogg';
+import breachMp3 from '../../assets/audio/sfx/breach.mp3';
+import crustOgg from '../../assets/audio/sfx/crust.ogg';
+import crustMp3 from '../../assets/audio/sfx/crust.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
@@ -224,6 +232,8 @@ import { bottomUnder, panelBox, promptBox } from '../ui/uiParts';
 import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
+import { CenoteThings, type CenoteDrawn } from '../ui/CenoteThings';
+import { hasCenoteThings } from '../ui/cenoteLook';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 import { fetchMapAhead, MapScene } from './MapScene';
 
@@ -271,6 +281,10 @@ const SFX_FILES = {
   sigh: [sighOgg, sighMp3],
   bell: [bellOgg, bellMp3],
   rattle: [rattleOgg, rattleMp3],
+  dive: [diveOgg, diveMp3],
+  splash: [splashOgg, splashMp3],
+  breach: [breachOgg, breachMp3],
+  crust: [crustOgg, crustMp3],
 } as const;
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
@@ -635,6 +649,8 @@ export interface PonchoDebug {
    * gone, each rollo's steps of growth (null while rolled up) and the latest rebound.
    */
   market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
+  /** GDD-WLD-24, GDD-WLD-25: what the last draw showed of the cenote's things, or null in a level without any. */
+  cenote(): CenoteDrawn | null;
   /** Where Poncho would respawn now (GDD-LIFE-02). */
   checkpoint(): { x: number; y: number };
   /** The power-up state (GDD-PWR-01), and the taco pickups the scene painted in the level (GDD-PWR-02). */
@@ -1073,6 +1089,8 @@ export class PlayScene extends Phaser.Scene {
   private platformImages: Phaser.GameObjects.Image[][] = [];
   /** GDD-WLD-10, GDD-WLD-11: the awnings, cordeles and rollos, in a level that has any. */
   private market: MarketThings | null = null;
+  /** GDD-WLD-24, GDD-WLD-25: the cenote's water and crusts, in a level that has any. */
+  private cenote: CenoteThings | null = null;
   private blockImages: Phaser.GameObjects.Image[][] = [];
   /**
    * GDD-WLD-15, GDD-ART-06: the railway's images (`railLook`, made once: rails do not move), each cart's back layer behind Poncho and its
@@ -1704,6 +1722,7 @@ export class PlayScene extends Phaser.Scene {
     });
     this.renderPlatforms(1);
     this.market = hasMarketThings(this.level) ? new MarketThings(this, this.level) : null;
+    this.cenote = hasCenoteThings(this.level) ? new CenoteThings(this, this.level) : null;
     this.blockImages = (this.level.blocks ?? []).map((b) => {
       const cols = b.w / TILE;
       const rows = b.h / TILE;
@@ -2187,6 +2206,7 @@ export class PlayScene extends Phaser.Scene {
           this.drawEstrella();
           this.renderBody(1); // draw now, so a test that reads the picture right away sees this step
           this.followBody(1);
+          this.drawCenote();
           this.drawOfrendas();
           this.drawVeladora();
           this.drawExit();
@@ -2231,6 +2251,7 @@ export class PlayScene extends Phaser.Scene {
           return { tiles: frames(['level', 'slopeUp', 'slopeDown', 'broken']), trestleBents: frames(['bentLevel', 'bentUp', 'bentDown']), buffers: of('buffer'), posts: of('post'), brokenEnds: frames(['broken']) };
         },
         crumbles: () => this.level.crumbles.map((c, i) => ({ ...c, ...this.run.crumbles[i]!, ...this.crumblesDrawn[i]! })),
+        cenote: () => this.cenote?.drawn ?? null,
         market: () => ({
           ...(this.market?.drawn ?? { awnings: [], rollos: [] }),
           chain: this.run.player.awningChain ?? 0,
@@ -3057,6 +3078,11 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** GDD-WLD-24, GDD-WLD-25: the water, the crusts and the dive's lines, once his body and the camera are placed. */
+  private drawCenote(): void {
+    this.cenote?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2, this.scrollX);
+  }
+
   /** Fragile walls (GDD-WLD-05, GDD-ART-01): cracked wooden cedar crate sprites; broken tiles are hidden. */
   private drawFragiles(): void {
     this.fragilesKey = this.run.fragilesBroken.join();
@@ -3490,6 +3516,7 @@ export class PlayScene extends Phaser.Scene {
     const slam = shakeStarts(before, after, this.level);
     this.shake = nextShake(this.shake, slam !== null && (stops.shake === null || slam.px >= stops.shake.px) ? slam : stops.shake);
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
+    this.cenote?.step(before, this.run);
     this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.catorceHeld = this.level.catorce ? heldCart(before, this.run, this.level) : null; // and the cart the hit holds, with them
     this.rangLeft = stepRang(this.rangLeft, this.run);
@@ -3788,6 +3815,7 @@ export class PlayScene extends Phaser.Scene {
     this.drawExit();
     this.renderBody(alpha);
     this.followBody(alpha);
+    this.drawCenote();
     // GDD-UI-02: from the frame of a language change every text is drawn in the new language.
     if (this.settings.language !== this.textLanguage) this.applyLanguage();
     // GDD-CTL-03: the touch buttons are drawn at the Button opacity in use from this frame.

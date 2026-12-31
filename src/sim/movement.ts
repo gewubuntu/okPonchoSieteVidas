@@ -1,9 +1,12 @@
 // GDD-MOV-01 to GDD-MOV-04 and GDD-MOV-06: Poncho's movement and tile collision. Pure logic, no Phaser (GDD-TEC-02).
 // The stomp bounce (GDD-MOV-03) arrives with combat. GDD-MOV-07 and GDD-MOV-08: the glide and the wall cling and kick,
-// where the level allows them. GDD-MOV-09: he runs up and down sand slopes (see `slope.ts`).
-import { FORGIVENESS, GLIDE, GRAVITY, HITBOX, JUMP, RUN, STEP, TILE, WALL } from '../config/tuning';
-import { boxBlocked, groundTop, slopeTile, stepDown, stepUp } from './slope';
+// where the level allows them. GDD-MOV-09: he runs up and down sand slopes (see `slope.ts`). GDD-MOV-10: the dive, where allowed.
+// GDD-WLD-24: water, where a level has it (see `water.ts`).
+import { DIVE, FORGIVENESS, GLIDE, GRAVITY, JUMP, RUN, STEP, TILE, WALL, WATER } from '../config/tuning';
+import { EDGE, HALF_WIDTH, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
+import { groundTop, isGround, slopeTile, stepDown, stepUp } from './slope';
 import type { SlopeChar } from './tilemap';
+import { enterWater, hopsOff, surfaceOver, swim } from './water';
 
 export interface PlayerState {
   x: number;
@@ -48,12 +51,33 @@ export interface PlayerState {
   carry?: number;
   /** GDD-WLD-19: the index in Level.lianas of the liana he hangs from. Left out means none. */
   liana?: number;
+  // GDD-MOV-10: the dive's fields below are never written in a level without the dive, so its records stay as they were.
+  /** GDD-MOV-10: the step of the dive, 1 on the step it starts; up to DIVE.tuckSteps he hangs, after that he drops. Left out means not diving. */
+  dive?: number;
+  /** GDD-MOV-10: steps in the air since the take-off or the ledge, counted up to DIVE.minAirSteps. */
+  airSteps?: number;
+  /** GDD-MOV-10: a tap made before the DIVE.minAirSteps-th step, kept for it. */
+  tapKept?: true;
+  /** GDD-MOV-10: this press of jump did something else (a take-off, a kick, an early jump over dry ground): letting go is no tap. */
+  pressSpent?: true;
+  /** GDD-MOV-10: set on the step a dive lands, cleared on the next. */
+  thud?: true;
+  // GDD-WLD-24: the water's fields below are never written in a level without water.
+  /** GDD-WLD-24: in the water after this step. Left out means not. */
+  swimming?: true;
+  /** GDD-WLD-24: a jump off the water that is still in it. Left out means none. */
+  hopping?: true;
+  /** GDD-WLD-24: thrown out of the water and still rising: letting go of jump does not cut it. Left out means not. */
+  breached?: true;
+  /** GDD-WLD-24, GDD-AUD-02: what happened at the surface on this step, for the sound and the drawing; cleared on the next. */
+  water?: 'splash' | 'skim' | 'out';
 }
 
 /** Abilities unlocked by progression (GDD-PRG-01). Left out means none. */
 export interface Abilities {
   readonly glide?: boolean;
   readonly wallCling?: boolean;
+  readonly dive?: boolean;
 }
 
 export interface PlayerInput {
@@ -77,50 +101,44 @@ export interface World {
   solidTile(tx: number, ty: number): boolean;
   /** GDD-MOV-09: the slope in tile (tx, ty), if any. Left out, a world has no slopes. */
   slopeAt?(tx: number, ty: number): SlopeChar | null;
+  /** GDD-WLD-25: is tile (tx, ty) part of a whole crust? Left out, a world has no crusts. */
+  crustAt?(tx: number, ty: number): boolean;
+  /** GDD-WLD-24: the y of the surface of the water at (x, y), or null where there is none. Left out, a world has no water. */
+  waterAt?(x: number, y: number): number | null;
 }
 
 /** An endless flat floor whose top is at y = floorY (a multiple of the tile size). */
 export const flatWorld = (floorY: number): World => ({ solidTile: (_tx, ty) => ty >= Math.floor(floorY / TILE) });
 
-const HALF_WIDTH = HITBOX.width / 2;
-/** Keeps a box that only touches a tile edge from counting as inside it. */
-const EDGE = 1e-6;
 /** How far beside his box a wall still counts as touching it (GDD-MOV-08), in px. */
 const WALL_PROBE = 0.01;
 
-/** Does Poncho's body box, centred on x with its feet at y (GDD-MOV-06), overlap a solid tile? Slopes count as GDD-MOV-09 says (see `boxBlocked`). */
-export const blocked = (world: World, x: number, y: number): boolean => boxBlocked(world, x, y, HITBOX.width, HITBOX.height);
+export { blocked };
 
 export function spawn(x: number, y: number): PlayerState {
   return { x, y, vx: 0, vy: 0, grounded: true, facing: 1, coyote: 0, jumpBuffer: 0, jumpWasHeld: false, bounced: false };
 }
 
-/**
- * GDD-MOV-03 corner correction. Poncho has just moved up into a block, and only one side of his box is inside it, by
- * FORGIVENESS.cornerPx or less: the horizontal shift that clears the corner, or 0 if there is none (a ceiling over his
- * whole width, or more than the allowed clip). His box is narrower than a tile, so it spans at most two columns, and
- * after the shift it lies in the one column that was free, which cannot hold anything new. A box inside one column is
- * either all blocked or all free, so it never gets a nudge.
- */
-function cornerNudge(world: World, x: number, y: number): number {
-  const left = Math.floor((x - HALF_WIDTH) / TILE);
-  const right = Math.floor((x + HALF_WIDTH - EDGE) / TILE);
-  const top = Math.floor((y - HITBOX.height) / TILE);
-  const bottom = Math.floor((y - EDGE) / TILE);
-  const columnBlocked = (tx: number) => {
-    for (let ty = top; ty <= bottom; ty++) if (world.solidTile(tx, ty)) return true;
-    return false;
-  };
-  const leftBlocked = columnBlocked(left);
-  const rightBlocked = columnBlocked(right);
-  if (leftBlocked === rightBlocked) return 0;
-  // His left side is in a block: shift right until it is at the block's right edge. His right side: shift left.
-  const shift = leftBlocked ? (left + 1) * TILE - (x - HALF_WIDTH) : right * TILE - (x + HALF_WIDTH);
-  return Math.abs(shift) <= FORGIVENESS.cornerPx ? shift : 0;
+/** GDD-MOV-10: is there dry ground (a level tile or a slope, no crust, no water over it) less than DIVE.dryPx under feet at (x, y), under any part of his box? */
+export function overDryGround(world: World, x: number, y: number): boolean {
+  for (let ty = Math.floor(y / TILE); ty * TILE < y + DIVE.dryPx; ty++) {
+    // A slope counts as its whole tile: at most 16 px early, on the side of the early jump.
+    for (let tx = Math.floor((x - HALF_WIDTH) / TILE); tx <= Math.floor((x + HALF_WIDTH - EDGE) / TILE); tx++) {
+      if (isGround(world, tx, ty) && world.crustAt?.(tx, ty) !== true) return true;
+    }
+    // What lies deeper is under water.
+    if ((world.waterAt?.(x, (ty + 0.5) * TILE) ?? null) !== null) return false;
+  }
+  return false;
 }
 
-function approach(value: number, target: number, delta: number): number {
-  return value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
+/** GDD-MOV-10: Poncho without his dive and his kept tap, for what ends them outside `step`; himself when he has neither. */
+export function endDive(p: PlayerState): PlayerState {
+  if (p.dive === undefined && p.tapKept === undefined) return p;
+  const out: PlayerState = { ...p };
+  delete out.dive;
+  delete out.tapKept;
+  return out;
 }
 
 /**
@@ -133,7 +151,12 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
   if (prev.grounded) delete s.carry;
   // GDD-MOV-08: so does the side he kicked off (a moving platform, a moving block, a cart's floor, an awning he settles on).
   if (prev.grounded) delete s.kickedSide;
+  // GDD-MOV-10: and a dive, or a tap kept for one.
+  if (prev.grounded) delete s.dive;
+  if (prev.grounded) delete s.tapKept;
   delete s.takeoff;
+  delete s.thud;
+  delete s.water;
   const vx0 = prev.vx;
   const move = Math.max(-1, Math.min(1, input.move));
 
@@ -147,8 +170,52 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
   }
   s.kickLock = Math.max(0, (prev.kickLock ?? 0) - 1);
 
+  // GDD-MOV-03: forgiveness windows. A jump press is an edge: holding the button never rejumps (GDD-MOV-02).
+  const pressed = input.jumpHeld && !prev.jumpWasHeld;
+  if (s.grounded) s.coyote = FORGIVENESS.coyoteSteps;
+  s.jumpBuffer = pressed ? FORGIVENESS.bufferSteps : Math.max(0, s.jumpBuffer - 1);
+  // How long jump has been held, counted only from a press this simulation saw: a button marked as already held (after a respawn, or
+  // pressed while paused, GDD-UI-02) neither glides (GDD-MOV-07) nor taps (GDD-MOV-10) until it is pressed again.
+  const heldFor = prev.jumpHeldSteps ?? 0;
+  s.jumpHeldSteps = input.jumpHeld && (pressed || heldFor > 0) ? heldFor + 1 : 0;
+
+  // GDD-WLD-24: in the water he swims, but for the hop: a press with his hat dry is an ordinary jump, on the buffer and the coyote time.
+  const surface = surfaceOver(prev, world);
+  if (surface !== null) {
+    if (!hopsOff(prev, pressed, surface)) return swim(s, input, world, surface);
+    s.coyote = 1;
+    s.hopping = true;
+    delete s.swimming;
+  }
+
+  // GDD-MOV-10: the tap, the start of the dive and the way out of it.
+  if (abilities.dive === true) {
+    s.airSteps = prev.grounded ? 0 : Math.min(DIVE.minAirSteps, (prev.airSteps ?? 0) + 1);
+    if (pressed) delete s.pressSpent;
+    // A press let go in the air is a tap, unless it did something else, a dive is on already, or a spring's launch is still rising.
+    // `prev.grounded` counts too: the step he walks off a ledge starts on the ground.
+    if (!input.jumpHeld && heldFor >= 1 && heldFor <= DIVE.tapSteps && prev.pressSpent !== true && prev.dive === undefined && !prev.bounced && !prev.grounded) s.tapKept = true;
+    if (s.tapKept === true && s.airSteps >= DIVE.minAirSteps) {
+      s.dive = 1;
+      delete s.tapKept;
+      delete s.carry;
+      s.kickLock = 0;
+      // The tap's own press is forgotten, so it can neither jump on landing nor time a spring's launch. Nor can it take off: the coyote
+      // time (6 steps, as DIVE.minAirSteps) has run out by the step a dive can start (L-025).
+      s.jumpBuffer = 0;
+    } else if (s.dive !== undefined) {
+      s.dive += 1;
+    }
+    // Jump held past the glide's start opens the poncho: the rest of the step is a normal fall, which glides.
+    if (abilities.glide === true && s.jumpHeldSteps > GLIDE.holdSteps) delete s.dive;
+  }
+
   // GDD-MOV-01: horizontal movement. Locked for a moment after a wall kick (GDD-MOV-08).
-  if ((prev.kickLock ?? 0) > 0) {
+  if (s.dive !== undefined) {
+    // GDD-MOV-10: whatever carried or locked him, his speed across comes down to what he steers.
+    s.vx = approach(s.vx, move * DIVE.steer, (s.dive <= DIVE.tuckSteps ? DIVE.tuckBrake : RUN.airAccel) * STEP);
+    if (move !== 0) s.facing = move > 0 ? 1 : -1;
+  } else if ((prev.kickLock ?? 0) > 0) {
     // keep the kick's speed
   } else if (s.carry !== undefined) {
     // GDD-WLD-15: in the air from a rolling cart, no input and forward input both hold the carried speed, and holding against the roll
@@ -164,11 +231,6 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
     s.vx = approach(s.vx, move * runSpeed, accel * STEP);
     s.facing = move > 0 ? 1 : -1;
   }
-
-  // GDD-MOV-03: forgiveness windows. A jump press is an edge: holding the button never rejumps (GDD-MOV-02).
-  const pressed = input.jumpHeld && !prev.jumpWasHeld;
-  if (s.grounded) s.coyote = FORGIVENESS.coyoteSteps;
-  s.jumpBuffer = pressed ? FORGIVENESS.bufferSteps : Math.max(0, s.jumpBuffer - 1);
 
   // GDD-MOV-02: takeoff
   if (s.jumpBuffer > 0 && s.coyote > 0) {
@@ -193,36 +255,56 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
     // A kick off the other side frees the first. One kick for each side also covers a second press on the way out (L-025).
     s.kickedSide = s.wallSide;
   }
+  // GDD-WLD-24: a jump or a kick ends the breach: it is cut as any jump.
+  if (s.takeoff !== undefined) delete s.breached;
 
-  // GDD-MOV-02: variable jump height, cut once on release while rising
-  if (prev.jumpWasHeld && !input.jumpHeld && s.vy < 0 && !prev.bounced) s.vy *= JUMP.cutMultiplier;
+  // GDD-MOV-10: a take-off or a kick wins over a dive and a kept tap. Such a press, and an early jump over dry ground, is no tap.
+  if (abilities.dive === true) {
+    if (s.takeoff !== undefined) {
+      delete s.dive;
+      delete s.tapKept;
+      s.airSteps = 0;
+      s.pressSpent = true;
+    } else if (pressed && s.vy > 0 && overDryGround(world, s.x, s.y)) {
+      s.pressSpent = true;
+    }
+  }
+
+  // GDD-MOV-02: variable jump height, cut once on release while rising. GDD-WLD-24: the rise out of the water is not cut.
+  if (prev.jumpWasHeld && !input.jumpHeld && s.vy < 0 && !prev.bounced && !prev.breached) s.vy *= JUMP.cutMultiplier;
 
   // GDD-MOV-04: gravity, then terminal velocity, then move. Movement uses the average of the old and new
   // velocity (exact for constant acceleration), so jump height does not depend on the step rate.
   const vy0 = s.vy;
-  let g = vy0 < 0 ? GRAVITY.rising : GRAVITY.falling;
-  if (Math.abs(vy0) < GRAVITY.hangSpeed) g *= GRAVITY.hangMultiplier;
-  s.vy = Math.min(vy0 + g * STEP, GRAVITY.terminalVelocity);
-  if (s.vy >= 0) s.bounced = false;
+  if (s.dive !== undefined) {
+    // GDD-MOV-10: no gravity: he hangs in the tuck, then drops.
+    s.vy = s.dive <= DIVE.tuckSteps ? 0 : DIVE.speed;
+  } else {
+    let g = vy0 < 0 ? GRAVITY.rising : GRAVITY.falling;
+    if (Math.abs(vy0) < GRAVITY.hangSpeed) g *= GRAVITY.hangMultiplier;
+    s.vy = Math.min(vy0 + g * STEP, GRAVITY.terminalVelocity);
+  }
+  if (s.vy >= 0) {
+    s.bounced = false;
+    delete s.breached;
+  }
 
   // GDD-MOV-07: holding jump while falling glides: the fall is capped, sideways movement is as in any fall. It cannot start
   // until jump has been held longer than the jump buffer, nor until the lock after a stomp bounce has run out.
   s.glideLock = Math.max(0, (prev.glideLock ?? 0) - 1);
-  // Counted only from a press this simulation saw: a button marked as already held (after a respawn, or pressed while paused,
-  // GDD-UI-02) does not glide until it is pressed again.
-  const heldFor = prev.jumpHeldSteps ?? 0;
-  s.jumpHeldSteps = input.jumpHeld && (pressed || heldFor > 0) ? heldFor + 1 : 0;
-  // GDD-MOV-08: pressing toward a wall while falling slides down it slowly. The cling wins over the glide.
-  s.clinging = abilities.wallCling === true && touching !== 0 && move * touching > 0 && s.vy > 0;
+  // GDD-MOV-08: pressing toward a wall while falling slides down it slowly. The cling wins over the glide, and there is none in a dive
+  // (GDD-MOV-10). With no wall beside him `touching` is 0, so `move * touching > 0` needs no check of its own (L-025).
+  s.clinging = abilities.wallCling === true && s.dive === undefined && move * touching > 0 && s.vy > 0;
   if (s.clinging) s.vy = Math.min(s.vy, WALL.slideSpeed);
   s.gliding = abilities.glide === true && !s.clinging && s.jumpHeldSteps > GLIDE.holdSteps && s.vy > 0 && s.glideLock === 0;
   if (s.gliding) s.vy = Math.min(s.vy, GLIDE.fallSpeed);
 
-  // GDD-MOV-06: move one axis at a time and snap to the tile edge that was hit. The fastest speed is the 410 px/s jump
-  // takeoff, about 6.8 px per step and far less than a 16 px tile, so the box can never jump over a tile (a test
-  // guards this against the tuning values).
+  // GDD-MOV-06: move one axis at a time and snap to the tile edge that was hit. The fastest speed is the dive's 480 px/s
+  // (GDD-MOV-10), 8 px per step and less than a 16 px tile, so the box can never jump over a tile (a test guards this against
+  // the tuning values).
   const dx = ((vx0 + s.vx) / 2) * STEP;
-  const dy = ((vy0 + s.vy) / 2) * STEP;
+  // GDD-MOV-10: a dive moves at its speed for the whole step, not the average with the step before.
+  const dy = (s.dive === undefined ? (vy0 + s.vy) / 2 : s.vy) * STEP;
 
   // GDD-MOV-09: on the ground at the start of the step and not taking off.
   const standing = s.grounded;
@@ -249,8 +331,7 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
       s.x = fromX;
       s.y = fromY;
     } else {
-      s.x = dx > 0 ? Math.floor((s.x + HALF_WIDTH - EDGE) / TILE) * TILE - HALF_WIDTH
-        : (Math.floor((s.x - HALF_WIDTH) / TILE) + 1) * TILE + HALF_WIDTH;
+      s.x = besideWall(s.x, dx);
     }
     s.vx = 0;
     delete s.carry; // GDD-WLD-15: a wall ends a carried speed, and he drops down its face
@@ -260,15 +341,15 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
   let landed = false;
   if (blocked(world, s.x, s.y)) {
     if (dy > 0) {
-      s.y = Math.floor((s.y - EDGE) / TILE) * TILE; // stand on top of the tile
+      s.y = onTop(s.y); // stand on top of the tile
       landed = true;
       s.vy = 0;
     } else {
-      const nudge = cornerNudge(world, s.x, s.y);
+      const nudge = cornerNudge(world, s.x, s.y, s.breached ? WATER.cornerPx : FORGIVENESS.cornerPx);
       if (nudge !== 0) {
         s.x += nudge; // GDD-MOV-03: slide around the corner and keep rising
       } else {
-        s.y = (Math.floor((s.y - HITBOX.height) / TILE) + 1) * TILE + HITBOX.height; // bump the underside
+        s.y = underneath(s.y); // bump the underside
         s.vy = 0;
       }
     }
@@ -297,10 +378,15 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
     s.clinging = false; // GDD-MOV-08: and a wall slide
     delete s.carry; // GDD-WLD-15: and a carried speed
     delete s.kickedSide; // GDD-MOV-08: and frees the side he kicked off (a spring's tile too: it launches him on this step)
+    if (s.dive !== undefined) s.thud = true; // GDD-MOV-10: a dive ends on its feet
+    delete s.dive;
+    delete s.tapKept;
+    delete s.breached; // GDD-WLD-24: and a breach
   }
   s.wallGrace = Math.max(0, (s.wallGrace ?? 0) - 1);
   if (!landed) s.coyote = Math.max(0, s.coyote - 1);
 
   s.jumpWasHeld = input.jumpHeld;
+  enterWater(s, world);
   return s;
 }

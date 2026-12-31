@@ -99,10 +99,10 @@ export const LOOKS: Readonly<Record<ArtSet, Look>> = {
 };
 
 /**
- * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the Selva for World 4, the desert
- * for every other world until it is drawn.
+ * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the Selva for World 4, and for
+ * World 5 until it is drawn (Open Question 73), the desert for every other world until it is.
  */
-export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : world === 4 ? 'selva' : 'desierto');
+export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : world === 4 || world === 5 ? 'selva' : 'desierto');
 
 /**
  * GDD-ART-06: World 3's places, each with its own backdrop, ground sheet and decor sheet: the canyon, the mine, the peaks (3-3) and the
@@ -111,7 +111,7 @@ export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : w
 export type Place = 'barranca' | 'mina' | 'cumbres' | 'casa' | 'ruinas';
 
 /** GDD-ART-06: each world's places, its first the one a level gets when it names none; a world not listed has none. */
-export const WORLD_PLACES: Readonly<Record<number, readonly Place[]>> = { 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'] };
+export const WORLD_PLACES: Readonly<Record<number, readonly Place[]>> = { 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'], 5: ['ruinas'] };
 
 /**
  * GDD-ART-06: a level's place: in World 3 the one it chooses (the canyon, the mine, the peaks or the shed), the canyon when it chooses none;

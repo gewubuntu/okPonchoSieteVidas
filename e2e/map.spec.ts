@@ -105,7 +105,7 @@ test('GDD-UI-07 the arrows walk Poncho from stop to stop, on into the world befo
   expect((await state(page)).world).toBe(1);
 });
 
-test('GDD-UI-07 a tap or a click on a stop, a pennant, Play and Back', async ({ page, isMobile }) => {
+test('GDD-UI-07 a tap or a click on a stop, a pennant and Play', async ({ page, isMobile }) => {
   await seedMapSave(page, 'middle');
   const errors = await openGame(page, '/');
   await openMap(page, isMobile);
@@ -121,9 +121,13 @@ test('GDD-UI-07 a tap or a click on a stop, a pennant, Play and Back', async ({ 
   await press(page, isMobile, middleOf(WORLD_MAP.play));
   await plays(page, '1-3');
   expect(await page.evaluate(() => window.__PONCHO__!.lives())).toBe(7);
-  // A reload: Back's plate leads to the title, and the tap that picked it starts nothing there.
-  await page.reload();
-  await page.waitForFunction(() => window.__PONCHO__?.titleDrawn().shown === true);
+  expect(errors).toEqual([]);
+});
+
+// Split from the test above so each stays well inside the 30 s limit on a slow runner (L-118).
+test('GDD-UI-07 a tap or a click on Back leads to the title and starts nothing there', async ({ page, isMobile }) => {
+  await seedMapSave(page, 'middle');
+  const errors = await openGame(page, '/');
   await openMap(page, isMobile);
   await press(page, isMobile, middleOf(WORLD_MAP.back));
   await page.waitForFunction(() => window.__PONCHO_MAP__ === undefined && window.__PONCHO__?.titleDrawn().shown === true);

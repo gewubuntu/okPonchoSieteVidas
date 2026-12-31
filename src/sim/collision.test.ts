@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRAVITY, HITBOX, JUMP, RUN, STEP, TILE } from '../config/tuning';
+import { DIVE, GRAVITY, HITBOX, JUMP, RUN, STEP, TILE } from '../config/tuning';
 import { spawn, step, type PlayerInput, type PlayerState, type World } from './movement';
 import { parseTiles } from './tilemap';
 
@@ -97,7 +97,7 @@ describe('GDD-MOV-06 floors, walls and ceilings', () => {
   });
 
   it('moves less than one tile per step at the fastest speed, so it cannot skip a tile', () => {
-    const fastest = Math.max(JUMP.velocity, GRAVITY.terminalVelocity, RUN.maxSpeed);
+    const fastest = Math.max(JUMP.velocity, GRAVITY.terminalVelocity, RUN.maxSpeed, DIVE.speed);
     expect(fastest * STEP).toBeLessThan(TILE);
   });
 

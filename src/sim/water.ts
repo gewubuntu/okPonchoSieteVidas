@@ -1,0 +1,156 @@
+// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out and the hop. Pure logic, no Phaser (GDD-TEC-02).
+import { DIVE, GRAVITY, HITBOX, STEP, TILE, WATER } from '../config/tuning';
+import { EDGE, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
+import type { PlayerInput, PlayerState, World } from './movement';
+import type { TileGrid } from './tilemap';
+
+/** A pool: a rectangle of whole tiles, every bound included; its surface is the top edge of row0. Solid tiles may stand in it (a flooded gallery is rock and water of one rectangle). */
+export interface Pool {
+  readonly col0: number;
+  readonly col1: number;
+  readonly row0: number;
+  readonly row1: number;
+}
+
+/** From his feet up to the middle of his body box, whose place says whether he is in the water. */
+const HALF_HEIGHT = HITBOX.height / 2;
+
+/** The level's tiles plus the water of its pools. */
+export function withPools(world: TileGrid, pools: readonly Pool[]): TileGrid {
+  if (pools.length === 0) return world;
+  return {
+    ...world,
+    waterAt: (x, y) => {
+      const at = pools.find((p) => x >= p.col0 * TILE && x < (p.col1 + 1) * TILE && y >= p.row0 * TILE && y < (p.row1 + 1) * TILE);
+      return at ? at.row0 * TILE : null;
+    },
+  };
+}
+
+/**
+ * The y of the surface over him if he is in the water at the start of a step, else null: the middle of his box is under it, or he is
+ * swimming with it on the surface (floating). Somebody standing on a floor a tile under the surface has it on the surface and is not in it;
+ * during a hop the water does nothing to him.
+ */
+export function surfaceOver(p: PlayerState, world: World): number | null {
+  if (p.hopping) return null;
+  return world.waterAt?.(p.x, p.y - HALF_HEIGHT - (p.swimming ? 0 : EDGE)) ?? null;
+}
+
+/** Whether a press in the water is a jump: his hat is dry and he moves up or down no faster than he floats. */
+export function hopsOff(p: PlayerState, pressed: boolean, surface: number): boolean {
+  return pressed && p.y - HITBOX.height <= surface && Math.abs(p.vy) <= WATER.floatSpeed;
+}
+
+/**
+ * What the water ends (GDD-WLD-24): everything of the ground, the wall and the air. A press that was on in the water is no tap (GDD-MOV-10).
+ * A hop needs no line here: `enterWater` ends one before it calls this, and `swim` never runs during one (`surfaceOver`).
+ */
+function wet(s: PlayerState): void {
+  s.grounded = false;
+  s.coyote = 0;
+  s.jumpBuffer = 0;
+  s.bounced = false;
+  s.gliding = false;
+  s.clinging = false;
+  s.wallGrace = 0;
+  s.kickLock = 0;
+  s.pressSpent = true;
+  delete s.dive;
+  delete s.tapKept;
+  delete s.carry;
+  delete s.kickedSide;
+  delete s.breached;
+  delete s.airSteps;
+}
+
+/**
+ * A step in the water, under `surface`. `s` is the step's own copy, with the last step's place and speed and this step's `jumpHeldSteps`
+ * already counted: the poncho is open for a press the game saw.
+ */
+export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
+  const open = (s.jumpHeldSteps ?? 0) > 0;
+  const { vx: vx0, vy: vy0 } = s;
+  wet(s);
+
+  const move = Math.max(-1, Math.min(1, input.move));
+  s.vx = approach(vx0, move * WATER.run, WATER.runAccel * STEP);
+  if (move !== 0) s.facing = move > 0 ? 1 : -1;
+  const dx = ((vx0 + s.vx) / 2) * STEP;
+  s.x += dx;
+  if (blocked(world, s.x, s.y)) {
+    s.x = besideWall(s.x, dx);
+    s.vx = 0;
+  }
+
+  let vy = open
+    ? Math.max(vy0 - (WATER.lift + (vy0 > 0 ? WATER.drag : 0)) * STEP, -WATER.riseCap)
+    : approach(vy0, WATER.sink, (vy0 > WATER.sink ? WATER.drag : WATER.sinkAccel) * STEP);
+  let y = s.y + ((vy0 + vy) / 2) * STEP;
+  // The step is split at the surface, water under it and air over it, so the way out mirrors the way in.
+  if (y - HALF_HEIGHT < surface) {
+    const middle = s.y - HALF_HEIGHT;
+    const inWater = (middle - surface) / (middle - (y - HALF_HEIGHT));
+    const at = vy0 + (vy - vy0) * inWater;
+    if (at > -WATER.floatSpeed) {
+      // Too slow to leave: he stays at the surface.
+      y = surface + HALF_HEIGHT;
+      vy = 0;
+    } else {
+      const rest = (1 - inWater) * STEP;
+      vy = at + GRAVITY.rising * rest;
+      y = surface + HALF_HEIGHT + ((at + vy) / 2) * rest;
+    }
+  }
+
+  const down = y > s.y;
+  s.y = y;
+  if (blocked(world, s.x, s.y)) {
+    if (down) {
+      s.y = onTop(s.y);
+      vy = 0;
+    } else {
+      const nudge = cornerNudge(world, s.x, s.y, WATER.cornerPx);
+      if (nudge !== 0) {
+        s.x += nudge;
+      } else {
+        s.y = underneath(s.y);
+        vy = 0;
+      }
+    }
+  }
+  s.vy = vy;
+
+  const middle = s.y - HALF_HEIGHT;
+  if (middle < surface) {
+    delete s.swimming;
+    s.water = 'out';
+    // Thrown out he can tap at once (GDD-MOV-10).
+    s.airSteps = DIVE.minAirSteps;
+    if (s.vy < 0) s.breached = true;
+  } else if (middle === surface && blocked(world, s.x, s.y + 1)) {
+    // A floor a tile under the surface: he stands on it, out of the water.
+    s.grounded = true;
+    delete s.swimming;
+  } else {
+    s.swimming = true;
+  }
+  s.jumpWasHeld = input.jumpHeld;
+  return s;
+}
+
+/**
+ * The end of a step out of the water: has the middle of his box gone under a surface? Changes `s`, the step's own copy. His speed stays: the
+ * water slows him from the next step on. A hop that is still rising goes on; one that is not is over, out of the water or back in it.
+ */
+export function enterWater(s: PlayerState, world: World): void {
+  const surface = world.waterAt?.(s.x, s.y - HALF_HEIGHT - EDGE) ?? null;
+  if (s.hopping) {
+    if (surface !== null && s.vy < 0) return;
+    delete s.hopping;
+  }
+  if (surface === null) return;
+  s.water = s.vy > WATER.splashSpeed ? 'splash' : 'skim';
+  wet(s);
+  s.swimming = true;
+}

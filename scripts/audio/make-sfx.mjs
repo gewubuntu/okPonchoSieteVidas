@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
+  renderBreach, renderCrust, renderDiveSnap, renderSplash,
 } from './effects.mjs';
 import { decodedPeak, SHIPPED_PEAK } from './decoded.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
@@ -47,6 +48,11 @@ const sounds = [
   ['bell', renderBell()],
   // GDD-BOS-04 phase H2: the hoist's chain rattle.
   ['rattle', renderRattle()],
+  // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, the water and the crust.
+  ['dive', renderDiveSnap()],
+  ['splash', renderSplash()],
+  ['breach', renderBreach()],
+  ['crust', renderCrust()],
 ];
 
 /**

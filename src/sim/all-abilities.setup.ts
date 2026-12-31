@@ -6,7 +6,7 @@ import type * as Movement from './movement';
 import type { Abilities } from './movement';
 
 /** Every ability on. `Required` makes the typecheck fail here when a new ability is added and left out. */
-export const ALL_ABILITIES = { glide: true, wallCling: true } as const satisfies Required<Abilities>;
+export const ALL_ABILITIES = { glide: true, wallCling: true, dive: true } as const satisfies Required<Abilities>;
 
 /** Full names (`describe > test`) of the tests that keep the abilities their own code gives. */
 export const ABILITY_OFF_TESTS: ReadonlyMap<string, string> = new Map([
@@ -17,6 +17,19 @@ export const ABILITY_OFF_TESTS: ReadonlyMap<string, string> = new Map([
     'GDD-MOV-07 glide in a run > a level can turn the glide on (the sandbox does, until worlds unlock it, GDD-PRG-01); a level that does not, does not glide',
     'tests the ability off',
   ],
+  ['GDD-MOV-10 the dive: the tap > GDD-MOV-10 only with the ability', 'tests the ability off'],
+  ['GDD-MOV-10 the dive in a run > GDD-MOV-10 a stomp in a level without the dive keeps no note of the press', 'tests the ability off'],
+  [
+    'GDD-WLD-10 awning: held rebounds, the hold ladder > a jump pressed in the 0.1 s buffer before the landing counts as held, even if let go before it',
+    'the dive over awnings is written before its unlock (Open Question 72 (d))',
+  ],
+  ['GDD-WLD-05 moving block is solid on every side > its side is not a wall to cling to: no cling, no wall kick', 'a tap in the air now dives where the test taps'],
+  [
+    'GDD-WLD-05 jumping from a moving block (jump buffer, coyote time) > a press 3 steps before landing on it jumps on landing',
+    'a tap in the air now dives where the test taps: a moving block is no dry ground (the dive over blocks is written before its unlock, Open Question 72 (d))',
+  ],
+  ['GDD-WLD-19 the let-go > GDD-WLD-19 the let-go is a jump only on a press the game saw', 'a tap in the air now dives where the test taps'],
+  ['GDD-WLD-19 a hit takes him off the liana > GDD-WLD-19 after a hit takes him off, the air gives no jump', 'a tap in the air now dives where the test taps'],
   ['GDD-AUD-02 sound triggers > a wall kick plays jump', 'compares a wall kick with a bare world that has no wall cling'],
   ['GDD-MOV-02 and GDD-WLD-03 against real tiles > a running jump cannot cross a gap 6 tiles wide', 'holds jump while falling, so the glide carries him'],
   [
