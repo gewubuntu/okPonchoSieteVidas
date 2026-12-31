@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LIVES_MAX, RONCA, TILE } from '../config/tuning';
 import type { PlayerState } from '../sim/movement';
 import { roncaSpawn, roncaStart, type RoncaState } from '../sim/ronca';
-import { restartRun, stepRun, type RunState } from '../sim/run';
-import { hold, last, playLevel, press, putAt, type Bot, type Game } from './cenoteBots';
+import { restartRun, startRun, stepRun, type RunState } from '../sim/run';
+import { hold, keptRun, last, playLevel, press, putAt, type Bot, type Game } from './cenoteBots';
 import { levelById } from './index';
 import { LEVEL_5_4, LEVEL_5_4_LOW_ROW, LEVEL_5_4_ROWS, LEVEL_5_4_SURFACE_ROW } from './level5-4';
 import { validateLevel } from './validate';
@@ -119,6 +119,17 @@ const afterLoss = (hits: number): RunState => {
   return s;
 };
 
+/** The whole fight with no mistake. */
+function* theFight(g: Game): Bot {
+  yield* badajo(g);
+  yield* climb(g);
+  yield* trago(g);
+  while (bellOf(g).mode !== 'wait') yield press(under(g));
+  yield* outOfTheWater(g);
+  while (bellOf(g).hits === 2) yield* bar(g);
+  yield* idle();
+}
+
 describe('5-4 "El Campanario" (GDD-BOS-06)', () => {
   it('keeps every rule of a boss level, opens by its address and is built ahead of its place', () => {
     const entry = levelById('5-4')!;
@@ -132,15 +143,7 @@ describe('5-4 "El Campanario" (GDD-BOS-06)', () => {
   });
 
   it('is won without a scratch by a player who dives, tips and double-dives', () => {
-    const states = play(at(48, 112, 0), function* (g) {
-      yield* badajo(g);
-      yield* climb(g);
-      yield* trago(g);
-      while (bellOf(g).mode !== 'wait') yield press(under(g));
-      yield* outOfTheWater(g);
-      while (bellOf(g).hits === 2) yield* bar(g);
-      yield* idle();
-    });
+    const states = play(startRun(LEVEL_5_4), theFight);
     expect(last(states).phase).toBe('clear');
     expect(livesLost(states)).toBe(0);
     // Under half a minute, and the clear comes a second after the last ring.
@@ -264,6 +267,10 @@ describe('phase 3, La Doble', () => {
       yield* hold(80, press(0, true));
     });
     expect(last(left).ronca!.raft).toBeNull();
+  });
+  it('GDD-TEC-09 5-4 the fight replays from its record', () => {
+    const { steps, ...kept } = keptRun('5-4', LEVEL_5_4, () => void play(startRun(LEVEL_5_4), theFight));
+    expect(kept).toEqual({ problem: null, firstDiff: -1, replayed: steps, clearTaped: steps, clearReplay: steps });
   });
   it('is won from the raft in three bars, the banks and the steps gone', () => {
     const states = play(ofPhase(2), function* (g) {
