@@ -20,6 +20,7 @@ import { LEVEL_3_1, TIPS_3_1 } from './level3-1';
 import { LEVEL_3_2 } from './level3-2';
 import { LEVEL_3_3 } from './level3-3';
 import { LEVEL_3_4 } from './level3-4';
+import { LEVEL_5_1 } from './level5-1';
 import { SANDBOX_LEVEL } from './sandbox';
 import { SLOPES_LEVEL } from './slopes';
 import { LAB_2M_LEVEL } from './lab2m';
@@ -31,7 +32,6 @@ import { LAB_3A_ID, LAB_3A_LEVEL } from './lab3a';
 import { LAB_3K_ID, LAB_3K_LEVEL } from './lab3k';
 import { LAB_4L_ID, LAB_4L_LEVEL } from './lab4l';
 import { LAB_4R_ID, LAB_4R_LEVEL } from './lab4r';
-import { LAB_5C_ID, LAB_5C_LEVEL } from './lab5c';
 
 export interface LevelEntry {
   readonly id: string;
@@ -40,6 +40,11 @@ export interface LevelEntry {
   /** GDD-WLD-01, GDD-WLD-02: the world it belongs to, which sets its gap limit (GDD-WLD-03). 0 is the tutorial, outside the seven worlds. */
   readonly world: number;
   readonly test: boolean;
+  /**
+   * GDD-WLD-26: a real level, held to every rule of one, built before the levels that lead to it: no stop on the map, in no world's order and
+   * nothing of it saved. Only its address opens it.
+   */
+  readonly ahead?: true;
   readonly level: Level;
   /** GDD-UI-05: the tutorial tips, if it has any. */
   readonly tips?: readonly Tip[];
@@ -79,6 +84,8 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: '3-2', name: 'La Mina', world: 3, test: false, level: LEVEL_3_2, place: 'mina', next: '3-3' },
   { id: '3-3', name: 'Las Cumbres', world: 3, test: false, level: LEVEL_3_3, place: 'cumbres', next: '3-4' },
   { id: '3-4', name: 'La Casa de Máquinas', world: 3, test: false, level: LEVEL_3_4, place: 'casa' },
+  // GDD-WLD-26: World 5's first level, built before World 4's: until those lead to it, only its address opens it.
+  { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1 },
   SANDBOX,
   { id: 'slopes', world: 1, test: true, level: SLOPES_LEVEL },
   // GDD-WLD-10, GDD-WLD-11: the Mercado lab, a World 2 test level.
@@ -98,28 +105,29 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: LAB_4R_ID, world: 4, test: true, level: LAB_4R_LEVEL, place: 'ruinas' },
   // GDD-WLD-19: the lianas' lab, a World 4 test level in the ruins.
   { id: LAB_4L_ID, world: 4, test: true, level: LAB_4L_LEVEL, place: 'ruinas' },
-  // GDD-WLD-26: 5-1's first rooms, a World 5 test level.
-  { id: LAB_5C_ID, world: 5, test: true, level: LAB_5C_LEVEL },
 ];
 
-/** GDD-PRG-02: the levels whose progress is saved (the real ones, not the test level), by id, with their hilo counts: what `readSave` needs to read their entries. */
-export const SAVED_LEVELS: Readonly<Record<string, number>> = Object.fromEntries(LEVELS.filter((e) => !e.test).map((e) => [e.id, e.level.hilos?.length ?? 0]));
+/** Whether the game holds this level: one in its world's order, saved and on the map, not a test level and none built ahead of its place. */
+export const inGame = (e: LevelEntry): boolean => !e.test && e.ahead !== true;
+
+/** GDD-PRG-02: the levels whose progress is saved (those `inGame`), by id, with their hilo counts: what `readSave` needs to read their entries. */
+export const SAVED_LEVELS: Readonly<Record<string, number>> = Object.fromEntries(LEVELS.filter(inGame).map((e) => [e.id, e.level.hilos?.length ?? 0]));
 
 /** GDD-PRG-02: the same levels with their ofrenda counts: what `readSave` needs to read the saved run's checkpoint. */
-export const SAVED_OFRENDAS: Readonly<Record<string, number>> = Object.fromEntries(LEVELS.filter((e) => !e.test).map((e) => [e.id, e.level.ofrendas.length]));
+export const SAVED_OFRENDAS: Readonly<Record<string, number>> = Object.fromEntries(LEVELS.filter(inGame).map((e) => [e.id, e.level.ofrendas.length]));
 
 /** The level with this id, if there is one. */
 export const levelById = (id: string): LevelEntry | undefined => LEVELS.find((e) => e.id === id);
 
-/** GDD-WLD-01: the levels of a world, in their order in `LEVELS`, the test levels left out (the sandbox and the slopes level are World 1 test levels). */
-export const worldLevels = (world: number): readonly LevelEntry[] => LEVELS.filter((e) => e.world === world && !e.test);
+/** GDD-WLD-01: the levels of a world, in their order in `LEVELS`, the test levels and those built ahead of their place left out (the sandbox and the slopes level are World 1 test levels). */
+export const worldLevels = (world: number): readonly LevelEntry[] => LEVELS.filter((e) => e.world === world && inGame(e));
 
 /**
  * GDD-LIFE-05, GDD-PRG-02: the worlds whose lives the save keeps: those of the seven worlds that have a real level (Worlds 1, 2 and 3; a
  * test level, such as the sandbox, the World 2 labs lab-2m and lab-2e, the World 3 labs lab-3c, lab-3t, lab-3m, lab-3a and lab-3k or the
- * World 4 labs lab-4r and lab-4l or World 5's lab-5c, adds no world).
+ * World 4 labs lab-4r and lab-4l, adds no world, nor does a level built ahead of its place, 5-1).
  */
-export const SAVED_WORLDS: readonly number[] = [...new Set(LEVELS.filter((e) => e.world >= 1 && !e.test).map((e) => e.world))];
+export const SAVED_WORLDS: readonly number[] = [...new Set(LEVELS.filter((e) => e.world >= 1 && inGame(e)).map((e) => e.world))];
 
 /** GDD-UI-02, GDD-PRG-02: the ids of the saved (non-test) levels of each saved world, by the world's number as text: what `readSave` reads each world's `worldAt` against. */
 export const SAVED_WORLD_LEVELS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(SAVED_WORLDS.map((w) => [String(w), worldLevels(w).map((e) => e.id)]));
@@ -195,9 +203,9 @@ export const livesInto = (from: LevelEntry, to: LevelEntry, lives: number): numb
 
 /**
  * GDD-LIFE-05: where the restart after the last life plays: the first level of the world (1-1 for every World 1 level, 2-1 for every
- * World 2 level, 3-1 for World 3's, 0-1 for the tutorial), or a test level's own start, since a test level is in no world's order.
+ * World 2 level, 3-1 for World 3's, 0-1 for the tutorial), or the own start of a test level or one built ahead of its place, since neither is in a world's order.
  */
-export const worldStart = (entry: LevelEntry): LevelEntry => (entry.test ? entry : worldLevels(entry.world)[0]!);
+export const worldStart = (entry: LevelEntry): LevelEntry => (inGame(entry) ? worldLevels(entry.world)[0]! : entry);
 
 /**
  * GDD-LIFE-05, GDD-PRG-02: the lives the save keeps per world after a clear in a level of `entry`'s world (`lives`, those at the exit) or

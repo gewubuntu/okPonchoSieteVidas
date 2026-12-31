@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TILE } from '../src/config/tuning';
-import { LAB_5C_POOLS } from '../src/levels/lab5c';
+import { LEVEL_5_1_POOLS } from '../src/levels/level5-1';
 import { layoutStops } from '../src/ui/mapLayout';
 import { boot, BUTTONS, onMap, openGame, openMap, resultsRowCentre, seedMapSave, seedSettings, waitForResults } from './helpers';
 
@@ -172,12 +172,12 @@ test('L-006 a touch tap in Jump\'s zone, off its box, shorter than one frame sti
   await page.waitForFunction(() => !window.__PONCHO__!.state().grounded);
 });
 
-/** High over the open sky's water of `lab-5c` (GDD-WLD-26), far enough for a dive to start before he is in it. */
-const overTheCenote = (page: Page) => page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: 104 * TILE, y: LAB_5C_POOLS[1].row0 * TILE - 200 });
+/** High over the open sky's water of `5-1` (GDD-WLD-26), far enough for a dive to start before he is in it. */
+const overTheCenote = (page: Page) => page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: 104 * TILE, y: LEVEL_5_1_POOLS[1].row0 * TILE - 200 });
 
 test('GDD-MOV-10 a jump tap in the air shorter than one frame starts the dive (L-006)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard test');
-  await boot(page, '/?level=lab-5c');
+  await boot(page, '/?level=5-1');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
   await overTheCenote(page);
   await tapKey(page, 'Space', 32, 1);
@@ -188,7 +188,7 @@ test('GDD-MOV-10 a jump tap in the air shorter than one frame starts the dive (L
 
 test('GDD-MOV-10 a touch tap on the Jump button in the air shorter than one frame starts the dive (L-006)', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch device only');
-  await boot(page, '/?level=lab-5c');
+  await boot(page, '/?level=5-1');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
   const jump = await buttonCentre(page, 'jump');
   await overTheCenote(page);

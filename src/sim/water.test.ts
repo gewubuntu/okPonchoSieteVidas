@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WATER } from '../config/tuning';
 import { flatWorld, overDryGround, spawn, step, type Abilities, type PlayerInput, type PlayerState, type World } from './movement';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { parseTiles } from './tilemap';
@@ -594,5 +595,130 @@ describe('GDD-WLD-24 water: in a run', () => {
       expect(Object.keys(r)).not.toContain('lajasBroken');
       for (const key of ['swimming', 'hopping', 'breached', 'water']) expect(Object.keys(r.player)).not.toContain(key);
     }
+  });
+});
+
+/** The same water, running across at `speed` px/s everywhere. */
+const stream = (speed: number, world: World = water): World => ({ ...world, currentAt: () => speed });
+const xs = (states: readonly PlayerState[]): number[] => states.map((s) => Math.round(s.x * 1000) / 1000);
+/** The states after the first at `x` or right of it. */
+const after = (x: number, states: readonly PlayerState[]): readonly PlayerState[] => states.slice(states.findIndex((s) => s.x >= x) + 1);
+
+// The expected numbers are the GDD's: 5-1's water runs at 60 px/s. What he steers (90 px/s) and the water's speed add up, gained and lost at
+// 600 px/s², 10 a step.
+describe('GDD-WLD-24 water: the current', () => {
+  it('GDD-WLD-24 at rest with nothing held he drifts at 60 px/s', () => {
+    const states = play(swimmer(), times(10, idle), stream(60));
+    expect(vxs(states)).toEqual([10, 20, 30, 40, 50, 60, 60, 60, 60, 60]);
+    // By the average of the old and the new speed: 3 px in the first 6 steps, then 1 px a step.
+    expect(xs(states.slice(5))).toEqual([103, 104, 105, 106, 107]);
+  });
+
+  it('GDD-WLD-24 with the current he swims 150 px/s, against it 30', () => {
+    const along = play(swimmer(), times(30, right), stream(60));
+    expect(vxs(along.slice(0, 15))).toEqual(Array.from({ length: 15 }, (_, i) => 10 * (i + 1)));
+    for (const s of along.slice(14)) expect(s.vx).toBeCloseTo(150, 9);
+    const against = play(swimmer(), times(30, left), stream(60));
+    expect(vxs(against.slice(0, 4))).toEqual([-10, -20, -30, -30]);
+    for (const s of against.slice(2)) expect(s.vx).toBeCloseTo(-30, 9);
+  });
+
+  it('GDD-WLD-24 a current to the left is the mirror image', () => {
+    const drift = play(swimmer(), times(10, idle), stream(-60));
+    expect(vxs(drift)).toEqual([-10, -20, -30, -40, -50, -60, -60, -60, -60, -60]);
+    expect(xs(drift.slice(5))).toEqual([97, 96, 95, 94, 93]);
+    expect(last(play(swimmer(), times(30, left), stream(-60))).vx).toBeCloseTo(-150, 9);
+    expect(last(play(swimmer(), times(30, right), stream(-60))).vx).toBeCloseTo(30, 9);
+  });
+
+  it('GDD-WLD-24 it changes nothing up or down', () => {
+    const start = swimmer({ y: 600, vy: 300 });
+    for (const input of [idle, hold]) {
+      const still = play(start, times(60, input), deep);
+      const run = play(start, times(60, input), stream(60, deep));
+      expect(run.map((s) => [s.y, s.vy])).toEqual(still.map((s) => [s.y, s.vy]));
+      // 3 px in 6 steps, then 54 more.
+      expect(last(still).x).toBe(100);
+      expect(last(run).x).toBeCloseTo(157, 9);
+    }
+  });
+
+  it('GDD-WLD-24 it carries him at the surface and on the floor', () => {
+    const afloat = play(floating(held), times(10, hold), stream(60));
+    for (const s of afloat) expect(s).toMatchObject({ y: 176, vy: 0, swimming: true });
+    expect(xs(afloat.slice(5))).toEqual([103, 104, 105, 106, 107]);
+    const sunk = play(swimmer({ y: 400 }), times(10, idle), stream(60));
+    for (const s of sunk) expect(s).toMatchObject({ y: 400, vy: 0, swimming: true });
+    expect(xs(sunk.slice(5))).toEqual([103, 104, 105, 106, 107]);
+  });
+
+  it('GDD-WLD-24 the middle of his box decides, where it is at the start of the step', () => {
+    // Columns 8 to 10 of row 11, x 128 to 176 and y 176 to 192, in the middle of the pool.
+    const world = withPools(banked, [POOL], [{ col0: 8, col1: 10, row0: 11, row1: 11, speed: 60 }]);
+    const vx = (x: number, middle: number, o: Partial<PlayerState> = {}) => step(swimmer({ x, y: middle + 16, ...o }), idle, world, ABIL).vx;
+    expect([127.99, 128, 175.99, 176].map((x) => vx(x, 184))).toEqual([0, 10, 10, 0]);
+    expect([175.99, 176, 191.99, 192].map((y) => vx(150, y))).toEqual([0, 10, 10, 0]);
+    // On his way in the water is still at rest for this step, and on his way out it still runs.
+    expect([vx(127.99, 184, { vx: 60 }), vx(175.99, 184, { vx: 60 })]).toEqual([50, 60]);
+    expect([vx(150, 175.99, { vy: 60 }), vx(150, 191.99, { vy: 60 })]).toEqual([0, 10]);
+  });
+
+  it('GDD-WLD-24 the grid holds the speed of each current, and 0 beside them', () => {
+    const world = withPools(banked, [POOL], [{ col0: 6, col1: 7, row0: 10, row1: 12, speed: -60 }, { col0: 10, col1: 10, row0: 11, row1: 11, speed: 150 }]);
+    expect([95.9, 96, 127.9, 128].map((x) => world.currentAt!(x, 170))).toEqual([0, -60, -60, 0]);
+    expect([159.9, 160, 207.9, 208].map((y) => world.currentAt!(100, y))).toEqual([0, -60, -60, 0]);
+    expect(world.currentAt!(168, 184)).toBe(150);
+    // The water is where it was.
+    expect(world.waterAt!(168, 184)).toBe(160);
+  });
+
+  it('GDD-WLD-24 past its end he loses what the water gave him', () => {
+    const world = withPools(banked, [POOL], [{ col0: 5, col1: 8, row0: 10, row1: 12, speed: 60 }]);
+    const drift = after(144, play(swimmer({ x: 100, y: 200 }), times(80, idle), world));
+    expect(vxs(drift.slice(0, 8))).toEqual([50, 40, 30, 20, 10, 0, 0, 0]);
+    const swum = after(144, play(swimmer({ x: 100, y: 200 }), times(45, right), world));
+    expect(vxs(swum.slice(0, 8))).toEqual([140, 130, 120, 110, 100, 90, 90, 90]);
+  });
+
+  it('GDD-WLD-24 a wall stops him in a current', () => {
+    const wallRight = stream(60, pool(160, 400, (tx) => tx >= 10));
+    for (const input of [idle, right]) for (const s of play(swimmer({ x: 154 }), times(10, input), wallRight)) expect(s).toMatchObject({ x: 154, vx: 0 });
+    for (const s of play(swimmer({ x: 102 }), times(10, idle), stream(-60, walled))) expect(s).toMatchObject({ x: 102, vx: 0 });
+    // Drifting up to it: 3 px in 6 steps, then 1 px a step.
+    const states = play(swimmer({ x: 149.5 }), times(20, idle), wallRight);
+    expect(states[6]!.x).toBeCloseTo(153.5, 9);
+    for (const s of states.slice(7)) expect(s).toMatchObject({ x: 154, vx: 0 });
+  });
+
+  it('GDD-WLD-24 standing on a floor a tile under the surface he is not carried', () => {
+    for (const s of play(spawn(100, 176), times(30, idle), stream(60, pool(160, 176)))) expect(s).toMatchObject({ x: 100, vx: 0, grounded: true });
+  });
+
+  it('GDD-WLD-24 over the water he is not carried, nor in a hop', () => {
+    const states = play(inAir({ y: 100 }), times(30, idle), stream(60));
+    const inside = states.findIndex((s) => s.swimming === true);
+    expect(inside).toBeGreaterThan(3);
+    for (const s of states.slice(0, inside + 1)) expect(s).toMatchObject({ x: 100, vx: 0 });
+    expect(states[inside + 1]!.vx).toBe(10);
+    // His hat dry and his middle 16 px under, a press is a hop that starts in the water.
+    const hop = play(swimmer({ y: 192, vy: -80 }), times(4, hold), stream(60));
+    expect(hop.slice(0, 2).map((s) => s.hopping)).toEqual([true, true]);
+    for (const s of hop) expect(s).toMatchObject({ x: 100, vx: 0 });
+  });
+
+  it('GDD-WLD-24 he faces where he steers, not where the water runs', () => {
+    for (const s of play(swimmer({ facing: -1 }), times(10, idle), stream(60))) expect(s.facing).toBe(-1);
+    for (const s of play(swimmer(), times(10, idle), stream(-60))) expect(s.facing).toBe(1);
+    // Steering against it while it still carries him the other way.
+    expect(step(swimmer({ vx: 60 }), left, stream(60), ABIL)).toMatchObject({ vx: 50, facing: -1 });
+  });
+
+  it("GDD-WLD-24 in a run a level's current carries him, and without one there is none", () => {
+    const currents = [{ col0: 0, col1: 29, row0: 10, row1: 24, speed: WATER.current }];
+    const carried = runs(swimmer(), times(10, idle), {}, { ...LEVEL, currents }).map((r) => r.player);
+    expect(vxs(carried)).toEqual([10, 20, 30, 40, 50, 60, 60, 60, 60, 60]);
+    expect(xs(carried.slice(5))).toEqual([103, 104, 105, 106, 107]);
+    for (const r of runs(swimmer(), times(10, idle))) expect(r.player).toMatchObject({ x: 100, vx: 0 });
+    for (const world of [withPools(banked, [POOL]), withPools(banked, [POOL], [])]) expect(Object.keys(world)).not.toContain('currentAt');
   });
 });

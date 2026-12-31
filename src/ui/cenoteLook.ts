@@ -3,6 +3,7 @@
 // look until World 5 is drawn (Open Question 73). `CenoteThings.ts` draws it.
 import { DIVE, HITBOX, STEP, TILE } from '../config/tuning';
 import type { Laja } from '../sim/laja';
+import type { Popote, PopoteState } from '../sim/popote';
 import type { Level, RunState } from '../sim/run';
 
 /** A rectangle of game px. */
@@ -14,7 +15,7 @@ export interface Rect {
 }
 
 /** Does the level have anything this draws? */
-export const hasCenoteThings = (level: Level): boolean => (level.pools?.length ?? 0) + (level.lajas?.length ?? 0) > 0;
+export const hasCenoteThings = (level: Level): boolean => (level.pools?.length ?? 0) + (level.lajas?.length ?? 0) + (level.popotes?.length ?? 0) > 0;
 
 /** The runs of tiles in a row for which `is` holds, each as [first column, last column]. */
 function runs(col0: number, col1: number, is: (col: number) => boolean): [number, number][] {
@@ -111,27 +112,54 @@ export function crackLines(l: Laja): (readonly { readonly x: number; readonly y:
   });
 }
 
-/** Something seen for a moment at the water or a crust: `x` and `y` in game px, `age` in steps since it began, `power` 0 to 1. */
+/** One straw of a popote: a thin upright rectangle hanging from the rock, in game px. */
+export type Straw = Rect;
+
+/** GDD-WLD-29: how long a popote shivers after he comes near, steps, and how many straws hang in a tile. */
+export const STRAWS = { shiverSteps: 40, perTile: 3 } as const;
+
+/** GDD-WLD-29: a popote's straws, three to a tile, long and short; the middle one of every tile hangs down the whole way, so the cluster shows how far it reaches. */
+export function strawsOf(p: Popote): Straw[] {
+  const y = p.row0 * TILE;
+  const long = (p.row1 - p.row0 + 1) * TILE;
+  return Array.from({ length: (p.col1 - p.col0 + 1) * STRAWS.perTile }, (_, i): Straw => {
+    const middle = i % STRAWS.perTile === 1;
+    const x = p.col0 * TILE + Math.round((i + 0.5) * (TILE / STRAWS.perTile)) - 1;
+    return { x, y, w: middle ? 3 : 2, h: middle ? long : Math.round(long * (0.35 + 0.45 * scatter(i))) };
+  });
+}
+
+/** GDD-WLD-29: how far a ringing popote is off its place, whole game px across: to and fro as he comes near, then still. */
+export const shiverAt = (s: PopoteState): number => (s.near === 0 || s.near > STRAWS.shiverSteps ? 0 : s.near % 6 < 3 ? 1 : -1);
+
+/** Something seen for a moment at the water, a crust or a popote: `x` and `y` in game px, `age` in steps since it began, `power` 0 to 1. */
 export interface CenoteFx {
-  readonly kind: 'splash' | 'out' | 'chips' | 'bubble';
+  readonly kind: 'splash' | 'out' | 'chips' | 'bubble' | 'shards';
   readonly x: number;
   readonly y: number;
   readonly age: number;
   readonly power: number;
   /** The chips' crust, in the level's list. */
   readonly laja?: number;
+  /** The shards' popote, in the level's list. */
+  readonly popote?: number;
 }
 
 /** How long each lasts, in steps. */
-export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30 } as const;
+export const CENOTE_FX_STEPS = { splash: 36, out: 32, chips: 45, bubble: 30, shards: 50 } as const;
 /** An open poncho going up under water leaves a bubble every this many steps. */
 const BUBBLE_EVERY = 5;
 
 /** The effects after a step from `before` to `after`: the old ones a step older, and those the step began. */
 export function stepCenoteFx(fx: readonly CenoteFx[], before: RunState, after: RunState, level: Level): readonly CenoteFx[] {
-  if (after.phase !== 'playing') return fx.length === 0 ? fx : [];
+  if (before.phase === 'respawning' && after.phase === 'playing') return [];
   const p = after.player;
   const next: CenoteFx[] = fx.map((e) => ({ ...e, age: e.age + 1 })).filter((e) => e.age < CENOTE_FX_STEPS[e.kind]);
+  (after.popotes ?? []).forEach((s, i) => {
+    if (s.broken && before.popotes?.[i]?.broken === false) next.push({ kind: 'shards', x: p.x, y: level.popotes![i]!.row0 * TILE, age: 0, power: 1, popote: i });
+  });
+  // A step that costs a life begins nothing else, and while he waits to respawn the shards go on falling.
+  if (after.phase !== 'playing') return next.filter((e) => e.kind === 'shards' && after.phase === 'respawning');
   if (p.water === 'splash') next.push({ kind: 'splash', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, p.vy / DIVE.speed) });
   if (p.water === 'out') next.push({ kind: 'out', x: p.x, y: surfaceNear(level, p.x, p.y), age: 0, power: Math.min(1, Math.abs(p.vy) / DIVE.speed) });
   (after.lajasBroken ?? []).forEach((broken, i) => {
@@ -148,7 +176,7 @@ function surfaceNear(level: Level, x: number, y: number): number {
   return tops.reduce((best, top) => (Math.abs(top - middle) < Math.abs(best - middle) ? top : best), tops[0] ?? middle);
 }
 
-export type FxTone = 'foam' | 'water' | 'crust' | 'crustDark';
+export type FxTone = 'foam' | 'water' | 'crust' | 'crustDark' | 'straw' | 'strawDark';
 /** A small square of an effect: its middle and side in game px. */
 export interface Drop {
   readonly x: number;
@@ -168,6 +196,12 @@ export function fxDrops(e: CenoteFx, level: Level): Drop[] {
   const t = e.age * STEP;
   const life = 1 - e.age / CENOTE_FX_STEPS[e.kind];
   if (e.kind === 'bubble') return [{ x: e.x, y: e.y - 14 * t, size: 2, tone: 'foam', alpha: 0.8 * life }];
+  if (e.kind === 'shards') {
+    // Two bits of each straw, falling from where they hung.
+    return strawsOf(level.popotes![e.popote!]!).flatMap((s, i) =>
+      [0.35, 0.85].map((down, k): Drop => ({ x: s.x + 1 + (s.x - e.x) * 0.5 * t + 12 * (scatter(i + k) - 0.5) * t, y: s.y + s.h * down + 20 * scatter(i + 3 * k) * t + (FALL / 2) * t * t, size: s.w, tone: (i + k) % 3 === 0 ? 'strawDark' : 'straw', alpha: Math.min(1, life * 2) })),
+    );
+  }
   if (e.kind === 'chips') {
     const l = level.lajas![e.laja!]!;
     const n = (l.col1 - l.col0 + 1) * 3;
@@ -198,6 +232,25 @@ export function waveAt(x: number, clock: number, fx: readonly CenoteFx[]): numbe
     if (d <= front + 10) y += 3 * e.power * (1 - e.age / CENOTE_FX_STEPS[e.kind]) * Math.cos((d - front) / 5);
   }
   return Math.round(y);
+}
+
+/** GDD-WLD-24: a current's streaks: how many hang in 10 tiles of it, how long they are and how far behind the water's own speed the slowest runs. */
+const STREAK = { per10Tiles: 4, min: 8, more: 14, slowest: 0.7 } as const;
+
+/** GDD-WLD-24: the pale streaks that run with a current, so its way is seen before he is in it; each goes round from the stretch's end to its start, `clock` in steps. */
+export function currentStreaks(level: Level, clock: number): Rect[] {
+  return (level.currents ?? []).flatMap((c) => {
+    const x0 = c.col0 * TILE;
+    const long = (c.col1 - c.col0 + 1) * TILE;
+    const tall = (c.row1 - c.row0 + 1) * TILE;
+    const n = Math.round(((c.col1 - c.col0 + 1) * (c.row1 - c.row0 + 1) * STREAK.per10Tiles) / 10);
+    return Array.from({ length: n }, (_, i): Rect => {
+      const w = STREAK.min + Math.round(STREAK.more * scatter(i));
+      const run = c.speed * STEP * clock * (STREAK.slowest + (1 - STREAK.slowest) * scatter(i + 7));
+      const along = (((i / n) * long + run) % (long - w) + (long - w)) % (long - w);
+      return { x: Math.round(x0 + along), y: c.row0 * TILE + 3 + Math.round((tall - 8) * scatter(i * 5 + 2)), w, h: 1 };
+    });
+  });
 }
 
 /** GDD-MOV-10: the lines behind a dive once it drops: each a thin upright rectangle over his head, `body` being his box's middle across and his feet. */

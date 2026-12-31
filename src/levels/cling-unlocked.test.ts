@@ -54,7 +54,7 @@ describe('GDD-PRG-01 the cling-unlocked run', () => {
   const sources = played.map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
 
   it('GDD-PRG-01 the cling run plays the level tests of Worlds 0 to 3 but four files of 3-3, its enemy and vulture sweeps', () => {
-    const all = readdirSync(new URL('.', import.meta.url)).filter((f) => /^level\d-\d(\.[\w-]+)?\.test\.ts$/.test(f));
+    const all = readdirSync(new URL('.', import.meta.url)).filter((f) => /^level[0-3]-\d(\.[\w-]+)?\.test\.ts$/.test(f));
     expect(all.filter((f) => !played.includes(f))).toEqual([
       'level3-3.enemies.test.ts',
       'level3-3.vulture-answers.test.ts',

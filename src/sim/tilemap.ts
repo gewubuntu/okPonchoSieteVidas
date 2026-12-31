@@ -31,6 +31,8 @@ export interface TileGrid {
   /** GDD-WLD-25, GDD-WLD-24: as in `World`; only the grids that `withLajas` and `withPools` build have them. */
   crustAt?(tx: number, ty: number): boolean;
   waterAt?(x: number, y: number): number | null;
+  /** GDD-WLD-24: as in `World`; only the grids that `withPools` builds for a level with currents have it. */
+  currentAt?(x: number, y: number): number;
 }
 
 /**

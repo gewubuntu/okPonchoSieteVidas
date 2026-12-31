@@ -581,6 +581,34 @@ function poolProblems(level: Level): string[] {
 }
 
 /**
+ * GDD-WLD-24, GDD-TEC-04: a current's corners are in order; it lies wholly inside one of the level's pools; it runs, no faster than
+ * `LEVEL_RULES.maxCurrent` either way; and no two currents share a tile.
+ */
+function currentProblems(level: Level): string[] {
+  const pools = level.pools ?? [];
+  const currents = level.currents ?? [];
+  const problems: string[] = [];
+  const name = (c: (typeof currents)[number]) => `columns ${c.col0} to ${c.col1}, rows ${c.row0} to ${c.row1}`;
+  const ordered = currents.filter((c) => c.col0 <= c.col1 && c.row0 <= c.row1);
+  for (const c of currents) {
+    const at = `current at ${name(c)}`;
+    if (!ordered.includes(c)) {
+      problems.push(`${at} has its corners out of order`);
+      continue;
+    }
+    if (!pools.some((p) => c.col0 >= p.col0 && c.col1 <= p.col1 && c.row0 >= p.row0 && c.row1 <= p.row1)) problems.push(`${at} is not inside one pool`);
+    if (c.speed === 0) problems.push(`${at} stands still`);
+    if (Math.abs(c.speed) > LEVEL_RULES.maxCurrent) problems.push(`${at} runs at ${c.speed} px/s, at most ${LEVEL_RULES.maxCurrent}`);
+  }
+  ordered.forEach((a, i) => {
+    for (const b of ordered.slice(i + 1)) {
+      if (a.col0 <= b.col1 && b.col0 <= a.col1 && a.row0 <= b.row1 && b.row0 <= a.row1) problems.push(`currents at ${name(a)} and ${name(b)} overlap`);
+    }
+  });
+  return problems;
+}
+
+/**
  * GDD-WLD-25, GDD-TEC-04: a crust's ends are in order and inside the level; its run holds no level tile, slope, spike, spring, crumbling
  * tile, piñata, fragile wall, door, other crust or water; and a level tile stands at both its ends (the level's edge is one).
  */
@@ -613,6 +641,37 @@ function lajaProblems(level: Level): string[] {
     for (const b of lajas.slice(i + 1)) {
       if (a.row === b.row && a.col0 <= b.col1 && b.col0 <= a.col1) problems.push(`lajas at ${name(a)} and ${name(b)} overlap`);
     }
+  });
+  return problems;
+}
+
+/**
+ * GDD-WLD-29, GDD-TEC-04: a popote's corners are in order and inside the level; it hangs from rock over every one of its columns, in open air:
+ * no level tile, water, crust or other popote is in it, nor anything else that holds a tile.
+ */
+function popoteProblems(level: Level): string[] {
+  const { world } = level;
+  const popotes = level.popotes ?? [];
+  const problems: string[] = [];
+  const held = heldTiles(level);
+  popotes.forEach((p, i) => {
+    const at = `popote at columns ${p.col0} to ${p.col1}, rows ${p.row0} to ${p.row1}`;
+    if (p.col0 > p.col1 || p.row0 > p.row1) {
+      problems.push(`${at} has its corners out of order`);
+      return;
+    }
+    if (p.col0 < 0 || p.row0 < 0 || p.col1 >= world.width || p.row1 >= world.height) {
+      problems.push(`${at} reaches outside the level`);
+      return;
+    }
+    for (let col = p.col0; col <= p.col1; col++) {
+      if (!world.solidTile(col, p.row0 - 1)) problems.push(`${at} hangs from nothing in column ${col}`);
+      for (let row = p.row0; row <= p.row1; row++) if (world.solidTile(col, row) || world.slopeAt(col, row) !== null) problems.push(`${at} has a level tile at ${col},${row}`);
+    }
+    for (const w of level.pools ?? []) if (p.col0 <= w.col1 && w.col0 <= p.col1 && p.row0 <= w.row1 && w.row0 <= p.row1) problems.push(`${at} hangs in the water`);
+    for (const l of level.lajas ?? []) if (tileIn({ col: Math.max(l.col0, p.col0), row: l.row }, p.col0, Math.min(p.col1, l.col1), p.row0, p.row1)) problems.push(`${at} holds a crust in row ${l.row}`);
+    for (const [what, t] of held) if (tileIn(t, p.col0, p.col1, p.row0, p.row1)) problems.push(`${at} holds a ${what} at ${t.col},${t.row}`);
+    for (const o of popotes.slice(i + 1)) if (p.col0 <= o.col1 && o.col0 <= p.col1 && p.row0 <= o.row1 && o.row0 <= p.row1) problems.push(`${at} overlaps another`);
   });
   return problems;
 }
@@ -677,8 +736,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25: the pools and the crusts.
-  problems.push(...poolProblems(level), ...lajaProblems(level));
+  // GDD-WLD-24, GDD-WLD-25: the pools, their currents and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...lajaProblems(level), ...popoteProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { startRun, stepRun, type Level } from '../sim/run';
-import { CLING_UNLOCK_ID, frontierWorld, GLIDE_UNLOCK_ID, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry } from './index';
+import { CLING_UNLOCK_ID, frontierWorld, GLIDE_UNLOCK_ID, inGame, LEVELS, levelById, livesInto, SAVED_LEVELS, SAVED_OFRENDAS, SAVED_WORLD_LEVELS, SAVED_WORLDS, startLevel, unlockedAbilities, withUnlocks, worldAtAfter, worldLevels, worldLivesAfter, worldSavedAtAfter, worldStart, type LevelEntry } from './index';
 import { LEVEL_1_1 } from './level1-1';
 import { LEVEL_3_1 } from './level3-1';
 import { SANDBOX_LEVEL } from './sandbox';
@@ -255,6 +255,19 @@ describe('GDD-PRG-02 which levels are saved', () => {
   it('GDD-PRG-02 0-1, 1-1, 1-2, 1-3, 1-4, 2-1 to 2-4 3-1 to 3-3 and 3-4 are saved, with their hilo counts, and the test levels are not', () => {
     // Real levels keep 50 hilos (GDD-WLD-04), the boss arenas 1-4 and 2-4 none (GDD-BOS-01). The sandbox and the slopes level, test levels, are never saved.
     expect(SAVED_LEVELS).toEqual({ '0-1': 50, '1-1': 50, '1-2': 50, '1-3': 50, '1-4': 0, '2-1': 50, '2-2': 50, '2-3': 50, '2-4': 0, '3-1': 50, '3-2': 50, '3-3': 50, '3-4': 0 });
+  });
+});
+
+describe('GDD-WLD-26 a level built ahead of its place', () => {
+  it('GDD-WLD-26 5-1 is opened by its address and is in no world, no save and no order until World 4 is built', () => {
+    const e = entryOf('5-1');
+    expect(LEVELS.filter((l) => l.ahead).map((l) => l.id)).toEqual(['5-1']);
+    expect([e.test, inGame(e)]).toEqual([false, false]);
+    expect(worldLevels(5)).toEqual([]);
+    expect(SAVED_WORLDS).toEqual([1, 2, 3]);
+    expect(SAVED_LEVELS['5-1']).toBeUndefined();
+    expect(SAVED_OFRENDAS['5-1']).toBeUndefined();
+    expect(worldStart(e)).toBe(e);
   });
 });
 

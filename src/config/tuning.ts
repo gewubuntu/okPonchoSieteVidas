@@ -78,8 +78,9 @@ export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, st
  * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
  * `lift` (and `drag` as well while he still goes down) to at most `riseCap`; across `run` at `runAccel`. Slower than `floatSpeed` he stays at the
  * surface, and from there a press is a jump. In faster than `splashSpeed` is a splash. `cornerPx` is the corner correction of his way up.
+ * `current` is how fast 5-1's current carries him across.
  */
-export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6 } as const;
+export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60 } as const;
 
 /**
  * GDD-MOV-09: on the ground a body steps up and down a sand slope by up to `stepPx` in one step without leaving it; a higher rise is a
@@ -190,6 +191,9 @@ export const PONCHO_ART = {
 
 /** GDD-WLD-05: a spike tile hurts only in its lower half, the full tile wide, so a graze over the points is safe. */
 export const SPIKE = { height: TILE / 2 } as const;
+
+/** GDD-WLD-29: a popote hurts through its tiles without `rimPx` at each side and the last `tipPx` of its tips, and rings when his body box comes within `ringPx` of that. */
+export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
 
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
@@ -306,6 +310,10 @@ export const CAMERA = {
   maxSpeed: 480,
   // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
   waterMaxSpeed: 780,
+  // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
+  // 12 tiles over his hat in view.
+  swimFeet: 224,
+  plungeSpeed: 90,
   spawnFeet: 136,
   bottomCutPx: 2,
   // GDD-UI-04, the look-ahead up and down (Proposed): standing this far above (the look-up) or below (the look-down on the ground) where he
@@ -1212,7 +1220,7 @@ export const STOMP = { bounce: 260, boostBounce: 410, tolerance: 4 } as const;
  * follow too (Proposed): `base` tiles plus `perDropTile` for each tile the
  * right bank lies below the left, counting at most `maxDropTiles`; `byRise` with the right bank 1, 2 or 3 tiles higher, and no higher rise
  * over a pit; `perMissingRoofTile` off for each tile of headroom over the left bank under `roofTiles`, never under 1, and a headroom under
- * `minHeadroomLevel` not allowed where the gap does not drop.
+ * `minHeadroomLevel` not allowed where the gap does not drop. GDD-WLD-24: no current runs faster than `maxCurrent` px/s, either way.
  */
 export const LEVEL_RULES = {
   minScreens: 3,
@@ -1224,6 +1232,7 @@ export const LEVEL_RULES = {
   maxGapTiles: { 0: 3, 1: 3, 2: 4 } as Readonly<Record<number, number>>,
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
   enemyClearance: 3 * TILE,
+  maxCurrent: 150,
 } as const;
 
 /**

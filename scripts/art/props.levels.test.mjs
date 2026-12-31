@@ -76,7 +76,7 @@ describe('GDD-ART-01 shared gameplay props fit all real levels and sandbox (L-05
     expect(ENTRIES.map((e) => e.id)).toEqual([
       '0-1', '1-1', '1-2', '1-3', '1-4',
       '2-1', '2-2', '2-3', '2-4',
-      '3-1', '3-2', '3-3', '3-4',
+      '3-1', '3-2', '3-3', '3-4', '5-1',
       'sandbox',
     ]);
   });

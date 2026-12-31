@@ -1,4 +1,4 @@
-// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out and the hop. Pure logic, no Phaser (GDD-TEC-02).
+// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out, the hop and the currents. Pure logic, no Phaser (GDD-TEC-02).
 import { DIVE, GRAVITY, HITBOX, STEP, TILE, WATER } from '../config/tuning';
 import { EDGE, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
 import type { PlayerInput, PlayerState, World } from './movement';
@@ -12,18 +12,31 @@ export interface Pool {
   readonly row1: number;
 }
 
+/** GDD-WLD-24: a current: a rectangle of whole tiles in a pool, every bound included, whose water runs across at `speed` px/s, to the right if positive. */
+export interface Current {
+  readonly col0: number;
+  readonly col1: number;
+  readonly row0: number;
+  readonly row1: number;
+  readonly speed: number;
+}
+
 /** From his feet up to the middle of his body box, whose place says whether he is in the water. */
 const HALF_HEIGHT = HITBOX.height / 2;
 
-/** The level's tiles plus the water of its pools. */
-export function withPools(world: TileGrid, pools: readonly Pool[]): TileGrid {
+/** Whether the point (x, y) is in the rectangle of tiles `r`: its left and top edges are, its right and bottom edges are not. */
+const holds = (r: Pool, x: number, y: number): boolean => x >= r.col0 * TILE && x < (r.col1 + 1) * TILE && y >= r.row0 * TILE && y < (r.row1 + 1) * TILE;
+
+/** The level's tiles plus the water of its pools and, in a level with currents, how fast it runs. */
+export function withPools(world: TileGrid, pools: readonly Pool[], currents: readonly Current[] = []): TileGrid {
   if (pools.length === 0) return world;
   return {
     ...world,
     waterAt: (x, y) => {
-      const at = pools.find((p) => x >= p.col0 * TILE && x < (p.col1 + 1) * TILE && y >= p.row0 * TILE && y < (p.row1 + 1) * TILE);
+      const at = pools.find((p) => holds(p, x, y));
       return at ? at.row0 * TILE : null;
     },
+    ...(currents.length > 0 ? { currentAt: (x: number, y: number) => currents.find((c) => holds(c, x, y))?.speed ?? 0 } : {}),
   };
 }
 
@@ -71,10 +84,12 @@ function wet(s: PlayerState): void {
 export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
   const open = (s.jumpHeldSteps ?? 0) > 0;
   const { vx: vx0, vy: vy0 } = s;
+  // The current he is in at the step's start, before anything moves.
+  const flow = world.currentAt?.(s.x, s.y - HALF_HEIGHT) ?? 0;
   wet(s);
 
   const move = Math.max(-1, Math.min(1, input.move));
-  s.vx = approach(vx0, move * WATER.run, WATER.runAccel * STEP);
+  s.vx = approach(vx0, move * WATER.run + flow, WATER.runAccel * STEP);
   if (move !== 0) s.facing = move > 0 ? 1 : -1;
   const dx = ((vx0 + s.vx) / 2) * STEP;
   s.x += dx;

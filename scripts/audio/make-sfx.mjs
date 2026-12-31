@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
-  renderBreach, renderCrust, renderDiveSnap, renderSplash,
+  renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
 } from './effects.mjs';
 import { decodedPeak, SHIPPED_PEAK } from './decoded.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
@@ -53,6 +53,9 @@ const sounds = [
   ['splash', renderSplash()],
   ['breach', renderBreach()],
   ['crust', renderCrust()],
+  // GDD-WLD-29: a popote rings and breaks.
+  ['ring', renderStrawRing()],
+  ['straws', renderStrawBreak()],
 ];
 
 /**

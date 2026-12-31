@@ -9,7 +9,7 @@ import * as effects from './effects.mjs';
 import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
-  renderBreach, renderCrust, renderDiveSnap, renderSplash,
+  renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -73,6 +73,9 @@ const sounds = [
   ['splash', renderSplash, 0.55],
   ['breach', renderBreach, 0.4],
   ['crust', renderCrust, 0.6],
+  // GDD-WLD-29: the popotes.
+  ['ring', renderStrawRing, 0.7],
+  ['straws', renderStrawBreak, 0.5],
 ];
 
 for (const [name, render, seconds] of sounds) {
