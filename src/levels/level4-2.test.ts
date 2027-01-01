@@ -155,6 +155,22 @@ describe('GDD-WLD-22 4-2', () => {
     expect(hit).toEqual([]);
   });
 
+  it('GDD-WLD-22, GDD-ENM-05 the first Tejedora: a jump onto her block at a full run, from any place and held for any time, does not reach her on her stone', () => {
+    const met: string[] = [];
+    for (let from = 63.6; from < 68; from += 0.2) {
+      for (const held of [10, 20, 30]) {
+        const states = play(at(63.5), function* (g) {
+          while (g.col < from) yield press(1);
+          yield* hold(held, press(1, true));
+          // Until he is past the block, or stands still against it.
+          while (!(g.p.grounded && (g.col > 71.3 || g.p.vx === 0))) yield press(1);
+        });
+        if (!unhurt(last(states))) met.push(`${from.toFixed(1)} ${held}`);
+      }
+    }
+    expect(met).toEqual([]);
+  });
+
   it('GDD-WLD-22 the four vines: let go at the start of each swing and the Pejelagarto stops him now and then; whoever waits for it to go under always gets by', () => {
     const across = Array.from({ length: 18 }, (_, i) => stands(play(at(71.6), function* (g) { yield* hold(i * 10, press(0)); yield* fourVines(g); }), 99.6));
     expect(across.filter(Boolean).length).toBeGreaterThanOrEqual(12);
@@ -192,11 +208,10 @@ describe('GDD-WLD-22 4-2', () => {
     expect(Math.max(...slow.map((s) => s.player.x / 16))).toBeLessThan(190);
   });
 
-  it('GDD-WLD-22 the last glide: off the wall\'s top with a jump it crosses over the Pejelagarto at any time, and a glide from a walk is short of nothing but may meet it', () => {
+  it('GDD-WLD-22 the last glide, whose Pejelagarto he cannot see from the wall\'s top: off a jump or off a walk it crosses over it at any time', () => {
     const [jumps, walks] = [true, false].map((jump) => Array.from({ length: 12 }, (_, i) => last(glided(jump, i * 15)).lives.lives === LIVES_MAX && last(glided(jump, i * 15)).player.x / 16 > 205.6));
     expect(jumps).not.toContain(false);
-    expect(walks).toContain(true);
-    expect(walks).toContain(false);
+    expect(walks).not.toContain(false);
   });
 });
 
