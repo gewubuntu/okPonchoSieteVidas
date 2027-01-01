@@ -12,6 +12,7 @@ import {
   renderDrip, renderFeelers, renderShell,
   renderCloud, renderPlunge, renderToll, renderRain, renderWhirl, renderEel,
   renderBellFall, renderHum, renderTunk, renderRingCracked, renderRingHoarse, renderRingPure, renderSip, renderPour, renderBoil,
+  renderSillar, renderCroak,
 } from './effects.mjs';
 import { decodedPeak, SHIPPED_PEAK } from './decoded.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
@@ -70,6 +71,9 @@ const sounds = [
   ['rain', renderRain()],
   ['whirl', renderWhirl()],
   ['eel', renderEel()],
+  // GDD-WLD-31, GDD-ENM-05: a loose stone wakes, a Rana opens her eyes.
+  ['sillar', renderSillar()],
+  ['croak', renderCroak()],
   // GDD-BOS-06: La Ronca's fall, hum, tunk and true rings, her drinking, the pour and the boil.
   ['bellFall', renderBellFall()],
   ['hum', renderHum()],

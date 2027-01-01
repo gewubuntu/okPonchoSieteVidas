@@ -18,6 +18,11 @@ describe('GDD-ENM-04 the sheets a level loads', () => {
     expect(SHEETS).not.toContain('cacomixtle');
   });
 
+  it('GDD-ENM-05 the Rana\'s only in a level that has one', () => {
+    expect(sheetsFor(lab(['rana', 'rana']))).toEqual([...SHEETS, 'rana']);
+    expect(sheetsFor(levelById('4-1')!.level)).toEqual([...SHEETS, 'rana']);
+  });
+
   it('GDD-ENM-04 the Armadillo sheet is loaded only in a level that has one', () => {
     // GDD-TEC-03: lab-3a has Armadillos; lab-3m (the mine's other lab), 1-1 and 3-1 have none.
     expect(sheetsFor(levelById('lab-3a')!.level)).toEqual([...SHEETS, 'armadillo']);

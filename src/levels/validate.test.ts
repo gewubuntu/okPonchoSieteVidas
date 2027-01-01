@@ -860,8 +860,8 @@ describe('GDD-TEC-04 and GDD-WLD-05 crumbled ledges that come back', () => {
   const ledge = { crumbles: [{ col: 40, row: 10 }] };
 
   it('GDD-WLD-05 only a World 3 level may have ledges that come back, and a World 3 level with crumbling tiles must', () => {
-    expect(validateLevel(entry({ world: 2, level: { ...ledge, crumblesReturn: true } }))).toEqual(['crumbling tiles that come back, only World 3 has them']);
-    expect(validateLevel(entry({ world: 1, level: { crumblesReturn: true } }))).toEqual(['crumbling tiles that come back, only World 3 has them']);
+    expect(validateLevel(entry({ world: 2, level: { ...ledge, crumblesReturn: true } }))).toEqual(['crumbling tiles that come back, only Worlds 3 and 4 have them']);
+    expect(validateLevel(entry({ world: 1, level: { crumblesReturn: true } }))).toEqual(['crumbling tiles that come back, only Worlds 3 and 4 have them']);
     expect(validateLevel(entry({ world: 3, level: ledge }))).toEqual(["crumbling tiles that do not come back, World 3's do"]);
     expect(validateLevel(entry({ world: 3, test: true, exit: null, level: ledge }))).toEqual(["crumbling tiles that do not come back, World 3's do"]);
     expect(validateLevel(entry({ world: 3, level: { ...ledge, crumblesReturn: true } }))).toEqual([]);
@@ -1551,9 +1551,10 @@ describe('GDD-WLD-19 lianas', () => {
 
   it('GDD-WLD-19 a spike, a crumbling tile, a fragile wall, a spring or a piñata on the arc is a tile too', () => {
     const kinds: readonly (keyof Level)[] = ['spikes', 'crumbles', 'fragiles', 'springs', 'pinatas'];
+    const loose = { crumblesReturn: true, crumblesByGrip: true };
     for (const kind of kinds) {
-      expect(vine({ level: { [kind]: [{ col: 15, row: 7 }] } }), `${kind} at 15,7`).toEqual(arc());
-      expect(vine({ level: { [kind]: [{ col: 16, row: 7 }] } }), `${kind} at 16,7`).toEqual([]);
+      expect(vine({ level: { [kind]: [{ col: 15, row: 7 }], ...loose } }), `${kind} at 15,7`).toEqual(arc());
+      expect(vine({ level: { [kind]: [{ col: 16, row: 7 }], ...loose } }), `${kind} at 16,7`).toEqual([]);
     }
   });
 
@@ -2152,5 +2153,72 @@ describe('GDD-WLD-30 the rain of straws in the validator', () => {
     expect(rains(rain({ every: last, wait: 2 }))).toEqual([`lluvia at columns 10 to 20 begins again after ${last} steps, before its last straw is down at ${last + 20}`]);
     expect(rains(rain({ col1: 14 }), rain({ col0: 15 }))).toEqual([]);
     expect(rains(rain({ col1: 15 }), rain({ col0: 15 }))).toEqual(['lluvia at columns 10 to 15 shares columns with another']);
+  });
+});
+
+describe('GDD-WLD-03 a pit that starts with a wall kick', () => {
+  // A wall of 4 tiles hanging over the left bank, its foot 3 rows over the ground, 2 columns behind the edge.
+  const kickable = cols(7, 10).map((row) => [8, row] as const);
+  const pit = (to: number, level: Partial<Level>, solid: readonly (readonly [number, number])[] = kickable) => validateLevel(entry({ world: 4, pits: cols(10, to), solid, level }));
+
+  it('GDD-WLD-03 up to 10 tiles wide where the level names it and a wall to kick off stands behind it', () => {
+    expect(pit(19, { kickGaps: [10] })).toEqual([]);
+    expect(pit(20, { kickGaps: [10] })).toEqual(['gap of 11 tiles at columns 10 to 20, World 4 allows 6']);
+    expect(pit(19, {})).toEqual(['gap of 10 tiles at columns 10 to 19, World 4 allows 6']);
+    expect(pit(19, { kickGaps: [11] })).toEqual(['gap of 10 tiles at columns 10 to 19, World 4 allows 6']);
+  });
+
+  it('GDD-WLD-03 the wall is 4 tiles tall at least, at most 3 tiles behind the edge and within 8 tiles over the bank', () => {
+    const tooWide = ['gap of 10 tiles at columns 10 to 19, World 4 allows 6'];
+    const named = { kickGaps: [10] };
+    expect(pit(19, named, cols(8, 10).map((row) => [8, row] as const))).toEqual(tooWide);
+    expect(pit(19, named, cols(7, 10).map((row) => [6, row] as const))).toEqual([]);
+    expect(pit(19, named, cols(7, 10).map((row) => [5, row] as const))).toEqual(tooWide);
+    expect(pit(19, named, cols(6, 9).map((row) => [8, row] as const))).toEqual([]);
+    expect(pit(19, named, cols(5, 8).map((row) => [8, row] as const))).toEqual(tooWide);
+  });
+});
+
+describe('GDD-WLD-31, GDD-WLD-32 loose stones, thorns and claw marks in the validator', () => {
+  const stone = { crumbles: [{ col: 40, row: 10 }] };
+  it('GDD-WLD-31 World 4\'s crumbling tiles are loose stones, which wake to his claws and come back; no other world\'s wake to them', () => {
+    const not = ["loose stones that his claws do not wake or that do not come back, World 4's do both"];
+    expect(validateLevel(entry({ world: 4, level: { ...stone, crumblesReturn: true, crumblesByGrip: true } }))).toEqual([]);
+    expect(validateLevel(entry({ world: 4, level: { ...stone, crumblesReturn: true } }))).toEqual(not);
+    expect(validateLevel(entry({ world: 4, level: { ...stone, crumblesByGrip: true } }))).toEqual(not);
+    expect(validateLevel(entry({ world: 3, level: { ...stone, crumblesReturn: true, crumblesByGrip: true } }))).toEqual(['loose stones his claws wake, only World 4 has them']);
+  });
+
+  it('GDD-WLD-32, GDD-WLD-21 thorns and claw marks are on a wall: air, with a solid tile on their side', () => {
+    const stones = [[40, 9], [40, 10]] as const;
+    const on = (level: Partial<Level>) => validateLevel(entry({ world: 4, solid: stones, level }));
+    expect(on({ spikes: [{ col: 41, row: 9, side: -1 }], garras: [{ col: 39, row: 10, side: 1 }] })).toEqual([]);
+    expect(on({ spikes: [{ col: 41, row: 9, side: 1 }], garras: [{ col: 39, row: 8, side: 1 }] })).toEqual(['thorns at 41,9 on no wall', 'claw marks at 39,8 on no wall']);
+    expect(on({ spikes: [{ col: 40, row: 9, side: 1 }] })).toContain('thorns at 40,9 on no wall');
+  });
+});
+
+const rana = (o: Partial<Enemy> = {}): Enemy => ({ kind: 'rana', x: 688, y: 104, rx: 26, phase: 0, ...o });
+
+describe('GDD-ENM-05 the Rana in the validator', () => {
+  // A shaft 4 wide, columns 41 to 44 (x 656 to 720), rows 3 to 9, high over the floor.
+  const walls = cols(3, 9).flatMap((row) => [[40, row], [45, row]] as const);
+  const shaft = (e: Enemy, level: Partial<Level> = {}) => validateLevel(entry({ world: 4, solid: walls, enemies: [e], level }));
+
+  it('GDD-ENM-05 her shaft is 2 to 6 tiles wide, with a wall at each of her places', () => {
+    expect(shaft(rana())).toEqual([]);
+    expect(shaft(rana({ rx: 27 }))).toEqual(['rana at 688,104 hops across 4.125 tiles, expected 2 to 6']);
+    expect(shaft(rana({ rx: 2 }))).toEqual(['rana at 688,104 hops across 1 tiles, expected 2 to 6']);
+    expect(shaft(rana({ rx: 50 }))).toEqual(['rana at 688,104 hops across 7 tiles, expected 2 to 6']);
+    expect(shaft(rana({ y: 40 }))).toEqual(['rana at 688,40 has no firm wall on both sides']);
+    expect(shaft(rana({ x: 704, rx: 42 }))).toEqual(['rana at 704,104 has no firm wall on both sides', 'rana at 704,104 touches a tile on its beat']);
+  });
+
+  it('GDD-ENM-05 her phase is a whole step of her beat, and nothing is in the way of her hop', () => {
+    for (const phase of [-1, 300, 1.5]) expect(shaft(rana({ phase }))).toEqual([`rana at 688,104 has phase ${phase}, expected a whole step from 0 to 299`]);
+    expect(shaft(rana({ phase: 299 }))).toEqual([]);
+    expect(shaft(rana(), { spikes: [{ col: 41, row: 6, side: -1 }] })).toEqual(['rana at 688,104 touches a tile on its beat']);
+    expect(shaft(rana(), { spikes: [{ col: 41, row: 7, side: -1 }] })).toEqual([]);
+    expect(shaft(rana(), { spikes: [{ col: 41, row: 5, side: -1 }] })).toEqual(['rana at 688,104 touches a tile on its beat']);
   });
 });

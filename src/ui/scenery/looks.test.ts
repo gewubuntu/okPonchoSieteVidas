@@ -43,6 +43,7 @@ describe('GDD-ART-06 a look per world', () => {
       'lab-3k': 'sierra',
       'lab-4r': 'selva',
       'lab-4l': 'selva',
+      '4-1': 'selva',
       '5-1': 'selva',
       '5-2': 'selva',
       '5-3': 'selva',
@@ -200,9 +201,9 @@ describe('GDD-ART-06 a look per world', () => {
 });
 
 describe('GDD-ART-06 a World 3 or World 4 level chooses its place', () => {
-  it('GDD-ART-06 place of every World 3 and World 4 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, World 4\'s labs lab-4r and lab-4l and World 5\'s levels the ruinas, none outside Worlds 3 to 5', () => {
+  it('GDD-ART-06 place of every World 3 and World 4 level: 3-1 and the canyon labs the barranca, 3-2, lab-3m, lab-3a and lab-3k the mine, 3-3 the cumbres, 3-4 the casa, World 4\'s 4-1, lab-4r and lab-4l and World 5\'s levels the ruinas, none outside Worlds 3 to 5', () => {
     const places = Object.fromEntries(LEVELS.map((e) => [e.id, placeFor(e.world, e.place)]));
-    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina', 'lab-4r': 'ruinas', 'lab-4l': 'ruinas', '5-1': 'ruinas', '5-2': 'ruinas', '5-3': 'ruinas', '5-4': 'ruinas' });
+    expect(Object.fromEntries(Object.entries(places).filter(([, p]) => p !== null))).toEqual({ '3-1': 'barranca', '3-2': 'mina', '3-3': 'cumbres', '3-4': 'casa', 'lab-3c': 'barranca', 'lab-3t': 'barranca', 'lab-3m': 'mina', 'lab-3a': 'mina', 'lab-3k': 'mina', 'lab-4r': 'ruinas', 'lab-4l': 'ruinas', '4-1': 'ruinas', '5-1': 'ruinas', '5-2': 'ruinas', '5-3': 'ruinas', '5-4': 'ruinas' });
     // Each world's places, its first the one a level gets when it names none.
     expect(WORLD_PLACES).toEqual({ 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'], 5: ['ruinas'] });
     // Left out, a World 3 level's place is the barranca and a World 4 level's the ruinas; World 5 borrows the ruinas; outside Worlds 3 to 5 there is none, whatever is asked.

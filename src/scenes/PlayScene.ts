@@ -44,6 +44,7 @@ import palomaPng from '../../assets/sprites/enemies/paloma.png';
 import chapulinPng from '../../assets/sprites/enemies/chapulin.png';
 import trompoPng from '../../assets/sprites/enemies/trompo.png';
 import murcielagoPng from '../../assets/sprites/enemies/murcielago.png';
+import ranaPng from '../../assets/sprites/enemies/rana.png';
 import armadilloPng from '../../assets/sprites/enemies/armadillo.png';
 import cacomixtlePng from '../../assets/sprites/enemies/cacomixtle.png';
 import poofPng from '../../assets/sprites/enemies/poof.png';
@@ -60,6 +61,7 @@ import railPng from '../../assets/sprites/sierra/rail.png';
 import bufferPng from '../../assets/sprites/sierra/buffer.png';
 import postPng from '../../assets/sprites/sierra/post.png';
 import vagonetaPng from '../../assets/sprites/sierra/vagoneta.png';
+import ruinasThingsPng from '../../assets/sprites/selva/things.png';
 import lianaVinePng from '../../assets/sprites/selva/liana-vine.png';
 import lianaGripPng from '../../assets/sprites/selva/liana-grip.png';
 import hiloPropPng from '../../assets/sprites/props/hilo.png';
@@ -161,6 +163,10 @@ import whirlOgg from '../../assets/audio/sfx/whirl.ogg';
 import whirlMp3 from '../../assets/audio/sfx/whirl.mp3';
 import eelOgg from '../../assets/audio/sfx/eel.ogg';
 import eelMp3 from '../../assets/audio/sfx/eel.mp3';
+import sillarOgg from '../../assets/audio/sfx/sillar.ogg';
+import sillarMp3 from '../../assets/audio/sfx/sillar.mp3';
+import croakOgg from '../../assets/audio/sfx/croak.ogg';
+import croakMp3 from '../../assets/audio/sfx/croak.mp3';
 import bellFallOgg from '../../assets/audio/sfx/bellFall.ogg';
 import bellFallMp3 from '../../assets/audio/sfx/bellFall.mp3';
 import humOgg from '../../assets/audio/sfx/hum.ogg';
@@ -221,6 +227,7 @@ import { dashedRect } from '../ui/dashed';
 import { GamepadReader, readGamepads } from '../ui/gamepad';
 import { sceneryFor, type Scenery } from '../ui/scenery/scenery';
 import { artSetFor, textureKey } from '../ui/scenery/looks';
+import { RUINAS_LOOKS, type RuinasLook } from '../ui/ruinasLook';
 import { crumbleLook } from '../ui/crumbleLook';
 import { effectiveHeld, InputLatch } from '../ui/inputLatch';
 import { crackFrame, crackLine, updateCracks, type Crack } from '../ui/lifeCrack';
@@ -281,13 +288,13 @@ import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } fro
 import { fetchMapAhead, MapScene } from './MapScene';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
-const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, poof: poofPng };
+const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, rana: ranaPng, poof: poofPng };
 /** GDD-ART-04, GDD-PWR-04: the taco, chile and Chile Fantasma pickups, what Poncho holds, the claw swipe, the effects at his mouth and his glow's, one sheet each (`ITEM_LOOKS`). */
 const ITEM_PNGS: Readonly<Record<ItemSheet, string>> = { taco: tacoPng, chile: chilePng, held: heldPng, swipe: swipePng, fx: fxPng, fantasma: fantasmaPng, glow: glowPng };
 /** GDD-ENM-04: an image's place, turn and depth, read back (a cart's layer, for the debug `enemiesDrawn`). */
 const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation: im.rotation, depth: im.depth });
 /** A sheet's frames stand on their bottom middle (a walker's feet), or the Zopilote's, the Murciélago's and the poof's on their middle. */
-const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'poof';
+const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'rana' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
 /**
@@ -339,6 +346,8 @@ const SFX_FILES = {
   rain: [rainOgg, rainMp3],
   whirl: [whirlOgg, whirlMp3],
   eel: [eelOgg, eelMp3],
+  sillar: [sillarOgg, sillarMp3],
+  croak: [croakOgg, croakMp3],
   bellFall: [bellFallOgg, bellFallMp3],
   hum: [humOgg, humMp3],
   tunk: [tunkOgg, tunkMp3],
@@ -349,6 +358,8 @@ const SFX_FILES = {
   pour: [pourOgg, pourMp3],
   boil: [boilOgg, boilMp3],
 } as const;
+/** GDD-ART-06: the texture of Las Ruinas' things, one row of `RUINAS_LOOKS`. */
+const RUINAS_THINGS = textureKey('selva', 'things');
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
 /** A sound the scene loops, as the game's sound manager (no audio, HTML5 or WebAudio) makes it. */
@@ -1594,6 +1605,8 @@ export class PlayScene extends Phaser.Scene {
       this.load.image(textureKey('selva', 'liana-vine'), lianaVinePng);
       this.load.image(textureKey('selva', 'liana-grip'), lianaGripPng);
     }
+    // GDD-WLD-31, GDD-WLD-32, GDD-WLD-21: the Selva's loose stones, thorns and claw marks, only in a level that has some.
+    if (this.drawsRuinasThings()) this.load.spritesheet(RUINAS_THINGS, ruinasThingsPng, { frameWidth: TILE * ART_SCALE, frameHeight: TILE * ART_SCALE });
     watchLoading(this);
   }
 
@@ -1613,6 +1626,11 @@ export class PlayScene extends Phaser.Scene {
   /** GDD-ART-06: a level drawn in the Sierra look dresses its crumbling tiles as the rock ledge; every other keeps the placeholder. */
   private drawsLedges(): boolean {
     return artSetFor(this.entry.world) === 'sierra' && this.level.crumbles.length > 0;
+  }
+
+  /** GDD-ART-06: a level drawn in the Selva's look dresses its loose stones, its spikes and its claw marks in the Selva's own (`RUINAS_LOOKS`). */
+  private drawsRuinasThings(): boolean {
+    return artSetFor(this.entry.world) === 'selva' && this.level.crumbles.length + this.level.spikes.length + (this.level.garras ?? []).length > 0;
   }
 
   create(): void {
@@ -1822,7 +1840,7 @@ export class PlayScene extends Phaser.Scene {
     this.lianaGripImages = lianas.map((def) => this.add.image(def.x, def.y + def.length, textureKey('selva', 'liana-grip')).setScale(1 / ART_SCALE).setDepth(LIANA_GRIP_DEPTH));
     // GDD-ART-06: Sierra uses rock ledges; Worlds 0-2 and sandbox use the PR 2 desert crumble sprite.
     this.ledgeImages = this.drawsLedges() ? this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, textureKey('sierra', 'ledge'), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(1)) : null;
-    this.crumbleImages = this.drawsLedges() ? null : this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, 'props-crumble', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1));
+    this.crumbleImages = this.drawsLedges() ? null : this.level.crumbles.map((c) => this.add.image(c.col * TILE, c.row * TILE, this.drawsRuinasThings() ? RUINAS_THINGS : 'props-crumble', 0).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(1));
     this.drawCrumbles();
 
     // GDD-LIFE-05: the Siete vidas gastadas screen, over the level and under the HUD and the touch buttons (so Jump stays
@@ -2358,7 +2376,7 @@ export class PlayScene extends Phaser.Scene {
         spits: () => this.spits,
         fireballAt: () => this.run.fireballs.map((f) => ({ x: f.x, y: f.y })),
         fireballsDrawn: () => this.fireballsPainted,
-        enemies: () => this.run.enemies.map((e, i) => ({ x: e.x, y: e.flight?.y ?? e.loop?.y ?? feetOf(this.level.enemies[i]!, e), alive: e.alive, dir: e.dir, phase: enemyPhase(e), ...(e.ride ? { ride: { phase: e.ride.phase, t: e.ride.t } } : {}) })),
+        enemies: () => this.run.enemies.map((e, i) => ({ x: e.x, y: e.flight?.y ?? e.loop?.y ?? e.frog?.y ?? feetOf(this.level.enemies[i]!, e), alive: e.alive, dir: e.dir, phase: enemyPhase(e), ...(e.ride ? { ride: { phase: e.ride.phase, t: e.ride.t } } : {}) })),
         enemiesDrawn: () => this.enemiesPainted,
         enemySheetsLoaded: () => Object.keys(ENEMY_PNGS).filter((sheet): sheet is Sheet => this.textures.exists(`enemy-${sheet}`)),
         defeatsDrawn: () => this.defeatsPainted,
@@ -2494,7 +2512,7 @@ export class PlayScene extends Phaser.Scene {
         props2: () => {
           const crumbleImgs = this.ledgeImages ?? this.crumbleImages ?? [];
           return {
-            spikes: this.spikeImages.map((img) => ({ frame: Number(img.frame.name), look: SPIKE_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
+            spikes: this.spikeImages.map((img) => ({ frame: Number(img.frame.name), look: (this.drawsRuinasThings() ? RUINAS_LOOKS : SPIKE_LOOKS)[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
             springs: this.springImages.map((img) => ({ frame: Number(img.frame.name), look: SPRING_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible })),
             platforms: this.platformImages.map((tiles) => tiles.map((img) => ({ frame: Number(img.frame.name), look: PLATFORM_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible }))),
             blocks: this.blockImages.map((tiles) => tiles.map((img) => ({ frame: Number(img.frame.name), look: CRUSHER_LOOKS[Number(img.frame.name)]!, x: img.x, y: img.y, visible: img.visible }))),
@@ -3208,6 +3226,14 @@ export class PlayScene extends Phaser.Scene {
 
   /** Spikes (GDD-WLD-05, GDD-ART-06): world-adapted spike sprites inside the lower half that hurts. */
   private drawSpikes(): void {
+    if (this.drawsRuinasThings()) {
+      const at = (col: number, row: number, look: RuinasLook, flip: boolean, depth: number) =>
+        this.add.image(col * TILE, row * TILE, RUINAS_THINGS, RUINAS_LOOKS.indexOf(look)).setOrigin(0).setScale(1 / ART_SCALE).setFlipX(flip).setDepth(depth);
+      this.spikeImages = this.level.spikes.map((s) => at(s.col, s.row, s.side === undefined ? 'thornFloor' : 'thornWall', s.side === 1, 2));
+      // GDD-WLD-21: cut into the face of the wall he holds on to.
+      for (const g of this.level.garras ?? []) at(g.col + g.side!, g.row, 'garras', g.side === 1, 1);
+      return;
+    }
     const frame = spikeFrame(artSetFor(this.entry.world));
     this.spikeImages = this.level.spikes.map((s) =>
       this.add.image(s.col * TILE, (s.row + 1) * TILE - SPIKE.height, 'props-spike', frame).setOrigin(0, 0).setScale(1 / ART_SCALE).setDepth(2),

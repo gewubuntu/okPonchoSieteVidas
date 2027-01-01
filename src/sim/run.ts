@@ -94,6 +94,12 @@ export interface Level {
    * it stays gone until a life is lost.
    */
   readonly crumblesReturn?: boolean;
+  /** GDD-WLD-31: these are World 4's loose stones: his claws wake them too. Left out, only his weight does. */
+  readonly crumblesByGrip?: boolean;
+  /** GDD-WLD-03: the first column of each pit that only a wall kick into a glide crosses. The validator allows it more. Left out, none. */
+  readonly kickGaps?: readonly number[];
+  /** GDD-WLD-21: Balam's old claw marks, scenery only: the tile of air before a wall, and the side of it the wall is on. Left out, none. */
+  readonly garras?: readonly Spike[];
   /** GDD-MOV-07, GDD-PRG-01: the abilities unlocked here. Left out means none. */
   readonly abilities?: Abilities;
   /** GDD-BOS-01, GDD-BOS-02: the level's boss (a boss level, one screen, cleared by beating him). Left out means none. */
@@ -570,7 +576,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const onAwning = !stomped.some(Boolean);
   const awningsGone = run.awningsGone.map((g, i) => g || (onAwning && i === awning.tore) || chewed.includes(i));
   const awningBounce = onAwning && awning.bounce ? { ...awning.bounce, at: run.clock } : run.awningBounce;
-  const crumbles = stepCrumbles(level.crumbles, run.crumbles, player, level.crumblesReturn === true);
+  const crumbles = stepCrumbles(level.crumbles, run.crumbles, player, level.crumblesReturn === true, true, level.crumblesByGrip === true);
   // GDD-WLD-04: hilos are collected by touch on any step Poncho is in play, the step he is hit or crushed included.
   const hilosTaken = collectHilos(level.hilos ?? [], run.hilosTaken, player);
   // GDD-LIFE-03: so is the veladora, and its life counts before one lost this step. `collectVeladora` uses it up once.

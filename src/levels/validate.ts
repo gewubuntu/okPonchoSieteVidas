@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, ROLLO, RONCA, STEP, TILE } from '../config/tuning';
+import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, RANA, ROLLO, RONCA, STEP, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -19,7 +19,9 @@ import { fallsAt, strawFloor } from '../sim/lluvia';
 import { freshEnemies, kindOf, overlaps, stepEnemy, type Box, type Enemy } from '../sim/enemy';
 import { spawn } from '../sim/movement';
 import { murcielagoAt } from '../sim/murcielago';
+import { RANA_PERIOD, ranaAt } from '../sim/rana';
 import { withFragiles } from '../sim/fragile';
+import type { Spike } from '../sim/hazards';
 import { withPinatas } from '../sim/pinata';
 import { groundTop } from '../sim/slope';
 import type { Level } from '../sim/run';
@@ -104,6 +106,7 @@ export function openGaps(level: Level): readonly Gap[] {
 function world3GapProblems(level: Level, worldNo: number): string[] {
   const { world } = level;
   const rule = LEVEL_RULES.world3Gap;
+  const rule4 = LEVEL_RULES.kickGap;
   const ledges = new Map<number, number>();
   for (const t of level.crumblesReturn === true ? level.crumbles : []) {
     if (!world.solidTile(t.col, bottomRowAt(level, t.col))) ledges.set(t.col, Math.min(t.row, ledges.get(t.col) ?? t.row));
@@ -141,7 +144,7 @@ function world3GapProblems(level: Level, worldNo: number): string[] {
       }
       const byDrop = drop >= 0 ? rule.base + rule.perDropTile * Math.min(drop, rule.maxDropTiles) : rule.byRise[-drop - 1]!;
       const limit = Math.max(1, byDrop - rule.perMissingRoofTile * (rule.roofTiles - headroom));
-      if (width <= limit) continue;
+      if (width <= limit || (level.kickGaps?.includes(left + 1) && width <= rule4.tiles && drop >= 0 && kickWall(level, left, top(left)))) continue;
       const slope = drop > 0 ? ` with a drop of ${drop} tile${drop === 1 ? '' : 's'}` : drop < 0 ? ` with a rise of ${-drop} tile${drop === -1 ? '' : 's'}` : '';
       const roof = headroom < rule.roofTiles ? ` under a roof ${headroom} tiles over its left bank` : '';
       problems.push(`gap of ${width} tiles at ${at}${slope}${roof}, World ${worldNo} allows ${limit}`);
@@ -149,6 +152,48 @@ function world3GapProblems(level: Level, worldNo: number): string[] {
   }
   return problems;
 }
+
+/**
+ * GDD-WLD-03: does a wall to kick off stand over a pit's left bank, whose top is at `row`: `kickGap.wall` solid tiles in a column at most
+ * `back` tiles behind the edge, no higher than `up` tiles over the bank?
+ */
+function kickWall(level: Level, left: number, row: number): boolean {
+  const { wall, back, up } = LEVEL_RULES.kickGap;
+  const tall = (col: number): boolean => {
+    let run = 0;
+    for (let r = row - 1; r >= row - up; r--) if ((run = level.world.solidTile(col, r) ? run + 1 : 0) >= wall) return true;
+    return false;
+  };
+  return Array.from({ length: back }, (_, i) => left - 1 - i).some(tall);
+}
+
+/** The rows a Rana whose middle is at `y` is in. */
+const ranaRows = (y: number): number[] => [Math.floor((y - RANA.height / 2) / TILE), Math.ceil((y + RANA.height / 2) / TILE) - 1];
+
+/**
+ * GDD-ENM-05, GDD-TEC-04: a Rana's shaft is RANA.minTiles to maxTiles wide, with a firm wall behind each of its places, and on every step of
+ * its beat its box touches no solid tile, spike or loose stone.
+ */
+function ranaProblems(level: Level, def: Enemy): string[] {
+  const at = `rana at ${def.x},${def.y}`;
+  const problems: string[] = [];
+  const wide = (2 * (def.rx ?? 0) + RANA.width) / TILE;
+  if (!Number.isInteger(wide) || wide < RANA.minTiles || wide > RANA.maxTiles) return [`${at} hops across ${wide} tiles, expected ${RANA.minTiles} to ${RANA.maxTiles}`];
+  const phase = def.phase ?? 0;
+  if (!Number.isInteger(phase) || phase < 0 || phase >= RANA_PERIOD) problems.push(`${at} has phase ${phase}, expected a whole step from 0 to ${RANA_PERIOD - 1}`);
+  const faces = [def.x - (wide * TILE) / 2 - 1, def.x + (wide * TILE) / 2];
+  if (faces.some((x) => ranaRows(def.y).some((r) => !level.world.solidTile(Math.floor(x / TILE), r)))) problems.push(`${at} has no firm wall on both sides`);
+  const held = new Set([...level.spikes, ...level.crumbles].map((t) => `${t.col},${t.row}`));
+  const touches = Array.from({ length: RANA_PERIOD }, (_, n) => ranaAt(def, n)).some(({ x, y }) =>
+    ranaRows(y).some((r) => [Math.floor((x - RANA.width / 2) / TILE), Math.ceil((x + RANA.width / 2) / TILE) - 1].some((c) => level.world.solidTile(c, r) || held.has(`${c},${r}`))),
+  );
+  if (touches) problems.push(`${at} touches a tile on its beat`);
+  return problems;
+}
+
+/** GDD-WLD-32, GDD-WLD-21: a thorn vine's tile, and a claw mark's, is air, and the tile on its side is solid. */
+const onWallProblems = (level: Level, what: string, all: readonly Spike[]): string[] =>
+  all.flatMap((s) => (s.side === undefined || (level.world.solidTile(s.col + s.side, s.row) && !level.world.solidTile(s.col, s.row)) ? [] : [`${what} at ${s.col},${s.row} on no wall`]));
 
 /** GDD-WLD-15: a rail's stretches as lines on the screen: the px columns each covers (from x0 up to x1) and its y = c + k * x. */
 function railLines(rail: Rail): { x0: number; x1: number; k: number; c: number }[] {
@@ -898,8 +943,11 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
     }
   }
 
-  // GDD-WLD-05: crumbled ledges come back in World 3's levels (test levels too), and in no other world's.
-  if (level.crumblesReturn === true && entry.world !== 3) problems.push('crumbling tiles that come back, only World 3 has them');
+  // GDD-WLD-05, GDD-WLD-31: crumbled ledges come back in World 3's levels and World 4's (test levels too), and in no other world's.
+  if (level.crumblesReturn === true && entry.world !== 3 && entry.world !== 4) problems.push('crumbling tiles that come back, only Worlds 3 and 4 have them');
+  if (level.crumblesByGrip === true && entry.world !== 4) problems.push('loose stones his claws wake, only World 4 has them');
+  if (entry.world === 4 && level.crumbles.length > 0 && !(level.crumblesReturn === true && level.crumblesByGrip === true)) problems.push("loose stones that his claws do not wake or that do not come back, World 4's do both");
+  problems.push(...onWallProblems(level, 'thorns', level.spikes), ...onWallProblems(level, 'claw marks', level.garras ?? []));
   if (entry.world === 3 && level.crumbles.length > 0 && level.crumblesReturn !== true) problems.push("crumbling tiles that do not come back, World 3's do");
 
   // GDD-ART-06: a level chooses its place among its world's: World 3's, World 4's and (World 4's, until it is drawn) World 5's, and only there.
@@ -932,6 +980,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   for (const e of level.enemies) if (kindOf(e) === 'murcielago') problems.push(...murcielagoProblems(level, e));
   for (const e of level.enemies) if (kindOf(e) === 'armadillo') problems.push(...armadilloProblems(level, e));
   for (const e of level.enemies) if (kindOf(e) === 'armadillo' && entry.world !== 3) problems.push(`armadillo at column ${Math.floor(e.x / TILE)} in World ${entry.world}, only World 3 has them`);
+  for (const e of level.enemies) if (kindOf(e) === 'rana') problems.push(...ranaProblems(level, e));
   // GDD-ENM-04: each Cacomixtle's rail, place and sight stretch, and only World 3 has them.
   problems.push(...cacomixtleProblems(level));
   for (const e of level.enemies) if (kindOf(e) === 'cacomixtle' && entry.world !== 3) problems.push(`cacomixtle at ${e.x},${e.y} in World ${entry.world}, only World 3 has them`);

@@ -7,6 +7,8 @@ import type { PlayerState } from './movement';
 export interface Spike {
   readonly col: number;
   readonly row: number;
+  /** GDD-WLD-32: a thorn vine on a wall: the side of this tile the wall is on. Left out, the spike stands on its floor. */
+  readonly side?: 1 | -1;
 }
 
 /**
@@ -26,6 +28,10 @@ export function hurtbox(player: PlayerState): { x: number; y: number; w: number;
 export function touchesSpike(player: PlayerState, spike: Spike): boolean {
   const h = hurtbox(player);
   const left = spike.col * TILE;
+  if (spike.side !== undefined) {
+    const x = spike.side === 1 ? left + TILE - SPIKE.thorn : left;
+    return h.x < x + SPIKE.thorn && h.x + h.w > x && h.y < (spike.row + 1) * TILE && h.y + h.h > spike.row * TILE;
+  }
   const top = (spike.row + 1) * TILE - SPIKE.height;
   return h.x < left + TILE && h.x + h.w > left && h.y < top + SPIKE.height && h.y + h.h > top;
 }

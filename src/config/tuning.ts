@@ -198,7 +198,7 @@ export const PONCHO_ART = {
 } as const;
 
 /** GDD-WLD-05: a spike tile hurts only in its lower half, the full tile wide, so a graze over the points is safe. */
-export const SPIKE = { height: TILE / 2 } as const;
+export const SPIKE = { height: TILE / 2, thorn: 6 } as const;
 
 /** GDD-WLD-29: a popote hurts through its tiles without `rimPx` at each side and the last `tipPx` of its tips, and rings when his body box comes within `ringPx` of that. */
 export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
@@ -838,7 +838,7 @@ export const ZOPILOTE = {
  * `scripts/art/enemies1.levels.test.mjs`, and World 2's by `scripts/art/enemies2.levels.test.mjs`). World 2's own pose steps are the last six.
  */
 export const ENEMY_ART = {
-  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, poof: { w: 24, h: 24 } },
+  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, rana: { w: 24, h: 20 }, poof: { w: 24, h: 24 } },
   reach: {
     alacran: { behind: 4.5, front: 1.5, above: 3, below: 0 },
     zopilote: { behind: 6, front: 0.5, above: 6.5, below: 3.5 },
@@ -928,6 +928,12 @@ export const TROMPO = { width: 14, height: 14, speed: 70, stunSteps: Math.round(
  * across (0 to `maxRx`) and `ry` px up and down (0 to `maxRy`), once every `periodSteps` (4.0 s).
  */
 export const MURCIELAGO = { width: 16, height: 10, periodSteps: Math.round(4.0 * TICK_HZ), maxRx: 48, maxRy: 24 } as const;
+
+/**
+ * GDD-ENM-05: the Rana de ojos rojos is `width` x `height` px. On each wall it sleeps `sleepSteps` (1.5 s, harmless), is awake `awakeSteps` (0.5 s, its
+ * telegraph, GDD-ENM-01) and hops across in `hopSteps`, rising `hopRise` px on the way. Its shaft is `minTiles` to `maxTiles` wide.
+ */
+export const RANA = { width: 12, height: 10, sleepSteps: 1.5 * TICK_HZ, awakeSteps: TICK_HZ / 2, hopSteps: TICK_HZ / 2, hopRise: TILE, minTiles: 2, maxTiles: 6 } as const;
 
 /**
  * GDD-ENM-04: the Armadillo is `width` x `height` px, standing on the ground, walking or rolled up, and walks at `walkSpeed` px/s. When
@@ -1325,6 +1331,8 @@ export const LEVEL_RULES = {
   ofrendas: 3,
   maxGapTiles: { 0: 3, 1: 3, 2: 4 } as Readonly<Record<number, number>>,
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
+  // A pit that starts with a kick off a wall, `wall` tiles tall at least, at most `back` tiles behind the left bank's edge and within `up` tiles over it (GDD-WLD-03).
+  kickGap: { tiles: 10, wall: 4, back: 3, up: 8 },
   enemyClearance: 3 * TILE,
   maxCurrent: 150,
   // GDD-WLD-24: the rows of fresh water over a salt: there a dive goes through the cloud and no fall does.

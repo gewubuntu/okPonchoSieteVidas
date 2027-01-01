@@ -24,6 +24,8 @@ export type SfxName =
   | 'drip' | 'feelers' | 'shell'
   // GDD-WLD-24: through the cloud, and a tap's dive in the salt. GDD-WLD-30: the bell's strokes and the straws' fall. GDD-ENM-06: an Anguila's warning and her strike.
   | 'cloud' | 'plunge' | 'toll' | 'rain' | 'whirl' | 'eel'
+  // GDD-WLD-31: a loose stone wakes. GDD-ENM-05: a Rana opens her eyes.
+  | 'sillar' | 'croak'
   // GDD-BOS-06: La Ronca (`src/ui/roncaSounds.ts`).
   | 'bellFall' | 'hum' | 'tunk' | 'ringCracked' | 'ringHoarse' | 'ringPure' | 'sip' | 'pour' | 'boil';
 
@@ -66,11 +68,11 @@ export const shown = (run: RunState): boolean =>
 
 /**
  * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, straws, ring, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
- * A drip, a Dama's warning, the shell, then the cloud, the plunge, the bell, the rain and an Anguila come after the ring. Of `level` the drips and the roofs
+ * A drip, a Dama's warning, the shell, then the cloud, the plunge, the bell, the rain and an Anguila, a loose stone and a Rana come after the ring. Of `level` the drips and the roofs
  * whose straws fall are read; those, the Damas and the Anguilas are heard only within SFX.nearPx of him, which is on screen.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
-export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, level: Pick<Level, 'goteras' | 'lluvias'> = {}): { sounds: Sfx[]; combo: HiloCombo } {
+export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, level: Pick<Level, 'goteras' | 'lluvias' | 'crumblesByGrip'> = {}): { sounds: Sfx[]; combo: HiloCombo } {
   const playing = before.phase === 'playing';
   // Hilos and lives change only on a step that starts in play (GDD-WLD-04, GDD-LIFE-02), so these two need no gate of their own.
   const note = stepHiloCombo(combo, hilosCollected(after.hilosTaken) - hilosCollected(before.hilosTaken));
@@ -119,6 +121,9 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, 
     const eel = (phase: 'whirl' | 'strike') => after.anguilas?.some((a, i) => a.phase === phase && before.anguilas![i]!.phase !== phase && near(a.x));
     if (eel('whirl')) sounds.push({ name: 'whirl' });
     if (eel('strike')) sounds.push({ name: 'eel' });
+    // GDD-WLD-31: a loose stone wakes under him or in his claws. GDD-ENM-05: a Rana he can see opens her eyes.
+    if (level.crumblesByGrip === true && after.crumbles.some((c, i) => c.phase === 'warning' && before.crumbles[i]!.phase === 'idle')) sounds.push({ name: 'sillar' });
+    if (after.enemies.some((e, i) => e.alive && e.frog?.phase === 'awake' && before.enemies[i]!.frog!.phase === 'sleep' && near(e.x) && Math.abs(e.frog.y - after.player.y) <= SFX.nearPx)) sounds.push({ name: 'croak' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });

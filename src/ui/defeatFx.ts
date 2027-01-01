@@ -10,8 +10,8 @@ import { lookFrame, POOF_LOOKS, type EnemyLook, type Sheet } from './enemyLooks'
  * The kinds that go in a poof: every one that can be defeated, the cactus buddy too, by the Chile Fantasma (GDD-PWR-04) or a rolling cart
  * (GDD-WLD-15) alone, the Armadillo and the Cacomixtle (GDD-ENM-04), but for an Armadillo that fell out of the level: it is gone, with no poof.
  */
-export type DefeatKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle';
-const poofs = (kind: EnemyKind): kind is DefeatKind => kind === 'alacran' || kind === 'zopilote' || kind === 'cactus' || kind === 'tlacuache' || kind === 'paloma' || kind === 'chapulin' || kind === 'trompo' || kind === 'murcielago' || kind === 'armadillo' || kind === 'cacomixtle';
+export type DefeatKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle' | 'rana';
+const poofs = (kind: EnemyKind): kind is DefeatKind => kind === 'alacran' || kind === 'zopilote' || kind === 'cactus' || kind === 'tlacuache' || kind === 'paloma' || kind === 'chapulin' || kind === 'trompo' || kind === 'murcielago' || kind === 'armadillo' || kind === 'cacomixtle' || kind === 'rana';
 
 export interface DefeatFx {
   readonly kind: DefeatKind;
@@ -70,7 +70,7 @@ export interface DefeatLook {
 
 /**
  * The frame an effect shows: for ENEMY_ART.defeatSteps the kind's squash frame (stomped) or hit frame (knocked; an Armadillo's dazed frame) where it stood, a walker's at
- * its feet (an Armadillo's `back` px back, GDD-ENM-04) and a Zopilote's or a Murciélago's at its box's middle (where it flew, GDD-ENM-04), the hit frame rising ENEMY_ART.hitRise px over them; then the poof, a frame every
+ * its feet (an Armadillo's `back` px back, GDD-ENM-04) and a Zopilote's, a Murciélago's or a Rana's at its box's middle (where it was in the air), the hit frame rising ENEMY_ART.hitRise px over them; then the poof, a frame every
  * poofSteps, on its box's middle.
  */
 export function defeatLook(e: DefeatFx): DefeatLook {
@@ -84,5 +84,5 @@ export function defeatLook(e: DefeatFx): DefeatLook {
   // GDD-ENM-04: the Armadillo has no hit frame either: knocked over, it shows its dazed frame, on its back.
   const look: EnemyLook = squashed ? 'squash' : e.kind === 'armadillo' ? 'dazed' : 'hit';
   const rise = squashed ? 0 : (ENEMY_ART.hitRise * e.age) / ENEMY_ART.defeatSteps;
-  return { sheet: e.kind, look, frame: lookFrame(e.kind, look), x: e.x - (e.back ?? 0), y: (e.kind === 'zopilote' || e.kind === 'murcielago' ? e.y : e.feet) - rise, flip: e.flip };
+  return { sheet: e.kind, look, frame: lookFrame(e.kind, look), x: e.x - (e.back ?? 0), y: (e.kind === 'zopilote' || e.kind === 'murcielago' || e.kind === 'rana' ? e.y : e.feet) - rise, flip: e.flip };
 }
