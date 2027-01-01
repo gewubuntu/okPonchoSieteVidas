@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { JICOTEA, LIVES_MAX, TILE } from '../config/tuning';
-import type { PlayerInput, PlayerState } from '../sim/movement';
-import { startRun, stepRun as simStepRun, type RunState } from '../sim/run';
+import type { PlayerState } from '../sim/movement';
+import { startRun, type RunState } from '../sim/run';
+import { floatTo, hold, hopAndDive, jumpAndDive, keptRun, last, playLevel, press, putAt, walkTo, type Bot, type Game } from './cenoteBots';
 import { levelById } from './index';
 import {
   LEVEL_5_2,
@@ -16,99 +17,30 @@ import {
   LEVEL_5_2_RAICES,
   LEVEL_5_2_SURFACE_ROW,
 } from './level5-2';
-import { keptRecordProblem, recordName } from './recordFiles';
-import { expectReplay, headerFor, tapeOf } from './tape';
 import { validateLevel } from './validate';
 
-const tape = tapeOf(simStepRun);
-const stepRun = tape.step;
-
-// GDD-WLD-27, GDD-ENM-06, GDD-WLD-24, GDD-WLD-25: 5-2 over the real level data (L-014), driven by small bots through `stepRun`. A bot is a
-// generator: it yields one input a step and reads the run it is in.
+// GDD-WLD-27, GDD-ENM-06, GDD-WLD-24, GDD-WLD-25: 5-2 over the real level data (L-014), driven by small bots through `stepRun`.
 const SURFACE = LEVEL_5_2_SURFACE_ROW * TILE;
 const FLOOR = LEVEL_5_2_FLOOR_ROW * TILE;
 
-/** The run a bot plays, and what it reads of it. */
-class Game {
-  readonly states: RunState[];
-  constructor(from: RunState) {
-    this.states = [from];
-  }
-  get run(): RunState {
-    return this.states.at(-1)!;
-  }
-  get p(): PlayerState {
-    return this.run.player;
-  }
-  get col(): number {
-    return this.p.x / TILE;
-  }
-  /** How many tiles his hat is under the surface. */
-  get hat(): number {
-    return (this.p.y - 32 - SURFACE) / TILE;
-  }
-}
-type Bot = Generator<PlayerInput, void, void>;
-const press = (move: number, jumpHeld = false): PlayerInput => ({ move, jumpHeld });
-
-/** Every state of `bot`'s run from `from`, until it is done, the run is no longer playing or `max` steps are over. */
-const play = (from: RunState, bot: (g: Game) => Bot, max = 2500): RunState[] => {
-  const g = new Game(from);
-  const steps = bot(g);
-  while (g.states.length <= max && g.run.phase === 'playing') {
-    const next = steps.next();
-    if (next.done) break;
-    g.states.push(stepRun(g.run, next.value, LEVEL_5_2));
-  }
-  return g.states;
-};
-
-/** Poncho put down in a fresh run, his middle at column `col`, his feet at the top of `row`. */
-const at = (col: number, row: number, o: Partial<PlayerState> = {}): RunState => {
-  const r = startRun(LEVEL_5_2);
-  return { ...r, player: { ...r.player, x: col * TILE, y: row * TILE, ...o } };
-};
+const play = (from: RunState, bot: (g: Game) => Bot, max?: number): RunState[] => playLevel(LEVEL_5_2, from, bot, max);
+const at = (col: number, row: number, o: Partial<PlayerState> = {}): RunState => putAt(LEVEL_5_2, col, row, o);
 /** Floating at column `col`. */
 const afloat = (col: number): RunState => at(col, LEVEL_5_2_SURFACE_ROW + 1, { grounded: false, swimming: true });
+/** How many tiles his hat is under the surface. */
+const hat = (g: Game): number => (g.p.y - 32 - SURFACE) / TILE;
 
-/** Holds one input for `steps` steps. */
-function* hold(steps: number, input: PlayerInput): Bot {
-  for (let i = 0; i < steps; i++) yield input;
-}
-function* walkTo(g: Game, col: number): Bot {
-  while (g.col < col) yield press(1);
-}
-/** A jump from the ground toward column `col` and a tap of it again: a dive, until he is in the water or stands. */
-function* jumpAndDive(g: Game, col: number): Bot {
-  for (let t = 1; t <= 18; t++) yield press(g.col < col ? 1 : 0, t <= 14 || t > 16);
-  while (!g.p.swimming && !g.p.grounded) yield press(g.col < col ? 1 : 0);
-}
 /** Off the edge he stands at and down to the water on an open poncho, no further than column `col`: no splash. */
 function* glideDown(g: Game, col: number): Bot {
   yield press(1, true);
   while (!g.p.swimming) yield press(g.col < col ? 1 : 0, true);
-}
-/** Floats to column `col`. */
-function* floatTo(g: Game, col: number): Bot {
-  while (Math.abs(g.col - col) > 0.1) yield press(Math.sign(col - g.col), true);
-}
-/** A hop off the water and a dive back in, no further than column `col`. */
-function* hopAndDive(g: Game, col: number): Bot {
-  const move = (): number => (g.col < col ? 1 : 0);
-  yield press(0);
-  yield press(0, true);
-  while (g.p.vy < -60) yield press(move(), true);
-  yield press(move());
-  yield press(move(), true);
-  yield press(move(), true);
-  while (!g.p.swimming && !g.p.grounded) yield press(move());
 }
 
 /** The spring: a dive from the bank, under the grille, out and onto the lid's bank. */
 function* spring(g: Game): Bot {
   yield* walkTo(g, 9.5);
   yield* jumpAndDive(g, 13.5);
-  while (g.col < 18.6) yield press(g.hat > 4.6 || g.col < 15.4 ? 1 : 0);
+  while (g.col < 18.6) yield press(hat(g) > 4.6 || g.col < 15.4 ? 1 : 0);
   while (!g.p.swimming || g.col < 32) yield press(1, true);
   yield press(1);
   while (!g.p.grounded) yield press(1, true);
@@ -131,7 +63,7 @@ function* whoHears(g: Game, col = 93): Bot {
   while (g.p.swimming) yield press(0, true);
   while (!g.run.murosBroken![0]) yield press(g.col > col - 2 ? -1 : 0, true);
   yield* hold(5, press(0, true));
-  while (g.col < 98.8) yield press(g.hat > 1.2 || g.col < 95 ? 1 : 0);
+  while (g.col < 98.8) yield press(hat(g) > 1.2 || g.col < 95 ? 1 : 0);
   // Out, and down on the bank by the ofrenda.
   while (!g.p.grounded) yield press(g.col < 106.5 ? 1 : 0, true);
 }
@@ -139,9 +71,9 @@ function* whoHears(g: Game, col = 93): Bot {
 function* underTheShaft(g: Game, depth: number): Bot {
   yield* walkTo(g, 110.5);
   yield* jumpAndDive(g, 114.5);
-  while (g.col < 126.6) yield press(1, g.hat > 4.6);
-  while (g.col < 132.9) yield press(1, g.hat > 5.5);
-  while (g.hat < depth) yield press(0);
+  while (g.col < 126.6) yield press(1, hat(g) > 4.6);
+  while (g.col < 132.9) yield press(1, hat(g) > 5.5);
+  while (hat(g) < depth) yield press(0);
 }
 /** Up the shaft and by kicks, from the right wall first (1) or the root (-1), onto the gallery. */
 function* upTheShaft(g: Game, first: 1 | -1): Bot {
@@ -179,7 +111,6 @@ function* up(g: Game): Bot {
 
 /** The phases Dama `k` went through in `states`. */
 const phases = (states: readonly RunState[], k: number): string[] => [...new Set(states.map((r) => r.damas![k]!.phase))];
-const last = (states: readonly RunState[]): RunState => states.at(-1)!;
 
 describe('GDD-WLD-27 5-2', () => {
   it('GDD-WLD-27 5-2 comes after 5-1, 220 x 34, built ahead of its place, and passes the validator', () => {
@@ -311,7 +242,7 @@ describe('GDD-WLD-27 5-2', () => {
   it('GDD-WLD-27 two keys: without the Jicotea the bubbles send him up again, from the floor beside them and from a dive', () => {
     const curtain = LEVEL_5_2_RAICES[4].col0 * TILE;
     const crept = play(afloat(170), function* (g) {
-      while (g.hat < 6.9) yield press(0);
+      while (hat(g) < 6.9) yield press(0);
       yield* hold(600, press(1));
     });
     expect(last(crept).player.x).toBeLessThan(curtain);
@@ -385,13 +316,7 @@ describe('GDD-WLD-27 5-2 from its start to its exit', () => {
   });
 
   it('GDD-TEC-09 5-2 the run replays from its record', () => {
-    const taped = tape.record(() => void wholeRun(0));
-    const header = headerFor('5-2', LEVEL_5_2);
-    const replayed = expectReplay(taped, header, LEVEL_5_2);
-    expect(keptRecordProblem(recordName(header), replayed.text)).toBeNull();
-    expect(replayed.firstDiff).toBe(-1);
-    expect(replayed.steps).toBe(taped.inputs.length);
-    expect(replayed.clearReplay).toBe(replayed.clearTaped);
-    expect(replayed.clearReplay).toBe(taped.inputs.length);
+    const { steps, ...kept } = keptRun('5-2', LEVEL_5_2, () => void wholeRun(0));
+    expect(kept).toEqual({ problem: null, firstDiff: -1, replayed: steps, clearTaped: steps, clearReplay: steps });
   });
 });

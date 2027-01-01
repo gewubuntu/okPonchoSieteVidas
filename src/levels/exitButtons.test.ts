@@ -59,6 +59,7 @@ describe('GDD-WLD-03, GDD-CTL-03 where each level\'s exit lies against the touch
       { id: '3-3', box: [384, 114, 400, 162], below: 0, SIXTEEN: { standard: [], mirrored: [] }, WIDE: { standard: [], mirrored: [] }, WIDE_NOTCH: { standard: [], mirrored: [] } },
       { id: '5-1', box: [368, 114, 384, 162], below: 0, SIXTEEN: { standard: [], mirrored: [] }, WIDE: { standard: [], mirrored: [] }, WIDE_NOTCH: { standard: [], mirrored: [] } },
       { id: '5-2', box: [368, 112, 384, 160], below: 0, SIXTEEN: { standard: [], mirrored: [] }, WIDE: { standard: [], mirrored: [] }, WIDE_NOTCH: { standard: [], mirrored: [] } },
+      { id: '5-3', box: [432, 64, 448, 112], below: 0, SIXTEEN: { standard: [], mirrored: [] }, WIDE: { standard: [], mirrored: [] }, WIDE_NOTCH: { standard: [], mirrored: [] } },
     ]);
   });
 

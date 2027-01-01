@@ -19,6 +19,7 @@ export const ABILITY_OFF_TESTS: ReadonlyMap<string, string> = new Map([
   ],
   ['GDD-MOV-10 the dive: the tap > GDD-MOV-10 only with the ability', 'tests the ability off'],
   ['GDD-MOV-10 the dive in a run > GDD-MOV-10 a stomp in a level without the dive keeps no note of the press', 'tests the ability off'],
+  ['GDD-WLD-24 water: the salt under the cloud > GDD-WLD-24 without the dive no tap dives in the salt', 'tests the ability off'],
   [
     'GDD-WLD-10 awning: held rebounds, the hold ladder > a jump pressed in the 0.1 s buffer before the landing counts as held, even if let go before it',
     'the dive over awnings is written before its unlock (Open Question 72 (d))',

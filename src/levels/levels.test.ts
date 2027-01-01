@@ -259,11 +259,11 @@ describe('GDD-PRG-02 which levels are saved', () => {
 });
 
 describe('GDD-WLD-26 a level built ahead of its place', () => {
-  it('GDD-WLD-26, GDD-WLD-27 5-1 and 5-2 are opened by their address and are in no world, no save and no order until World 4 is built', () => {
-    expect(LEVELS.filter((l) => l.ahead).map((l) => l.id)).toEqual(['5-1', '5-2']);
+  it('GDD-WLD-26 to GDD-WLD-28 5-1, 5-2 and 5-3 are opened by their address and are in no world, no save and no order until World 4 is built', () => {
+    expect(LEVELS.filter((l) => l.ahead).map((l) => l.id)).toEqual(['5-1', '5-2', '5-3']);
     expect(worldLevels(5)).toEqual([]);
     expect(SAVED_WORLDS).toEqual([1, 2, 3]);
-    for (const id of ['5-1', '5-2']) {
+    for (const id of ['5-1', '5-2', '5-3']) {
       const e = entryOf(id);
       expect([e.test, inGame(e)], id).toEqual([false, false]);
       expect(SAVED_LEVELS[id], id).toBeUndefined();

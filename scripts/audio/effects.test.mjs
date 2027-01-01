@@ -10,7 +10,7 @@ import {
   renderArmourLoop, renderBell, renderBossDefeat, renderBrake, renderBrakeClang, renderChuff, renderClaw, renderClang, renderCrash, renderCreak, renderFirebox, renderGrunt, renderHilo, renderHiss, renderIdle, renderJump,
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
   renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
-  renderDrip, renderFeelers, renderShell,
+  renderDrip, renderFeelers, renderShell, renderCloud, renderPlunge, renderToll, renderRain, renderWhirl, renderEel,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -81,6 +81,13 @@ const sounds = [
   ['drip', renderDrip, 0.35],
   ['feelers', renderFeelers, 0.5],
   ['shell', renderShell, 0.7],
+  // GDD-WLD-24, GDD-WLD-30, GDD-ENM-06: the cloud, the tap in the salt, the bell and its rain, the Anguila's warning and strike.
+  ['cloud', renderCloud, 0.45],
+  ['plunge', renderPlunge, 0.35],
+  ['toll', renderToll, 0.95],
+  ['rain', renderRain, 0.9],
+  ['whirl', renderWhirl, 0.5],
+  ['eel', renderEel, 0.3],
 ];
 
 for (const [name, render, seconds] of sounds) {

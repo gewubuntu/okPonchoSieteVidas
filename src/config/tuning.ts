@@ -78,9 +78,11 @@ export const DIVE = { tapSteps: 12, minAirSteps: 6, tuckSteps: 4, speed: 480, st
  * GDD-WLD-24: the cenote's fresh water. Shut he brakes at `drag` to the `sink` speed (reached at `sinkAccel` from below it); open he is pushed up at
  * `lift` (and `drag` as well while he still goes down) to at most `riseCap`; across `run` at `runAccel`. Slower than `floatSpeed` he stays at the
  * surface, and from there a press is a jump. In faster than `splashSpeed` is a splash. `cornerPx` is the corner correction of his way up.
- * `current` is how fast 5-1's current carries him across. `ojo` is how fast an ojo de agua lifts a shut poncho, against his `sink`.
+ * `current` is how fast 5-1's current carries him across, `flume` how fast 5-3's does. `ojo` is how fast an ojo de agua lifts a shut poncho,
+ * against his `sink`. In the salt under the cloud he is pushed up at `saltLift` open, to at most `saltCap`; shut he brakes at `saltDrag`
+ * while he goes down and drifts up at `saltRise`; the cloud holds him at `cloudSpeed` or slower.
  */
-export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90 } as const;
+export const WATER = { sink: 60, sinkAccel: 600, drag: 900, lift: 1500, riseCap: 620, run: 90, runAccel: 600, floatSpeed: 90, splashSpeed: 200, cornerPx: 6, current: 60, ojo: 90, saltLift: 3000, saltDrag: 1500, saltRise: 60, saltCap: 760, cloudSpeed: 250, flume: 150 } as const;
 
 /**
  * GDD-ENM-06: the Jicotea, a sleeping turtle. Her shell is `width` x `height` px and floats with its top `overPx` out of the water. A dive
@@ -207,6 +209,19 @@ export const POPOTE = { rimPx: 2, tipPx: 3, ringPx: 2 * TILE } as const;
  */
 export const DAMA = { width: 22, height: 10, hearSteps: 30, speed: 150, pastPx: 3 * TILE, restSteps: 60, homeSpeed: 40 } as const;
 
+/**
+ * GDD-ENM-06: the Anguila, `width` px across. She follows him along the cloud at `speed` px/s; once he has stood still on it for more than
+ * `stillSteps` with her under him the mist whirls for `whirlSteps`, then she strikes `height` px up, all the way after `shootSteps`, for
+ * `strikeSteps`, and settles for `settleSteps`. A dive through the cloud within `scarePx` of her scares her off for `goneSteps`.
+ */
+export const ANGUILA = { width: 14, speed: 60, stillSteps: 30, whirlSteps: 30, height: 4 * TILE, shootSteps: 4, strikeSteps: 12, settleSteps: 90, scarePx: 2 * TILE, goneSteps: 180 } as const;
+
+/**
+ * GDD-WLD-30: the bell tolls `strokes` times, `beatSteps` apart (a beat at 144 a minute), and a beat after the last the straws fall, `length`
+ * px of them, at `speed` px/s. Of a front, every `heardCols`-th column is heard (GDD-AUD-02).
+ */
+export const LLUVIA = { strokes: 3, beatSteps: 25, speed: 360, length: 24, heardCols: 6 } as const;
+
 /** GDD-LIFE-02: after a life is lost, wait, then respawn; any input skips the wait after a short while. */
 export const RESPAWN = {
   delaySteps: Math.round(0.8 * TICK_HZ),
@@ -320,7 +335,7 @@ export const CAMERA = {
   panSpeed: 180,
   leadSpeed: 120,
   maxSpeed: 480,
-  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
+  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620, from the salt at up to 760 (Proposed).
   waterMaxSpeed: 780,
   // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
   // 12 tiles over his hat in view.
@@ -1247,6 +1262,8 @@ export const LEVEL_RULES = {
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
   enemyClearance: 3 * TILE,
   maxCurrent: 150,
+  // GDD-WLD-24: the rows of fresh water over a salt: there a dive goes through the cloud and no fall does.
+  freshOverSalt: [3, 5] as const,
 } as const;
 
 /**

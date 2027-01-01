@@ -17,12 +17,12 @@ export const RIO_COLOURS = {
 export type RioTone = keyof typeof RIO_COLOURS;
 
 /** A rectangle of one colour, in game px. */
-export interface Bit {
+export interface Bit<Tone extends string = RioTone> {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  readonly tone: RioTone;
+  readonly tone: Tone;
   readonly alpha?: number;
 }
 

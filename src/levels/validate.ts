@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, MURCIELAGO, RAIL_RULES, ROLLO, TILE } from '../config/tuning';
+import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, ROLLO, STEP, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -14,6 +14,7 @@ import { freshCrumbles, withCrumbles } from '../sim/crumble';
 import { freshFlags, withDoors } from '../sim/door';
 import { damaBox, freshDamas } from '../sim/dama';
 import type { Jicotea } from '../sim/jicotea';
+import { fallsAt, strawFloor } from '../sim/lluvia';
 import { freshEnemies, kindOf, overlaps, stepEnemy, type Box, type Enemy } from '../sim/enemy';
 import { spawn } from '../sim/movement';
 import { murcielagoAt } from '../sim/murcielago';
@@ -23,7 +24,7 @@ import { groundTop } from '../sim/slope';
 import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
-import type { Pool } from '../sim/water';
+import { withPools, type Pool } from '../sim/water';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
 import { WORLD_PLACES } from '../ui/scenery/looks';
@@ -584,9 +585,9 @@ function poolProblems(level: Level): string[] {
 }
 
 /**
- * GDD-WLD-24, GDD-TEC-04: what a level's currents and its ojos de agua share. Each one's corners are in order (else nothing more is said of
- * it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one; and no two of
- * a kind share a tile.
+ * GDD-WLD-24, GDD-TEC-04: what a level's currents, its ojos de agua and its salt water share. Each one's corners are in order (else nothing
+ * more is said of it) and it lies wholly inside one of the level's pools; `own` adds what only its kind asks, given that pool if there is one;
+ * and no two of a kind share a tile.
  */
 function inPoolProblems<T extends Pool>(level: Level, what: string, rects: readonly T[], own: (rect: T, pool: Pool | undefined, at: string) => string[]): string[] {
   const pools = level.pools ?? [];
@@ -622,6 +623,27 @@ function currentProblems(level: Level): string[] {
 /** GDD-WLD-24, GDD-TEC-04: an ojo de agua is in a pool (`inPoolProblems`) and its top row is that pool's. */
 function ojoProblems(level: Level): string[] {
   return inPoolProblems(level, 'ojo', level.ojos ?? [], (o, pool, at) => (pool && o.row0 !== pool.row0 ? [`${at} does not reach the surface`] : []));
+}
+
+/**
+ * GDD-WLD-24, GDD-TEC-04: a salt is in a pool (`inPoolProblems`), down to its floor, with `LEVEL_RULES.freshOverSalt` rows of fresh water over
+ * it, and solid tiles beside it in all its rows: one problem a side, from the first open row. Beyond the level's edge the grid is solid.
+ */
+function saltProblems(level: Level): string[] {
+  const [fewest, most] = LEVEL_RULES.freshOverSalt;
+  return inPoolProblems(level, 'salt', level.salts ?? [], (salt, pool, at) => {
+    if (!pool) return [];
+    const fresh = salt.row0 - pool.row0;
+    const rows = Array.from({ length: salt.row1 - salt.row0 + 1 }, (_, i) => salt.row0 + i);
+    return [
+      ...(salt.row1 !== pool.row1 ? [`${at} does not reach the pool's floor`] : []),
+      ...(fresh < fewest || fresh > most ? [`${at} lies ${fresh} tiles under the surface, ${fewest} to ${most}`] : []),
+      ...[salt.col0 - 1, salt.col1 + 1].flatMap((col) => {
+        const row = rows.find((r) => !level.world.solidTile(col, r));
+        return row === undefined ? [] : [`${at} is open at column ${col}, row ${row}`];
+      }),
+    ];
+  });
 }
 
 /**
@@ -666,7 +688,8 @@ function jicoteaProblems(level: Level): string[] {
 
 /**
  * GDD-WLD-25, GDD-TEC-04: a crust's ends are in order and inside the level; its run holds no level tile, slope, spike, spring, crumbling
- * tile, piñata, fragile wall, door, other crust or water; and a level tile stands at both its ends (the level's edge is one).
+ * tile, piñata, fragile wall, door or other crust, nor water, where no dive breaks it, unless it lies over the cloud within an Anguila's
+ * strike (GDD-ENM-06); and a level tile stands at both its ends (the level's edge is one).
  */
 function lajaProblems(level: Level): string[] {
   const { world } = level;
@@ -676,6 +699,10 @@ function lajaProblems(level: Level): string[] {
   const held = heldTiles(level);
   for (const l of lajas) {
     const at = `laja at ${name(l)}`;
+    const struck = (level.anguilas ?? []).some((a) => {
+      const up = a.y - (l.row + 1) * TILE;
+      return up >= 0 && up < ANGUILA.height && (level.salts ?? []).some((c) => c.row0 * TILE === a.y && a.x >= c.col0 * TILE && a.x < (c.col1 + 1) * TILE && c.col0 <= l.col0 && c.col1 >= l.col1);
+    });
     if (l.col0 > l.col1) {
       problems.push(`${at} has its ends out of order`);
       continue;
@@ -687,7 +714,7 @@ function lajaProblems(level: Level): string[] {
     for (let col = l.col0; col <= l.col1; col++) {
       if (world.solidTile(col, l.row)) problems.push(`${at} has a level tile at ${col},${l.row}`);
       if (world.slopeAt(col, l.row) !== null) problems.push(`${at} has a slope at ${col},${l.row}`);
-      if ((level.pools ?? []).some((p) => tileIn({ col, row: l.row }, p.col0, p.col1, p.row0, p.row1))) problems.push(`${at} holds water at ${col},${l.row}`);
+      if (!struck && (level.pools ?? []).some((p) => tileIn({ col, row: l.row }, p.col0, p.col1, p.row0, p.row1))) problems.push(`${at} holds water at ${col},${l.row}`);
     }
     if (!world.solidTile(l.col0 - 1, l.row)) problems.push(`${at} has no level tile at its left end`);
     if (!world.solidTile(l.col1 + 1, l.row)) problems.push(`${at} has no level tile at its right end`);
@@ -791,6 +818,42 @@ function popoteProblems(level: Level): string[] {
   return problems;
 }
 
+/** GDD-ENM-06, GDD-TEC-04: an Anguila lies on a cloud with her whole width, in no rock, no nearer to a respawn point than any enemy. */
+function anguilaProblems(level: Level): string[] {
+  return (level.anguilas ?? []).flatMap((a) => {
+    const at = `anguila at ${a.x},${a.y}`;
+    const x0 = a.x - ANGUILA.width / 2;
+    const x1 = a.x + ANGUILA.width / 2;
+    if (!(level.salts ?? []).some((c) => c.row0 * TILE === a.y && x0 >= c.col0 * TILE && x1 <= (c.col1 + 1) * TILE)) return [`${at} lies on no cloud`];
+    const rock = [Math.floor(x0 / TILE), Math.ceil(x1 / TILE) - 1].find((col) => level.world.solidTile(col, a.y / TILE));
+    const near = [level.spawn, ...level.ofrendas].find((o) => hypot(a.x - o.x, a.y - o.y) < LEVEL_RULES.enemyClearance);
+    return [...(rock === undefined ? [] : [`${at} is in the rock at column ${rock}`]), ...(near ? [`${at} is under ${LEVEL_RULES.enemyClearance} px from the respawn at ${near.x},${near.y}`] : [])];
+  });
+}
+
+/**
+ * GDD-WLD-30, GDD-TEC-04: a rain of straws has its columns in order and inside the level and shares none with another; in each the roof is
+ * rock, or the column is rock from the top; and the last straw is down before the bell tolls again.
+ */
+function lluviaProblems(level: Level): string[] {
+  const { world } = level;
+  const lluvias = level.lluvias ?? [];
+  return lluvias.flatMap((l, i) => {
+    const at = `lluvia at columns ${l.col0} to ${l.col1}`;
+    if (l.col0 > l.col1 || l.col0 < 0 || l.col1 >= world.width || l.row0 < 1 || l.row0 >= world.height) return [`${at} is not inside the level`];
+    const problems: string[] = [];
+    let last = 0;
+    for (let col = l.col0; col <= l.col1; col++) {
+      if (world.solidTile(col, l.row0)) continue;
+      if (!world.solidTile(col, l.row0 - 1)) problems.push(`${at} hangs from nothing in column ${col}`);
+      last = Math.max(last, fallsAt(l, col) + Math.ceil((strawFloor(l, col, withPools(world, level.pools ?? [])) - l.row0 * TILE + LLUVIA.length) / (LLUVIA.speed * STEP)));
+    }
+    if (l.every < last) problems.push(`${at} begins again after ${l.every} steps, before its last straw is down at ${last}`);
+    for (const o of lluvias.slice(i + 1)) if (l.col0 <= o.col1 && o.col0 <= l.col1) problems.push(`${at} shares columns with another`);
+    return problems;
+  });
+}
+
 /** Every problem with the level, as one sentence each; empty when it passes. */
 export function validateLevel(entry: LevelEntry): readonly string[] {
   const { level } = entry;
@@ -851,8 +914,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-03, GDD-TEC-04: the level's height and its raised bottoms, a test level's too.
   problems.push(...heightProblems(level), ...bottomProblems(level));
 
-  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents and ojos de agua, the Jicoteas on them, and the crusts.
-  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level));
+  // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents, ojos de agua and salt, the Jicoteas on them, and the crusts.
+  problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...saltProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level), ...anguilaProblems(level), ...lluviaProblems(level));
 
   // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
   const respawns = [level.spawn, ...level.ofrendas];

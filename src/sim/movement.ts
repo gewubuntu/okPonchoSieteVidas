@@ -71,8 +71,11 @@ export interface PlayerState {
   hopping?: true;
   /** GDD-WLD-24: thrown out of the water and still rising: letting go of jump does not cut it. Left out means not. */
   breached?: true;
-  /** GDD-WLD-24, GDD-AUD-02: what happened at the surface on this step, for the sound and the drawing; cleared on the next. */
-  water?: 'splash' | 'skim' | 'out';
+  /**
+   * GDD-WLD-24, GDD-AUD-02: what happened on this step, for the sound and the drawing; cleared on the next: at the surface, through the cloud
+   * over salt water (`cloud`) or a tap's dive in the salt (`plunge`).
+   */
+  water?: 'splash' | 'skim' | 'out' | 'cloud' | 'plunge';
 }
 
 /** Abilities unlocked by progression (GDD-PRG-01). Left out means none. */
@@ -111,6 +114,11 @@ export interface World {
   currentAt?(x: number, y: number): number;
   /** GDD-WLD-24: whether an ojo de agua holds the point (x, y). Left out, a world has no ojos. */
   ojoAt?(x: number, y: number): boolean;
+  /**
+   * GDD-WLD-24: the y of the cloud, the top of the salt water, in this column of the pool that holds (x, y), over it or under it; null where
+   * that pool has no salt in that column, or where there is no water. Left out, a world has no salt.
+   */
+  cloudAt?(x: number, y: number): number | null;
 }
 
 /** An endless flat floor whose top is at y = floorY (a multiple of the tile size). */
@@ -184,11 +192,13 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
   // pressed while paused, GDD-UI-02) neither glides (GDD-MOV-07) nor taps (GDD-MOV-10) until it is pressed again.
   const heldFor = prev.jumpHeldSteps ?? 0;
   s.jumpHeldSteps = input.jumpHeld && (pressed || heldFor > 0) ? heldFor + 1 : 0;
+  // GDD-MOV-10: this step let go of a press short enough to be a tap, in the air or in salt water (GDD-WLD-24).
+  const letGo = abilities.dive === true && !input.jumpHeld && heldFor >= 1 && heldFor <= DIVE.tapSteps;
 
   // GDD-WLD-24: in the water he swims, but for the hop: a press with his hat dry is an ordinary jump, on the buffer and the coyote time.
   const surface = surfaceOver(prev, world);
   if (surface !== null) {
-    if (!hopsOff(prev, pressed, surface)) return swim(s, input, world, surface);
+    if (!hopsOff(prev, pressed, surface)) return swim(s, input, world, surface, letGo);
     s.coyote = 1;
     s.hopping = true;
     delete s.swimming;
@@ -200,7 +210,7 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
     if (pressed) delete s.pressSpent;
     // A press let go in the air is a tap, unless it did something else, a dive is on already, or a spring's launch is still rising.
     // `prev.grounded` counts too: the step he walks off a ledge starts on the ground.
-    if (!input.jumpHeld && heldFor >= 1 && heldFor <= DIVE.tapSteps && prev.pressSpent !== true && prev.dive === undefined && !prev.bounced && !prev.grounded) s.tapKept = true;
+    if (letGo && prev.pressSpent !== true && prev.dive === undefined && !prev.bounced && !prev.grounded) s.tapKept = true;
     if (s.tapKept === true && s.airSteps >= DIVE.minAirSteps) {
       s.dive = 1;
       delete s.tapKept;

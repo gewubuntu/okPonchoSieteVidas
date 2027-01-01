@@ -1,13 +1,14 @@
 // GDD-AUD-02: which sound effects a simulation step asks for, worked out from the states before and after it. Pure logic,
 // no Phaser (GDD-TEC-02). The scene plays them.
-import { AWNING, SFX } from '../config/tuning';
-import { drips, type Gotera } from './dama';
+import { AWNING, SFX, TILE } from '../config/tuning';
+import { drips } from './dama';
 import { isStunned } from './enemy';
 import { hilosCollected } from './hilo';
 import { isOutOfLives } from './lives';
 import { flipPose } from './respawnFlip';
 import { revealedLines } from './results';
-import type { RunState } from './run';
+import { heardAt, tolls, type Lluvia } from './lluvia';
+import type { Level, RunState } from './run';
 
 export type SfxName =
   | 'lifeLost' | 'meow' | 'jump' | 'land' | 'claw' | 'stomp' | 'hilo' | 'tick' | 'hiss' | 'grunt' | 'bossDefeat'
@@ -20,7 +21,9 @@ export type SfxName =
   // GDD-MOV-10, GDD-WLD-24, GDD-WLD-25: the dive, into and out of the water, and a crust breaking. GDD-WLD-29: a popote rings, and breaks.
   | 'dive' | 'splash' | 'breach' | 'crust' | 'ring' | 'straws'
   // GDD-ENM-06: a drip on the water, a Dama Blanca's warning, and a dive on a Jicotea.
-  | 'drip' | 'feelers' | 'shell';
+  | 'drip' | 'feelers' | 'shell'
+  // GDD-WLD-24: through the cloud, and a tap's dive in the salt. GDD-WLD-30: the bell's strokes and the straws' fall. GDD-ENM-06: an Anguila's warning and her strike.
+  | 'cloud' | 'plunge' | 'toll' | 'rain' | 'whirl' | 'eel';
 
 export interface Sfx {
   readonly name: SfxName;
@@ -61,10 +64,11 @@ export const shown = (run: RunState): boolean =>
 
 /**
  * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, straws, ring, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
- * A drip, a Dama's warning and the shell come after the ring. `goteras` are the level's drips, heard as she is only within SFX.nearPx of him, which is on screen.
+ * A drip, a Dama's warning, the shell, then the cloud, the plunge, the bell, the rain and an Anguila come after the ring. Of `level` the drips and the roofs
+ * whose straws fall are read; those, the Damas and the Anguilas are heard only within SFX.nearPx of him, which is on screen.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
-export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, goteras: readonly Gotera[] = []): { sounds: Sfx[]; combo: HiloCombo } {
+export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, level: Pick<Level, 'goteras' | 'lluvias'> = {}): { sounds: Sfx[]; combo: HiloCombo } {
   const playing = before.phase === 'playing';
   // Hilos and lives change only on a step that starts in play (GDD-WLD-04, GDD-LIFE-02), so these two need no gate of their own.
   const note = stepHiloCombo(combo, hilosCollected(after.hilosTaken) - hilosCollected(before.hilosTaken));
@@ -97,10 +101,22 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, 
     // GDD-ENM-06: what he can see he hears: a drip as it meets the water, and a Dama's warning as she turns to a sound. A dive on a Jicotea
     // knocks. GDD-WLD-25: the wall a Dama breaks sounds as a crust does.
     const near = (x: number): boolean => Math.abs(x - after.player.x) <= SFX.nearPx;
-    if (goteras.some((g) => near(g.x) && drips(g, after.platformTick))) sounds.push({ name: 'drip' });
+    const nearSpan = (l: Lluvia): boolean => near(Math.max(l.col0 * TILE, Math.min(after.player.x, (l.col1 + 1) * TILE)));
+    if (level.goteras?.some((g) => near(g.x) && drips(g, after.platformTick))) sounds.push({ name: 'drip' });
     if (after.damas?.some((d, i) => d.phase === 'hears' && before.damas![i]!.phase !== 'hears' && near(d.x))) sounds.push({ name: 'feelers' });
     if (after.jicoteas?.some((t, i) => t === 1 && before.jicoteas![i] === 0)) sounds.push({ name: 'shell' });
     if (after.murosBroken?.some((b, i) => b && !before.murosBroken![i])) sounds.push({ name: 'crust' });
+    // GDD-WLD-24: a breath as he goes through the cloud, down or up, and a dull thump for a tap's dive in the salt.
+    if (after.player.water === 'cloud') sounds.push({ name: 'cloud' });
+    if (after.player.water === 'plunge') sounds.push({ name: 'plunge' });
+    // GDD-WLD-30: the bell tolls for whoever is near the stretch, and the straws are heard where they fall.
+    const rounds = level.lluvias?.map((l, i) => ({ l, t: after.lluvias![i]! })) ?? [];
+    if (rounds.some(({ l, t }) => tolls(t) && nearSpan(l))) sounds.push({ name: 'toll' });
+    if (rounds.some(({ l, t }) => heardAt(l, t) !== null && (l.wait === 0 ? nearSpan(l) : near((heardAt(l, t)! + 0.5) * TILE)))) sounds.push({ name: 'rain' });
+    // GDD-ENM-06: the mist whirls over an Anguila, her warning, and she strikes.
+    const eel = (phase: 'whirl' | 'strike') => after.anguilas?.some((a, i) => a.phase === phase && before.anguilas![i]!.phase !== phase && near(a.x));
+    if (eel('whirl')) sounds.push({ name: 'whirl' });
+    if (eel('strike')) sounds.push({ name: 'eel' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });

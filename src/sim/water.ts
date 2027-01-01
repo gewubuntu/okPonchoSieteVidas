@@ -1,5 +1,6 @@
-// GDD-WLD-24: the cenote's fresh water: the pools, swimming in them, the way in and out, the hop, the currents and the ojos de agua. Pure logic, no Phaser (GDD-TEC-02).
-import { DIVE, GRAVITY, HITBOX, STEP, TILE, WATER } from '../config/tuning';
+// GDD-WLD-24: the cenote's water: the pools, swimming in them, the way in and out, the hop, the currents, the ojos de agua and the salt under
+// the cloud. Pure logic, no Phaser (GDD-TEC-02).
+import { DIVE, GLIDE, GRAVITY, HITBOX, STEP, TILE, WATER } from '../config/tuning';
 import { EDGE, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
 import type { PlayerInput, PlayerState, World } from './movement';
 import type { TileGrid } from './tilemap';
@@ -27,17 +28,28 @@ const HALF_HEIGHT = HITBOX.height / 2;
 /** Whether the point (x, y) is in the rectangle of tiles `r`: its left and top edges are, its right and bottom edges are not. */
 const holds = (r: Pool, x: number, y: number): boolean => x >= r.col0 * TILE && x < (r.col1 + 1) * TILE && y >= r.row0 * TILE && y < (r.row1 + 1) * TILE;
 
-/** The level's tiles plus the water of its pools and, in a level with currents, how fast it runs and, with ojos de agua, where they are. */
-export function withPools(world: TileGrid, pools: readonly Pool[], currents: readonly Current[] = [], ojos: readonly Pool[] = []): TileGrid {
+/**
+ * The level's tiles plus the water of its pools and, in a level with currents, how fast it runs, with ojos de agua, where they are and, with
+ * salt, where the cloud over it lies.
+ */
+export function withPools(world: TileGrid, pools: readonly Pool[], currents: readonly Current[] = [], ojos: readonly Pool[] = [], salts: readonly Pool[] = []): TileGrid {
   if (pools.length === 0) return world;
+  const poolAt = (x: number, y: number) => pools.find((p) => holds(p, x, y));
+  // The cloud is the top edge of the salt in this column of the pool at (x, y), wherever in that pool y is.
+  const cloudAt = (x: number, y: number) => {
+    const at = poolAt(x, y);
+    const salt = at && salts.find((r) => holds(r, x, r.row0 * TILE) && holds(at, x, r.row0 * TILE));
+    return salt ? salt.row0 * TILE : null;
+  };
   return {
     ...world,
     waterAt: (x, y) => {
-      const at = pools.find((p) => holds(p, x, y));
+      const at = poolAt(x, y);
       return at ? at.row0 * TILE : null;
     },
     ...(currents.length > 0 ? { currentAt: (x: number, y: number) => currents.find((c) => holds(c, x, y))?.speed ?? 0 } : {}),
     ...(ojos.length > 0 ? { ojoAt: (x: number, y: number) => ojos.some((o) => holds(o, x, y)) } : {}),
+    ...(salts.length > 0 ? { cloudAt } : {}),
   };
 }
 
@@ -50,6 +62,9 @@ export function surfaceOver(p: PlayerState, world: World): number | null {
   if (p.hopping) return null;
   return world.waterAt?.(p.x, p.y - HALF_HEIGHT - (p.swimming ? 0 : EDGE)) ?? null;
 }
+
+/** Whether he rests on the cloud over the salt: swimming, still up and down, the middle of his box on it. */
+export const onCloud = (p: PlayerState, world: World): boolean => p.swimming === true && p.vy === 0 && world.cloudAt?.(p.x, p.y - HALF_HEIGHT) === p.y - HALF_HEIGHT;
 
 /** Whether a press in the water is a jump: his hat is dry and he moves up or down no faster than he floats. */
 export function hopsOff(p: PlayerState, pressed: boolean, surface: number): boolean {
@@ -97,21 +112,41 @@ export function swimAcross(s: PlayerState, input: PlayerInput, world: World, flo
 
 /**
  * A step in the water, under `surface`. `s` is the step's own copy, with the last step's place and speed and this step's `jumpHeldSteps`
- * already counted: the poncho is open for a press the game saw.
+ * already counted: the poncho is open for a press the game saw. `letGo` says this step let go of a press short enough to be a tap, which in
+ * the salt dives again.
  */
-export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number): PlayerState {
-  const open = (s.jumpHeldSteps ?? 0) > 0;
-  const vy0 = s.vy;
-  // The current he is in at the step's start, before anything moves, and the speed a shut poncho makes for: down, or up in an ojo de agua.
-  const flow = world.currentAt?.(s.x, s.y - HALF_HEIGHT) ?? 0;
-  const sink = world.ojoAt?.(s.x, s.y - HALF_HEIGHT) ? WATER.sink - WATER.ojo : WATER.sink;
+export function swim(s: PlayerState, input: PlayerInput, world: World, surface: number, letGo = false): PlayerState {
+  // He is in the salt while the middle of his box is under the cloud, where it is at the step's start.
+  const from = s.y - HALF_HEIGHT;
+  const cloud = world.cloudAt?.(s.x, from) ?? null;
+  const salt = cloud !== null && from > cloud;
+  // In the salt the button is the air's: held no longer than a jump is buffered he is still shut, and a tap dives at once, with no tuck.
+  const open = (s.jumpHeldSteps ?? 0) > (salt ? GLIDE.holdSteps : 0);
+  const again = salt && letGo;
+  const vy0 = again ? DIVE.speed : s.vy;
+  const drag = salt ? WATER.saltDrag : WATER.drag;
+  // The current he is in at the step's start, before anything moves, and the speed a shut poncho makes for: down, or up in an ojo de agua
+  // and in the salt.
+  const flow = world.currentAt?.(s.x, from) ?? 0;
+  const sink = salt ? -WATER.saltRise : world.ojoAt?.(s.x, from) ? WATER.sink - WATER.ojo : WATER.sink;
   wet(s);
   swimAcross(s, input, world, flow);
 
+  // Open, a speed past the cap is kept: out of the salt the fresh water neither pushes him further nor slows him.
   let vy = open
-    ? Math.max(vy0 - (WATER.lift + (vy0 > 0 ? WATER.drag : 0)) * STEP, -WATER.riseCap)
-    : approach(vy0, sink, (vy0 > Math.max(sink, 0) ? WATER.drag : WATER.sinkAccel) * STEP);
+    ? Math.min(vy0, Math.max(vy0 - ((salt ? WATER.saltLift : WATER.lift) + (vy0 > 0 ? drag : 0)) * STEP, -(salt ? WATER.saltCap : WATER.riseCap)))
+    : approach(vy0, sink, (vy0 > Math.max(sink, 0) ? drag : WATER.sinkAccel) * STEP);
   let y = s.y + ((vy0 + vy) / 2) * STEP;
+  // The cloud: it holds him, slow enough, coming down onto it and, shut, coming up under it; else he goes through.
+  if (cloud !== null) {
+    const to = y - HALF_HEIGHT;
+    if (salt ? to <= cloud : to > cloud) {
+      if (Math.abs(vy) <= WATER.cloudSpeed && !(salt && open)) {
+        y = cloud + HALF_HEIGHT;
+        vy = 0;
+      } else s.water = 'cloud';
+    }
+  }
   // The step is split at the surface, water under it and air over it, so the way out mirrors the way in.
   if (y - HALF_HEIGHT < surface) {
     const middle = s.y - HALF_HEIGHT;
@@ -145,6 +180,7 @@ export function swim(s: PlayerState, input: PlayerInput, world: World, surface: 
     }
   }
   s.vy = vy;
+  if (again) s.water = 'plunge';
 
   const middle = s.y - HALF_HEIGHT;
   if (middle < surface) {

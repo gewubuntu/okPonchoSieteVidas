@@ -7,6 +7,7 @@ import type { MovingPlatform } from '../sim/platform';
 import type { Estrella } from '../sim/estrella';
 import type { Rail, RailSegment } from '../sim/cart';
 import { gripAt, type Liana } from '../sim/liana';
+import type { Lluvia } from '../sim/lluvia';
 import type { Level, Ofrenda, Point } from '../sim/run';
 import { parseTiles, SLOPE_CHARS } from '../sim/tilemap';
 import type { LevelEntry } from './index';
@@ -2050,5 +2051,106 @@ describe('GDD-ENM-06 the jicotea in the validator', () => {
     expect(wide(219, 184)).toEqual(['jicoteas at 219,16 and 184,16 overlap']);
     expect(wide(184, 220)).toEqual([]);
     expect(wide(220, 184)).toEqual([]);
+  });
+});
+
+/** GDD-WLD-24: the problems of a level 24 rows tall with a pool over columns 10 to 14, rows 12 to 20, its sides beside it, and `salts` in it. */
+const BRINE = pool(10, 14, 12, 20);
+const WALLS = [...side(9, 12, 20), ...side(15, 12, 20)];
+const salty = (salts: ReturnType<typeof pool>[], o: Options = {}) => validateLevel(entry({ height: 24, solid: WALLS, ...o, level: { pools: [BRINE], salts, ...o.level } }));
+const saltAt = (s: ReturnType<typeof pool>) => `salt at columns ${s.col0} to ${s.col1}, rows ${s.row0} to ${s.row1}`;
+
+describe('GDD-WLD-24 salt water in the validator', () => {
+  it('GDD-WLD-24 salt to the floor, 3 to 5 rows under the surface, passes', () => {
+    for (const row0 of [15, 16, 17]) expect(salty([pool(10, 14, row0, 20)]), `row ${row0}`).toEqual([]);
+  });
+
+  it('GDD-WLD-24 2 rows of fresh water over it or 6 fail', () => {
+    expect(salty([pool(10, 14, 14, 20)])).toEqual([`${saltAt(pool(10, 14, 14, 20))} lies 2 tiles under the surface, 3 to 5`]);
+    expect(salty([pool(10, 14, 18, 20)])).toEqual([`${saltAt(pool(10, 14, 18, 20))} lies 6 tiles under the surface, 3 to 5`]);
+  });
+
+  it("GDD-WLD-24 its last row is the pool's", () => {
+    expect(salty([pool(10, 14, 15, 19)])).toEqual([`${saltAt(pool(10, 14, 15, 19))} does not reach the pool's floor`]);
+  });
+
+  it('GDD-WLD-24 the tiles beside it are solid, one problem a side, from the first row', () => {
+    const name = saltAt(pool(10, 14, 15, 20));
+    expect(salty([pool(10, 14, 15, 20)], { solid: [...side(9, 12, 16), ...side(15, 12, 20)] })).toContain(`${name} is open at column 9, row 17`);
+    const open = salty([pool(10, 14, 15, 20)], { solid: [...side(9, 12, 14), ...side(15, 12, 17)] });
+    expect(open.filter((p) => p.startsWith(name))).toEqual([`${name} is open at column 9, row 15`, `${name} is open at column 15, row 18`]);
+    // Its own columns are not beside it, and a row over it is none of its rows.
+    expect(salty([pool(10, 14, 15, 20)], { solid: [...side(9, 15, 20), ...side(15, 15, 20), ...side(9, 12, 14), ...side(15, 12, 14)] })).toEqual([]);
+    // A salt narrower than the pool is open where the pool's water goes on.
+    expect(salty([pool(11, 14, 15, 20)])).toEqual([`${saltAt(pool(11, 14, 15, 20))} is open at column 10, row 15`]);
+  });
+
+  it("GDD-WLD-24 at the level's edge the edge is its side", () => {
+    const west = validateLevel(entry({ height: 24, solid: side(5, 12, 20), level: { pools: [pool(0, 4, 12, 20)], salts: [pool(0, 4, 15, 20)] } }));
+    expect(west).toEqual([]);
+    const east = validateLevel(entry({ height: 24, solid: side(84, 12, 20), level: { pools: [pool(85, 89, 12, 20)], salts: [pool(85, 89, 15, 20)] } }));
+    expect(east).toEqual([]);
+  });
+
+  it('GDD-WLD-24 its corners are in order, it is inside one pool and no two salts share a tile', () => {
+    expect(salty([pool(14, 10, 15, 20)])).toEqual([`${saltAt(pool(14, 10, 15, 20))} has its corners out of order`]);
+    expect(salty([pool(10, 15, 15, 20)])).toEqual([`${saltAt(pool(10, 15, 15, 20))} is not inside one pool`]);
+    const shared = salty([pool(10, 14, 15, 20), pool(10, 14, 16, 20)]);
+    expect(shared).toEqual(['salts at columns 10 to 14, rows 15 to 20 and columns 10 to 14, rows 16 to 20 overlap']);
+  });
+});
+
+// The cloud of a salt at row 15 lies at y 240, over columns 10 to 14 (x 160 to 240).
+const eels = (x: number, y = 240, o: { spawn?: { x: number; y: number }; solid?: readonly (readonly [number, number])[] } = {}) => {
+  const base = entry({ height: 24, solid: [...side(9, 12, 20), ...side(15, 12, 20), ...(o.solid ?? [])], level: { pools: [pool(10, 14, 12, 20)], salts: [pool(10, 14, 15, 20)], anguilas: [{ x, y }], ...(o.spawn ? { spawn: o.spawn } : {}) } });
+  return validateLevel(base).filter((p) => p.startsWith('anguila'));
+};
+
+describe('GDD-ENM-06 the Anguila in the validator', () => {
+  it('GDD-ENM-06 she lies on a cloud with her whole width', () => {
+    expect([eels(167), eels(200), eels(233)]).toEqual([[], [], []]);
+    for (const [x, y] of [[166.9, 240], [233.1, 240], [200, 241]] as const) expect(eels(x, y)).toEqual([`anguila at ${x},${y} lies on no cloud`]);
+  });
+
+  it('GDD-ENM-06 in no rock, and 3 tiles from a respawn', () => {
+    expect(eels(184, 240, { solid: [[12, 15]] })).toEqual([]);
+    expect(eels(186, 240, { solid: [[12, 15]] })).toEqual(['anguila at 186,240 is in the rock at column 12']);
+    expect(eels(200, 240, { spawn: { x: 200, y: 192 } })).toEqual([]);
+    expect(eels(200, 240, { spawn: { x: 200, y: 193 } })).toEqual(['anguila at 200,240 is under 48 px from the respawn at 200,193']);
+  });
+});
+
+// A crust at columns 11 to 13 between rock, in a pool with its cloud at y 240 (row 15).
+const wetCrust = (row: number, x = 200, salt = pool(10, 14, 15, 20)) =>
+  validateLevel(entry({ height: 24, solid: [...side(9, 10, 20), ...side(15, 10, 20), [10, row], [14, row]], level: { pools: [pool(10, 14, 11, 20)], salts: [salt], anguilas: [{ x, y: 240 }], lajas: [{ col0: 11, col1: 13, row }] } })).filter((p) => p.startsWith('laja'));
+const wet = (row: number) => [11, 12, 13].map((col) => `laja at columns 11 to 13, row ${row} holds water at ${col},${row}`);
+
+describe('GDD-WLD-25, GDD-ENM-06 a crust in the water in the validator', () => {
+  it("GDD-WLD-25 it passes within 4 tiles over an Anguila's cloud, and nowhere else", () => {
+    expect([wetCrust(11), wetCrust(12), wetCrust(14)]).toEqual([[], [], []]);
+    expect(wetCrust(15)).toEqual(wet(15));
+    expect(wetCrust(12, 600)).toEqual(wet(12));
+    expect(wetCrust(12, 200, pool(12, 14, 15, 20))).toEqual(wet(12));
+  });
+});
+
+const rockRoof = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, 0] as const);
+const rains = (...lluvias: readonly Lluvia[]) => validateLevel(entry({ height: 24, solid: [...rockRoof(10, 20)], level: { lluvias } })).filter((p) => p.startsWith('lluvia'));
+const rain = (o: Partial<Lluvia> = {}): Lluvia => ({ col0: 10, col1: 20, row0: 1, every: 300, wait: 0, ...o });
+
+describe('GDD-WLD-30 the rain of straws in the validator', () => {
+  it('GDD-WLD-30 it hangs from rock over every column, inside the level', () => {
+    expect(rains(rain())).toEqual([]);
+    expect(rains(rain({ col1: 21 }))).toEqual(['lluvia at columns 10 to 21 hangs from nothing in column 21']);
+    for (const o of [{ col0: 20, col1: 10 }, { col0: -1 }, { col1: 999 }, { row0: 0 }, { row0: 24 }]) expect(rains(rain(o))).toEqual([`lluvia at columns ${o.col0 ?? 10} to ${o.col1 ?? 20} is not inside the level`]);
+  });
+
+  it('GDD-WLD-30 the last straw is down before the bell tolls again, and no two share a column', () => {
+    const last = Number(/down at (\d+)$/.exec(rains(rain({ every: 1 }))[0]!)![1]);
+    expect(rains(rain({ every: last }))).toEqual([]);
+    expect(rains(rain({ every: last - 1 }))).toEqual([`lluvia at columns 10 to 20 begins again after ${last - 1} steps, before its last straw is down at ${last}`]);
+    expect(rains(rain({ every: last, wait: 2 }))).toEqual([`lluvia at columns 10 to 20 begins again after ${last} steps, before its last straw is down at ${last + 20}`]);
+    expect(rains(rain({ col1: 14 }), rain({ col0: 15 }))).toEqual([]);
+    expect(rains(rain({ col1: 15 }), rain({ col0: 15 }))).toEqual(['lluvia at columns 10 to 15 shares columns with another']);
   });
 });

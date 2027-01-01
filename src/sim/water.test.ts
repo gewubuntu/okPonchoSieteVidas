@@ -3,7 +3,7 @@ import { WATER } from '../config/tuning';
 import { flatWorld, overDryGround, spawn, step, type Abilities, type PlayerInput, type PlayerState, type World } from './movement';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { parseTiles } from './tilemap';
-import { enterWater, withPools } from './water';
+import { enterWater, onCloud, withPools } from './water';
 
 // GDD-WLD-24: the cenote's fresh water. The expected numbers are the GDD's: shut he brakes at 900 px/s² to a 60 px/s sink (reached at
 // 600 px/s²); open he is pushed up at 1500 px/s² (and 900 as well while he goes down) to at most 620; across 90 px/s at 600 px/s²; under
@@ -839,5 +839,309 @@ describe('GDD-WLD-24 water: the ojos de agua', () => {
     const lifted = runs(swimmer(), times(4, idle), {}, { ...LEVEL, ojos }).map((r) => r.player);
     expect(vys(lifted)).toEqual([-10, -20, -30, -30]);
     expect(vys(runs(swimmer(), times(4, idle)).map((r) => r.player))).toEqual([10, 20, 30, 40]);
+  });
+});
+
+/** The same water with salt under y `cloud` in every column; by default deep water whose surface is at y 160 and whose floor is at y 800. */
+const salted = (cloud = 240, world: World = pool(160, 800)): World => ({ ...world, cloudAt: () => cloud });
+/** How far under the cloud at y `cloud` the middle of his box is, in tiles. */
+const under = (cloud: number, s: PlayerState): number => (s.y - 16 - cloud) / 16;
+const deepest = (cloud: number, states: readonly PlayerState[]): number => Math.max(...states.map((s) => under(cloud, s)));
+/** At rest on the cloud at y `cloud`. */
+const resting = (cloud = 240, o: Partial<PlayerState> = {}): PlayerState => swimmer({ y: cloud + 16, ...o });
+const plunges = (states: readonly PlayerState[]): number => states.filter((s) => s.water === 'plunge').length;
+const throughs = (states: readonly PlayerState[]): number => states.filter((s) => s.water === 'cloud').length;
+/**
+ * A tap in the air over the water, and the dive that follows, with nothing held. From y 96 the step he enters on ends with his middle on the
+ * surface (within 0.2 px): a step that ends deeper takes him up to 0.3 tiles deeper.
+ */
+const dived = (world: World, steps = 120): PlayerState[] => play(inAir({ y: 96, airSteps: 6 }), [hold, ...times(steps, idle)], world);
+/** `states` up to the first that is deepest (he stops going down). */
+const toDeepest = (states: readonly PlayerState[]): readonly PlayerState[] => {
+  const turn = states.findIndex((s, i) => i > 0 && s.swimming === true && s.vy <= 0);
+  expect(turn).toBeGreaterThan(0);
+  return states.slice(0, turn + 1);
+};
+/** Held from `from` until he is out of the water and at the top: his feet over the surface at y 160, in tiles. */
+const thrown = (from: PlayerState, world: World): number => {
+  const states = play(from, times(200, hold), world);
+  const out = states.findIndex((s) => s.water === 'out');
+  expect(out).toBeGreaterThanOrEqual(0);
+  const top = states.findIndex((s, i) => i >= out && s.vy >= 0);
+  return over(states.slice(0, top + 1));
+};
+
+// The expected numbers are the plan's, from the GDD: in the salt a shut poncho brakes at 1500 px/s² while it goes down, 25 a step, and drifts
+// up to 60 px/s at 600 px/s², 10 a step; an open one is pushed up at 3000 px/s² (and 1500 more while he goes down) to at most 760; a tap
+// dives at 480; the cloud holds him at 250 px/s or slower.
+describe('GDD-WLD-24 water: the salt under the cloud', () => {
+  it('GDD-WLD-24 a real dive goes through the cloud, and shut he comes back to rest on it', () => {
+    for (const [tiles, depth] of [[3, 3], [4, 2.5], [5, 1.9]] as const) {
+      const cloud = 160 + 16 * tiles;
+      const world = salted(cloud);
+      const states = dived(world, 240);
+      expect(states.some((s) => s.dive !== undefined)).toBe(true);
+      expect(throughs(states), `${tiles} tiles of fresh water`).toBe(1);
+      expect(Math.abs(deepest(cloud, states) - depth), `deepest ${deepest(cloud, states)} under, ${tiles} fresh`).toBeLessThanOrEqual(0.1);
+      const down = states.findIndex((s) => s.water === 'cloud');
+      const back = states.findIndex((s, i) => i > down && onCloud(s, world));
+      expect(back).toBeGreaterThan(down);
+      expect(states.length).toBeGreaterThan(back + 60);
+      for (const s of states.slice(back, back + 60)) {
+        expect(s).toMatchObject({ y: cloud + 16, vy: 0, swimming: true });
+        expect(onCloud(s, world)).toBe(true);
+      }
+    }
+  });
+
+  it('GDD-WLD-24 a fall at terminal velocity does not go through', () => {
+    for (const tiles of [3, 4, 5]) {
+      const cloud = 160 + 16 * tiles;
+      const world = salted(cloud);
+      const states = play(inAir({ y: 100, vy: 360 }), times(200, idle), world);
+      expect(deepest(cloud, states), `${tiles} tiles`).toBe(0);
+      expect(throughs(states)).toBe(0);
+      expect(last(states)).toMatchObject({ y: cloud + 16, vy: 0, swimming: true });
+    }
+  });
+
+  it('GDD-WLD-24 going down the cloud holds him at 250 px/s, and a step faster goes through', () => {
+    // The fresh water slows him by 15 a step, and his middle is 2 px over the cloud.
+    const at = (vy: number) => step(resting(240, { y: 254, vy }), idle, salted(), ABIL);
+    expect(at(265)).toMatchObject({ y: 256, vy: 0, swimming: true });
+    expect(at(265)).not.toHaveProperty('water');
+    expect(at(280).vy).toBeCloseTo(265, 9);
+    expect(at(280).water).toBe('cloud');
+    expect(at(280).y).toBeGreaterThan(256);
+    expect(at(265.5).water).toBe('cloud');
+    // Open too, at 250 or slower: 265 is slowed by the 1500 and the 900.
+    const open = step(resting(240, { y: 254, vy: 290, ...held }), hold, salted(), ABIL);
+    expect(open).toMatchObject({ y: 256, vy: 0 });
+  });
+
+  it('GDD-WLD-24 a step that ends with his middle on the cloud from over it keeps its speed, and the next holds him', () => {
+    const states = play(resting(240, { y: 255, vy: 60 }), [idle, idle], salted());
+    expect(states[0]).toMatchObject({ y: 256, vy: 60 });
+    expect(states[1]).toMatchObject({ y: 256, vy: 0 });
+  });
+
+  it('GDD-WLD-24 up through the cloud: shut at 250 or slower he is held, faster he goes through', () => {
+    // At 60, a px a step, he ends right on it from 1 px under, and is held at once.
+    const slow = step(resting(240, { y: 257, vy: -60 }), idle, salted(), ABIL);
+    expect(slow).toMatchObject({ y: 256, vy: 0, swimming: true });
+    expect(slow).not.toHaveProperty('water');
+    // Faster, from 2 px under: shut in the salt he is slowed by 10 a step.
+    const at = (vy: number) => step(resting(240, { y: 258, vy }), idle, salted(), ABIL);
+    expect(at(-260)).toMatchObject({ y: 256, vy: 0 });
+    expect(at(-260.5)).toMatchObject({ water: 'cloud' });
+    // A step that ends half a px under it has not reached it.
+    expect(step(resting(240, { y: 257.5, vy: -60 }), idle, salted(), ABIL)).toMatchObject({ y: 256.5, vy: -60 });
+    expect(at(-275)).toMatchObject({ water: 'cloud' });
+    expect(at(-275).vy).toBeCloseTo(-265, 9);
+    expect(at(-400)).toMatchObject({ water: 'cloud' });
+    expect(at(-400).vy).toBeCloseTo(-390, 9);
+    expect(at(-400).y).toBeLessThan(256);
+  });
+
+  it('GDD-WLD-24 an open poncho always goes up through the cloud', () => {
+    const s = step(resting(240, { y: 257, vy: -60, ...held }), hold, salted(), ABIL);
+    expect(s).toMatchObject({ water: 'cloud', vy: -110 });
+    expect(s.y).toBeLessThan(256);
+  });
+
+  it('GDD-WLD-24 resting on the cloud a tap opens him, and he comes back onto it, never under it', () => {
+    const world = salted();
+    for (const n of [1, 6, 12]) {
+      const states = play(resting(), [...times(n, hold), ...times(200, idle)], world);
+      expect(states[0]!.vy).toBe(-25);
+      for (const s of states) expect(s.y - 16).toBeLessThanOrEqual(240);
+      expect(plunges(states)).toBe(0);
+      expect(throughs(states)).toBe(0);
+      expect(onCloud(last(states), world)).toBe(true);
+    }
+  });
+
+  it('GDD-WLD-24 shut in the salt he drifts up at 60 px/s', () => {
+    expect(vys(play(swimmer({ y: 500 }), times(8, idle), salted()))).toEqual([-10, -20, -30, -40, -50, -60, -60, -60]);
+  });
+
+  it('GDD-WLD-24 shut and falling in the salt he brakes at 1500 px/s²', () => {
+    const states = play(swimmer({ y: 500, vy: 300 }), times(15, idle), salted());
+    expect(vys(states)).toEqual([...Array.from({ length: 12 }, (_, i) => 275 - 25 * i), -10, -20, -30]);
+    // Going down however slowly he is slowed by the 1500, and only then.
+    expect(vys([0.5, 0, -0.5].map((vy) => step(swimmer({ y: 500, vy }), idle, salted(), ABIL)))).toEqual([-24.5, -10, -10.5]);
+  });
+
+  it('GDD-WLD-24 open in the salt he is pushed up at 3000 px/s², and 1500 more while he goes down, to at most 760', () => {
+    const world = salted(200, deep);
+    const rising = play(swimmer({ y: 700, ...held }), times(17, hold), world);
+    expect(vys(rising)).toEqual([...Array.from({ length: 15 }, (_, i) => -50 * (i + 1)), -760, -760]);
+    const falling = play(swimmer({ y: 500, vy: 480, ...held }), times(8, hold), world);
+    expect(vys(falling)).toEqual([405, 330, 255, 180, 105, 30, -45, -95]);
+    expect(vys([0.5, -0.5].map((vy) => step(swimmer({ y: 500, vy, ...held }), hold, world, ABIL)))).toEqual([-74.5, -50.5]);
+  });
+
+  it('GDD-WLD-24 a tap in the salt dives again at 480 px/s, at once, on the step he lets go', () => {
+    for (const n of [1, 6, 12]) {
+      const states = play(swimmer({ y: 500 }), [...times(n, hold), idle, idle], salted());
+      expect(states[n]).toMatchObject({ water: 'plunge', swimming: true });
+      expect(states[n]!.vy).toBeCloseTo(455, 9);
+      expect(states[n]!.y - states[n - 1]!.y).toBeCloseTo((480 + 455) / 2 / 60, 9);
+      expect(plunges(states), `${n} steps`).toBe(1);
+      expect(states[n + 1]!.vy).toBeCloseTo(430, 9);
+      // No tuck, and no dive of the air's.
+      expect(states[n]).not.toHaveProperty('dive');
+      expect(states[n]).not.toHaveProperty('tapKept');
+    }
+    const long = play(swimmer({ y: 500 }), [...times(13, hold), idle], salted());
+    expect(plunges(long)).toBe(0);
+    expect(long[13]!.vy).toBeCloseTo(long[12]!.vy + 10, 9);
+  });
+
+  it('GDD-WLD-24 without the dive no tap dives in the salt', () => {
+    const states = play(swimmer({ y: 500 }), [hold, idle, idle], salted(), { glide: true, wallCling: true });
+    expect(plunges(states)).toBe(0);
+    expect(vys(states)).toEqual([-10, -20, -30]);
+  });
+
+  it('GDD-WLD-24 where the press began does not matter, and one the game never saw is no tap', () => {
+    // Held in the air or in the fresh water for 5 steps, let go in the salt.
+    const began = step(swimmer({ y: 500, jumpWasHeld: true, jumpHeldSteps: 5, pressSpent: true }), idle, salted(), ABIL);
+    expect(began.water).toBe('plunge');
+    const unseen = step(swimmer({ y: 500, jumpWasHeld: true }), idle, salted(), ABIL);
+    expect(unseen).not.toHaveProperty('water');
+    // Held from the surface and let go under the cloud within 12 steps.
+    const crossing = play(resting(240, { y: 251, vy: 100 }), [hold, hold, hold, idle], salted(240, pool(160, 800)));
+    expect(plunges(crossing)).toBe(0);
+  });
+
+  it('GDD-WLD-24 in the salt the first 6 held steps move as shut, and the 7th opens', () => {
+    const open = play(swimmer({ y: 500 }), times(8, hold), salted());
+    const shut = play(swimmer({ y: 500 }), times(6, idle), salted());
+    expect(moves(open.slice(0, 6))).toEqual(moves(shut));
+    expect(vys(open.slice(5))).toEqual([-60, -110, -160]);
+    expect(plunges(open)).toBe(0);
+  });
+
+  it('GDD-WLD-24 open from 6 tiles under the cloud he comes out past 700 px/s, 11 tiles over', () => {
+    for (const cloud of [208, 240]) {
+      const world = salted(cloud);
+      const from = swimmer({ y: cloud + 96 + 16, ...held });
+      const out = play(from, times(100, hold), world).find((s) => s.water === 'out')!;
+      expect(out.vy).toBeLessThan(-700);
+      const top = thrown(from, world);
+      expect(Math.abs(top - 11), `${top} over, cloud ${cloud}`).toBeLessThanOrEqual(0.15);
+    }
+  });
+
+  it('GDD-WLD-24 one dive opened at its deepest point throws him 7 tiles over', () => {
+    for (const cloud of [208, 240]) {
+      const world = salted(cloud);
+      const down = toDeepest(dived(world));
+      const top = thrown(last(down), world);
+      expect(Math.abs(top - 7), `${top} over, cloud ${cloud}`).toBeLessThanOrEqual(0.15);
+    }
+  });
+
+  it('GDD-WLD-24 a dive, one quick tap and open again throws him 11 tiles over', () => {
+    for (const cloud of [208, 240]) {
+      const world = salted(cloud);
+      const down = toDeepest(dived(world));
+      const again = play(last(down), [hold, hold, hold, idle, ...times(40, idle)], world);
+      expect(plunges(again)).toBe(1);
+      const lower = toDeepest(again.slice(again.findIndex((s) => s.water === 'plunge')));
+      const top = thrown(last(lower), world);
+      expect(Math.abs(top - 11), `${top} over, cloud ${cloud}`).toBeLessThanOrEqual(0.15);
+    }
+  });
+
+  it('GDD-WLD-24 into the fresh water at 760 he stays at 760 while he holds jump', () => {
+    const states = play(swimmer({ y: 600, vy: -760, ...held }), times(10, hold), deep);
+    expect(vys(states)).toEqual(Array.from({ length: 10 }, () => -760));
+    // Shut he is slowed as ever.
+    expect(step(swimmer({ y: 600, vy: -760 }), idle, deep, ABIL).vy).toBeCloseTo(-750, 9);
+  });
+
+  it('GDD-WLD-24 shut again on the way up in the salt he is slowed by 10 a step', () => {
+    const states = play(swimmer({ y: 700, vy: -400 }), times(3, idle), salted(200, deep));
+    expect(vys(states)).toEqual([-390, -380, -370]);
+  });
+
+  it('GDD-WLD-24 an ojo does nothing in the salt', () => {
+    const states = play(swimmer({ y: 500 }), times(8, idle), salted(240, bubbling(pool(160, 800))));
+    expect(vys(states)).toEqual([-10, -20, -30, -40, -50, -60, -60, -60]);
+  });
+
+  it('GDD-WLD-24 under a roof in the salt he lies against it, and a tap still dives', () => {
+    // Rock from y 320 to 336, under the cloud.
+    const world = salted(208, pool(160, 800, (_tx, ty) => ty === 20));
+    const risen = play(swimmer({ y: 420 }), times(120, idle), world);
+    expect(last(risen)).toMatchObject({ y: 368, vy: 0, swimming: true });
+    const states = play(last(risen), [hold, idle, idle], world);
+    expect(states[1]!.water).toBe('plunge');
+    expect(states[1]!.y).toBeGreaterThan(368);
+    expect(states[2]!.vy).toBeCloseTo(430, 9);
+  });
+
+  it('GDD-WLD-24 a wall whose foot ends at the cloud stops him on the cloud, and a dive takes him under it', () => {
+    // Column 10, x 160 to 176, from the surface down to the cloud at y 240.
+    const world = salted(240, pool(160, 800, (tx, ty) => tx === 10 && ty >= 10 && ty < 15));
+    const stopped = play(resting(240, { x: 130 }), times(80, right), world);
+    expect(last(stopped)).toMatchObject({ x: 154, vx: 0, vy: 0, y: 256 });
+    expect(onCloud(last(stopped), world)).toBe(true);
+    const states = play(inAir({ x: 100, y: 100, airSteps: 6 }), [hold, ...times(60, right), ...times(200, idle)], world);
+    expect(throughs(states)).toBe(1);
+    expect(last(states).x).toBeGreaterThan(182);
+    expect(onCloud(last(states), world)).toBe(true);
+  });
+
+  it('GDD-WLD-24 on the cloud means swimming, at rest, with the middle of his box exactly on it', () => {
+    const world = salted();
+    expect(onCloud(resting(), world)).toBe(true);
+    expect(onCloud(resting(240, { vy: 1 }), world)).toBe(false);
+    expect(onCloud(resting(240, { y: 255 }), world)).toBe(false);
+    expect(onCloud(resting(240, { y: 257 }), world)).toBe(false);
+    const dry = resting();
+    delete dry.swimming;
+    expect(onCloud(dry, world)).toBe(false);
+    expect(onCloud(resting(), water)).toBe(false);
+  });
+
+  it('GDD-WLD-24 the grid holds the cloud of the salt in this column of the pool, and nothing beside it', () => {
+    // Columns 5 to 14 of rows 10 to 24, the salt in columns 8 and 9 from row 14 down.
+    const tank = parseTiles(Array.from({ length: 30 }, (_, r) => Array.from({ length: 20 }, (_cell, c) => (r >= 25 || (r >= 2 && (c < 5 || c > 14)) ? '#' : '.')).join('')));
+    const low = { col0: 5, col1: 14, row0: 10, row1: 24 };
+    const salt = { col0: 8, col1: 9, row0: 14, row1: 24 };
+    const world = withPools(tank, [low], [], [], [salt]);
+    expect([170, 224, 300].map((y) => world.cloudAt!(136, y))).toEqual([224, 224, 224]);
+    expect([127.9, 128, 159.9, 160].map((x) => world.cloudAt!(x, 300))).toEqual([null, 224, 224, null]);
+    expect(world.cloudAt!(100, 300)).toBeNull();
+    expect([159.9, 400].map((y) => world.cloudAt!(136, y))).toEqual([null, null]);
+    // A second pool over the first, each with its own salt or none.
+    const high = { col0: 5, col1: 14, row0: 2, row1: 7 };
+    const two = withPools(tank, [high, low], [], [], [salt]);
+    expect([two.cloudAt!(136, 50), two.cloudAt!(136, 170)]).toEqual([null, 224]);
+    const both = withPools(tank, [high, low], [], [], [salt, { col0: 8, col1: 9, row0: 6, row1: 7 }]);
+    expect([both.cloudAt!(136, 50), both.cloudAt!(136, 170)]).toEqual([96, 224]);
+    for (const none of [withPools(tank, [low]), withPools(tank, [low], [], [], [])]) expect(Object.keys(none)).not.toContain('cloudAt');
+    // The water is where it was.
+    expect(world.waterAt!(136, 300)).toBe(160);
+  });
+
+  it('GDD-WLD-24 with no salt in his column nothing changes', () => {
+    const tank = parseTiles(Array.from({ length: 30 }, (_, r) => Array.from({ length: 20 }, (_cell, c) => (r >= 25 || (r >= 10 && (c < 5 || c > 14)) ? '#' : '.')).join('')));
+    const low = { col0: 5, col1: 14, row0: 10, row1: 24 };
+    const inputs = [hold, ...times(40, idle), ...times(30, hold), ...times(5, idle), hold, idle, ...times(60, idle)];
+    const start = inAir({ x: 100, y: 100, airSteps: 6 });
+    const without = play(start, inputs, withPools(tank, [low]));
+    expect(without.some((s) => s.swimming === true)).toBe(true);
+    expect(play(start, inputs, withPools(tank, [low], [], [], [{ col0: 10, col1: 14, row0: 14, row1: 24 }]))).toEqual(without);
+  });
+
+  it("GDD-WLD-24 in a run he rests on a level's cloud, and without salt he sinks to the floor", () => {
+    const salts = [{ col0: 0, col1: 29, row0: 15, row1: 24 }];
+    const on = runs(swimmer({ y: 230 }), times(200, idle), {}, { ...LEVEL, salts });
+    expect(last(on.map((r) => r.player))).toMatchObject({ y: 256, vy: 0, swimming: true });
+    expect(last(runs(swimmer({ y: 230 }), times(200, idle)).map((r) => r.player))).toMatchObject({ y: 400, vy: 0 });
   });
 });

@@ -149,6 +149,18 @@ import feelersOgg from '../../assets/audio/sfx/feelers.ogg';
 import feelersMp3 from '../../assets/audio/sfx/feelers.mp3';
 import shellOgg from '../../assets/audio/sfx/shell.ogg';
 import shellMp3 from '../../assets/audio/sfx/shell.mp3';
+import cloudOgg from '../../assets/audio/sfx/cloud.ogg';
+import cloudMp3 from '../../assets/audio/sfx/cloud.mp3';
+import plungeOgg from '../../assets/audio/sfx/plunge.ogg';
+import plungeMp3 from '../../assets/audio/sfx/plunge.mp3';
+import tollOgg from '../../assets/audio/sfx/toll.ogg';
+import tollMp3 from '../../assets/audio/sfx/toll.mp3';
+import rainOgg from '../../assets/audio/sfx/rain.ogg';
+import rainMp3 from '../../assets/audio/sfx/rain.mp3';
+import whirlOgg from '../../assets/audio/sfx/whirl.ogg';
+import whirlMp3 from '../../assets/audio/sfx/whirl.mp3';
+import eelOgg from '../../assets/audio/sfx/eel.ogg';
+import eelMp3 from '../../assets/audio/sfx/eel.mp3';
 import { activateOfrenda, collectVeladora, isOutOfLives, loseLife } from '../sim/lives';
 import { spawn, type PlayerInput, type PlayerState } from '../sim/movement';
 import { demoPlays, NEW_LESSON, stickLearned, stickLesson, stickRests } from '../ui/stickLesson';
@@ -300,6 +312,12 @@ const SFX_FILES = {
   drip: [dripOgg, dripMp3],
   feelers: [feelersOgg, feelersMp3],
   shell: [shellOgg, shellMp3],
+  cloud: [cloudOgg, cloudMp3],
+  plunge: [plungeOgg, plungeMp3],
+  toll: [tollOgg, tollMp3],
+  rain: [rainOgg, rainMp3],
+  whirl: [whirlOgg, whirlMp3],
+  eel: [eelOgg, eelMp3],
 } as const;
 const SFX_KEYS = Object.keys(SFX_FILES).map((n) => `sfx-${n}`);
 
@@ -3535,7 +3553,7 @@ export class PlayScene extends Phaser.Scene {
     this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.catorceHeld = this.level.catorce ? heldCart(before, this.run, this.level) : null; // and the cart the hit holds, with them
     this.rangLeft = stepRang(this.rangLeft, this.run);
-    const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo, this.level.goteras);
+    const { sounds, combo } = stepSounds(before, this.run, this.hiloCombo, this.level);
     this.hiloCombo = combo;
     for (const sound of sounds) this.playSfx(sound.name, sound.semitones);
     for (const sound of catorceSounds(before, this.run, this.level)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-04: after the others, the same way

@@ -97,6 +97,19 @@ export const DRIP = { duration: 0.35, from: 900, to: 1900, rise: 0.03, tau: 0.04
 export const FEELERS = { duration: 0.5, clicks: [0, 0.09, 0.17, 0.24, 0.3], hz: [1100, 1240, 1400, 1580, 1780], tau: 0.018, swell: 92, peak: 0.5 };
 export const SHELL = { duration: 0.7, knock: [210, 338], knockTau: 0.05, groan: 130, groanTo: 72, groanAt: 0.06, groanTau: 0.28, peak: 0.65 };
 
+/**
+ * 5-3's (GDD-WLD-24, GDD-WLD-30, GDD-ENM-06; the main session's, Proposed). The cloud: a soft breath, noise that opens from `from` to `to` Hz and closes again.
+ * The plunge, a tap's dive in the salt: a dull thump sliding from `thump` to `thumpTo` Hz and `bubbles` after it. The toll, La Ronca far below: a bell of `hz`
+ * under water, its tone swaying `sway` times a second. The rain: `count` clinks between `lo` and `hi` Hz that come thicker towards the end, over a hiss that
+ * grows. The whirl, an Anguila's warning: water turning, a gurgle that climbs from `from` to `to` Hz and beats faster, from `beat` to `beatTo` a second. The eel, her strike: a snap and a wet rush up.
+ */
+export const CLOUD = { duration: 0.45, from: 500, to: 1500, swell: 0.12, tau: 0.13, peak: 0.4 };
+export const PLUNGE = { duration: 0.35, thump: 170, thumpTo: 70, tau: 0.07, bubbles: [0.08, 0.14, 0.19, 0.25], peak: 0.55 };
+export const TOLL = { duration: 0.95, hz: 146.8, partials: [0.5, 1, 1.19, 1.5, 2, 2.5], amps: [0.7, 1, 0.6, 0.35, 0.3, 0.1], taus: [0.6, 0.5, 0.4, 0.25, 0.18, 0.08], sway: 5, peak: 0.6 };
+export const RAIN = { duration: 0.9, count: 34, lo: 1700, hi: 4800, tau: 0.03, hiss: 3000, peak: 0.5 };
+export const WHIRL = { duration: 0.5, from: 160, to: 420, beat: 9, beatTo: 22, peak: 0.5 };
+export const EEL = { duration: 0.3, snap: 0.004, from: 260, to: 900, tau: 0.08, peak: 0.65 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -781,6 +794,102 @@ export function renderShell() {
     out[i] = 0.8 * knock + 0.6 * groan;
   }
   return finish(out, 0.1, SHELL.peak);
+}
+
+/** He goes through the cloud (GDD-WLD-24): a breath. */
+export function renderCloud() {
+  const out = buffer(CLOUD.duration);
+  const noise = noiseSource(29);
+  let low = 0;
+  let lower = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const amp = t < CLOUD.swell ? (t / CLOUD.swell) ** 1.5 : Math.exp(-(t - CLOUD.swell) / CLOUD.tau);
+    const k = 1 - Math.exp((-TAU * (CLOUD.from + (CLOUD.to - CLOUD.from) * amp)) / SAMPLE_RATE);
+    low += k * (noise() - low);
+    lower += k * (low - lower);
+    out[i] = amp * lower;
+  }
+  return finish(out, 0.08, CLOUD.peak);
+}
+
+/** A tap's dive in the salt (GDD-WLD-24): a dull thump, and the bubbles it leaves. */
+export function renderPlunge() {
+  const out = buffer(PLUNGE.duration);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    phase += (TAU * (PLUNGE.thumpTo + (PLUNGE.thump - PLUNGE.thumpTo) * Math.exp(-t / 0.06))) / SAMPLE_RATE;
+    const thump = Math.min(1, t / 0.004) * Math.exp(-t / PLUNGE.tau) * (Math.sin(phase) + 0.4 * Math.sin(2 * phase));
+    out[i] = PLUNGE.bubbles.reduce((sum, at, k) => {
+      const since = t - at;
+      return since < 0 ? sum : sum + 0.4 * Math.min(1, since / 0.003) * Math.exp(-since / 0.02) * Math.sin(TAU * ((420 + 70 * k) * since + 3200 * since * since));
+    }, thump);
+  }
+  return finish(out, 0.05, PLUNGE.peak);
+}
+
+/** La Ronca tolls far below (GDD-WLD-30): a low bell under water. */
+export function renderToll() {
+  const out = buffer(TOLL.duration);
+  const dull = lowPass(1100);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const sway = 1 - 0.18 * (1 - Math.cos(TAU * TOLL.sway * t));
+    out[i] = dull(Math.min(1, t / 0.006) * sway * struck(t, TOLL.hz, TOLL.partials, TOLL.taus, TOLL.amps));
+  }
+  return finish(out, 0.15, TOLL.peak);
+}
+
+/** The straws fall (GDD-WLD-30): clinks on the way down, thicker and thicker, over a hiss that grows until they are in the water. */
+export function renderRain() {
+  const out = buffer(RAIN.duration);
+  const noise = noiseSource(71);
+  const chance = () => (noise() + 1) / 2;
+  const clinks = Array.from({ length: RAIN.count }, (_, k) => ({ at: 0.78 * RAIN.duration * (k / RAIN.count) ** 0.6, hz: RAIN.lo + (RAIN.hi - RAIN.lo) * chance(), amp: 0.3 + 0.7 * chance() }));
+  const wash = bandPass(RAIN.hiss, 0.5);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const grown = Math.min(1, t / (0.7 * RAIN.duration)) ** 2 * Math.min(1, (RAIN.duration - t) / (0.25 * RAIN.duration));
+    out[i] = clinks.reduce((sum, c) => {
+      const since = t - c.at;
+      return since < 0 || since > 0.25 ? sum : sum + c.amp * Math.min(1, since / 0.0005) * Math.exp(-since / RAIN.tau) * Math.sin(TAU * c.hz * since);
+    }, 1.6 * grown * wash(noise()));
+  }
+  return finish(out, 0.1, RAIN.peak);
+}
+
+/** The mist whirls over an Anguila (GDD-ENM-06): water turning faster and faster. */
+export function renderWhirl() {
+  const out = buffer(WHIRL.duration);
+  const noise = noiseSource(41);
+  const wet = bandPass(700, 0.5);
+  let phase = 0;
+  let beat = 0;
+  for (let i = 0; i < out.length; i++) {
+    const done = i / out.length;
+    phase += (TAU * (WHIRL.from + (WHIRL.to - WHIRL.from) * done)) / SAMPLE_RATE;
+    beat += (TAU * (WHIRL.beat + (WHIRL.beatTo - WHIRL.beat) * done)) / SAMPLE_RATE;
+    const turn = 0.55 + 0.45 * Math.sin(beat);
+    out[i] = (0.4 + 0.6 * done) * Math.min(1, done / 0.05) * turn * (Math.sin(phase + 1.5 * Math.sin(beat)) + 0.5 * Math.sin(2 * phase) + 1.2 * wet(noise()));
+  }
+  return finish(out, 0.06, WHIRL.peak);
+}
+
+/** An Anguila strikes (GDD-ENM-06): a snap, and the rush of her going up. */
+export function renderEel() {
+  const out = buffer(EEL.duration);
+  const noise = noiseSource(83);
+  const rush = bandPass(1500, 0.6);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const hiss = noise();
+    phase += (TAU * (EEL.from + (EEL.to - EEL.from) * Math.min(1, t / 0.07))) / SAMPLE_RATE;
+    const snap = t < EEL.snap ? 0.9 * hiss : 0;
+    out[i] = snap + Math.min(1, t / 0.002) * Math.exp(-t / EEL.tau) * (0.9 * Math.sin(phase) + 0.35 * Math.sin(3 * phase)) + 1.4 * Math.exp(-t / 0.06) * rush(hiss);
+  }
+  return finish(out, 0.05, EEL.peak);
 }
 
 /** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */
