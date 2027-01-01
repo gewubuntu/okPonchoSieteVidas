@@ -123,11 +123,21 @@ describe('GDD-ENM-06 the Anguila', () => {
     expect([stopped.brokeAt, Math.max(...stopped.states.map((s) => s.up))]).toEqual([-1, 48]);
   });
 
+  it('GDD-ENM-06, GDD-WLD-25 she breaks the crust over her and no other, and mends none', () => {
+    // Hers, then one in the row over it, one in her row to the left, one to the right, and one broken before.
+    const all: readonly Laja[] = [CRUST, { ...CRUST, row: 5 }, { col0: 9, col1: 11, row: 6 }, { col0: 20, col1: 22, row: 6 }, { col0: 9, col1: 11, row: 12 }];
+    let run: { anguilas: readonly AnguilaState[]; lajasBroken: readonly boolean[] } = { anguilas: [{ ...HOME, x: 264, phase: 'whirl', t: 29 }], lajasBroken: [false, false, false, false, true] };
+    for (let i = 0; i < 6; i++) run = stepAnguilas([HER], run.anguilas, run.lajasBroken, resting(150), all, withLajas(withPools(GRID, [POOL], [], [], [SALT]), all, run.lajasBroken));
+    expect(run.lajasBroken).toEqual([true, false, false, false, true]);
+  });
+
   it('GDD-ENM-06 a dive through the cloud within 2 tiles of her scares her off for 3 s, whatever she was at but a strike', () => {
     for (const phase of ['follow', 'whirl', 'settle'] as const) expect(over([dive(152)], { ...HOME, phase, t: 3 }).states[0]).toMatchObject({ phase: 'gone', t: 0 });
     expect(over([dive(152)], { ...HOME, phase: 'strike', t: 3 }).states[0]!.phase).toBe('strike');
     expect(over([dive(153)]).states[0]!.phase).toBe('follow');
     expect(over([dive(152, { vy: -300 })]).states[0]!.phase).toBe('follow');
+    // Somebody sinking beside her, over the cloud or under it, is no dive through it.
+    for (const y of [160, 180]) expect(over([inWater(120, y, { vy: 60 })]).states[0]!.phase, `${y}`).toBe('follow');
     const { states } = over([dive(120), ...still(400, 120)]);
     expect(states.filter((s) => s.phase === 'gone')).toHaveLength(180);
   });

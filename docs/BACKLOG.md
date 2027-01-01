@@ -102,7 +102,7 @@ Suggested first order (the character image has arrived): GDD-TEC-01, GDD-TEC-05,
 | GDD-WLD-21 | todo | Proposed: 4-1 "Las Ruinas" (the name Decided, user, 2026-12-11), the wall kick, the Tejedora and the Rana; beats only, not laid out; its look drawn and approved 2026-12-12 (GDD-ART-06, lab-4r) |
 | GDD-WLD-22 | todo | Proposed: 4-2 "El Río" (the name Decided, user, 2026-12-11), lianas over the river and the Pejelagarto; beats only, not laid out |
 | GDD-WLD-23 | todo | Proposed: 4-3 "La Pirámide" (the name Decided, user, 2026-12-11), corrientes, then kick, swing and soar, and the Mono araña; beats only, not laid out |
-| GDD-WLD-24 | doing | Decided (user, 2026-12-30: "Ok let's build it"): the cenote's water, hat under, feet over; rules Proposed; fresh water, the current, the ojos de agua and salt water built |
+| GDD-WLD-24 | doing | Decided (user, 2026-12-30: "Ok let's build it"): the cenote's water, hat under, feet over; rules Proposed; fresh water, the current, the ojos de agua and salt water built; left for his own swimming frames (GDD-ART-04): in the salt his drawing opens the poncho on a press's first step, the rules only after 0.1 s |
 | GDD-WLD-25 | doing | Decided (user, 2026-12-30: "Ok let's build it"): lajas, crusts only a dive breaks; details Proposed; built, with a first plain look and sound |
 | GDD-WLD-26 | doing | Decided (user, 2026-12-30: "Ok let's build it"): 5-1 "La Boca"; its beats Proposed; built with a stand-in look, to be played by the user; opened by its address only until World 4 is built |
 | GDD-WLD-29 | doing | Decided (user, 2026-12-30: "Ok let's build it"): popotes, thin stalactites that ring, hurt and break; details Proposed; built, with a first plain look and sounds |

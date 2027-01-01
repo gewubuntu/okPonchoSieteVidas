@@ -335,7 +335,7 @@ export const CAMERA = {
   panSpeed: 180,
   leadSpeed: 120,
   maxSpeed: 480,
-  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620 (Proposed).
+  // GDD-UI-04: in a level with water, where a dive falls at 480 px/s and a launch rises at up to 620, from the salt at up to 760 (Proposed).
   waterMaxSpeed: 780,
   // GDD-UI-04, in the water (Proposed): what he launches at is over him, so once he sinks no faster than `plungeSpeed` his feet are held at `swimFeet`,
   // 12 tiles over his hat in view.
