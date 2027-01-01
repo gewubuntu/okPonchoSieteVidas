@@ -697,3 +697,25 @@ describe('GDD-AUD-02 GDD-WLD-10 awning rebounds', () => {
     expect(beats[land + 2]!.sounds).toEqual([{ name: 'jump', semitones: 0 }]);
   });
 });
+
+const namesOf = (before: RunState, after: RunState, level = {}) => stepSounds(before, after, NO_COMBO, level).sounds.map((s) => s.name);
+const stones = (...phases: ('idle' | 'warning' | 'gone')[]) => phases.map((phase) => ({ phase, steps: 5 }));
+
+describe('GDD-AUD-02, GDD-WLD-31, GDD-ENM-05 4-1\'s sounds', () => {
+  it('GDD-WLD-31 a loose stone waking rattles, once however many wake, and a crumbling tile of another world makes no sound', () => {
+    const r = startRun(LEVEL_5_1);
+    const loose = { crumblesByGrip: true };
+    expect(namesOf({ ...r, crumbles: stones('idle', 'idle') }, { ...r, crumbles: stones('warning', 'warning') }, loose)).toEqual(['sillar']);
+    expect(namesOf({ ...r, crumbles: stones('warning') }, { ...r, crumbles: stones('warning') }, loose)).toEqual([]);
+    expect(namesOf({ ...r, crumbles: stones('idle') }, { ...r, crumbles: stones('warning') })).toEqual([]);
+  });
+
+  it('GDD-ENM-05 a Rana within 240 px of him, either way, croaks on the step she wakes', () => {
+    const r = startRun(LEVEL_5_1);
+    const frog = (phase: 'sleep' | 'awake', dx: number, dy: number): RunState => ({ ...r, enemies: [{ x: r.player.x + dx, dir: 1, alive: true, frog: { steps: 1, age: 0, phase, y: r.player.y + dy } }] });
+    expect(namesOf(frog('sleep', 240, -240), frog('awake', 240, -240))).toEqual(['croak']);
+    expect(namesOf(frog('awake', 0, 0), frog('awake', 0, 0))).toEqual([]);
+    expect(namesOf(frog('sleep', 241, 0), frog('awake', 241, 0))).toEqual([]);
+    expect(namesOf(frog('sleep', 0, -241), frog('awake', 0, -241))).toEqual([]);
+  });
+});

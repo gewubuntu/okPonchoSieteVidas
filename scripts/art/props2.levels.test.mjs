@@ -88,7 +88,7 @@ describe('GDD-ART-01, GDD-WLD-05 PR 2 props fit all real levels and sandbox (L-0
     expect(ENTRIES.map((e) => e.id)).toEqual([
       '0-1', '1-1', '1-2', '1-3', '1-4',
       '2-1', '2-2', '2-3', '2-4',
-      '3-1', '3-2', '3-3', '3-4', '5-1', '5-2', '5-3', '5-4',
+      '3-1', '3-2', '3-3', '3-4', '4-1', '5-1', '5-2', '5-3', '5-4',
       'sandbox',
     ]);
   });
@@ -101,8 +101,8 @@ describe('GDD-ART-01, GDD-WLD-05 PR 2 props fit all real levels and sandbox (L-0
     const artSet = artSetFor(entry.world);
     const checks = [];
 
-    // Spikes: world-adapted frame inside lower half of its tile (16 x 8).
-    level.spikes.forEach((s, i) => {
+    // Spikes: world-adapted frame inside lower half of its tile (16 x 8). The Selva's are its own (ruinas-things.test.mjs).
+    if (artSet !== 'selva') level.spikes.forEach((s, i) => {
       const x = s.col * TILE;
       const y = (s.row + 1) * TILE - SPIKE.height;
       const idx = spikeFrame(artSet);
@@ -179,8 +179,8 @@ describe('GDD-ART-01, GDD-WLD-05 PR 2 props fit all real levels and sandbox (L-0
       checks.push([checkBoxAndSolid(level, 'fragile', 0, x, y, { x0: x, y0: y, x1: x + TILE, y1: y + TILE }), [], `${entry.id} fragile#${i}`]);
     });
 
-    // Non-Sierra crumbling tiles: both rest (0) and flash (1) frames fit their 16 x 16 tile box.
-    if (artSet !== 'sierra') {
+    // Crumbling tiles outside the Sierra and the Selva, which have their own: both rest (0) and flash (1) frames fit their 16 x 16 tile box.
+    if (artSet !== 'sierra' && artSet !== 'selva') {
       level.crumbles.forEach((c, i) => {
         const x = c.col * TILE;
         const y = c.row * TILE;

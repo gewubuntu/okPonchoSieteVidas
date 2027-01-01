@@ -1,5 +1,5 @@
 // GDD-ENM-02, GDD-ENM-03, GDD-ENM-04, GDD-ART-05: the looks of the enemy sheets and of the defeat poof, in sheet order (the order of each
-// `scripts/art/enemies1/<kind>.mjs`'s, `enemies2/<kind>.mjs`'s and `enemies3/<kind>.mjs`'s LOOKS: a test compares them). A look's frame is
+// `scripts/art/enemies1/<kind>.mjs`'s to `enemies4/<kind>.mjs`'s LOOKS: a test compares them). A look's frame is
 // its index here.
 import { kindOf, type Enemy, type EnemyKind } from '../sim/enemy';
 
@@ -53,16 +53,25 @@ export const ARMADILLO_BOTTOMS: Readonly<Partial<Record<EnemyLook, string>>> = {
  */
 export const CACOMIXTLE_LOOKS = ['doze', 'stand', 'standRed', 'ride0', 'ride1', 'parked', 'squash', 'hit'] as const;
 
-/** The sheets: World 1's four kinds, World 2's three, World 3's Murciélago, Armadillo and Cacomixtle, and the poof. */
-export const ENEMY_LOOKS = { alacran: ALACRAN_LOOKS, zopilote: ZOPILOTE_LOOKS, cactus: CACTUS_LOOKS, tlacuache: TLACUACHE_LOOKS, paloma: PALOMA_LOOKS, chapulin: CHAPULIN_LOOKS, trompo: TROMPO_LOOKS, murcielago: MURCIELAGO_LOOKS, armadillo: ARMADILLO_LOOKS, cacomixtle: CACOMIXTLE_LOOKS, poof: POOF_LOOKS } as const;
+/**
+ * GDD-ENM-05 (Proposed): the Rana's sheet (`scripts/art/enemies4/rana.mjs`), cells of 24 x 20 game px, drawn on a wall at its left. Asleep it
+ * breathes (`sleep0`, `sleep1`), awake its eyes are open and it flashes (`tele`, `teleRed`), and it hops.
+ */
+export const RANA_LOOKS = ['sleep0', 'sleep1', 'tele', 'teleRed', 'hop', 'squash', 'hit'] as const;
+
+/** The sheets: World 1's four kinds, World 2's three, World 3's Murciélago, Armadillo and Cacomixtle, World 4's Rana, and the poof. */
+export const ENEMY_LOOKS = { alacran: ALACRAN_LOOKS, zopilote: ZOPILOTE_LOOKS, cactus: CACTUS_LOOKS, tlacuache: TLACUACHE_LOOKS, paloma: PALOMA_LOOKS, chapulin: CHAPULIN_LOOKS, trompo: TROMPO_LOOKS, murcielago: MURCIELAGO_LOOKS, armadillo: ARMADILLO_LOOKS, cacomixtle: CACOMIXTLE_LOOKS, rana: RANA_LOOKS, poof: POOF_LOOKS } as const;
 export type Sheet = keyof typeof ENEMY_LOOKS;
-/** The sheets every level loads: they are small. Not the Armadillo's or the Cacomixtle's (`sheetsFor`). */
+/** The sheets every level loads: they are small. Not the Armadillo's, the Cacomixtle's or the Rana's (`sheetsFor`). */
 export const SHEETS: readonly Sheet[] = ['alacran', 'zopilote', 'cactus', 'tlacuache', 'paloma', 'chapulin', 'trompo', 'murcielago', 'poof'];
 
-/** GDD-ENM-04, GDD-TEC-03: the sheets a level loads: `SHEETS`, and the Armadillo's and the Cacomixtle's only in a level that has one. */
+/** The sheets only a level that has the kind loads. */
+const OWN_SHEETS = ['armadillo', 'cacomixtle', 'rana'] as const satisfies readonly Sheet[];
+
+/** GDD-ENM-04, GDD-ENM-05, GDD-TEC-03: the sheets a level loads: `SHEETS`, and each of `OWN_SHEETS` only in a level that has one. */
 export const sheetsFor = (level: { readonly enemies: readonly Enemy[] }): readonly Sheet[] => {
   const kinds = new Set(level.enemies.map(kindOf));
-  const extra: Sheet[] = [...(kinds.has('armadillo') ? (['armadillo'] as const) : []), ...(kinds.has('cacomixtle') ? (['cacomixtle'] as const) : [])];
+  const extra = OWN_SHEETS.filter((kind) => kinds.has(kind));
   return extra.length === 0 ? SHEETS : [...SHEETS, ...extra];
 };
 /** The kinds of enemy, which each have a sheet of their own. */

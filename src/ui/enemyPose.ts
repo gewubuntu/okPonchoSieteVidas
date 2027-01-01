@@ -25,7 +25,7 @@ export interface EnemyPose {
   readonly look: EnemyLook;
   /** The frame of `look` in the kind's sheet. */
   readonly frame: number;
-  /** The middle of its box across; down, a walker's feet and the middle of a Zopilote's box (its flight y) or a Murciélago's (its loop y). */
+  /** The middle of its box across; down, a walker's feet and the middle of a Zopilote's box (its flight y) or a Murciélago's (its loop y) or a Rana's. */
   readonly x: number;
   readonly y: number;
   /** Mirrored: it faces left (the art faces right). */
@@ -48,6 +48,7 @@ const CROUCH = ['crouch0', 'crouch1'] as const;
 const SPIN = ['spin0', 'spin1', 'spin2', 'spin3'] as const;
 const ROLL = ['roll0', 'roll1', 'roll2', 'roll3'] as const;
 const RIDE = ['ride0', 'ride1'] as const;
+const SLEEP = ['sleep0', 'sleep1'] as const;
 
 /** The telegraph's red flash (GDD-ENM-01): red for flashSteps, plain for as many. */
 const flash = (age: number): EnemyLook => (Math.floor(age / ENEMY_ART.flashSteps) % 2 === 0 ? 'teleRed' : 'tele');
@@ -143,6 +144,10 @@ function lookOf(kind: EnemySheet, def: Enemy, state: EnemyState, ctx: PoseContex
         default: return state.ride!.phase satisfies never;
       }
     }
+    case 'rana': {
+      const f = state.frog!;
+      return { look: f.phase === 'sleep' ? SLEEP[cycle(f.age, ENEMY_ART.dozeSteps, 2)]! : f.phase === 'awake' ? flash(f.age) : 'hop', flip: left };
+    }
     default:
       return kind satisfies never;
   }
@@ -168,11 +173,14 @@ function lookOf(kind: EnemySheet, def: Enemy, state: EnemyState, ctx: PoseContex
  * A Cacomixtle dozes while it waits, stands (`standRed` on the flash's steps, `cacomixtleRed`) while it telegraphs, shows ride0 and ride1 in
  * turn every ENEMY_ART.cacomixtleRideSteps of the run's clock while it rides and peeks (`parked`) at its buffer, mirrored when its rail
  * rolls left. Its pose's x and y are the simulation's: the scene draws it on its cart's drawn pose instead (`cacomixtleOnCart`).
+ *
+ * World 4's (GDD-ENM-05, Proposed): a Rana breathes asleep, every dozeSteps, flashes while it is awake and hops, drawn at its box's middle, its
+ * wall behind it.
  */
 export function enemyPose(def: Enemy, state: EnemyState, ctx: PoseContext): EnemyPose {
   const kind = sheetOf(def);
   const { look, flip } = lookOf(kind, def, state, ctx);
-  const y = state.flight?.y ?? state.loop?.y ?? feetOf(def, state) - liftOf(state);
+  const y = state.flight?.y ?? state.loop?.y ?? state.frog?.y ?? feetOf(def, state) - liftOf(state);
   if (kind === 'armadillo' && state.shell!.phase === 'dazed') return { look, frame: lookFrame(kind, look), x: state.x - state.dir * ENEMY_ART.dazedBack, y, flip };
   if (kind === 'armadillo' && ctx.world) {
     const at = keptOut(ctx.world, ARMADILLO_BOTTOMS[look]!, state.x, y, flip);

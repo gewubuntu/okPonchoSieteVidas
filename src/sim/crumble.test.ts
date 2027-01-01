@@ -249,3 +249,38 @@ describe('GDD-WLD-05 a crumbled ledge in World 3', () => {
     expect(s[1]!.phase).toBe('idle');
   });
 });
+
+/** Poncho falling beside the left wall of GDD-WLD-31's shaft, his feet at `y`. */
+const fallingAt = (l: Level, y: number): RunState => ({ ...startRun(l), player: { ...spawn(22, y), grounded: false, vy: 20 } });
+const held = (l: Level, y: number, steps: number): RunState => {
+  let r = fallingAt(l, y);
+  for (let i = 0; i < steps; i++) r = stepRun(r, { move: -1, jumpHeld: false }, l);
+  return r;
+};
+
+// GDD-WLD-31: a shaft 4 wide, columns 1 to 4, a loose stone in its left wall (column 0) and one in its right (column 5), rows 2 and 3.
+describe('GDD-WLD-31 loose stones: his claws wake them', () => {
+  const shaft = parseTiles(['#....#', '#....#', '......', '......', '#....#', '#....#', '#....#', '#....#', '#....#', '######']);
+  const stones: Crumble[] = [{ col: 0, row: 2 }, { col: 0, row: 3 }, { col: 5, row: 2 }, { col: 5, row: 3 }];
+  const loose: Level = { ...level, world: shaft, crumbles: stones, spawn: { x: 40, y: 144 }, crumblesReturn: true, crumblesByGrip: true, abilities: { wallCling: true } };
+
+  it('GDD-WLD-31 clinging wakes every stone his body is beside, on that wall only, and in 30 steps they are gone', () => {
+    const r = held(loose, 50, 1);
+    expect(r.player.clinging).toBe(true);
+    expect(phases(r)).toEqual(['warning', 'warning', 'idle', 'idle']);
+    expect(phases(held(loose, 40, 1))).toEqual(['warning', 'idle', 'idle', 'idle']); // his feet over row 3
+    expect(phases(held(loose, 50, 31))).toEqual(['gone', 'gone', 'idle', 'idle']);
+  });
+
+  it('GDD-WLD-31 a kick off a stone wakes it, on the step he leaves it', () => {
+    const r = stepRun({ ...fallingAt(loose, 60), player: { ...spawn(22, 60), grounded: false, vy: 20, wallSide: -1, wallGrace: 3 } }, { move: 0, jumpHeld: true }, loose);
+    expect(r.player.takeoff).toBe('kick');
+    expect(phases(r)).toEqual(['warning', 'warning', 'idle', 'idle']);
+  });
+
+  it('GDD-WLD-31 falling past a stone without holding it wakes none, and a crumbling tile of another world does not wake to claws', () => {
+    expect(phases(stepRun(fallingAt(loose, 50), idle, loose))).toEqual(['idle', 'idle', 'idle', 'idle']);
+    const { crumblesByGrip: _, ...plain } = loose;
+    expect(phases(held(plain, 50, 5))).toEqual(['idle', 'idle', 'idle', 'idle']);
+  });
+});

@@ -124,6 +124,14 @@ export const SIP = { duration: 0.9, from: 260, to: 620, gulp: 7, gulpTo: 13, pea
 export const POUR = { duration: 0.8, from: 2600, to: 700, glug: 9, peak: 0.5 };
 export const BOIL = { duration: 0.4, count: 16, lo: 260, hi: 900, spread: 0.2, peak: 0.55 };
 
+/**
+ * 4-1's (GDD-WLD-31, GDD-ENM-05; the main session's, Proposed). The sillar, a loose stone waking: `knocks` dry stone knocks that come faster and louder over
+ * its 0.5 s of warning (`warn`), each two tones between `lo` and `hi` Hz, then the stone goes, a low crunch at `crunch` Hz. The croak, a Rana opening her eyes:
+ * two short chocks at the times `at`, each a burst of `pulses` pulses a second at `hz`, the second higher.
+ */
+export const SILLAR = { duration: 0.75, warn: 0.5, knocks: 9, lo: 340, hi: 620, tau: 0.026, crunch: 95, crunchTau: 0.06, peak: 0.6 };
+export const CROAK = { duration: 0.3, at: [0, 0.13], hz: [880, 1120], pulses: 95, tau: 0.035, peak: 0.45 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -904,6 +912,41 @@ export function renderEel() {
     out[i] = snap + Math.min(1, t / 0.002) * Math.exp(-t / EEL.tau) * (0.9 * Math.sin(phase) + 0.35 * Math.sin(3 * phase)) + 1.4 * Math.exp(-t / 0.06) * rush(hiss);
   }
   return finish(out, 0.05, EEL.peak);
+}
+
+/** A loose stone wakes and goes (GDD-WLD-31): stone knocking on stone, faster and faster, then a crunch. */
+export function renderSillar() {
+  const out = buffer(SILLAR.duration);
+  const noise = noiseSource(61);
+  const chance = () => (noise() + 1) / 2;
+  const knocks = Array.from({ length: SILLAR.knocks }, (_, k) => ({ at: SILLAR.warn * Math.sqrt(k / SILLAR.knocks), hz: SILLAR.lo + (SILLAR.hi - SILLAR.lo) * chance(), amp: 0.6 + (0.4 * k) / SILLAR.knocks }));
+  const grit = bandPass(1400, 0.7);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const rough = grit(noise());
+    const gone = t - SILLAR.warn;
+    const crunch = gone < 0 ? 0 : Math.min(1, gone / 0.003) * Math.exp(-gone / SILLAR.crunchTau) * (0.9 * Math.sin(TAU * SILLAR.crunch * gone) + 1.3 * rough);
+    out[i] = knocks.reduce((sum, c) => {
+      const since = t - c.at;
+      return since < 0 || since > 0.12 ? sum : sum + c.amp * Math.exp(-since / SILLAR.tau) * (Math.sin(TAU * c.hz * since) + 0.5 * Math.sin(TAU * c.hz * 2.63 * since) + (since < 0.003 ? rough : 0));
+    }, crunch);
+  }
+  return finish(out, 0.08, SILLAR.peak);
+}
+
+/** A Rana opens her eyes (GDD-ENM-05): chock, chock. */
+export function renderCroak() {
+  const out = buffer(CROAK.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = CROAK.at.reduce((sum, at, k) => {
+      const since = t - at;
+      if (since < 0) return sum;
+      const pulse = 0.5 + 0.5 * Math.cos(TAU * CROAK.pulses * since);
+      return sum + Math.min(1, since / 0.002) * Math.exp(-since / CROAK.tau) * pulse * (Math.sin(TAU * CROAK.hz[k] * since) + 0.35 * Math.sin(TAU * 2.1 * CROAK.hz[k] * since));
+    }, 0);
+  }
+  return finish(out, 0.05, CROAK.peak);
 }
 
 /** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */

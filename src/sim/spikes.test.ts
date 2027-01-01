@@ -105,3 +105,23 @@ describe('GDD-WLD-05 jumping over spikes', () => {
     expect(Array.from({ length: 40 }, (_, i) => i).some(clears)).toBe(true);
   });
 });
+
+describe('GDD-WLD-32 thorns on a wall', () => {
+  // Column 5, row 3: x 80 to 96, y 48 to 64. The thorns are 6 px deep off the wall, the tile's whole height.
+  const onLeft: Spike = { col: 5, row: 3, side: -1 };
+  const onRight: Spike = { col: 5, row: 3, side: 1 };
+
+  it('GDD-WLD-32 they hurt 6 px out from the wall they grow on, and not past that', () => {
+    expect(touchesSpike(at(90.99, 64), onLeft)).toBe(true); // hurtbox from x 85.99, thorns to 86
+    expect(touchesSpike(at(91, 64), onLeft)).toBe(false);
+    expect(touchesSpike(at(85.01, 64), onRight)).toBe(true); // hurtbox to x 90.01, thorns from 90
+    expect(touchesSpike(at(85, 64), onRight)).toBe(false);
+  });
+
+  it('GDD-WLD-32 they hurt the whole height of their tile', () => {
+    expect(touchesSpike(at(86, 49.01), onLeft)).toBe(true);
+    expect(touchesSpike(at(86, 49), onLeft)).toBe(false); // his hurtbox ends at the tile's top
+    expect(touchesSpike(at(86, 94.99), onLeft)).toBe(true);
+    expect(touchesSpike(at(86, 95), onLeft)).toBe(false);
+  });
+});

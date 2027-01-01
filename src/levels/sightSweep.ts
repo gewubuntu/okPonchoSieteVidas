@@ -655,6 +655,7 @@ const REACH: Readonly<Record<EnemyKind, Reach>> = {
   // Its sight reads his hurtbox's centre ahead of it only (`stepCacomixtles`); taken here on both sides, as the Tlacuache's, and measured
   // from the ringtail's box at its cart's start: wider on the safe side (its box moves with the cart, and a flight is only reflown more often).
   cacomixtle: feetReach(CACOMIXTLE.sightX, CACOMIXTLE.sightY, CACOMIXTLE),
+  rana: 0,
 };
 
 /** A box widened by a kind's reach. */
@@ -678,6 +679,7 @@ const REACTING: Readonly<Record<EnemyKind, (s: EnemyState) => boolean>> = {
   armadillo: (s) => s.shell!.phase !== 'walk',
   // Telegraphing and riding it is set off by him alone; waiting and parked (at the buffer for good) it is idle.
   cacomixtle: (s) => s.ride!.phase === 'telegraph' || s.ride!.phase === 'riding',
+  rana: () => false,
 };
 
 /** Whether a live enemy of the run is in a phase it only enters by him (`REACTING`). */

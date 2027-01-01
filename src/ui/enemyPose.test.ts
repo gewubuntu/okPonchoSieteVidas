@@ -493,3 +493,16 @@ describe('GDD-ENM-04 the Armadillo drawn out of walls and the ground', () => {
     expect(enemyPose(ARMADILLO, shelled({ phase: 'roll', vx: 130 }, 100, -1, 160), { ...FAR, world: ramp }).y).toBe(160);
   });
 });
+
+const frog = (phase: 'sleep' | 'awake' | 'hop', age: number, dir: 1 | -1 = 1): EnemyState => ({ x: 274, dir, alive: true, frog: { steps: 0, y: 96, phase, age } });
+
+describe('GDD-ENM-05 which frame the Rana shows', () => {
+  const RANA: Enemy = { x: 300, y: 100, rx: 26, kind: 'rana' };
+  it('GDD-ENM-05 a Rana breathes asleep, flashes red awake and hops, at its box\'s middle, its wall behind it', () => {
+    expect([0, 44, 45, 90].map((n) => look(RANA, frog('sleep', n)))).toEqual(['sleep0', 'sleep0', 'sleep1', 'sleep0']);
+    expect([0, 3, 4, 8].map((n) => look(RANA, frog('awake', n)))).toEqual(['teleRed', 'teleRed', 'tele', 'teleRed']);
+    expect(look(RANA, frog('hop', 3))).toBe('hop');
+    expect(enemyPose(RANA, frog('hop', 3), FAR)).toMatchObject({ x: 274, y: 96, flip: false });
+    expect(flip(RANA, frog('sleep', 0, -1))).toBe(true);
+  });
+});

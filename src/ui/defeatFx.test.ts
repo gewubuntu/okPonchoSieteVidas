@@ -147,6 +147,14 @@ describe('GDD-ENM-02 the defeat poof', () => {
     expect(defeatLook({ ...trompo, age: 7 }).y).toBe(224); // it does not rise
   });
 
+  it('GDD-ENM-05 a stomped Rana shows its squash frame where it was, a clawed one its hit frame', () => {
+    const level = { enemies: [{ x: 300, y: 100, rx: 26, kind: 'rana' } as const], world: WORLD };
+    const asleep: EnemyState = { x: 274, dir: 1, alive: true, frog: { steps: 0, y: 100, phase: 'sleep', age: 0 } };
+    const gone = [{ ...asleep, alive: false }];
+    expect(defeatLook(stepDefeats([], { enemies: [asleep] }, after(gone, true), level)[0]!)).toEqual({ sheet: 'rana', look: 'squash', frame: 5, x: 274, y: 100, flip: false });
+    expect(defeatLook(stepDefeats([], { enemies: [asleep] }, after(gone), level)[0]!)).toEqual({ sheet: 'rana', look: 'hit', frame: 6, x: 274, y: 100, flip: false });
+  });
+
   it('GDD-ENM-04 a stomped Murciélago shows its squash frame where it flew, a clawed one its hit frame, then the poof', () => {
     // A bat whose loop's middle is (300, 100), defeated a quarter loop on, at its lowest: its box's middle (300, 124), its bottom 129. The
     // sheet's squash and hit frames are 4 and 5.

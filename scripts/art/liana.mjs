@@ -57,7 +57,7 @@ export function drawLianaGrip() {
 }
 
 /** The cells blown up to art px with the outline drawn inside their silhouette, 2 art px wide (the picture's edges count as outside), as `rails.mjs` does. */
-function outlined(cells) {
+export function outlined(cells) {
   const g = cells.scaled();
   const outside = (x, y) => g.get(x, y) === null;
   const ring = new Set();

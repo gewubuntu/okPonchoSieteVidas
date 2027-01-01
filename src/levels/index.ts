@@ -20,6 +20,7 @@ import { LEVEL_3_1, TIPS_3_1 } from './level3-1';
 import { LEVEL_3_2 } from './level3-2';
 import { LEVEL_3_3 } from './level3-3';
 import { LEVEL_3_4 } from './level3-4';
+import { LEVEL_4_1 } from './level4-1';
 import { LEVEL_5_1 } from './level5-1';
 import { LEVEL_5_2 } from './level5-2';
 import { LEVEL_5_3 } from './level5-3';
@@ -87,6 +88,8 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: '3-2', name: 'La Mina', world: 3, test: false, level: LEVEL_3_2, place: 'mina', next: '3-3' },
   { id: '3-3', name: 'Las Cumbres', world: 3, test: false, level: LEVEL_3_3, place: 'cumbres', next: '3-4' },
   { id: '3-4', name: 'La Casa de Máquinas', world: 3, test: false, level: LEVEL_3_4, place: 'casa' },
+  // GDD-WLD-21: World 4's first level, built ahead: until its world is whole, only its address opens it.
+  { id: '4-1', name: 'Las Ruinas', world: 4, test: false, ahead: true, level: LEVEL_4_1, place: 'ruinas' },
   // GDD-WLD-26: World 5's first level, built before World 4's: until those lead to it, only its address opens it.
   { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1 },
   { id: '5-2', name: 'El Río Dormido', world: 5, test: false, ahead: true, level: LEVEL_5_2 },
