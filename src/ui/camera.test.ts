@@ -399,7 +399,7 @@ describe('GDD-UI-04 the camera follows up and down', () => {
   });
 
   it('GDD-UI-04 a level 17 rows tall never moves it: every level in the game today', () => {
-    // Every level but 3-1 (51 rows, GDD-WLD-16), 3-3 (37 rows, GDD-WLD-18), 4-1 (34 rows, GDD-WLD-21), 5-1 (51 rows, GDD-WLD-26), 5-2 (34 rows, GDD-WLD-27), 5-3 (36 rows, GDD-WLD-28) and the tall lab is 17 rows
+    // Every level but 3-1 (51 rows, GDD-WLD-16), 3-3 (37 rows, GDD-WLD-18), 4-1 (38 rows, GDD-WLD-21), 5-1 (51 rows, GDD-WLD-26), 5-2 (34 rows, GDD-WLD-27), 5-3 (36 rows, GDD-WLD-28) and the tall lab is 17 rows
     // (272 px): its camera has no room to move (the approved screenshots hold).
     expect(LEVELS.filter((e) => e.level.world.height !== 17).map((e) => e.id)).toEqual(['3-1', '3-3', '4-1', '5-1', '5-2', '5-3', 'lab-3t']);
     for (const e of LEVELS.filter((l) => l.level.world.height === 17)) expect(cameraLimits(e.level.world.height * TILE), e.id).toEqual({ top: 0, bottom: 0 });

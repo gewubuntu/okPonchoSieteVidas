@@ -1,5 +1,5 @@
-// GDD-WLD-21: level 4-1, "Las Ruinas" (the ruins), World 4's first: his claws, in stone. 206 x 34 tiles, the ground's top at row 20, a deep
-// storey under it and towers over it. The glide and the wall cling are on. No tip: the rooms teach.
+// GDD-WLD-21: level 4-1, "Las Ruinas" (the ruins), World 4's first: his claws, in stone. 206 x 38 tiles, the ground's top at row 20, a deep
+// storey under it and towers over it. Seven rows of stone under the deep storey lift it over a phone's buttons (GDD-WLD-03). The glide and the wall cling are on. No tip: the rooms teach.
 //
 // El Pozo (the well): columns 14 to 25. He drops down a dry well and climbs out by kicks between two walls.
 // La Pared Sola (the lone wall): columns 34 to 53. A wall too tall to jump and nothing to kick to, but the shelf behind him.
@@ -11,7 +11,7 @@
 // La Bajada (the way down): columns 128 to 142. Down a long shaft on his claws, past thorns on either wall.
 // El Salto de Espaldas (the leap backwards): columns 142 to 167. A pit too wide for a jump and a glide: he kicks off the wall behind him.
 // The third ofrenda.
-// El Torreón (the tower): columns 168 to 205. Loose stones on both walls and a Rana between them, then the last roof and the exit.
+// El Torreón (the tower): columns 168 to 205. A Rana in its firm foot, loose stones on both walls over her, then the last roof and the exit.
 import { TILE } from '../config/tuning';
 import type { Crumble } from '../sim/crumble';
 import type { Enemy } from '../sim/enemy';
@@ -82,6 +82,10 @@ export const LEVEL_4_1_ROWS: readonly string[] = [
   '##############............######################################################################################################...............................................###############################',
   '##############............######################################################################################################...............................................###############################',
   '##############............######################################################################################################...............................................###############################',
+  '################################################################################################################################################..........####################################################',
+  '################################################################################################################################################..........####################################################',
+  '################################################################################################################################################..........####################################################',
+  '################################################################################################################################################..........####################################################',
   '################################################################################################################################################..........####################################################',
   '################################################################################################################################################..........####################################################',
   '################################################################################################################################################..........####################################################',
@@ -171,6 +175,7 @@ export const LEVEL_4_1: Level = {
   crumblesReturn: true,
   crumblesByGrip: true,
   kickGaps: [LEVEL_4_1_PIT.col0],
+  bottoms: [{ fromCol: LEVEL_4_1_PIT.col0, toCol: LEVEL_4_1_PIT.col1, row: LEVEL_4_1_DEEP_ROW + 4 }],
   springs: [],
   platforms: [],
   hilos: LEVEL_4_1_HILOS,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRUMBLE, FORGIVENESS, RESPAWN, TILE } from '../config/tuning';
+import { CRUMBLE, FORGIVENESS, HITBOX, RESPAWN, TILE, WALL } from '../config/tuning';
 import { freshCrumbles, standsOn, stepCrumbles, withCrumbles, type Crumble, type CrumbleState } from './crumble';
 import { spawn, type PlayerInput, type PlayerState } from './movement';
 import { startRun, stepRun, type Level, type RunState } from './run';
@@ -276,6 +276,19 @@ describe('GDD-WLD-31 loose stones: his claws wake them', () => {
     const r = stepRun({ ...fallingAt(loose, 60), player: { ...spawn(22, 60), grounded: false, vy: 20, wallSide: -1, wallGrace: 3 } }, { move: 0, jumpHeld: true }, loose);
     expect(r.player.takeoff).toBe('kick');
     expect(phases(r)).toEqual(['warning', 'warning', 'idle', 'idle']);
+  });
+
+  it('GDD-WLD-31 the latest kick, steered away from the stone for the whole of the kick\'s grace, still wakes it', () => {
+    let r = held(loose, 50, 1);
+    for (let i = 0; i < WALL.graceSteps - 1; i++) r = stepRun(r, { move: 1, jumpHeld: false }, loose);
+    const face = TILE + HITBOX.width / 2;
+    expect(r.player.x - face).toBeGreaterThan(1);
+    expect(r.player.clinging).not.toBe(true);
+    const fresh = { ...r, crumbles: r.crumbles.map(() => ({ phase: 'idle' as const, steps: 0 })) };
+    const late = stepRun(fresh, { move: 1, jumpHeld: true }, loose);
+    expect(late.player.takeoff).toBe('kick');
+    expect(phases(late)).toEqual(['warning', 'warning', 'idle', 'idle']);
+    expect(stepRun({ ...stepRun(fresh, { move: 1, jumpHeld: false }, loose) }, { move: 1, jumpHeld: true }, loose).player.takeoff).not.toBe('kick');
   });
 
   it('GDD-WLD-31 falling past a stone without holding it wakes none, and a crumbling tile of another world does not wake to claws', () => {

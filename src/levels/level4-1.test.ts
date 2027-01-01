@@ -114,11 +114,11 @@ function* niche(g: Game, holds: number): Bot {
 }
 
 describe('GDD-WLD-21 4-1', () => {
-  it('GDD-WLD-21 4-1 is 206 x 34, built ahead of its world, and passes the validator', () => {
+  it('GDD-WLD-21 4-1 is 206 x 38, built ahead of its world, and passes the validator', () => {
     const entry = levelById('4-1')!;
     expect(entry).toMatchObject({ world: 4, name: 'Las Ruinas', place: 'ruinas', test: false, ahead: true });
     expect(entry.tips).toBeUndefined();
-    expect([LEVEL_4_1.world.width, LEVEL_4_1.world.height]).toEqual([206, 34]);
+    expect([LEVEL_4_1.world.width, LEVEL_4_1.world.height]).toEqual([206, 38]);
     expect(validateLevel(entry)).toEqual([]);
     expect(LEVEL_4_1.abilities).toEqual({ glide: true, wallCling: true });
     expect(LEVEL_4_1_HILOS).toHaveLength(50);

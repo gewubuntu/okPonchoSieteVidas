@@ -50,7 +50,8 @@ function inTile(player: PlayerState, c: Crumble): boolean {
 
 /**
  * GDD-WLD-31: do Poncho's claws hold this tile's face? He slides on it, or has kicked off it this step, and his body box overlaps the tile's
- * row. Kicking off, he has already moved a step away from the face: GRIP_REACH is more than that step and less than the narrowest gap.
+ * row. A kick also works for WALL.graceSteps after he has left the face, and he may steer away over those: GRIP_REACH is more than he gets by then
+ * (a test measures it) and less than the narrowest gap.
  */
 export function grips(player: PlayerState, c: Crumble): boolean {
   const kicked = player.takeoff === 'kick';

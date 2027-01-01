@@ -70,6 +70,8 @@ test('ruinas, the second half', async ({ page, isMobile }, info) => {
   await shot(page, info, 'ruinas-12-way-down');
   await put(page, 138, DEEP);
   await shot(page, info, 'ruinas-13-pit');
+  await put(page, 143.5, DEEP);
+  await shot(page, info, 'ruinas-13b-pit-edge');
   await put(page, 173.4, DEEP);
   await shot(page, info, 'ruinas-14-tower-foot');
   await put(page, 196, 6 * TILE);
