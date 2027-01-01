@@ -109,6 +109,9 @@ jobs:
           for attempt in 1 2; do
             if timeout 240 npx playwright install-deps firefox webkit; then exit 0; fi
             echo "attempt $attempt failed"
+            # A try cut off on a slow mirror leaves its apt-get running with the package lock held, which fails the next one at once (twice on
+            # 2027-01-01): wait for it to end, up to 4 minutes.
+            timeout 240 sh -c 'while pgrep -x apt-get >/dev/null; do sleep 5; done' || true
             sleep 15
           done
           echo "::warning title=Replay runs without the browsers' system packages::npx playwright install-deps firefox webkit failed twice (the Ubuntu mirrors could not be reached)."
