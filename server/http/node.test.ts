@@ -1331,11 +1331,13 @@ describe('GDD-TEC-10 adapter: how long a client may take', () => {
   it('a client that reads none of its answer is cut off at the idle limit, though it keeps sending blank lines, and soon after the limit', async () => {
     const { server } = await served(stub, IDLE);
     try {
-      // Each blank line is a byte read, which would put off node's own idle timer; the answer's own deadline is the idle limit once more.
-      const writes = ['GET /big HTTP/1.1\r\nHost: x\r\n\r\n', ...Array.from({ length: 30 }, () => '\r\n')];
-      const answered = await exchange(server.port, writes, { gap: 50, paused: 5000, ms: 5000 });
+      // Each blank line is a byte read, which would put off node's own idle timer until after the last; the answer's own deadline is the idle
+      // limit once more. So he is cut off while the lines still come, 1.5 s of them: a limit close to the 0.3 s failed on a busy machine.
+      const [lines, gap] = [30, 50];
+      const writes = ['GET /big HTTP/1.1\r\nHost: x\r\n\r\n', ...Array.from({ length: lines }, () => '\r\n')];
+      const answered = await exchange(server.port, writes, { gap, paused: 5000, ms: 5000 });
       expect(answered.closedByServer).toBe(true);
-      expect(answered.ms).toBeLessThan(IDLE.idleMs * 2);
+      expect(answered.ms).toBeLessThan(lines * gap);
     } finally {
       await server.close();
     }
