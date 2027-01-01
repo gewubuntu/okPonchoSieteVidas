@@ -2,7 +2,7 @@
 // The stomp bounce (GDD-MOV-03) arrives with combat. GDD-MOV-07 and GDD-MOV-08: the glide and the wall cling and kick,
 // where the level allows them. GDD-MOV-09: he runs up and down sand slopes (see `slope.ts`). GDD-MOV-10: the dive, where allowed.
 // GDD-WLD-24: water, where a level has it (see `water.ts`).
-import { DIVE, FORGIVENESS, GLIDE, GRAVITY, JUMP, RUN, STEP, TILE, WALL, WATER } from '../config/tuning';
+import { CORRIENTE, DIVE, FORGIVENESS, GLIDE, GRAVITY, HITBOX, JUMP, RUN, STEP, TILE, WALL, WATER } from '../config/tuning';
 import { EDGE, HALF_WIDTH, approach, besideWall, blocked, cornerNudge, onTop, underneath } from './box';
 import { groundTop, isGround, slopeTile, stepDown, stepUp } from './slope';
 import type { SlopeChar } from './tilemap';
@@ -114,6 +114,8 @@ export interface World {
   currentAt?(x: number, y: number): number;
   /** GDD-WLD-24: whether an ojo de agua holds the point (x, y). Left out, a world has no ojos. */
   ojoAt?(x: number, y: number): boolean;
+  /** GDD-WLD-20: whether a corriente's air rises at the point (x, y). Left out, a world has no corrientes. */
+  updraftAt?(x: number, y: number): boolean;
   /**
    * GDD-WLD-24: the y of the cloud, the top of the salt water, in this column of the pool that holds (x, y), over it or under it; null where
    * that pool has no salt in that column, or where there is no water. Left out, a world has no salt.
@@ -307,13 +309,15 @@ export function step(prev: PlayerState, input: PlayerInput, world: World, abilit
 
   // GDD-MOV-07: holding jump while falling glides: the fall is capped, sideways movement is as in any fall. It cannot start
   // until jump has been held longer than the jump buffer, nor until the lock after a stomp bounce has run out.
+  // GDD-WLD-20: the middle of his body box in a corriente. In a level with any, the poncho, once open, stays open while he rises.
   s.glideLock = Math.max(0, (prev.glideLock ?? 0) - 1);
   // GDD-MOV-08: pressing toward a wall while falling slides down it slowly. The cling wins over the glide, and there is none in a dive
   // (GDD-MOV-10). With no wall beside him `touching` is 0, so `move * touching > 0` needs no check of its own (L-025).
   s.clinging = abilities.wallCling === true && s.dive === undefined && move * touching > 0 && s.vy > 0;
   if (s.clinging) s.vy = Math.min(s.vy, WALL.slideSpeed);
-  s.gliding = abilities.glide === true && !s.clinging && s.jumpHeldSteps > GLIDE.holdSteps && s.vy > 0 && s.glideLock === 0;
-  if (s.gliding) s.vy = Math.min(s.vy, GLIDE.fallSpeed);
+  const aloft = world.updraftAt?.(s.x, s.y - HITBOX.height / 2) === true;
+  s.gliding = abilities.glide === true && !s.clinging && s.jumpHeldSteps > GLIDE.holdSteps && s.glideLock === 0 && (s.vy > 0 || (world.updraftAt !== undefined && prev.gliding === true));
+  if (s.gliding) s.vy = aloft ? approach(Math.min(vy0, GLIDE.fallSpeed), -CORRIENTE.lift, CORRIENTE.accel * STEP) : Math.min(s.vy, GLIDE.fallSpeed);
 
   // GDD-MOV-06: move one axis at a time and snap to the tile edge that was hit. The fastest speed is the dive's 480 px/s
   // (GDD-MOV-10), 8 px per step and less than a 16 px tile, so the box can never jump over a tile (a test guards this against

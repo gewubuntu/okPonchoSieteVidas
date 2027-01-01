@@ -4,10 +4,10 @@
 // GDD-ENM-03: World 2's Paloma (pigeon), Chapulín (grasshopper) and Trompo (spinning top, the first heavy enemy, GDD-CMB-02); their
 // steps are in `paloma.ts`, `chapulin.ts` and `trompo.ts`. GDD-ENM-04: World 3's Murciélago (bat), in `murcielago.ts`, and its Armadillo,
 // in `armadillo.ts`, and its Cacomixtle (ringtail on a cart), in `cacomixtle.ts`. GDD-ENM-05: World 4's Rana, in `rana.ts`, its
-// Pejelagarto (gar), in `pejelagarto.ts`, and its Tejedora (spider), in `tejedora.ts`. Every rule that
+// Pejelagarto (gar), in `pejelagarto.ts`, its Tejedora (spider), in `tejedora.ts`, and its Mono araña (spider monkey), in `mono.ts`. Every rule that
 // depends on the kind is a table or a switch over every kind, so a kind left out fails the typecheck.
 // Pure logic, no Phaser (GDD-TEC-02).
-import { ARMADILLO, CACOMIXTLE, CACTUS, CHAPULIN, ENEMY, MURCIELAGO, PALOMA, PEJELAGARTO, RANA, STEP, STOMP, TEJEDORA, TLACUACHE, TROMPO, ZOPILOTE } from '../config/tuning';
+import { ARMADILLO, CACOMIXTLE, CACTUS, CHAPULIN, ENEMY, MONO, MURCIELAGO, PALOMA, PEJELAGARTO, RANA, STEP, STOMP, TEJEDORA, TLACUACHE, TROMPO, ZOPILOTE } from '../config/tuning';
 import { isDazed, stepArmadillo, WALKING, type Shell } from './armadillo';
 import { CROUCHING, stepChapulin, type Hop } from './chapulin';
 import { hypot, sin } from './detmath';
@@ -15,6 +15,7 @@ import { hurtbox } from './hazards';
 import type { PlayerState } from './movement';
 import { freshMurcielago, stepMurcielago, type Loop } from './murcielago';
 import { GROUNDED, stepPaloma, type Wing } from './paloma';
+import { freshMono, stepMono } from './mono';
 import { freshPejelagarto, isUnder, stepPejelagarto, type Fish } from './pejelagarto';
 import type { PlatformPos } from './platform';
 import { freshRana, stepRana, type Frog } from './rana';
@@ -23,22 +24,22 @@ import type { TileGrid } from './tilemap';
 import { SPINNING, stepTrompo, stun, type Spin } from './trompo';
 import { turn, walk as walkOn } from './walker';
 
-export type EnemyKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle' | 'rana' | 'pejelagarto' | 'tejedora';
+export type EnemyKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle' | 'rana' | 'pejelagarto' | 'tejedora' | 'mono';
 
 /**
  * Where an enemy starts, heading right. An Alacrán (the default kind) gives the middle of it and the y of its feet, like
  * Poncho's own position, and so do a cactus buddy, a Tlacuache, a Paloma, a Chapulín, a Trompo, an Armadillo and a Cacomixtle (its place at its
  * cart's start: the middle of the cart and the y of its floor there); a Zopilote gives the middle of it and the y of its cruise line; a Murciélago
  * the middle of its loop (GDD-ENM-04), a Rana the middle between its two walls, a Pejelagarto
- * its column and the y of the water, and a Tejedora the top of her thread (GDD-ENM-05).
+ * its column and the y of the water, a Tejedora the top of her thread, and a Mono araña its liana's anchor (GDD-ENM-05).
  */
 export interface Enemy {
   readonly x: number;
   readonly y: number;
   readonly kind?: EnemyKind;
   /** GDD-ENM-04: only a Murciélago reads these: its loop's half width (px), its half height (px) and its start phase (steps); a Rana
-   * reads `rx`, half the way between its two places, and `phase`, a Pejelagarto `ry`, how high it leaps, and `phase`, and a Tejedora `ry`, how
-   * far she drops (GDD-ENM-05). Left out, 0. */
+   * reads `rx`, half the way between its two places, and `phase`, a Pejelagarto `ry`, how high it leaps, and `phase`, a Tejedora `ry`, how
+   * far she drops, and a Mono araña `ry`, its liana's length, and `phase` (GDD-ENM-05). Left out, 0. */
   readonly rx?: number;
   readonly ry?: number;
   readonly phase?: number;
@@ -154,6 +155,7 @@ const FRESH: Readonly<Record<EnemyKind, (e: Enemy) => EnemyState>> = {
   rana: freshRana,
   pejelagarto: freshPejelagarto,
   tejedora: freshTejedora,
+  mono: freshMono,
 };
 
 /** Every enemy alive at its start, as at the start of the level and after a life is lost. */
@@ -174,6 +176,7 @@ const SIZE: Readonly<Record<EnemyKind, { readonly width: number; readonly height
   rana: RANA,
   pejelagarto: PEJELAGARTO,
   tejedora: TEJEDORA,
+  mono: MONO,
 };
 
 export const sizeOf = (def: Enemy): { readonly width: number; readonly height: number } => SIZE[kindOf(def)];
@@ -277,13 +280,14 @@ const STEPS: Readonly<Record<EnemyKind, (def: Enemy, state: EnemyState, world: T
   rana: (def, state) => stepRana(def, state),
   pejelagarto: (def, state) => stepPejelagarto(def, state),
   tejedora: (def, state, _world, player) => stepTejedora(def, state, player),
+  mono: (def, state) => stepMono(def, state),
 };
 
 /** GDD-ENM-02: the Tlacuache's first stomp makes it play dead instead of defeating it. */
 export const playDead = (state: EnemyState): EnemyState => ({ ...state, gait: { phase: 'dead', age: 0, playedDead: true } });
 
 /** Which kinds play dead at their first stomp (GDD-ENM-02): the Tlacuache. */
-const PLAYS_DEAD: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: false, tlacuache: true, paloma: false, chapulin: false, trompo: false, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false };
+const PLAYS_DEAD: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: false, tlacuache: true, paloma: false, chapulin: false, trompo: false, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false, mono: false };
 
 /** Does a stomp only make it play dead, rather than defeat it? True for a Tlacuache that has not played dead yet. */
 export const stompPlaysDead = (def: Enemy, state: EnemyState): boolean => PLAYS_DEAD[kindOf(def)] && !state.gait!.playedDead;
@@ -301,7 +305,7 @@ const inPlay = (state: EnemyState): boolean => state.alive && state.gait?.phase 
  * The enemy's box: its kind's size (`SIZE`) standing on its feet, where it walked or hopped to (GDD-MOV-09, GDD-ENM-03), a flying Paloma's
  * lifted by the height it has flown; but a Zopilote's, ZOPILOTE.width x ZOPILOTE.height, is centred on its flight y, and a Murciélago's,
  * MURCIELAGO.width x MURCIELAGO.height, on where it is on its loop (GDD-ENM-04), and World 4's on where a Rana sits or hops, a
- * Pejelagarto leaps and a Tejedora hangs (GDD-ENM-05).
+ * Pejelagarto leaps and a Tejedora and a Mono araña hang (GDD-ENM-05).
  */
 export function enemyBox(def: Enemy, state: EnemyState): Box {
   const { width, height } = sizeOf(def);
@@ -312,12 +316,12 @@ export function enemyBox(def: Enemy, state: EnemyState): Box {
 }
 
 /** Can the claw, a fireball or a stomp defeat it? Not the cactus buddy, only avoided on foot (GDD-ENM-02). */
-const DEFEATABLE: Readonly<Record<EnemyKind, boolean>> = { alacran: true, zopilote: true, cactus: false, tlacuache: true, paloma: true, chapulin: true, trompo: true, murcielago: true, armadillo: true, cacomixtle: true, rana: true, pejelagarto: true, tejedora: true };
+const DEFEATABLE: Readonly<Record<EnemyKind, boolean>> = { alacran: true, zopilote: true, cactus: false, tlacuache: true, paloma: true, chapulin: true, trompo: true, murcielago: true, armadillo: true, cacomixtle: true, rana: true, pejelagarto: true, tejedora: true, mono: true };
 
 export const defeatable = (def: Enemy): boolean => DEFEATABLE[kindOf(def)];
 
 /** GDD-CMB-02: the heavy enemies, which the claw (and a fireball, GDD-ENM-03) stuns instead of defeating: the Trompo. */
-const HEAVY: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: false, tlacuache: false, paloma: false, chapulin: false, trompo: true, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false };
+const HEAVY: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: false, tlacuache: false, paloma: false, chapulin: false, trompo: true, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false, mono: false };
 
 /**
  * GDD-CMB-02, GDD-PWR-03: what a claw swipe or a fireball that hits a defeatable enemy does to it: it defeats a light one and stuns a
@@ -326,7 +330,7 @@ const HEAVY: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: 
 export const strike = (def: Enemy, state: EnemyState): EnemyState => (HEAVY[kindOf(def)] ? stun(state) : { ...state, alive: false });
 
 /** Which kinds are harmless when Poncho rises into them from beneath (GDD-ENM-02): the cactus buddy. */
-const HARMLESS_FROM_BELOW: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: true, tlacuache: false, paloma: false, chapulin: false, trompo: false, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false };
+const HARMLESS_FROM_BELOW: Readonly<Record<EnemyKind, boolean>> = { alacran: false, zopilote: false, cactus: true, tlacuache: false, paloma: false, chapulin: false, trompo: false, murcielago: false, armadillo: false, cacomixtle: false, rana: false, pejelagarto: false, tejedora: false, mono: false };
 
 /**
  * Is a contact harmless (GDD-ENM-02)? Only with a cactus buddy, and only while Poncho is rising into it from beneath: moving
@@ -388,6 +392,7 @@ const STOMPABLE: Readonly<Record<EnemyKind, (state: EnemyState) => boolean>> = {
   rana: () => true,
   pejelagarto: (s) => !isUnder(s),
   tejedora: () => true,
+  mono: () => true,
 };
 
 /**

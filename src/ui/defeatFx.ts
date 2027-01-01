@@ -10,9 +10,9 @@ import { lookFrame, POOF_LOOKS, type EnemyLook, type Sheet } from './enemyLooks'
  * The kinds that go in a poof: every one that can be defeated, the cactus buddy too, by the Chile Fantasma (GDD-PWR-04) or a rolling cart
  * (GDD-WLD-15) alone, the Armadillo and the Cacomixtle (GDD-ENM-04), but for an Armadillo that fell out of the level: it is gone, with no poof.
  */
-export type DefeatKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle' | 'rana' | 'pejelagarto' | 'tejedora';
+export type DefeatKind = 'alacran' | 'zopilote' | 'cactus' | 'tlacuache' | 'paloma' | 'chapulin' | 'trompo' | 'murcielago' | 'armadillo' | 'cacomixtle' | 'rana' | 'pejelagarto' | 'tejedora' | 'mono';
 /** World 4's kinds (GDD-ENM-05), each drawn at its box's middle. */
-const inAir4 = (kind: EnemyKind): kind is 'rana' | 'pejelagarto' | 'tejedora' => kind === 'rana' || kind === 'pejelagarto' || kind === 'tejedora';
+const inAir4 = (kind: EnemyKind): kind is 'rana' | 'pejelagarto' | 'tejedora' | 'mono' => kind === 'rana' || kind === 'pejelagarto' || kind === 'tejedora' || kind === 'mono';
 const poofs = (kind: EnemyKind): kind is DefeatKind => kind === 'alacran' || kind === 'zopilote' || kind === 'cactus' || kind === 'tlacuache' || kind === 'paloma' || kind === 'chapulin' || kind === 'trompo' || kind === 'murcielago' || kind === 'armadillo' || kind === 'cacomixtle' || inAir4(kind);
 
 export interface DefeatFx {

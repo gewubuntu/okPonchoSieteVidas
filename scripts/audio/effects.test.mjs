@@ -12,7 +12,7 @@ import {
   renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
   renderDrip, renderFeelers, renderShell, renderCloud, renderPlunge, renderToll, renderRain, renderWhirl, renderEel,
   renderBellFall, renderHum, renderTunk, renderRingCracked, renderRingHoarse, renderRingPure, renderSip, renderPour, renderBoil,
-  renderSillar, renderCroak, renderBubbles, renderQuiver,
+  renderSillar, renderCroak, renderBubbles, renderQuiver, renderUpdraft,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -96,6 +96,8 @@ const sounds = [
   // GDD-ENM-05: a Pejelagarto rings the water, a Tejedora's thread quivers.
   ['bubbles', renderBubbles, 0.5],
   ['quiver', renderQuiver, 0.5],
+  // GDD-WLD-20: rising air fills his poncho.
+  ['updraft', renderUpdraft, 0.6],
   // GDD-BOS-06: La Ronca's fall, hum, tunk and true rings, her drinking, the pour and the boil.
   ['bellFall', renderBellFall, 0.8],
   ['hum', renderHum, 0.45],

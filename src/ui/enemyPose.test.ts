@@ -527,3 +527,15 @@ describe('GDD-ENM-05 which frame the Pejelagarto and the Tejedora show', () => {
     expect(enemyPose(WEAVER, thread('hang', 1), FAR)).toMatchObject({ x: 300, y: 90 });
   });
 });
+
+const swung = (steps: number, dir: 1 | -1 = 1): EnemyState => ({ x: 310, dir, alive: true, loop: { steps, y: 120 } });
+
+describe('GDD-ENM-05 which frame the Mono araña shows', () => {
+  const MONKEY: Enemy = { x: 300, y: 64, ry: 64, kind: 'mono' };
+  it('GDD-ENM-05 it hangs still at each end of its swing, then its legs trail, then they kick ahead, at its box\'s middle', () => {
+    // An end at step 30, the next at 90: 9 steps still, legs behind to step 36 of 60, ahead to the end.
+    for (const end of [30, 90, 150]) expect([0, 8, 9, 35, 36, 59].map((n) => look(MONKEY, swung(end + n))), `${end}`).toEqual(['hang', 'hang', 'trail', 'trail', 'kick', 'kick']);
+    expect(look({ ...MONKEY, phase: 30 }, swung(0))).toBe('hang');
+    expect(enemyPose(MONKEY, swung(3, -1), FAR)).toMatchObject({ x: 310, y: 120, flip: true });
+  });
+});

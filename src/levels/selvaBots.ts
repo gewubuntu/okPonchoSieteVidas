@@ -1,5 +1,5 @@
 // Test players for World 4's levels (GDD-WLD-21), used by their tests only: the climb by wall kicks, over `cenoteBots.ts`'s player.
-import { WALL } from '../config/tuning';
+import { TILE, WALL } from '../config/tuning';
 import { press, type Bot, type Game } from './cenoteBots';
 
 /** Walks to column `col`, either way, and stops within a tenth of a tile or so. */
@@ -65,4 +65,17 @@ export function* kickBack(g: Game, i: number, hold = 0): Bot {
   yield press(1);
   yield press(1, true);
   for (let n = 0; n < 60 && g.p.liana !== i; n++) yield press(-1, true);
+}
+
+/** The row his feet are at, with its part of a tile. */
+export const feet = (g: Game): number => g.p.y / TILE;
+/** A jump, held into the glide and on into the rising air (GDD-WLD-20), until his feet are over `row`; `steer` keeps him in the column. */
+export function* rise(g: Game, row: number, steer: (g: Game) => number = () => 0): Bot {
+  for (let n = 0; n < 600 && feet(g) > row; n++) yield press(steer(g), !(g.p.grounded && g.p.jumpWasHeld));
+}
+/** Steers to column `col` and stays about it. */
+export const about = (col: number) => (g: Game): number => (g.col < col - 0.4 ? 1 : g.col > col + 0.4 ? -1 : 0);
+/** On with the poncho open, steering `side`, until he stands. */
+export function* glideTo(g: Game, side: number): Bot {
+  for (let n = 0; n < 300 && !(g.p.grounded && n > 1); n++) yield press(side, true);
 }

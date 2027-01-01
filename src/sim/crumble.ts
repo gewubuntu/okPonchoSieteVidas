@@ -67,13 +67,14 @@ export function grips(player: PlayerState, c: Crumble): boolean {
  * a gone tile is whole (idle) again CRUMBLE.returnSteps after the step it went, or, if Poncho's body box is in its tile then, on the
  * first step it is clear of it. Where his weight starts none (`byWeight` false: La Catorce's home tiles, GDD-BOS-04), an idle tile stays idle.
  * Where his claws wake them too (`byGrip`, GDD-WLD-31), so does the first step he grips one (`grips`).
+ * A gone tile `staysOut` is true for, one in a corriente (GDD-WLD-20), stays gone as where the ledges do not come back.
  */
-export function stepCrumbles(crumbles: readonly Crumble[], states: readonly CrumbleState[], player: PlayerState, returns = false, byWeight = true, byGrip = false): CrumbleState[] {
+export function stepCrumbles(crumbles: readonly Crumble[], states: readonly CrumbleState[], player: PlayerState, returns = false, byWeight = true, byGrip = false, staysOut: (c: Crumble) => boolean = () => false): CrumbleState[] {
   return crumbles.map((c, i) => {
     const s = states[i] ?? IDLE;
     if (s.phase === 'idle') return (byWeight && standsOn(player, c)) || (byGrip && grips(player, c)) ? { phase: 'warning', steps: CRUMBLE.warningSteps } : s;
     if (s.phase === 'warning') return s.steps <= 1 ? { phase: 'gone', steps: returns ? CRUMBLE.returnSteps : 0 } : { phase: 'warning', steps: s.steps - 1 };
-    if (!returns) return s;
+    if (!returns || staysOut(c)) return s;
     if (s.steps > 1) return { phase: 'gone', steps: s.steps - 1 };
     return inTile(player, c) ? { phase: 'gone', steps: 0 } : IDLE;
   });
