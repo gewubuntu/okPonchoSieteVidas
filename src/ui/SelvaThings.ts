@@ -3,6 +3,7 @@
 // stands behind the ground; a thin veil of it, its bright surface and the splashes are over Poncho and the Pejelagartos, so who is in it is seen in it.
 import type Phaser from 'phaser';
 import { BASE_WIDTH, TILE } from '../config/tuning';
+import { airNow } from '../sim/corriente';
 import type { Level, RunState } from '../sim/run';
 import { airColumns, airHaze, airMotes } from './corrienteLook';
 import { fxDrops, waveAt, type CenoteFx } from './cenoteLook';
@@ -79,7 +80,7 @@ export class SelvaThings {
       return [t?.h ?? 0];
     });
     this.air.clear();
-    const air = (this.level.corrientes ?? []).map((c) => {
+    const air = airNow(this.level, run).map((c) => {
       const columns = airColumns(c, this.level, run.crumbles);
       const seen = columns.filter((a) => a.x + TILE > viewX && a.x < to);
       for (const a of seen) for (const h of airHaze(a)) this.air.fillStyle(RIVER_COLOURS.glint, h.alpha).fillRect(h.x, h.y, h.w, h.h);

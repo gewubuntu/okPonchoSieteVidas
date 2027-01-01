@@ -1,4 +1,5 @@
 import { BOSS, SHAKE } from '../config/tuning';
+import { pillarsUp, ventOpen } from './balam';
 import { catorcePhaseIndex, plateLanded } from './catorce';
 import { banksGone } from './ronca';
 import type { Level, RunState } from './run';
@@ -51,6 +52,13 @@ export function shakeStarts(before: RunState, after: RunState, level: Level): Sh
   if (c0 && c1 && before.phase === 'playing' && c0.mode === 'charge' && (c1.mode === 'rest' || c1.mode === 'telegraph') && catorcePhaseIndex(c1.hits) >= 1) found.push(SHAKE.catorceSlam);
   // Her plate's first touch on the floor (GDD-BOS-04), while playing as the slam: the step `touched` turns true, not its bounce's rest. `catorcePlate` is null unless she is defeated.
   if (c0 && c1 && before.phase === 'playing' && plateLanded(level.catorce!, c0, c1)) found.push(SHAKE.catorceDefeat);
+  // GDD-BOS-05: Balam's claws going in, and the step the pillars or the slab break.
+  const a0 = before.balam;
+  const a1 = after.balam;
+  if (a0 && a1 && before.phase === 'playing') {
+    if (a0.mode === 'leap' && a1.mode === 'stuck') found.push(SHAKE.balamClaws);
+    if (pillarsUp(a0) !== pillarsUp(a1) || ventOpen(a0) !== ventOpen(a1)) found.push(SHAKE.balamBreak);
+  }
   // GDD-BOS-06: La Ronca's fall onto the water, and the step her beam and the banks break.
   const r0 = before.ronca;
   const r1 = after.ronca;

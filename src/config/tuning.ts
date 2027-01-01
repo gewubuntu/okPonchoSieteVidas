@@ -1285,6 +1285,39 @@ export const RONCA = {
 } as const;
 
 /**
+ * GDD-BOS-05: Balam, World 4's boss. His box is `width` x `height` px on four feet and `tall` while his claws are stuck. He prowls the floor at
+ * `prowlSpeed` px/s (one a phase) between `minX` and `maxX`, marks a hold of `holdSteps`, crouches `crouchSteps`, leaps `leapSteps` and is stuck
+ * `stuckSteps` by what he leapt at; in phase 3 he tears loose after `ripSteps`. `under` is how far under Poncho's feet his claws go into a
+ * wall, `stompReach` how far past his top a stomp still counts. He charges after `patienceSteps` with nobody holding on. `attacks` is phase
+ * 1's order. The roar lets stones of `stone.size` px fall at `stone.speed` px/s down the chimneys, one each `stone.everySteps`.
+ */
+export const BALAM = {
+  width: 48,
+  height: 32,
+  tall: { width: 32, height: 60 },
+  minX: 40,
+  maxX: 440,
+  hits: 3,
+  wakeSteps: Math.round(1.0 * TICK_HZ),
+  prowlSpeed: [50, 60, 70],
+  holdSteps: Math.round(0.5 * TICK_HZ),
+  crouchSteps: Math.round(0.5 * TICK_HZ),
+  leapSteps: Math.round(0.5 * TICK_HZ),
+  stuckSteps: { slash: 120, charge: 120, roar: 120, vine: 180, air: 0, spent: 240 },
+  ripSteps: 20,
+  freeSteps: 20,
+  hurtSteps: Math.round(1.0 * TICK_HZ),
+  breakAtSteps: 30,
+  backSteps: 40,
+  patienceSteps: Math.round(4.0 * TICK_HZ),
+  under: 20,
+  stompReach: 4,
+  attacks: ['slash', 'charge', 'roar'],
+  stone: { size: 14, speed: 240, everySteps: 18 },
+  defeatSteps: Math.round(1.0 * TICK_HZ),
+} as const;
+
+/**
  * GDD-BOS-01: the hit-stop. On the step a hit lands on a boss the scene's loop runs no step for `hurtSteps` (67 ms) after a hit that
  * leaves him hurt and `defeatSteps` (200 ms) after the hit that defeats him, so everything waits and the hit's frame stays on screen.
  */
@@ -1307,6 +1340,8 @@ export const SHAKE = {
   catorceSlam: { px: 1, steps: 6, dying: false },
   catorceStop: { px: 2, steps: 10, dying: false },
   catorceDefeat: { px: 3, steps: 16, dying: false },
+  balamClaws: { px: 2, steps: 10, dying: false },
+  balamBreak: { px: 4, steps: 20, dying: true },
   roncaFall: { px: 2, steps: 10, dying: false },
   roncaBreak: { px: 4, steps: 20, dying: true },
 } as const;

@@ -33,6 +33,7 @@ export type SfxName =
   | 'bubbles' | 'quiver'
   // GDD-WLD-20: rising air fills his poncho.
   | 'updraft'
+  | 'growl' | 'roar' | 'clawsIn' | 'rubble' | 'purr'
   // GDD-BOS-06: La Ronca (`src/ui/roncaSounds.ts`).
   | 'bellFall' | 'hum' | 'tunk' | 'ringCracked' | 'ringHoarse' | 'ringPure' | 'sip' | 'pour' | 'boil';
 
