@@ -30,6 +30,7 @@ import { freshLluvias, lluviaHit, stepLluvias, type Lluvia } from './lluvia';
 import { freshPopotes, stepPopotes, type Popote, type PopoteState } from './popote';
 import { withPools, type Current, type Pool } from './water';
 import { floorYAt, type Bottom } from './bottoms';
+import type { Rio } from './rio';
 import { bounce, withSprings, type Spring } from './spring';
 import { freshJicoteas, landOnJicoteas, letGoOf, ride, stepJicotea, type Jicotea } from './jicotea';
 import { touchesSpike, type Spike } from './hazards';
@@ -98,6 +99,8 @@ export interface Level {
   readonly crumblesByGrip?: boolean;
   /** GDD-WLD-03: the first column of each pit that only a wall kick into a glide crosses. The validator allows it more. Left out, none. */
   readonly kickGaps?: readonly number[];
+  /** GDD-WLD-05, GDD-WLD-22: World 4's river, its water drawn and heard: the pit under it takes the life. Left out, none. */
+  readonly rios?: readonly Rio[];
   /** GDD-WLD-21: Balam's old claw marks, scenery only: the tile of air before a wall, and the side of it the wall is on. Left out, none. */
   readonly garras?: readonly Spike[];
   /** GDD-MOV-07, GDD-PRG-01: the abilities unlocked here. Left out means none. */

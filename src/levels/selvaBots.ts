@@ -34,3 +34,35 @@ export function* climb(g: Game, side: number, until: (g: Game) => boolean, hold 
     }
   }
 }
+
+/** The step of its swing the liana he hangs from is at. */
+export const swing = (g: Game): number => {
+  const held = g.run.lianas[g.p.liana!]!;
+  return held.phase === 'held' ? held.k : -1;
+};
+
+/** Runs right, jumps at column `edge` and flies on until he hangs from liana `i`. */
+export function* toLiana(g: Game, i: number, edge: number): Bot {
+  while (g.col < edge && g.p.liana !== i) yield press(1);
+  for (let n = 0; n < 90 && g.p.liana !== i && !(n > 3 && g.p.grounded); n++) yield press(1, n < 30);
+}
+
+/** Hangs until step `k` of the swing, lets go and flies on with the poncho open until he hangs from another liana or stands. */
+export function* fling(g: Game, k: number): Bot {
+  const from = g.p.liana;
+  yield* letGo(g, k);
+  for (let n = 0; n < 300 && !(g.p.liana !== undefined && g.p.liana !== from) && !g.p.grounded; n++) yield press(1, true);
+}
+export function* letGo(g: Game, k: number): Bot {
+  while (g.p.liana !== undefined && swing(g) !== k) yield press(0);
+  yield press(1, true);
+}
+
+/** In the air before a wall on his right: to it, pressed to it `hold` steps, and a kick back to liana `i`. */
+export function* kickBack(g: Game, i: number, hold = 0): Bot {
+  for (let n = 0; n < 100 && !touches(g, 1) && !g.p.grounded; n++) yield press(1, n < 25);
+  for (let n = 0; n < hold; n++) yield press(1);
+  yield press(1);
+  yield press(1, true);
+  for (let n = 0; n < 60 && g.p.liana !== i; n++) yield press(-1, true);
+}

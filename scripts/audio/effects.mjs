@@ -132,6 +132,13 @@ export const BOIL = { duration: 0.4, count: 16, lo: 260, hi: 900, spread: 0.2, p
 export const SILLAR = { duration: 0.75, warn: 0.5, knocks: 9, lo: 340, hi: 620, tau: 0.026, crunch: 95, crunchTau: 0.06, peak: 0.6 };
 export const CROAK = { duration: 0.3, at: [0, 0.13], hz: [880, 1120], pulses: 95, tau: 0.035, peak: 0.45 };
 
+/**
+ * 4-2's (GDD-ENM-05; the main session's, Proposed). The bubbles, a Pejelagarto under the surface: `count` bloops over its 0.5 s of rings, each a tone that slides up
+ * from between `lo` and `hi` Hz, faster and higher to the end. The quiver, a Tejedora's thread: a plucked string at `hz`, shaken `shake` times a second, rising to `to` Hz.
+ */
+export const BUBBLES = { duration: 0.5, count: 7, lo: 240, hi: 620, slide: 2600, tau: 0.03, peak: 0.5 };
+export const QUIVER = { duration: 0.5, hz: 330, to: 440, shake: 24, peak: 0.45 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -947,6 +954,35 @@ export function renderCroak() {
     }, 0);
   }
   return finish(out, 0.05, CROAK.peak);
+}
+
+/** A Pejelagarto's rings (GDD-ENM-05): bloops that come faster and higher. */
+export function renderBubbles() {
+  const out = buffer(BUBBLES.duration);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    for (let k = 0; k < BUBBLES.count; k++) {
+      const part = k / (BUBBLES.count - 1);
+      const since = t - (BUBBLES.duration - 0.1) * part ** 0.7;
+      if (since < 0) continue;
+      const hz = BUBBLES.lo + (BUBBLES.hi - BUBBLES.lo) * part;
+      out[i] += (0.6 + 0.4 * part) * Math.min(1, since / 0.003) * Math.exp(-since / BUBBLES.tau) * Math.sin(TAU * (hz + BUBBLES.slide * since) * since);
+    }
+  }
+  return finish(out, 0.04, BUBBLES.peak);
+}
+
+/** A Tejedora's thread quivers (GDD-ENM-05): a thin string, shaken and drawn tighter. */
+export function renderQuiver() {
+  const out = buffer(QUIVER.duration);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    phase += (TAU * (QUIVER.hz + ((QUIVER.to - QUIVER.hz) * t) / QUIVER.duration)) / SAMPLE_RATE;
+    const pluck = (t * QUIVER.shake) % 1;
+    out[i] = Math.min(1, t / 0.01) * (0.25 + 0.75 * Math.exp(-pluck * 4)) * (Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.3 * Math.sin(3.01 * phase) + 0.15 * Math.sin(5 * phase));
+  }
+  return finish(out, 0.08, QUIVER.peak);
 }
 
 /** A crust breaks under a dive (GDD-WLD-25): a thump, a crack and falling pebbles. */

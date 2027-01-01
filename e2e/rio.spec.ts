@@ -1,109 +1,86 @@
 import { expect, test, type Page } from '@playwright/test';
-import { TILE } from '../src/config/tuning';
-import { LEVEL_5_2_DAMAS, LEVEL_5_2_JICOTEAS, LEVEL_5_2_LAST_BANK, LEVEL_5_2_SURFACE_ROW } from '../src/levels/level5-2';
+import { LIVES_MAX, TEJEDORA, TILE } from '../src/config/tuning';
+import { LEVEL_4_2, LEVEL_4_2_BANK_ROW, LEVEL_4_2_RIVER, LEVEL_4_2_WATER_ROW } from '../src/levels/level4-2';
 import { boot } from './helpers';
 
-// GDD-WLD-27, GDD-ENM-06: 5-2 in the real game, on both screens: the ride on the Jicotea, the Dama who breaks the wall, the drips, the hall a
-// splash lights and the exit, and what is drawn and heard of them. The rules themselves are unit-tested in `src/sim/` (`jicotea`, `dama`,
-// `laja`, `water`), and the level is played from start to exit in `src/levels/level5-2.test.ts`.
-const SURFACE = LEVEL_5_2_SURFACE_ROW * TILE;
-
-const api = <T>(page: Page, fn: () => T) => page.evaluate(fn);
-const put = (page: Page, x: number, y: number) => page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x, y });
-const go = (page: Page, n: number, jumpHeld = false, move = 0) => page.evaluate((p) => window.__PONCHO__!.step(p.n, { move: p.move, jumpHeld: p.jumpHeld }), { n, jumpHeld, move });
-const cenote = async (page: Page) => (await api(page, () => window.__PONCHO__!.cenote()))!;
-const sounds = (page: Page) => api(page, () => [...window.__PONCHO__!.sfx()] as string[]);
-/** Put down over the water at `x` and into it with a dive. */
-const diveAt = async (page: Page, x: number, over: number) => {
-  await put(page, x, SURFACE - over);
-  await go(page, 7);
-  await go(page, 2, true);
-};
+// GDD-WLD-22, GDD-WLD-05, GDD-ENM-05: 4-2 in the real game, on both screens: the river that takes him, the Pejelagarto's rings and leap and the
+// Tejedora's thread, drawn and heard. The rules are unit-tested in `src/sim/`, and the level is played from start to exit in
+// `src/levels/level4-2.test.ts`. What takes many steps is stepped inside the page: one call to it each step is too slow on a busy runner.
+const lives = (page: Page) => page.evaluate(() => window.__PONCHO__!.lives());
+const sounds = (page: Page) => page.evaluate(() => [...window.__PONCHO__!.sfx()] as string[]);
 const paused = async (page: Page) => {
-  const errors = await boot(page, '/?level=5-2');
+  const errors = await boot(page, '/?level=4-2');
   await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
   await page.evaluate(() => window.__PONCHO__!.pause(true));
   return errors;
 };
+/** Steps, he standing still, until enemy `e` is in `phase`, then `n` more. */
+const until = (page: Page, e: number, phase: string, n = 0) =>
+  page.evaluate(
+    (p) => {
+      const game = window.__PONCHO__!;
+      const idle = { move: 0, jumpHeld: false };
+      for (let i = 0; i < 400 && game.enemies()[p.e]!.phase !== p.phase; i++) game.step(1, idle);
+      if (p.n > 0) game.step(p.n, idle);
+      return game.enemies()[p.e]!;
+    },
+    { e, phase, n },
+  );
 
-test('GDD-ENM-06 he stands on the sleeping Jicotea, and a dive rides her down with a knock and up again, thrown out', async ({ page }) => {
+test('GDD-WLD-05 the river splashes as he falls in, and takes a life', async ({ page }) => {
   const errors = await paused(page);
-  const [turtle] = LEVEL_5_2_JICOTEAS;
-  await put(page, turtle.x, SURFACE - 20);
-  await go(page, 40);
-  expect((await api(page, () => window.__PONCHO__!.state())).grounded).toBe(true);
-  expect((await cenote(page)).jicoteas).toEqual([0, 0]);
-  await diveAt(page, turtle.x, 50);
-  await go(page, 30);
-  const down = await api(page, () => ({ y: window.__PONCHO__!.state().y, look: window.__PONCHO__!.ponchoSprite().look }));
-  expect(down.look).toBe('land');
-  expect(down.y).toBeGreaterThan(SURFACE + 5 * TILE);
-  expect(await sounds(page)).toEqual(expect.arrayContaining(['dive', 'shell']));
-  await go(page, 85);
-  expect((await cenote(page)).jicoteas).toEqual([0, 0]);
-  expect((await api(page, () => window.__PONCHO__!.state())).y).toBeLessThan(SURFACE - 4 * TILE);
+  const middle = ((LEVEL_4_2_RIVER[1]!.col0 + LEVEL_4_2_RIVER[1]!.col1) / 2) * TILE;
+  const seen = await page.evaluate(
+    (p) => {
+      const game = window.__PONCHO__!;
+      game.teleport(p.x, p.y);
+      const fx = new Set<string>();
+      for (let i = 0; i < 90; i++) {
+        game.step(1, { move: 0, jumpHeld: false });
+        for (const kind of game.selva()!.fx) fx.add(kind);
+      }
+      return [...fx];
+    },
+    { x: middle + 3 * TILE, y: (LEVEL_4_2_WATER_ROW - 1) * TILE },
+  );
+  expect(seen).toContain('splash');
+  expect(await sounds(page)).toContain('splash');
+  expect(await lives(page)).toBe(LIVES_MAX - 1);
   expect(errors).toEqual([]);
 });
 
-test('GDD-ENM-06, GDD-WLD-25 a splash by the wall has the Dama warn, rush and break it, and her touch costs a life', async ({ page }) => {
+test('GDD-ENM-05 the Pejelagarto bubbles in its rings, leaps out of the water and costs a life at its top', async ({ page }) => {
   const errors = await paused(page);
-  await diveAt(page, 93.5 * TILE, 50);
-  await go(page, 14);
-  expect((await cenote(page)).damas[1]).toBe('hears');
-  expect(await sounds(page)).toEqual(expect.arrayContaining(['splash', 'feelers']));
-  expect((await cenote(page)).walls).toEqual([true]);
-  await go(page, 20);
-  await go(page, 65, true);
-  const after = await cenote(page);
-  expect(after.walls).toEqual([false]);
-  expect(after.fx).toContain('rubble');
-  expect(await sounds(page)).toContain('crust');
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  // The last room's Dama, at home: afloat he is over her, down in her lane he touches her.
-  await put(page, LEVEL_5_2_DAMAS[2].x, SURFACE + 16);
-  await go(page, 60, true);
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  await put(page, LEVEL_5_2_DAMAS[2].x, LEVEL_5_2_DAMAS[2].y + 16);
-  await go(page, 3);
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(6);
+  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: 51 * TILE, y: LEVEL_4_2_BANK_ROW * TILE });
+  await until(page, 0, 'under');
+  await until(page, 0, 'rings', 2);
+  expect(await sounds(page)).toContain('bubbles');
+  await until(page, 0, 'leap', 2);
+  expect(await sounds(page)).toContain('breach');
+  expect(await page.evaluate(() => window.__PONCHO__!.selva()!.fx)).toContain('out');
+  const top = await until(page, 0, 'leap', 40);
+  expect(await lives(page)).toBe(LIVES_MAX);
+  expect(top.y).toBeLessThan((LEVEL_4_2_WATER_ROW - 2) * TILE);
+  await page.evaluate((p) => (window.__PONCHO__!.teleport(p.x, p.y), window.__PONCHO__!.step(2, { move: 0, jumpHeld: false })), { x: top.x, y: top.y + 12 });
+  expect(await lives(page)).toBe(LIVES_MAX - 1);
   expect(errors).toEqual([]);
 });
 
-test('GDD-ENM-06 the window: the drips fall by themselves, and the Dama under the walkway goes for them while he stands safe over her', async ({ page }) => {
+test('GDD-ENM-05 the Tejedora\'s thread quivers, is heard and drawn, and she comes down it', async ({ page }) => {
   const errors = await paused(page);
-  await put(page, 66 * TILE, 11 * TILE);
-  const seen = new Set<string>();
-  for (let i = 0; i < 50; i++) {
-    await go(page, 10);
-    const c = await cenote(page);
-    seen.add(c.damas[0]!);
-    c.fx.forEach((f) => seen.add(f));
-    expect(c.creatures).toBeGreaterThan(0);
-  }
-  expect([...seen]).toEqual(expect.arrayContaining(['hears', 'rush', 'rest', 'drip']));
-  expect(await sounds(page)).toEqual(expect.arrayContaining(['drip', 'feelers']));
-  expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
-  expect(errors).toEqual([]);
-});
-
-test('GDD-WLD-27 a splash lights the root cathedral for a moment', async ({ page }) => {
-  const errors = await paused(page);
-  await put(page, 108 * TILE, 13 * TILE);
-  await go(page, 30);
-  const [dark] = (await cenote(page)).halls;
-  expect(dark).toBeGreaterThan(0.4);
-  await diveAt(page, 121 * TILE, 40);
-  await go(page, 24);
-  expect((await cenote(page)).halls).toEqual([0]);
-  await go(page, 150);
-  expect((await cenote(page)).halls).toEqual([dark]);
-  expect(errors).toEqual([]);
-});
-
-test('GDD-WLD-27 its exit clears the level', async ({ page }) => {
-  const errors = await paused(page);
-  await put(page, (LEVEL_5_2_LAST_BANK.col0 + 4) * TILE, LEVEL_5_2_LAST_BANK.row * TILE);
-  await go(page, 60, false, 1);
-  expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
+  const first = LEVEL_4_2.enemies.findIndex((e) => e.kind === 'tejedora');
+  const weaver = LEVEL_4_2.enemies[first]!;
+  const thread = () => page.evaluate(() => window.__PONCHO__!.selva()!.threads[0]!);
+  expect(await thread()).toBe(0);
+  // On the block under her, in the columns she watches and beside her.
+  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: weaver.x - 2 * TILE, y: 13 * TILE });
+  await until(page, first, 'quiver', 3);
+  expect(await sounds(page)).toContain('quiver');
+  expect(await thread()).toBeGreaterThan(0);
+  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: weaver.x - 6 * TILE, y: LEVEL_4_2_BANK_ROW * TILE });
+  const hanging = await until(page, first, 'hang', 2);
+  expect(hanging.y).toBe(weaver.y + TEJEDORA.height / 2 + weaver.ry!);
+  expect(await thread()).toBeGreaterThanOrEqual(weaver.ry!);
+  expect(await lives(page)).toBe(LIVES_MAX);
   expect(errors).toEqual([]);
 });

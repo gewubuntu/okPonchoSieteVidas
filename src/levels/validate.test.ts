@@ -2222,3 +2222,93 @@ describe('GDD-ENM-05 the Rana in the validator', () => {
     expect(shaft(rana(), { spikes: [{ col: 41, row: 5, side: -1 }] })).toEqual(['rana at 688,104 touches a tile on its beat']);
   });
 });
+
+// Each liana `length` tiles long off one tile, its foot 2 tiles over the banks' top (row 14) unless `up` raises it: his feet hang level with them.
+const onLianas = (to: number, vines: readonly (readonly [number, number, number?])[], solid: readonly (readonly [number, number])[] = []) =>
+  validateLevel(
+    entry({
+      world: 4,
+      pits: cols(10, to),
+      solid: [...solid, ...vines.map(([x, length, up = 0]) => [Math.floor(x / TILE), 11 - length - up] as const)],
+      level: { lianas: vines.map(([x, length, up = 0]) => ({ x, y: (12 - length - up) * TILE, length: length * TILE })) },
+    }),
+  );
+const tooWide = (to: number) => [expect.stringContaining(`gap of ${to - 9} tiles at columns 10 to ${to}`)];
+const bank = (from: number, row: number) => cols(from, from + 3).flatMap((col) => cols(row, 16).map((r) => [col, r] as const));
+
+describe('GDD-WLD-03 a pit crossed on lianas', () => {
+  it('GDD-WLD-03 from the bank to a grip is 5 tiles at most, and from a grip to the bank twice its liana and a tile more per tile the bank lies lower', () => {
+    expect(onLianas(22, [[240, 4]])).toEqual([]);
+    expect(onLianas(22, [[241, 4]])).toEqual(tooWide(22));
+    expect(onLianas(23, [[240, 4]])).toEqual(tooWide(23));
+    expect(onLianas(20, [[240, 3]])).toEqual([]);
+    expect(onLianas(21, [[240, 3]])).toEqual(tooWide(21));
+    expect(onLianas(21, [[240, 3, 1]])).toEqual([]);
+    expect(onLianas(22, [[240, 3, 1]])).toEqual(tooWide(22));
+  });
+
+  it('GDD-WLD-03 from a grip to the next is 5 tiles more than its liana is long, never over 9', () => {
+    expect(onLianas(31, [[240, 4], [384, 4]])).toEqual([]);
+    expect(onLianas(31, [[240, 4], [385, 4]])).toEqual(tooWide(31));
+    expect(onLianas(31, [[240, 3], [384, 4]])).toEqual(tooWide(31));
+    expect(onLianas(30, [[240, 3], [368, 4]])).toEqual([]);
+    expect(onLianas(31, [[240, 5], [385, 4]])).toEqual(tooWide(31));
+  });
+
+  it('GDD-WLD-03 a bank over his hanging feet is 3 tiles higher at most, and its wall 4 tiles from the grip', () => {
+    expect(onLianas(18, [[240, 4]], bank(19, 11))).toEqual([]);
+    expect(onLianas(18, [[240, 4]], bank(19, 10))).toEqual(['gap at columns 10 to 18 rises 4 tiles over a pit, World 4 allows 3']);
+    expect(onLianas(19, [[240, 4]], bank(20, 11))).toEqual(tooWide(19));
+  });
+});
+
+const gar = (o: Partial<Enemy> = {}): Enemy => ({ kind: 'pejelagarto', x: 200, y: 240, ry: 64, ...o });
+const river = (o: Partial<Enemy> = {}, level: Partial<Level> = {}, solid: readonly (readonly [number, number])[] = []) => validateLevel(entry({ world: 4, pits: cols(10, 15), solid, enemies: [gar(o)], level }));
+
+describe('GDD-ENM-05 the Pejelagarto in the validator', () => {
+  it('GDD-ENM-05 it leaps 3 to 8 tiles, its phase a whole step of its loop', () => {
+    for (const ry of [48, 128]) expect(river({ ry }), `${ry}`).toEqual([]);
+    for (const ry of [47, 129]) expect(river({ ry }), `${ry}`).toEqual([`pejelagarto at 200,240 leaps ${ry} px, expected 48 to 128`]);
+    expect(river({ phase: 179 })).toEqual([]);
+    for (const phase of [-1, 180, 1.5]) expect(river({ phase }), `${phase}`).toEqual([`pejelagarto at 200,240 has phase ${phase}, expected a whole step from 0 to 179`]);
+  });
+
+  it('GDD-ENM-05 its water starts on a tile\'s top and has no ground under any of it', () => {
+    expect(river({ y: 241 })).toEqual(['pejelagarto at 200,241 is in no river']);
+    expect(river({ x: 172 })).toEqual([]);
+    expect(river({ x: 171 })).toEqual(['pejelagarto at 171,240 is in no river', 'pejelagarto at 171,240 touches a tile on its leap']);
+  });
+
+  it('GDD-ENM-05 nothing is in the way of its leap', () => {
+    // At its top its box reaches y 171, in row 10.
+    const hit = 'pejelagarto at 200,240 touches a tile on its leap';
+    expect(river({}, {}, [[12, 10]])).toContain(hit);
+    expect(river({}, {}, [[12, 9]])).not.toContain(hit);
+    expect(river({}, { spikes: [{ col: 12, row: 12 }] })).toContain(hit);
+  });
+});
+
+const weaver = (o: Partial<Enemy> = {}): Enemy => ({ kind: 'tejedora', x: 680, y: 144, ry: 48, ...o });
+
+describe('GDD-ENM-05 the Tejedora in the validator', () => {
+  // She hangs from a beam over columns 37 to 47, row 8, over the floor at row 14: her stone's underside is at y 144 and her thread ends at y 202.
+  const beam = cols(37, 47).map((col) => [col, 8] as const);
+  const hall = (o: Partial<Enemy> = {}, solid: readonly (readonly [number, number])[] = beam, level: Partial<Level> = {}) => validateLevel(entry({ world: 4, solid, enemies: [weaver(o)], level }));
+  const her = 'tejedora at 680,144';
+
+  it('GDD-ENM-05 her thread is 2 to 8 tiles long and ends less than 2 tiles over the ground', () => {
+    expect(hall()).toEqual([]);
+    expect(hall({ ry: 31 })).toContain(`${her} drops 31 px, expected 32 to 128`);
+    expect(hall({ ry: 37 })).toEqual([]);
+    expect(hall({ ry: 36 })).toEqual([`${her} has no ground under her thread's end`]);
+  });
+
+  it('GDD-ENM-05 she hangs from stone, and nothing stands beside her thread in the columns she watches', () => {
+    expect(hall({}, [])).toEqual([`${her} hangs from no stone`]);
+    expect(hall({ y: 145 })).toContain('tejedora at 680,145 hangs from no stone');
+    expect(hall({}, [...beam, [40, 10]])).toEqual([`${her} has a tile beside her thread`]);
+    expect(hall({}, [...beam, [44, 10]])).toEqual([`${her} has a tile beside her thread`]);
+    expect(hall({}, [...beam, [39, 10], [45, 10]])).toEqual([]);
+    expect(hall({}, beam, { spikes: [{ col: 41, row: 10 }] })).toContain(`${her} has a tile beside her thread`);
+  });
+});

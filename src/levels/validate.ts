@@ -28,6 +28,7 @@ import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
 import { withPools, type Pool } from '../sim/water';
+import { lianasCross, pejelagartoProblems, tejedoraProblems } from './validateSelva';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
 import { WORLD_PLACES } from '../ui/scenery/looks';
@@ -100,7 +101,8 @@ export function openGaps(level: Level): readonly Gap[] {
  * drop up to `maxDropTiles`, `byRise` for a rise of 1 to 3 tiles, and a higher rise not allowed. Its headroom, the fewest empty tiles over
  * the left bank's top in the left bank's column and every column of the gap (not the right bank's, so a rise is no roof), takes
  * `perMissingRoofTile` off for each tile under `roofTiles`, never under 1; under `minHeadroomLevel` with no drop it is not allowed. A gap at
- * the level's edge has a bank on one side only: the same-height limit, with no roof reading. Not checked here: the one-way direction, rails
+ * the level's edge has a bank on one side only: the same-height limit, with no roof reading. A gap its lianas carry him over (`lianasCross`) is
+ * held to none of this. Not checked here: the one-way direction, rails
  * and the sight rules.
  */
 function world3GapProblems(level: Level, worldNo: number): string[] {
@@ -127,6 +129,7 @@ function world3GapProblems(level: Level, worldNo: number): string[] {
         if (width > rule.base) problems.push(`gap of ${width} tiles at ${at}, World ${worldNo} allows ${rule.base}`);
         continue;
       }
+      if (lianasCross(level, { col0: left + 1, col1: right - 1, left: top(left), right: top(right) })) continue;
       const drop = top(right) - top(left);
       if (drop < -rule.byRise.length) {
         problems.push(`gap at ${at} rises ${-drop} tiles over a pit, World ${worldNo} allows ${rule.byRise.length}`);
@@ -981,6 +984,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   for (const e of level.enemies) if (kindOf(e) === 'armadillo') problems.push(...armadilloProblems(level, e));
   for (const e of level.enemies) if (kindOf(e) === 'armadillo' && entry.world !== 3) problems.push(`armadillo at column ${Math.floor(e.x / TILE)} in World ${entry.world}, only World 3 has them`);
   for (const e of level.enemies) if (kindOf(e) === 'rana') problems.push(...ranaProblems(level, e));
+  for (const e of level.enemies) if (kindOf(e) === 'pejelagarto') problems.push(...pejelagartoProblems(level, e));
+  for (const e of level.enemies) if (kindOf(e) === 'tejedora') problems.push(...tejedoraProblems(level, e));
   // GDD-ENM-04: each Cacomixtle's rail, place and sight stretch, and only World 3 has them.
   problems.push(...cacomixtleProblems(level));
   for (const e of level.enemies) if (kindOf(e) === 'cacomixtle' && entry.world !== 3) problems.push(`cacomixtle at ${e.x},${e.y} in World ${entry.world}, only World 3 has them`);

@@ -1,101 +1,93 @@
-// Screenshots of 5-2 (GDD-WLD-27, GDD-ENM-06, GDD-WLD-24, GDD-WLD-25) for visual review: the spring, the lid asleep and ridden, the window and
-// its drip, she who hears warning, rushing and through the wall, the cathedral dark and lit, the last room and the ledge. Run with
-// `npm run shots`; images land in shots/ (not committed). Places come from `src/levels/level5-2.ts` (L-062).
+// Screenshots of 4-2 (GDD-WLD-22, GDD-WLD-05, GDD-ENM-05) for visual review: each room with Poncho in it, as he meets it. Run with `npm run shots`;
+// images land in shots/ (not committed). Places come from `src/levels/level4-2.ts` (L-062).
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { TILE } from '../../src/config/tuning';
-import { LEVEL_5_2_FLOOR_ROW, LEVEL_5_2_GALLERY, LEVEL_5_2_JICOTEAS, LEVEL_5_2_LAST_BANK, LEVEL_5_2_LEDGE, LEVEL_5_2_SURFACE_ROW } from '../../src/levels/level5-2';
+import { LEVEL_4_2_BANK_ROW, LEVEL_4_2_SECRET } from '../../src/levels/level4-2';
 import { start } from '../helpers';
 
-const FLOOR = LEVEL_5_2_FLOOR_ROW * TILE;
-const SURFACE = LEVEL_5_2_SURFACE_ROW * TILE;
+const BANK = LEVEL_4_2_BANK_ROW * TILE;
 
 const shot = async (page: Page, info: TestInfo, name: string) => {
   await page.waitForTimeout(150); // L-042: real time is fine here, only to let the paused frame render before the screenshot
   await page.screenshot({ path: `shots/${name}-${info.project.name.replace('shots-', '')}.png` });
 };
-/** Holds `jump` (and runs `move`) for `n` steps. */
-const go = (page: Page, n: number, jumpHeld = false, move = 0) => page.evaluate((p) => window.__PONCHO__!.step(p.n, { move: p.move, jumpHeld: p.jumpHeld }), { n, jumpHeld, move });
-const put = (page: Page, x: number, y: number) => page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x, y });
-/** From in the air: a tap, which dives. */
-const dive = async (page: Page) => {
-  await go(page, 7);
-  await go(page, 2, true);
+const go = (page: Page, n: number, move = 0, jumpHeld = false) => page.evaluate((p) => window.__PONCHO__!.step(p.n, { move: p.move, jumpHeld: p.jumpHeld }), { n, jumpHeld, move });
+/** Poncho put down with his feet at (`col`, `y`), and the camera given `settle` steps to come to him. */
+const put = async (page: Page, col: number, y: number, settle = 90) => {
+  await page.evaluate((p) => window.__PONCHO__!.teleport(p.x, p.y), { x: col * TILE, y });
+  await go(page, settle);
+};
+/** Poncho hanging on vine `i`, `k` steps into its swing, the camera come to him; then on, hanging, until enemy `e` is `n` steps into `phase`. */
+const hang = async (page: Page, i: number, k: number, wait?: { e: number; phase: string; n: number }) => {
+  await page.evaluate((p) => {
+    const game = window.__PONCHO__!;
+    const still = { move: 0, jumpHeld: false };
+    const { anchor, length } = game.lianas()[p.i]!;
+    // The camera cuts to where he will hang.
+    game.teleport(anchor.x, anchor.y + length + 32);
+    game.hangOn(p.i, 0, 1);
+    game.step(30, still);
+    for (let n = 0; p.wait && n < 400 && game.enemies()[p.wait.e]!.phase !== p.wait.phase; n++) game.step(1, still);
+    if (p.wait) game.step(p.wait.n, still);
+    game.hangOn(p.i, p.k, 1);
+    game.step(1, still);
+  }, { i, k, wait });
+};
+
+const begin = async (page: Page, isMobile: boolean) => {
+  const errors = await start(page, isMobile, '/?level=4-2');
+  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
+  await page.evaluate(() => window.__PONCHO__!.pause(true));
+  return errors;
 };
 
 test('rio', async ({ page, isMobile }, info) => {
-  const errors = await start(page, isMobile, '/?level=5-2');
-  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
-  await page.evaluate(() => window.__PONCHO__!.pause(true));
-  await put(page, 9 * TILE, FLOOR);
-  await go(page, 40);
-  await shot(page, info, 'rio-1-spring');
-  await put(page, 14 * TILE, SURFACE - 60);
-  await dive(page);
-  await go(page, 45, false, 1);
-  await shot(page, info, 'rio-2-under-the-grille');
-  await put(page, 38 * TILE, FLOOR);
-  await go(page, 60);
-  await shot(page, info, 'rio-3-lid');
-  await put(page, LEVEL_5_2_JICOTEAS[0].x, SURFACE - 50);
-  await dive(page);
-  await go(page, 24);
-  await shot(page, info, 'rio-4-ridden');
-  await go(page, 34);
-  await shot(page, info, 'rio-5-way-on');
-  await put(page, 65 * TILE, 11 * TILE);
-  await go(page, 60);
-  // On until a drip is about to fall and the Dama is home or resting, then into her rush.
-  for (let i = 0; i < 300 && !(await page.evaluate(() => window.__PONCHO__!.cenote()!.damas[0] === 'hears')); i++) await go(page, 2);
-  await go(page, 14);
-  await shot(page, info, 'rio-6-window-hears');
-  await go(page, 30);
-  await shot(page, info, 'rio-7-window-rush');
-  await put(page, 79 * TILE, FLOOR);
-  await go(page, 60);
-  await shot(page, info, 'rio-8-who-hears');
-  await put(page, 93.5 * TILE, SURFACE - 50);
-  await dive(page);
-  await go(page, 26);
-  await shot(page, info, 'rio-9-heard');
-  await go(page, 40, true);
-  await shot(page, info, 'rio-10-rush');
-  await go(page, 22, true, -1);
-  await shot(page, info, 'rio-11-wall-breaks');
+  const errors = await begin(page, isMobile);
+  await put(page, 10, BANK);
+  await shot(page, info, 'rio-1-start');
+  await hang(page, 1, 20);
+  await shot(page, info, 'rio-2-high-bank');
+  await hang(page, 2, 8, { e: 0, phase: 'rings', n: 14 });
+  await shot(page, info, 'rio-3-rings');
+  await hang(page, 2, 14, { e: 0, phase: 'leap', n: 34 });
+  await shot(page, info, 'rio-4-leap');
+  await put(page, 68.2, 13 * TILE, 20);
+  await shot(page, info, 'rio-5-thread-quivers');
+  await put(page, 65.6, BANK, 62);
+  await shot(page, info, 'rio-6-weaver-hangs');
+  await hang(page, 4, 22, { e: 1, phase: 'leap', n: 40 });
+  await shot(page, info, 'rio-7-four-vines');
+  await put(page, LEVEL_4_2_SECRET.col + 0.5, (LEVEL_4_2_SECRET.row - 3) * TILE, 40);
+  await shot(page, info, 'rio-8-secret');
   expect(errors).toEqual([]);
 });
 
 test('rio, the second half', async ({ page, isMobile }, info) => {
-  const errors = await start(page, isMobile, '/?level=5-2');
-  await page.waitForFunction(() => window.__PONCHO__!.ticks() > 10);
-  await page.evaluate(() => window.__PONCHO__!.pause(true));
-  await put(page, 108 * TILE, FLOOR);
-  await go(page, 60);
-  await shot(page, info, 'rio-12-hall-dark');
-  await put(page, 121 * TILE, SURFACE - 40);
-  await dive(page);
-  await go(page, 24);
-  await shot(page, info, 'rio-13-hall-lit');
-  await put(page, 133 * TILE, SURFACE + 9 * TILE);
-  await go(page, 30, true);
-  await shot(page, info, 'rio-14-shaft');
-  await put(page, 146 * TILE, LEVEL_5_2_GALLERY.row * TILE);
-  await go(page, 60);
-  await shot(page, info, 'rio-15-gallery');
-  await put(page, 172 * TILE, SURFACE + 16);
-  await go(page, 60, true, 1);
-  await shot(page, info, 'rio-16-over-her');
-  await put(page, 188 * TILE, SURFACE + 16);
-  await go(page, 50, true);
-  await shot(page, info, 'rio-17-second-lid');
-  await put(page, LEVEL_5_2_JICOTEAS[1].x, SURFACE - 50);
-  await dive(page);
-  await go(page, 62);
-  await shot(page, info, 'rio-18-under-the-roots');
-  await put(page, 185 * TILE, LEVEL_5_2_LEDGE.row * TILE);
-  await go(page, 60);
-  await shot(page, info, 'rio-19-ledge');
-  await put(page, LEVEL_5_2_LAST_BANK.col0 * TILE + 40, LEVEL_5_2_LAST_BANK.row * TILE);
-  await go(page, 60);
-  await shot(page, info, 'rio-20-exit');
+  const errors = await begin(page, isMobile);
+  await hang(page, 7, 20);
+  await shot(page, info, 'rio-9-court');
+  await put(page, 120.6, 9 * TILE, 1);
+  await go(page, 12, 1);
+  await shot(page, info, 'rio-10-court-wall');
+  await hang(page, 8, 78);
+  await shot(page, info, 'rio-11-court-back-swing');
+  await hang(page, 10, 24);
+  await shot(page, info, 'rio-12-mirror');
+  await hang(page, 13, 20);
+  await shot(page, info, 'rio-13-rapids');
+  await put(page, 191.2, 5 * TILE);
+  await shot(page, info, 'rio-14-wall-top');
+  await page.evaluate(() => {
+    for (let n = 0; n < 400 && window.__PONCHO__!.enemies()[3]!.phase !== 'rings'; n++) window.__PONCHO__!.step(1, { move: 0, jumpHeld: false });
+  });
+  await go(page, 10);
+  await go(page, 34, 1);
+  await go(page, 40, 1, true);
+  await shot(page, info, 'rio-15-last-glide');
+  await put(page, 207.6, BANK, 58);
+  await shot(page, info, 'rio-16-last-weaver');
+  await put(page, 150.5, 14 * TILE, 1);
+  await go(page, 14);
+  await shot(page, info, 'rio-17-falls-in');
   expect(errors).toEqual([]);
 });
