@@ -745,7 +745,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const rainTouch = exposed && rain ? lluviaHit(level.lluvias!, rain, player, solid) : undefined;
   const hitFrom = spike ? spike.col * TILE + TILE / 2 : strawTouch ?? damaTouch ?? eelTouch ?? rainTouch ?? (enemy >= 0 ? enemies[enemy]!.x : bossTouch ? bossTouch.x : fruitTouch ? fruitTouch.x : starTouch ?? engineTouch ?? bellTouch);
   if (hitFrom !== undefined && power === 'base') {
-    return { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
+    // GDD-BOS-06: La Ronca's step counts here too: her toll hurts from its first step, which is heard and drawn.
+    return { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, ...bell, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
   }
   let hurt = fighter;
   let lianas = caught.lianas;

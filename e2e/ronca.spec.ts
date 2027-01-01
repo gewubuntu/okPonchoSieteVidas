@@ -43,6 +43,25 @@ test('GDD-BOS-06, GDD-UI-01 she rattles, falls and sends her waves over the bank
   expect(errors).toEqual([]);
 });
 
+test('GDD-BOS-06, GDD-LIFE-02 the toll that takes a life is heard, and its rings run out over him while he waits', async ({ page }) => {
+  const errors = await paused(page);
+  await set(page, 0, { mode: 'tremble', age: RONCA.telegraphSteps[0] - 2 });
+  await put(page, 48, 112);
+  const before = (await sounds(page)).length;
+  for (let i = 0; i < 4 && (await phase(page)) === 'playing'; i++) await go(page, 1);
+  expect(await phase(page)).toBe('respawning');
+  expect(await lives(page)).toBe(6);
+  expect((await sounds(page)).slice(before)).toContain('toll');
+  expect(await bell(page)).toMatchObject({ mode: 'toll', age: 0 });
+  await go(page, 8);
+  await expect.poll(async () => (await drawn(page)).toll).toBeGreaterThan(0);
+  const lit = (await drawn(page)).toll;
+  await go(page, RONCA.tollSteps);
+  await expect.poll(async () => (await drawn(page)).toll).toBe(0);
+  expect(lit).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test('GDD-BOS-06 a launch from the bottom of the pool rings her, and she drinks it half empty', async ({ page }) => {
   const errors = await paused(page);
   await set(page, 0, { mode: 'dazed', age: 0 });

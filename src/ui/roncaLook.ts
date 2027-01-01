@@ -281,8 +281,8 @@ export function tollBits(world: TileGrid, def: Ronca, r: RoncaState, clock: numb
       [0, 1, 2].slice(0, 1 + Math.floor(warn * 3)).flatMap((k) => [-1, 1].map((s): RoncaBit => ({ x: Math.round(r.x + s * (W / 2 + 6 + 6 * k + (clock % 4 < 2 ? 1 : 0))) - 1, y: Math.round(r.y) - 14 - 2 * k, w: 2, h: 12 + 4 * k, tone: 'light', alpha: 0.9 - 0.2 * k }))),
     );
   }
-  const age = r.mode === 'toll' || (inBar && r.age < RONCA.tollSteps) ? r.age : null;
-  if (age === null) return [];
+  const { age } = r;
+  if (age >= RONCA.tollSteps || (r.mode !== 'toll' && !inBar)) return [];
   const left = 1 - age / RONCA.tollSteps;
   const bits = [0, 1, 2].flatMap((k) => (age - 3 * k > 0 ? circle(r.x, r.y - 4, (age - 3 * k) * 17, 'light', 0.75 * left + 0.2, 3) : []));
   const shine = age % 6 < 3 ? 0.9 : 0.55;
@@ -292,6 +292,12 @@ export function tollBits(world: TileGrid, def: Ronca, r: RoncaState, clock: numb
   }
   for (const x of [def.pool.col0 * TILE, (def.pool.col1 + 1) * TILE - 2]) for (let y = 24; y < r.surface; y += 10) bits.push({ x, y, w: 2, h: 6, tone: 'light', alpha: shine });
   return bits;
+}
+
+/** Her state `waited` steps after a toll or the boil took a life: what hit him runs out while everything else stands still, and no further. */
+export function ranOut(r: RoncaState, waited: number): RoncaState {
+  const end = r.mode === 'toll' || (r.mode === 'bar' && r.age < RONCA.tollSteps) ? RONCA.tollSteps : boils(r) ? RONCA.boil.to : r.age;
+  return { ...r, age: Math.min(r.age + waited, end) };
 }
 
 /** El Sorbo: bits of water run to her along the top of the pool, and drops bend to her through the air. */

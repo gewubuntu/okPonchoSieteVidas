@@ -3,7 +3,7 @@ import { GRAVITY, HITBOX, RONCA, TILE } from '../config/tuning';
 import { LEVEL_5_4 } from '../levels/level5-4';
 import { spawn, type PlayerState } from '../sim/movement';
 import { boils, clapperY, roncaBox, roncaStart, roncaWorld, type RoncaMode, type RoncaState } from '../sim/ronca';
-import { beamBits, bellBits, boilBits, breakBits, chainBits, halfWidth, leanOf, poolRects, pourBits, rattleBits, ringBits, RONCA_COLOURS, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
+import { beamBits, bellBits, boilBits, breakBits, chainBits, halfWidth, leanOf, poolRects, pourBits, ranOut, rattleBits, ringBits, RONCA_COLOURS, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
 
 // GDD-BOS-06: La Ronca as drawn, over 5-4's real arena.
 const DEF = LEVEL_5_4.ronca!;
@@ -17,6 +17,8 @@ const skin = (r: RoncaState, x: number) => skinAt(r, x, 3);
 const wave = (x: number, dir: -1 | 1) => waveBits(worldOf(bell(0)), DEF, bell(0, { waves: [{ x, dir }] }), 0);
 const count = (mode: RoncaMode, bits: (r: RoncaState) => readonly RoncaBit[], hits = 0, age = 12) => bits(bell(hits, { mode, age })).length;
 const rattle = (r: RoncaState) => rattleBits(r, r.surface);
+/** Her age drawn on the first, sixth and last step of the wait after a lost life. */
+const ages = (hits: number, mode: RoncaMode, age: number) => [0, 5, 47].map((waited) => ranOut(bell(hits, { mode, age }), waited).age);
 const toll = (r: RoncaState) => tollBits(worldOf(r), DEF, r, 5);
 
 describe('GDD-BOS-06 the bell drawn', () => {
@@ -127,7 +129,15 @@ describe('GDD-BOS-06 the water and what crosses it', () => {
   it('GDD-BOS-06 each warning is drawn while it warns and not in the pause before it', () => {
     expect([count('rattle', rattle) > 0, count('slide', rattle)]).toEqual([true, 0]);
     expect([count('tremble', toll) > 0, count('toll', toll) > 0, count('slide', toll)]).toEqual([true, true, 0]);
+    expect([0, RONCA.tollSteps - 1, RONCA.tollSteps].map((age) => count('toll', toll, 0, age) > 0)).toEqual([true, true, false]);
     expect([count('sip', (r) => sipBits(worldOf(r), r, 5)) > 0, count('slide', (r) => sipBits(worldOf(r), r, 5))]).toEqual([true, 0]);
     expect([count('pour', (r) => pourBits(r, 5), 1) > 0, count('slump', (r) => pourBits(r, 5), 1)]).toEqual([true, 0]);
+  });
+
+  it('GDD-BOS-06, GDD-LIFE-02 the toll or the boil that took a life runs out while he waits, and nothing else of hers moves on', () => {
+    expect(ages(0, 'toll', 0)).toEqual([0, 5, RONCA.tollSteps]);
+    expect(ages(2, 'bar', 3)).toEqual([3, 8, RONCA.tollSteps]);
+    expect(ages(2, 'bar', RONCA.boil.from)).toEqual([45, 50, RONCA.boil.to]);
+    for (const [hits, mode, age] of [[2, 'bar', RONCA.tollSteps], [2, 'bar', RONCA.boil.to], [0, 'tremble', 12], [0, 'fall', 4], [0, 'sip', 30]] as const) expect(ages(hits, mode, age), `${mode} ${age}`).toEqual([age, age, age]);
   });
 });

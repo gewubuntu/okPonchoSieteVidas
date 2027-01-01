@@ -4,6 +4,7 @@ import type { PlayerState } from '../sim/movement';
 import { roncaSpawn, roncaStart, type RoncaState } from '../sim/ronca';
 import { restartRun, startRun, stepRun, type RunState } from '../sim/run';
 import { hold, keptRun, last, playLevel, press, putAt, type Bot, type Game } from './cenoteBots';
+import { roncaSounds } from '../ui/roncaSounds';
 import { levelById } from './index';
 import { LEVEL_5_4, LEVEL_5_4_LOW_ROW, LEVEL_5_4_ROWS, LEVEL_5_4_SURFACE_ROW } from './level5-4';
 import { validateLevel } from './validate';
@@ -119,6 +120,14 @@ const afterLoss = (hits: number): RunState => {
   return s;
 };
 
+/** What takes his life when he does nothing from `from`: her mode and age on that step, and what is heard. */
+const hitBy = (from: RunState) => {
+  const states = play(from, idle, 200);
+  const after = last(states);
+  expect(after.phase).toBe('respawning');
+  return { mode: after.ronca!.mode, age: after.ronca!.age, heard: roncaSounds(states.at(-2)!, after).map((s) => s.name) };
+};
+
 /** The whole fight with no mistake. */
 function* theFight(g: Game): Bot {
   yield* badajo(g);
@@ -197,6 +206,15 @@ describe('phase 1, El Badajo', () => {
     expect(last(play(at(330, 200, 0, { grounded: false, swimming: true }, toll), idle, 5)).phase).toBe('respawning');
     expect(last(play(at(48, 112, 0, { grounded: true }, toll), idle, 5)).phase).toBe('respawning');
     expect(last(play(at(330, 60, 0, { grounded: false }, toll), idle, 5)).phase).toBe('playing');
+  });
+  it('is heard and seen tolling, and boiling, on the very step that takes a life', () => {
+    const afloat = { grounded: false, swimming: true } as const;
+    for (const hits of [0, 1]) expect(hitBy(at(330, 232, hits, afloat, { mode: 'tremble' })), `${hits}`).toEqual({ mode: 'toll', age: 0, heard: ['toll'] });
+    expect(hitBy(at(48, 112, 0, {}, { mode: 'tremble' }))).toEqual({ mode: 'toll', age: 0, heard: ['toll'] });
+    const inBar = { mode: 'bar' as const, raft: null, turn: 1 };
+    // At the surface the boil hits him, deep in the salt her own toll does.
+    expect(hitBy(at(330, 128 + 16, 2, afloat, { ...inBar, age: RONCA.boil.from - 3 }))).toEqual({ mode: 'bar', age: RONCA.boil.from, heard: ['boil'] });
+    expect(hitBy(at(330, 240, 2, afloat, { ...inBar, age: RONCA.boil.to }))).toEqual({ mode: 'bar', age: 0, heard: ['toll'] });
   });
   it('sucks a cat on the surface into her lip, and is rung from under it, from 3 tiles down too', () => {
     const sip = { mode: 'sip' as const, y: 128 };

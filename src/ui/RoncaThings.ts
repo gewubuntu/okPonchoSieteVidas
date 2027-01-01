@@ -2,13 +2,13 @@
 // water as she leaves it, with the salt and its cloud, her waves and her toll, and Poncho's splashes and dive lines (GDD-WLD-24, GDD-MOV-10) from
 // `cenoteLook.ts`. Plain shapes until World 5 is drawn (Open Question 73).
 import type Phaser from 'phaser';
-import { RONCA, TILE } from '../config/tuning';
+import { RESPAWN, RONCA, TILE } from '../config/tuning';
 import { banksGone, clapperY, roncaWorld, saltTop, type Ronca, type RoncaState } from '../sim/ronca';
 import type { Level, RunState } from '../sim/run';
 import { AGUAS_COLOURS, mistBits } from './aguasLook';
 import { diveLines, fxDrops, stepCenoteFx, waveAt, type CenoteFx } from './cenoteLook';
 import { COLOURS, TONES, mix, paintIn } from './CenoteThings';
-import { beamBits, bellBits, boilBits, breakBits, chainBits, leanOf, pourBits, poolRects, rattleBits, RONCA_COLOURS, ringBits, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
+import { beamBits, bellBits, boilBits, breakBits, chainBits, leanOf, pourBits, poolRects, ranOut, rattleBits, RONCA_COLOURS, ringBits, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
 
 /** Behind the ground (1): the cave, the light and the water's back; before it her banks' rubble, her beam and herself, behind Poncho (3); the water's veil over him. */
 const DEPTH = { cave: 0.2, light: 0.25, water: 0.3, rubble: 1.1, bell: 2.85, lines: 2.8, mist: 2.7, veil: 3.7, toll: 3.8 } as const;
@@ -111,7 +111,9 @@ export class RoncaThings {
       const wide = SHAFT.spread * f + 6 * r.hits + 220 * home;
       this.light.fillStyle(mix(COLOURS.beam, home > 0 ? 0xf6ecc4 : COLOURS.beam, home), (0.5 + 0.08 * r.hits + 0.3 * home) * (1 - 0.55 * f)).fillRect(Math.round(SHAFT.x0 - wide), y, Math.round(SHAFT.x1 - SHAFT.x0 + 2 * wide), TILE);
     }
-    this.drawWater(r, clock, world);
+    // What took a life runs out over the cat it hit, while the rest stands still (GDD-LIFE-02).
+    const seen = run.phase === 'respawning' ? ranOut(r, RESPAWN.delaySteps - run.wait) : r;
+    this.drawWater(seen, clock, world);
     this.rubble.clear();
     paint(this.rubble, breakBits(def, r));
     const hot = run.phase === 'playing' && wouldRing(run.player, r);
@@ -126,9 +128,9 @@ export class RoncaThings {
     paint(this.veil, rattleBits(r, Math.round(r.surface)));
     paint(this.veil, pourBits(r, clock));
     const sip = paint(this.veil, sipBits(world, r, clock));
-    const boil = paint(this.veil, boilBits(def, r, clock));
+    const boil = paint(this.veil, boilBits(def, seen, clock));
     this.toll.clear();
-    const toll = paint(this.toll, tollBits(world, def, r, clock));
+    const toll = paint(this.toll, tollBits(world, def, seen, clock));
     if (this.rung) paint(this.toll, ringBits(this.rung.x, this.rung.y, this.rung.age, this.rung.nth));
     for (const e of this.fx) for (const d of fxDrops(e, level)) this.veil.fillStyle(TONES[d.tone], d.alpha).fillRect(Math.round(d.x - d.size / 2), Math.round(d.y - d.size / 2), d.size, d.size);
     this.lines.clear().fillStyle(COLOURS.line, 0.7);
