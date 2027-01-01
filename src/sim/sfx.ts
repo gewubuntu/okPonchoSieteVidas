@@ -23,7 +23,9 @@ export type SfxName =
   // GDD-ENM-06: a drip on the water, a Dama Blanca's warning, and a dive on a Jicotea.
   | 'drip' | 'feelers' | 'shell'
   // GDD-WLD-24: through the cloud, and a tap's dive in the salt. GDD-WLD-30: the bell's strokes and the straws' fall. GDD-ENM-06: an Anguila's warning and her strike.
-  | 'cloud' | 'plunge' | 'toll' | 'rain' | 'whirl' | 'eel';
+  | 'cloud' | 'plunge' | 'toll' | 'rain' | 'whirl' | 'eel'
+  // GDD-BOS-06: La Ronca (`src/ui/roncaSounds.ts`).
+  | 'bellFall' | 'hum' | 'tunk' | 'ringCracked' | 'ringHoarse' | 'ringPure' | 'sip' | 'pour' | 'boil';
 
 export interface Sfx {
   readonly name: SfxName;

@@ -84,12 +84,21 @@ export function bossFrameInfo(frame: number): { look: BossLook; crown: number; w
   return { look, crown, wings, flash, dots: look === 'stuck' || look.startsWith('defeat') ? 3 : 0 };
 }
 
+/** GDD-UI-01, GDD-BOS-06: the middle of the name of a bar at the bottom, before its `pips` pips: whatever its width, the two are centred together. */
+export const lowNameAt = (pips: number): { x: number; y: number } => ({ x: Math.round(BASE_WIDTH / 2 - (BOSS_BAR.lowGap + pipsWidth(pips)) / 2), y: BOSS_BAR.lowY });
+
 /** GDD-UI-01: how many of the boss bar's pips are filled: one for each hit he has left. */
 export const bossPips = (b: BossState): number => BOSS.hits - b.hits;
 
-/** GDD-UI-01: the boss bar's `pips` pips (one per hit that beats the boss, `bossBar`), left to right, centred together on the screen's middle, in game px. */
-export function bossPipBoxes(pips: number): { x: number; y: number; w: number; h: number }[] {
-  const width = pips * BOSS_BAR.pipSize + (pips - 1) * BOSS_BAR.pipGap;
-  const left = BASE_WIDTH / 2 - width / 2;
-  return Array.from({ length: pips }, (_, i) => ({ x: left + i * (BOSS_BAR.pipSize + BOSS_BAR.pipGap), y: BOSS_BAR.pipTop, w: BOSS_BAR.pipSize, h: BOSS_BAR.pipSize }));
+/** How wide `pips` pips are together. */
+const pipsWidth = (pips: number): number => pips * BOSS_BAR.pipSize + (pips - 1) * BOSS_BAR.pipGap;
+
+/**
+ * GDD-UI-01: the boss bar's `pips` pips (one per hit that beats the boss, `bossBar`), left to right, centred together on the screen's middle, in
+ * game px; or, for a bar at the bottom (`low`, GDD-BOS-06), after a name `low` px wide, the two centred together.
+ */
+export function bossPipBoxes(pips: number, low?: number): { x: number; y: number; w: number; h: number }[] {
+  const left = low === undefined ? BASE_WIDTH / 2 - pipsWidth(pips) / 2 : Math.round(BASE_WIDTH / 2 + (low + BOSS_BAR.lowGap - pipsWidth(pips)) / 2);
+  const top = low === undefined ? BOSS_BAR.pipTop : BOSS_BAR.lowY - BOSS_BAR.pipSize / 2;
+  return Array.from({ length: pips }, (_, i) => ({ x: left + i * (BOSS_BAR.pipSize + BOSS_BAR.pipGap), y: top, w: BOSS_BAR.pipSize, h: BOSS_BAR.pipSize }));
 }

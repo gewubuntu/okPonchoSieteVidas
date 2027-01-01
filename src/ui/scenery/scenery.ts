@@ -4,6 +4,7 @@
 import type Phaser from 'phaser';
 import { ART_SCALE, BASE_HEIGHT, BASE_WIDTH, DECOR_FRAME, TILE } from '../../config/tuning';
 import type { Level } from '../../sim/run';
+import type { TileGrid } from '../../sim/tilemap';
 import { parallaxOffset } from '../backdrop';
 import { groundFrameFor } from '../groundTiles';
 import { plantSpots } from '../plants';
@@ -51,6 +52,11 @@ export interface Scenery {
    * `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4).
    */
   drawn(): { set: ArtSet; midKey: string; place?: Place };
+  /**
+   * GDD-BOS-06: draws the ground as `world` has it now, a grid of the level's own size: a tile it no longer holds is gone from the picture, and one beside it
+   * gets the frame for its new neighbours. Tiles that were never there are not added.
+   */
+  regrid(world: TileGrid): void;
   /** The ground sheet's frame drawn at tile (tx, ty), or null where no ground image is, whether the image is shown or not. */
   groundFrame(tx: number, ty: number): number | null;
   /** How many ground images are shown (in the view, GDD-TEC-03) and how many there are. */
@@ -270,6 +276,22 @@ class BandScenery implements Scenery {
 
   drawn(): { set: ArtSet; midKey: string; place?: Place } {
     return { set: this.set, midKey: this.midBand.texture.key, ...(this.place === null ? {} : { place: this.place }) };
+  }
+
+  regrid(world: TileGrid): void {
+    this.groundImages.forEach((image, i) => {
+      if (image === null) return;
+      const [tx, ty] = [i % this.columns, Math.floor(i / this.columns)];
+      const solid = world.solidTile(tx, ty) || world.slopeAt(tx, ty) !== null;
+      image.setAlpha(solid ? 1 : 0);
+      if (solid) image.setFrame(groundFrameFor(this.place, world, tx, ty));
+    });
+    // What grew on a tile goes with it, and nothing grows under water.
+    this.decorImages.forEach((image, i) => {
+      const { col, footY } = this.decorPlaces[i]!;
+      const dry = (world.waterAt?.((col + 0.5) * TILE, footY - TILE / 2) ?? null) === null;
+      image.setAlpha(dry && world.solidTile(col, Math.floor(footY / TILE)) ? 1 : 0);
+    });
   }
 
   groundFrame(tx: number, ty: number): number | null {

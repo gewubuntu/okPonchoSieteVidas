@@ -11,6 +11,7 @@ import {
   renderLand, renderLifeLost, renderMeow, renderPurga, renderRattle, renderSigh, renderSplinter, renderStomp, renderTick, renderWhistle, renderWhistleFall,
   renderBreach, renderCrust, renderStrawRing, renderStrawBreak, renderDiveSnap, renderSplash,
   renderDrip, renderFeelers, renderShell, renderCloud, renderPlunge, renderToll, renderRain, renderWhirl, renderEel,
+  renderBellFall, renderHum, renderTunk, renderRingCracked, renderRingHoarse, renderRingPure, renderSip, renderPour, renderBoil,
 } from './effects.mjs';
 import { renderOfrenda, SAMPLE_RATE, toWav } from './ofrenda.mjs';
 
@@ -88,6 +89,16 @@ const sounds = [
   ['rain', renderRain, 0.9],
   ['whirl', renderWhirl, 0.5],
   ['eel', renderEel, 0.3],
+  // GDD-BOS-06: La Ronca's fall, hum, tunk and true rings, her drinking, the pour and the boil.
+  ['bellFall', renderBellFall, 0.8],
+  ['hum', renderHum, 0.45],
+  ['tunk', renderTunk, 0.2],
+  ['ringCracked', renderRingCracked, 0.95],
+  ['ringHoarse', renderRingHoarse, 0.95],
+  ['ringPure', renderRingPure, 0.95],
+  ['sip', renderSip, 0.9],
+  ['pour', renderPour, 0.8],
+  ['boil', renderBoil, 0.4],
 ];
 
 for (const [name, render, seconds] of sounds) {

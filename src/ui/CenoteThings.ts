@@ -11,10 +11,11 @@ import { AGUAS_COLOURS, clouds, eelBits, hundidoBits, mistBits, rainBits, saltRe
 import { backingRects, crackLines, currentStreaks, diveLines, fxDrops, shiverAt, stepCenoteFx, strawsOf, surfaces, waterRects, waveAt, type CenoteFx, type FxTone } from './cenoteLook';
 import { damaBits, dripBits, hallDark, jicoteaBits, litAfter, muroBits, ojoBits, RIO_COLOURS, rootBits, roofOver, wormBits, type Bit } from './rioLook';
 
-const COLOURS = { night: 0x12232c, beam: 0x6f9184, deep: 0x0f6f7f, veil: 0x3fd8cf, foam: 0xe6fffa, water: 0x7fe9de, crust: 0xf0d9a4, crustLight: 0xfff3cf, crustDark: 0xb98a4c, crack: 0x6e4a26, line: 0xfff3dc, straw: 0xe4dcc6, strawLight: 0xfffbea, strawDark: 0xa89a7c } as const;
-const TONES: Readonly<Record<FxTone, number>> = { foam: COLOURS.foam, water: COLOURS.water, crust: COLOURS.crust, crustDark: COLOURS.crustDark, straw: COLOURS.straw, strawDark: COLOURS.strawDark, mist: AGUAS_COLOURS.mist };
+/** The cenote's colours and brushes, `RoncaThings.ts`' too. */
+export const COLOURS = { night: 0x12232c, beam: 0x6f9184, deep: 0x0f6f7f, veil: 0x3fd8cf, foam: 0xe6fffa, water: 0x7fe9de, crust: 0xf0d9a4, crustLight: 0xfff3cf, crustDark: 0xb98a4c, crack: 0x6e4a26, line: 0xfff3dc, straw: 0xe4dcc6, strawLight: 0xfffbea, strawDark: 0xa89a7c } as const;
+export const TONES: Readonly<Record<FxTone, number>> = { foam: COLOURS.foam, water: COLOURS.water, crust: COLOURS.crust, crustDark: COLOURS.crustDark, straw: COLOURS.straw, strawDark: COLOURS.strawDark, mist: AGUAS_COLOURS.mist };
 /** `a` turned into `b` by `t`, 0 to 1, each channel on its own. */
-const mix = (a: number, b: number, t: number): number => [16, 8, 0].reduce((sum, at) => sum | (Math.round(((a >> at) & 255) * (1 - t) + ((b >> at) & 255) * t) << at), 0);
+export const mix = (a: number, b: number, t: number): number => [16, 8, 0].reduce((sum, at) => sum | (Math.round(((a >> at) & 255) * (1 - t) + ((b >> at) & 255) * t) << at), 0);
 /** Behind the decor and the ground (1), over the backdrop. */
 const SHADE_DEPTH = 0.2;
 const WATER_DEPTH = 0.3;
@@ -59,7 +60,7 @@ export interface CenoteDrawn {
   readonly rain: number;
 }
 
-const paintIn = <Tone extends string>(colours: Readonly<Record<Tone, number>>, g: Phaser.GameObjects.Graphics, bits: readonly Bit<Tone>[]): void => {
+export const paintIn = <Tone extends string>(colours: Readonly<Record<Tone, number>>, g: Phaser.GameObjects.Graphics, bits: readonly Bit<Tone>[]): void => {
   for (const b of bits) g.fillStyle(colours[b.tone], b.alpha ?? 1).fillRect(b.x, b.y, b.w, b.h);
 };
 const paint = (g: Phaser.GameObjects.Graphics, bits: readonly Bit[]): void => paintIn(RIO_COLOURS, g, bits);

@@ -3,9 +3,11 @@ import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_1_4 } from '../levels/level1-4';
 import { LEVEL_2_4 } from '../levels/level2-4';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { LEVEL_5_4 } from '../levels/level5-4';
 import { bossStart } from '../sim/boss';
 import { catorceStart } from '../sim/catorce';
 import { estrellaStart } from '../sim/estrella';
+import { roncaStart } from '../sim/ronca';
 import { startRun } from '../sim/run';
 import { BOSS_NAMES, bossBar } from './bossBar';
 import { TEXT } from './text';
@@ -35,6 +37,12 @@ describe('GDD-UI-01 boss bar per boss', () => {
     expect(bossBar(LEVEL_3_4, { ...run, catorce: { ...catorceStart(LEVEL_3_4.catorce!, 2), hits: 3, mode: 'defeated' } })).toEqual({ name: 'catorce', pips: 3, left: 0 });
   });
 
+  it('GDD-UI-01 GDD-BOS-06 bossbar in 5-4: La Ronca, three pips, one fewer filled per phase he has rung, the peal of the last not counted', () => {
+    const run = startRun(LEVEL_5_4);
+    const left = (hits: number, peal = 0) => bossBar(LEVEL_5_4, { ...run, ronca: { ...roncaStart(LEVEL_5_4.ronca!, hits), peal } });
+    expect([left(0), left(1), left(2, 2), left(3, 3)]).toEqual([3, 2, 1, 0].map((n) => ({ name: 'ronca', pips: 3, left: n })));
+  });
+
   it('GDD-UI-01 bossbar: none in a level without a boss', () => {
     expect(bossBar(LEVEL_1_1, startRun(LEVEL_1_1))).toBeNull();
   });
@@ -43,5 +51,6 @@ describe('GDD-UI-01 boss bar per boss', () => {
     for (const lang of ['en', 'es', 'de'] as const) expect(TEXT[lang][BOSS_NAMES.zopilote], lang).toBe('Don Zopilote');
     for (const lang of ['en', 'es', 'de'] as const) expect(TEXT[lang][BOSS_NAMES.estrella], lang).toBe('La Estrella');
     for (const lang of ['en', 'es', 'de'] as const) expect(TEXT[lang][BOSS_NAMES.catorce], lang).toBe('La Catorce');
+    for (const lang of ['en', 'es', 'de'] as const) expect(TEXT[lang][BOSS_NAMES.ronca], lang).toBe('La Ronca');
   });
 });

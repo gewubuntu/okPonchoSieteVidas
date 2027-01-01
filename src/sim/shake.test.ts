@@ -6,10 +6,12 @@ import { LEVEL_2_4 } from '../levels/level2-4';
 import { runBot } from '../levels/bots';
 import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { LEVEL_5_4 } from '../levels/level5-4';
 import { bossStart, hitBoss, type BossState, type RockState } from './boss';
 import { catorceStart, type CatorceState } from './catorce';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { spawn, type PlayerInput } from './movement';
+import { roncaStart, type RoncaState } from './ronca';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake, type ShakeDef } from './shake';
 
@@ -393,5 +395,20 @@ describe('GDD-BOS-01 SHAKE', () => {
     expect(SHAKE.estrellaDefeat).toEqual({ px: 3, steps: 16, dying: false });
     expect(SHAKE.bossStuck).toEqual({ px: 2, steps: 10, dying: false });
     expect(SHAKE.bossDefeat).toEqual({ px: 3, steps: 16, dying: false });
+  });
+});
+
+const roncaAt = (hits: number, o: Partial<RoncaState>): RunState => ({ ...startRun(LEVEL_5_4), ronca: { ...roncaStart(LEVEL_5_4.ronca!, hits), ...o } });
+const roncaStarts = (a: RunState, b: RunState): ShakeDef | null => shakeStarts(a, b, LEVEL_5_4);
+
+describe("GDD-BOS-06 La Ronca's shakes", () => {
+  it('2 px for 10 steps as she falls onto the water, none for a fall a ring cuts short', () => {
+    const fall = { px: 2, steps: 10, dying: false };
+    expect([roncaStarts(roncaAt(0, { mode: 'fall' }), roncaAt(0, { mode: 'wind' })), roncaStarts(roncaAt(1, { mode: 'fall' }), roncaAt(1, { mode: 'low' })), roncaStarts(roncaAt(1, { mode: 'fall' }), roncaAt(1, { mode: 'slump' }))]).toEqual([fall, fall, fall]);
+    expect(roncaStarts(roncaAt(0, { mode: 'fall' }), roncaAt(1, { mode: 'hurt' }))).toBeNull();
+  });
+  it('4 px for 20 steps, dying away, as the banks break, and none when a life lost brings him back to a broken arena', () => {
+    expect(roncaStarts(roncaAt(2, { mode: 'break', age: 29 }), roncaAt(2, { mode: 'break', age: 30 }))).toEqual({ px: 4, steps: 20, dying: true });
+    expect(roncaStarts({ ...roncaAt(2, { mode: 'hurt' }), phase: 'respawning' }, roncaAt(2, { mode: 'wait' }))).toBeNull();
   });
 });

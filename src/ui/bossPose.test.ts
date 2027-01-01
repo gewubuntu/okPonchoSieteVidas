@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS } from '../config/tuning';
+import { BOSS, BOSS_BAR } from '../config/tuning';
 import { bossStart, type BossMode, type BossState } from '../sim/boss';
-import { bossFrame, bossFrameInfo, bossPipBoxes, bossPips, bossPose } from './bossPose';
+import { bossFrame, bossFrameInfo, bossPipBoxes, bossPips, bossPose, lowNameAt } from './bossPose';
 
 const DEF = { x: 240, y: 72, floor: 224 };
 const inMode = (mode: BossMode, age: number, hits = 0): BossState => ({ ...bossStart(DEF, hits), mode, age });
@@ -142,5 +142,17 @@ describe('GDD-UI-01 the boss bar', () => {
   it('GDD-UI-01 a boss beaten by more hits gets a pip for each, still centred', () => {
     // Five pips: 5 x 6 + 4 x 4 = 46 px wide, from 240 - 23 = 217.
     expect(bossPipBoxes(5).map((p) => p.x)).toEqual([217, 227, 237, 247, 257]);
+  });
+
+  it('GDD-UI-01 GDD-BOS-06 a bar at the bottom: the name and the pips on one line, centred together, inside the screen', () => {
+    const name = 60;
+    const pips = bossPipBoxes(3, name);
+    const left = lowNameAt(3).x - name / 2;
+    expect(pips[0]!.x).toBe(left + name + BOSS_BAR.lowGap);
+    expect((left + pips[2]!.x + pips[2]!.w) / 2).toBe(240);
+    for (const p of pips) expect(p.y + p.h / 2).toBe(lowNameAt(3).y);
+    expect(pips[0]!.y + pips[0]!.h).toBeLessThan(270);
+    // Under the floor's top (y 256), so nothing of the fight is behind it.
+    expect(pips[0]!.y).toBeGreaterThan(256);
   });
 });
