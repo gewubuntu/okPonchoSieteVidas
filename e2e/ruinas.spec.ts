@@ -49,10 +49,11 @@ test('GDD-WLD-32 the vine is drawn on its walls and on the floor, and holding on
 
 test('GDD-ENM-05 the Rana croaks as she wakes, asleep she lets him by and awake she costs a life', async ({ page }) => {
   const errors = await paused(page);
-  const phase = () => page.evaluate(() => window.__PONCHO__!.enemies()[0]!.phase);
-  const on = async (want: string) => {
-    for (let n = 0; n < 320 && (await phase()) !== want; n++) await go(page, 1);
-  };
+  // All in the page: a call for each step was too slow for a busy runner.
+  const on = (want: string) =>
+    page.evaluate((w) => {
+      for (let n = 0; n < 320 && window.__PONCHO__!.enemies()[0]!.phase !== w; n++) window.__PONCHO__!.step(1, { move: 0, jumpHeld: false });
+    }, want);
   await put(page, 94 * TILE, LEVEL_4_1_GROUND_ROW * TILE);
   await on('hop');
   await on('sleep');
