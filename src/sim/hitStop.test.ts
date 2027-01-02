@@ -4,9 +4,11 @@ import { LEVEL_1_1 } from '../levels/level1-1';
 import { LEVEL_1_4 } from '../levels/level1-4';
 import { LEVEL_2_4 } from '../levels/level2-4';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { LEVEL_4_4 } from '../levels/level4-4';
 import { LEVEL_5_4 } from '../levels/level5-4';
 import { bossStart, type BossState } from './boss';
 import { catorceStart } from './catorce';
+import { balamStart, hurtBalam } from './balam';
 import { ringRonca, roncaStart } from './ronca';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { hitStopSteps } from './hitStop';
@@ -107,6 +109,13 @@ describe('GDD-BOS-01 hit-stop', () => {
     expect(after).toMatchObject({ phase: 'respawning', lives: { lives: 6 } });
     expect(after.estrella!.hits).toBe(0);
     expect(hitStopSteps(run, after)).toBe(0);
+  });
+
+  it('GDD-BOS-05 hit-stop: a stomp on Balam holds 4 steps, the last 12', () => {
+    const run = startRun(LEVEL_4_4);
+    const from = (hits: number): RunState => ({ ...run, balam: { ...balamStart(LEVEL_4_4.balam!, hits), mode: 'stuck' } });
+    expect([0, 1, 2].map((hits) => hitStopSteps(from(hits), { ...run, balam: hurtBalam(LEVEL_4_4.balam!, from(hits).balam!) }))).toEqual([4, 4, 12]);
+    expect(hitStopSteps(from(1), from(1))).toBe(0);
   });
 
   it('GDD-BOS-06 hit-stop: a ring of La Ronca holds 4 steps, one of her peal too, the last 12', () => {

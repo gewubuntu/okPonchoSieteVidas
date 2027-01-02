@@ -36,6 +36,7 @@ import laCatorcePng from '../../assets/sprites/boss/la-catorce.png';
 import catorcePlumePng from '../../assets/sprites/boss/catorce-plume.png';
 import catorceFxPng from '../../assets/sprites/boss/catorce-fx.png';
 import catorcePlatePng from '../../assets/sprites/boss/catorce-plate.png';
+import balamPng from '../../assets/sprites/boss/balam.png';
 import alacranPng from '../../assets/sprites/enemies/alacran.png';
 import zopilotePng from '../../assets/sprites/enemies/zopilote.png';
 import cactusPng from '../../assets/sprites/enemies/cactus.png';
@@ -176,6 +177,16 @@ import quiverOgg from '../../assets/audio/sfx/quiver.ogg';
 import quiverMp3 from '../../assets/audio/sfx/quiver.mp3';
 import updraftOgg from '../../assets/audio/sfx/updraft.ogg';
 import updraftMp3 from '../../assets/audio/sfx/updraft.mp3';
+import growlOgg from '../../assets/audio/sfx/growl.ogg';
+import growlMp3 from '../../assets/audio/sfx/growl.mp3';
+import roarOgg from '../../assets/audio/sfx/roar.ogg';
+import roarMp3 from '../../assets/audio/sfx/roar.mp3';
+import clawsInOgg from '../../assets/audio/sfx/clawsIn.ogg';
+import clawsInMp3 from '../../assets/audio/sfx/clawsIn.mp3';
+import rubbleOgg from '../../assets/audio/sfx/rubble.ogg';
+import rubbleMp3 from '../../assets/audio/sfx/rubble.mp3';
+import purrOgg from '../../assets/audio/sfx/purr.ogg';
+import purrMp3 from '../../assets/audio/sfx/purr.mp3';
 import bellFallOgg from '../../assets/audio/sfx/bellFall.ogg';
 import bellFallMp3 from '../../assets/audio/sfx/bellFall.mp3';
 import humOgg from '../../assets/audio/sfx/hum.ogg';
@@ -201,6 +212,7 @@ import { CATORCE_ART, ESTRELLA, ESTRELLA_ART, FIREBALL, FRUIT, LIANA_ART, ROCK }
 import { catorcePlate, catorceStart } from '../sim/catorce';
 import type { CrumbleState } from '../sim/crumble';
 import { estrellaStart } from '../sim/estrella';
+import { balamStart, type BalamState } from '../sim/balam';
 import { roncaStart, type RoncaState } from '../sim/ronca';
 import { catorcePose } from '../ui/catorcePose';
 import { catorceFxLook, catorceTells, dropSleeperLooks, heldCart, shedFloorLooks, stepCatorceFx, stepCatorceStops, stopLooks, stopsFresh, studsBox, type CatorceFx, type CatorceStops } from '../ui/catorceFx';
@@ -209,6 +221,7 @@ import { chainCrop, hoistLerp, hoistPose, slingCrop } from '../ui/hoist';
 import { gripAt, hang, releaseLiana, type LianaState } from '../sim/liana';
 import { LIANA_GRIP_DEPTH, LIANA_VINE_DEPTH, lianaPose } from '../ui/lianaPose';
 import { catorceLoop, catorceSounds } from '../ui/catorceSounds';
+import { balamSounds } from '../ui/balamSounds';
 import { roncaSounds } from '../ui/roncaSounds';
 import { estrellaFrameInfo, estrellaPose, tejocoteBoxes } from '../ui/estrellaPose';
 import { flipPose } from '../sim/respawnFlip';
@@ -294,6 +307,8 @@ import { CenoteThings, loadCenoteThings, type CenoteDrawn } from '../ui/CenoteTh
 import { hasCenoteThings } from '../ui/cenoteLook';
 import { hasSelvaThings } from '../ui/riverLook';
 import { SelvaThings, type SelvaDrawn } from '../ui/SelvaThings';
+import { BALAM_SHEET, BalamThings, type BalamDrawn } from '../ui/BalamThings';
+import { BALAM_FRAME, vineDrop } from '../ui/balamLook';
 import { RoncaThings, loadRoncaThings, type RoncaDrawn } from '../ui/RoncaThings';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 import { fetchMapAhead, MapScene } from './MapScene';
@@ -362,6 +377,11 @@ const SFX_FILES = {
   bubbles: [bubblesOgg, bubblesMp3],
   quiver: [quiverOgg, quiverMp3],
   updraft: [updraftOgg, updraftMp3],
+  growl: [growlOgg, growlMp3],
+  roar: [roarOgg, roarMp3],
+  clawsIn: [clawsInOgg, clawsInMp3],
+  rubble: [rubbleOgg, rubbleMp3],
+  purr: [purrOgg, purrMp3],
   bellFall: [bellFallOgg, bellFallMp3],
   hum: [humOgg, humMp3],
   tunk: [tunkOgg, tunkMp3],
@@ -741,6 +761,11 @@ export interface PonchoDebug {
   cenote(): CenoteDrawn | null;
   /** GDD-WLD-05, GDD-ENM-05, GDD-WLD-20: what the last draw showed of World 4's river, its Tejedoras' threads and its rising air, or null in a level without any. */
   selva(): SelvaDrawn | null;
+  /** GDD-BOS-05: Balam in the run and what the last draw showed of him, both null in a level without him. */
+  balam(): BalamState | null;
+  balamDrawn(): BalamDrawn | null;
+  /** Test hook: Balam at the start of phase `hits + 1` (`balamStart`), with `more` of his state on top. Nothing in a level without him. */
+  setBalam(hits: number, more?: Partial<BalamState>): void;
   /** GDD-BOS-06: La Ronca in the run and what the last draw showed of her and her arena, both null in a level without her. */
   ronca(): RoncaState | null;
   roncaDrawn(): RoncaDrawn | null;
@@ -1188,6 +1213,8 @@ export class PlayScene extends Phaser.Scene {
   private cenote: CenoteThings | null = null;
   /** GDD-WLD-05, GDD-ENM-05, GDD-WLD-20: World 4's river, its Tejedoras' threads and its rising air, in a level that has any. */
   private selva: SelvaThings | null = null;
+  /** GDD-BOS-05: Balam and his sanctuary, in the level that has him. */
+  private balam: BalamThings | null = null;
   /** GDD-BOS-06: La Ronca, her water and her arena, in the level that has her. */
   private ronca: RoncaThings | null = null;
   private blockImages: Phaser.GameObjects.Image[][] = [];
@@ -1601,6 +1628,8 @@ export class PlayScene extends Phaser.Scene {
       this.load.image('catorce-fx', catorceFxPng);
       this.load.spritesheet('catorce-plate', catorcePlatePng, { frameWidth: CATORCE_ART.plate.w * ART_SCALE, frameHeight: CATORCE_ART.plate.h * ART_SCALE });
     }
+    // GDD-BOS-05: Balam's sheet, only in his sanctuary.
+    if (this.level.balam) this.load.spritesheet(BALAM_SHEET, balamPng, { frameWidth: BALAM_FRAME.w * ART_SCALE, frameHeight: BALAM_FRAME.h * ART_SCALE });
     // GDD-ENM-02: the enemies and the defeat poof, one row of frames each (`ENEMY_LOOKS`). Every level loads them, they are small, but the
     // Armadillo's and the Cacomixtle's, each only in a level that has one (GDD-ENM-04, GDD-TEC-03; `sheetsFor`).
     for (const sheet of sheetsFor(this.level)) this.load.spritesheet(`enemy-${sheet}`, ENEMY_PNGS[sheet], { frameWidth: ENEMY_ART.frames[sheet].w * ART_SCALE, frameHeight: ENEMY_ART.frames[sheet].h * ART_SCALE });
@@ -1651,7 +1680,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** GDD-ART-06: a level drawn in the Selva's look dresses its loose stones, its spikes and its claw marks in the Selva's own (`RUINAS_LOOKS`). */
   private drawsRuinasThings(): boolean {
-    return artSetFor(this.entry.world) === 'selva' && this.level.crumbles.length + this.level.spikes.length + (this.level.garras ?? []).length + (this.level.corrientes ?? []).length > 0;
+    return artSetFor(this.entry.world) === 'selva' && this.level.crumbles.length + this.level.spikes.length + (this.level.garras ?? []).length + (this.level.corrientes ?? []).length + (this.level.balam ? 1 : 0) > 0;
   }
 
   create(): void {
@@ -1833,6 +1862,7 @@ export class PlayScene extends Phaser.Scene {
     this.market = hasMarketThings(this.level) ? new MarketThings(this, this.level) : null;
     this.cenote = hasCenoteThings(this.level) ? new CenoteThings(this, this.level) : null;
     this.selva = hasSelvaThings(this.level) ? new SelvaThings(this, this.level) : null;
+    this.balam = this.level.balam ? new BalamThings(this, this.level, RUINAS_THINGS, (world) => this.scenery.regrid(world)) : null;
     this.ronca = this.level.ronca ? new RoncaThings(this, this.level, (world) => this.scenery.regrid(world)) : null;
     this.blockImages = (this.level.blocks ?? []).map((b) => {
       const cols = b.w / TILE;
@@ -2364,6 +2394,12 @@ export class PlayScene extends Phaser.Scene {
         crumbles: () => this.level.crumbles.map((c, i) => ({ ...c, ...this.run.crumbles[i]!, ...this.crumblesDrawn[i]! })),
         cenote: () => this.cenote?.drawn ?? null,
         selva: () => this.selva?.drawn ?? null,
+        balam: () => this.run.balam ?? null,
+        balamDrawn: () => this.balam?.drawn ?? null,
+        setBalam: (hits, more = {}) => {
+          if (!this.level.balam) return;
+          this.devRun({ ...this.run, balam: { ...balamStart(this.level.balam, hits), ...more } });
+        },
         ronca: () => this.run.ronca ?? null,
         roncaDrawn: () => this.ronca?.drawn ?? null,
         setRonca: (hits, more = {}) => {
@@ -2902,8 +2938,14 @@ export class PlayScene extends Phaser.Scene {
     (this.level.lianas ?? []).forEach((def, i) => {
       const now = this.run.lianas[i]!;
       const pose = lianaPose(def, this.prevLianas[i] ?? now, now, alpha);
-      this.lianaVineImages[i]!.setRotation(pose.rotation);
-      this.lianaGripImages[i]!.setPosition(pose.grip.x, pose.grip.y);
+      const [vine, grip] = [this.lianaVineImages[i]!, this.lianaGripImages[i]!];
+      vine.setRotation(pose.rotation);
+      grip.setPosition(pose.grip.x, pose.grip.y);
+      // GDD-BOS-05: Balam's come down out of their rings after his first hit.
+      if (!this.run.balam) return;
+      const out = vineDrop(this.run.balam, i);
+      vine.setVisible(out > 0).setScale(1 / ART_SCALE, out / ART_SCALE);
+      grip.setVisible(out > 0).setY(def.y + (pose.grip.y - def.y) * out);
     });
   }
 
@@ -3196,9 +3238,10 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** GDD-WLD-24, GDD-WLD-25, GDD-BOS-06, GDD-WLD-05: the water, the crusts, La Ronca and the dive's lines, and World 4's river, once his body and the camera are placed. */
+  /** GDD-WLD-24, GDD-WLD-25, GDD-BOS-06, GDD-WLD-05: the water, the crusts, La Ronca and the dive's lines, Balam, and World 4's river, once his body and the camera are placed. */
   private drawCenote(): void {
     this.cenote?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2, this.scrollX);
+    this.balam?.draw(this.run);
     this.ronca?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2);
     this.selva?.draw(this.run, this.scrollX);
   }
@@ -3658,6 +3701,7 @@ export class PlayScene extends Phaser.Scene {
     this.hiloCombo = combo;
     for (const sound of sounds) this.playSfx(sound.name, sound.semitones);
     for (const sound of catorceSounds(before, this.run, this.level)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-04: after the others, the same way
+    for (const sound of balamSounds(before, this.run)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-05: and Balam's
     for (const sound of roncaSounds(before, this.run)) this.playSfx(sound.name, sound.semitones); // GDD-BOS-06: so La Ronca's
     const vibration = stepVibration(before, this.run);
     if (vibration !== null) this.vibrate(vibration);

@@ -6,11 +6,13 @@ import { LEVEL_2_4 } from '../levels/level2-4';
 import { runBot } from '../levels/bots';
 import { base, fightTasks } from '../levels/level3-4.drive';
 import { LEVEL_3_4 } from '../levels/level3-4';
+import { LEVEL_4_4 } from '../levels/level4-4';
 import { LEVEL_5_4 } from '../levels/level5-4';
 import { bossStart, hitBoss, type BossState, type RockState } from './boss';
 import { catorceStart, type CatorceState } from './catorce';
 import { estrellaStart, type EstrellaMode, type EstrellaState } from './estrella';
 import { spawn, type PlayerInput } from './movement';
+import { balamStart, type BalamState } from './balam';
 import { roncaStart, type RoncaState } from './ronca';
 import { startRun, stepRun, type Level, type RunState } from './run';
 import { nextShake, shakeOffset, shakeSize, shakeStarts, type Shake, type ShakeDef } from './shake';
@@ -395,6 +397,21 @@ describe('GDD-BOS-01 SHAKE', () => {
     expect(SHAKE.estrellaDefeat).toEqual({ px: 3, steps: 16, dying: false });
     expect(SHAKE.bossStuck).toEqual({ px: 2, steps: 10, dying: false });
     expect(SHAKE.bossDefeat).toEqual({ px: 3, steps: 16, dying: false });
+  });
+});
+
+const balamAt = (hits: number, o: Partial<BalamState>): RunState => ({ ...startRun(LEVEL_4_4), balam: { ...balamStart(LEVEL_4_4.balam!, hits), ...o } });
+
+const balamStarts = (a: RunState, b: RunState): ShakeDef | null => shakeStarts(a, b, LEVEL_4_4);
+
+describe("GDD-BOS-05 Balam's shakes", () => {
+  it('2 px for 10 steps as his claws go in, none as he tears them out', () => {
+    expect(balamStarts(balamAt(0, { mode: 'leap', age: 29 }), balamAt(0, { mode: 'stuck' }))).toEqual({ px: 2, steps: 10, dying: false });
+    expect(balamStarts(balamAt(0, { mode: 'stuck', age: 119 }), balamAt(0, { mode: 'free' }))).toBeNull();
+  });
+  it('4 px for 20 steps, dying away, as the pillars fall and as the slab breaks, and none when a life lost brings him back', () => {
+    for (const hits of [1, 2]) expect(balamStarts(balamAt(hits, { mode: 'hurt', age: 29 }), balamAt(hits, { mode: 'hurt', age: 30 })), `${hits}`).toEqual({ px: 4, steps: 20, dying: true });
+    expect(balamStarts({ ...balamAt(1, { mode: 'hurt', age: 4 }), phase: 'respawning' }, balamAt(1, {}))).toBeNull();
   });
 });
 
