@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALAM, LIVES_MAX, TILE } from '../config/tuning';
-import { balamStart, type BalamState } from '../sim/balam';
+import { balamStart, isOpen, isTall, type BalamState } from '../sim/balam';
 import { restartRun, startRun, stepRun, type RunState } from '../sim/run';
 import { acrossAndBack, cat, dropOnHim, hang, lianas, missAtLiana, missAtWall, missInAir, prowling, rideTheRoar, swingOnHim, until } from './balamBots';
 import { hold, keptRun, last, playLevel, press, putAt, type Bot, type Game } from './cenoteBots';
@@ -30,6 +30,11 @@ const onTheWall = (turn: number, side: 1 | -1, then: (g: Game) => Bot, high = 9)
       yield* then(g);
     }),
   );
+/** A jump from the floor onto him, `held` steps long. */
+function* hopOn(g: Game, held: number): Bot {
+  const way = (): number => cat(g).x - g.p.x;
+  for (let n = 0; n < 160 && (n < 3 || !g.p.grounded); n++) yield press(Math.abs(way()) < 8 ? 0 : Math.sign(way()), n < held);
+}
 const stay = (side: 1 | -1) => (): Bot => hold(190, press(side));
 
 /** The whole fight with no mistake. */
@@ -97,7 +102,7 @@ describe('GDD-BOS-05 phase 1, "Las garras"', () => {
     for (const side of SIDES) {
       for (const wait of [0, 20]) expect(onTheWall(1, side, (g) => acrossAndBack(g, side, wait, 64)).how, `${side} ${wait}`).toBe('hit');
       expect(onTheWall(1, side, stay(side), 10.5).how, `${side}`).toBe('lost');
-      // Waiting as high as his old claw marks he slides down onto him, a hit too: from his feet's y at the growl.
+      // Waiting high he slides down onto him, a hit too: from his feet's y at the growl.
       const waitAt = (y: number) => {
         const which = side < 0 ? -16 : 464;
         const from = at((Math.abs(which) - side * 6) / TILE, 0, { turn: 1, hold: 'wall', which, held: BALAM.holdSteps });
@@ -105,7 +110,7 @@ describe('GDD-BOS-05 phase 1, "Las garras"', () => {
           yield* hold(190, press(side));
         })).how;
       };
-      expect([96, 108, 120, 130, 142].map(waitAt), `high ${side}`).toEqual(['hit', 'hit', 'hit', 'lost', 'lost']);
+      expect([96, 120, 144, 165, 180].map(waitAt), `high ${side}`).toEqual(['hit', 'hit', 'hit', 'lost', 'lost']);
     }
   });
 
@@ -116,31 +121,55 @@ describe('GDD-BOS-05 phase 1, "Las garras"', () => {
     }
   });
 
-  it('GDD-BOS-05 no hop from the floor gets on him, from any distance: in the roar with the poncho shut, after the charge or spent', () => {
+  it('GDD-BOS-05 low on the floor with his claws stuck, a jump from the floor lands on him, short or long, and his side hurts nobody', () => {
     const stuck = [
+      [0, { attack: 'slash', x: 44, face: -1, age: 60 }, -1],
+      [0, { attack: 'charge', x: 436, face: 1 }, 1],
       [0, { attack: 'roar', x: 240 }, 1],
-      [0, { attack: 'charge', x: 448, face: 1 }, 1],
-      [1, { attack: 'charge', x: 32, face: -1 }, -1],
-      [2, { attack: 'spent', x: 192, missed: ['wall', 'vine', 'air'] }, 1],
+      [1, { attack: 'vine', x: 240, vine: 1, age: 60 }, -1],
+      [2, { attack: 'spent', x: 184, missed: ['wall', 'vine', 'air'] }, 1],
     ] as const;
     for (const [hits, o, dir] of stuck) {
-      for (let off = 20; off <= 80; off++) {
-        // In the roar a press held past the top of the jump opens the poncho, and the air is his answer.
-        for (const [run, held] of [[30, 16], [0, 16], [30, o.attack === 'roar' ? 10 : 50]] as const) {
-          const hop = play(at((o.x - dir * (off + run)) / TILE, hits, { ...o, mode: 'stuck', y: DEF.floor }), function* (g) {
-            yield* until(() => (o.x - g.p.x) * dir <= off, () => press(dir), 60);
-            yield* hold(held, press(dir, true));
-            yield* hold(60, press(dir));
-          });
-          expect(last(hop).balam!.hits, `${o.attack} ${hits} from ${off} px, run ${run}, held ${held}`).toBe(hits);
+      for (let off = 20; off <= 40; off += 4) {
+        for (const held of [8, 16, 30]) {
+          const spot = { x: o.x, y: DEF.floor };
+          const hop = ends(play(at((o.x - dir * off) / TILE, hits, { ...o, mode: 'stuck', y: DEF.floor, from: spot, to: spot }), (g) => hopOn(g, held)));
+          expect(hop.how, `${o.attack} ${hits} from ${off} px, held ${held}`).toBe('hit');
         }
       }
     }
   });
 
-  it('GDD-BOS-05 from the floor nothing is won: after 4 s he charges', () => {
+  it('GDD-BOS-05 whoever missed him from the other wall has the time to drop to the floor and jump on him', () => {
+    for (const turn of [0, 1]) for (const side of SIDES) for (const late of [0, 20, 40]) {
+      const how = onTheWall(turn, side, function* (g) {
+        yield* hold(15, press(side));
+        yield press(side, true);
+        yield* until(() => g.p.clinging === true && g.p.wallSide === -side, () => press(-side, true), 60);
+        yield* until(() => (cat(g).mode === 'stuck' && !isTall(cat(g))) || g.p.grounded, () => press(-side));
+        yield* hold(late, press(0));
+        yield* until(() => g.p.grounded);
+        yield* until(() => Math.abs(cat(g).x - g.p.x) < 45, () => press(side));
+        yield* hopOn(g, 20);
+      }).how;
+      expect(how, `${turn} ${side} ${late}`).toBe('hit');
+    }
+  });
+
+  it('GDD-BOS-05 nothing is won by waiting on the floor: after 4 s he rushes the wall, and is not stuck in it', () => {
     const idle = play(at(4, 0, { x: 400, dir: 1 }), () => hold(BALAM.patienceSteps + 70, press(0)));
-    expect([growl(idle), idle[growl(idle)]!.balam!.attack, ends(idle).how]).toEqual([BALAM.patienceSteps, 'charge', 'lost']);
+    expect([growl(idle), idle[growl(idle)]!.balam!.attack, ends(idle).how]).toEqual([BALAM.patienceSteps, 'rush', 'lost']);
+    for (const hits of [0, 1, 2]) {
+      const over = play(at(16, hits, { x: 400, dir: 1, bored: BALAM.patienceSteps - 1 }), () => until(() => false, () => press(0), 1));
+      let s = last(over);
+      const seen = new Set<string>();
+      // Out of his way, he rushes, turns round and is never open.
+      for (let n = 0; n < 130; n++) {
+        s = { ...stepRun(s, press(0), LEVEL_4_4), player: { ...s.player, x: 240, y: 60, vy: 0, grounded: false } };
+        seen.add(`${s.balam!.attack} ${isOpen(s.balam!)}`);
+      }
+      expect([...seen], `${hits}`).toEqual(['rush false']);
+    }
   });
 });
 
@@ -174,7 +203,7 @@ describe('GDD-BOS-05 phase 3, "El aliento"', () => {
     const states = miss([missAtWall, missAtLiana, missInAir, dropOnHim]);
     expect(last(states).balam).toMatchObject({ hits: 3, mode: 'defeated' });
     const spent = states.find((s) => s.balam!.attack === 'spent' && s.balam!.mode === 'stuck')!.balam!;
-    expect([(DEF.slab.col0 * TILE - spent.x) * 2, (spent.x - (DEF.slab.col1 + 1) * TILE) * 2]).toContain(BALAM.tall.width);
+    expect([(DEF.slab.col0 * TILE - spent.x) * 2, (spent.x - (DEF.slab.col1 + 1) * TILE) * 2]).toContain(BALAM.width);
   });
 
   it('GDD-BOS-05 whatever he missed last, there is a way onto him in time: the breath, or the liana when he lies between Poncho and it', () => {

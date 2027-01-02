@@ -1285,11 +1285,13 @@ export const RONCA = {
 } as const;
 
 /**
- * GDD-BOS-05: Balam, World 4's boss. His box is `width` x `height` px on four feet and `tall` while his claws are stuck. He prowls the floor at
+ * GDD-BOS-05: Balam, World 4's boss. His box is `width` x `height` px on four feet and `tall` while he hangs by his claws. He prowls the floor at
  * `prowlSpeed` px/s (one a phase) between `minX` and `maxX`, marks a hold of `holdSteps`, crouches `crouchSteps`, leaps `leapSteps` and is stuck
- * `stuckSteps` by what he leapt at; in phase 3 he tears loose after `ripSteps`. `under` is how far under Poncho's feet his claws go into a
- * wall, `stompReach` how far past his top a stomp still counts, less than a jump from the floor lacks. He charges after `patienceSteps` with nobody holding on. `attacks` is phase
- * 1's order. The roar lets stones of `stone.size` px fall at `stone.speed` px/s down the chimneys, one each `stone.everySteps`.
+ * `stuckSteps` by what he leapt at; from a wall or a liana he comes down to the floor in `dropSteps` after `hangSteps` of that. In phase 3 he
+ * tears loose after `ripSteps`, and so he does wherever he charges because nobody held on for `patienceSteps`. `under` is how far under Poncho's
+ * feet his claws go into a wall, `wallGap` how far from a wall the middle of him is with his claws in its foot, `stompReach` how far past his
+ * top a stomp still counts. `attacks` is phase 1's order. His roar lasts `roarSteps` and lets stones of `stone.size` px fall at `stone.speed`
+ * px/s down the chimneys, one each `stone.everySteps`.
  */
 export const BALAM = {
   width: 48,
@@ -1303,7 +1305,10 @@ export const BALAM = {
   holdSteps: Math.round(0.5 * TICK_HZ),
   crouchSteps: Math.round(0.5 * TICK_HZ),
   leapSteps: Math.round(0.5 * TICK_HZ),
-  stuckSteps: { slash: 120, charge: 120, roar: 120, vine: 180, air: 0, spent: 240 },
+  hangSteps: 8,
+  dropSteps: 16,
+  stuckSteps: { slash: 210, charge: 180, rush: 0, roar: 180, vine: 210, air: 0, spent: 300 },
+  roarSteps: 120,
   ripSteps: 20,
   freeSteps: 20,
   hurtSteps: Math.round(1.0 * TICK_HZ),
@@ -1311,7 +1316,8 @@ export const BALAM = {
   backSteps: 40,
   patienceSteps: Math.round(4.0 * TICK_HZ),
   under: 20,
-  stompReach: 2,
+  wallGap: 28,
+  stompReach: 8,
   attacks: ['slash', 'charge', 'roar'],
   stone: { size: 14, speed: 240, everySteps: 18 },
   defeatSteps: Math.round(1.0 * TICK_HZ),

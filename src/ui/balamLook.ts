@@ -2,12 +2,12 @@
 // he will land, the crack that opens while he can be hurt, the rosettes of phase 3, and what he breaks. `BalamThings.ts` draws it. Every
 // tell is a shape and a movement, never a colour alone (GDD-UI-03).
 import { BALAM, STEP, TILE } from '../config/tuning';
-import { balamBox, isDone, isOpen, roarStones, stuckFor, ventEdge, vineDown, type Balam, type BalamState, type Block } from '../sim/balam';
+import { balamBox, isDone, isOpen, isRoaring, isTall, roarStones, stuckFor, ventEdge, vineDown, type Balam, type BalamState, type Block } from '../sim/balam';
 import { gripAt, type Liana } from '../sim/liana';
 import type { Bit } from './rioLook';
 
 /** His frames, in the sheet's order (`scripts/art/balam.mjs`), and how many stand side by side in it. */
-export const BALAM_LOOKS = ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'leap', 'wall', 'wallPull', 'vine', 'vinePull', 'roar', 'roarPull', 'spent', 'hurt', 'calm'] as const;
+export const BALAM_LOOKS = ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'leap', 'wall', 'wallPull', 'vine', 'vinePull', 'roar', 'roarPull', 'spent', 'hurt', 'calm', 'dig', 'digPull'] as const;
 export type BalamLook = (typeof BALAM_LOOKS)[number];
 /** A frame, game px: the middle of his feet is at the middle of its bottom. */
 export const BALAM_FRAME = { w: 88, h: 76 } as const;
@@ -22,9 +22,12 @@ const FLOWN = [[-13, -23.5], [-3, -22], [6, -24.5]] as const;
 export const ROSETTES: Readonly<Record<BalamLook, readonly (readonly [number, number])[]>> = {
   stone: SAT, sit: SAT, calm: SAT, walk0: FOUR, walk1: FOUR_UP, walk2: FOUR, walk3: FOUR_UP,
   crouch: [[-13.5, -18], [-4, -16.5], [5.5, -18.5]],
-  leap: FLOWN, hurt: FLOWN, wall: TALL, wallPull: TALL_DOWN, vine: TALL, vinePull: TALL_DOWN, roar: SAT,
-  roarPull: [[-3, -36], [-6.5, -27.5], [-7.5, -13]],
-  spent: [[-3, -36], [-6.5, -27.5], [-7.5, -13]],
+  leap: FLOWN, hurt: FLOWN, wall: TALL, wallPull: TALL_DOWN, vine: TALL, vinePull: TALL_DOWN,
+  roar: [[-13.5, -21], [-4, -19.5], [5.5, -21.5]],
+  roarPull: [[-13.5, -20], [-4, -18.5], [5.5, -20.5]],
+  spent: [[-13.5, -15.5], [-4, -14], [5.5, -16]],
+  dig: [[-13.5, -19], [-4, -17.5], [5.5, -19.5]],
+  digPull: [[-13.5, -18], [-4, -16.5], [5.5, -18.5]],
 };
 
 /** The Selva's colours he and his arena are drawn in, and the telegraph's red (GDD-ENM-01). */
@@ -40,6 +43,9 @@ const WALK = ['walk0', 'walk1', 'walk2', 'walk3'] as const;
 /** The last steps before he comes free he pulls at his claws: the warning that the chance is going. */
 const PULL = 30;
 const pulls = (b: BalamState): boolean => b.age >= stuckFor(b) - PULL || b.age % 40 >= 32;
+
+/** Whether he stands at a side wall, so that his claws reach it; the pillars end over his head. */
+const atWall = (b: BalamState): boolean => Math.min(b.x - BALAM.minX, BALAM.maxX - b.x) < TILE / 2;
 
 /** The frame he is drawn in, whether it is mirrored, and how far he trembles off his place. */
 export function balamPose(b: BalamState): { look: BalamLook; flip: boolean; dx: number } {
@@ -57,11 +63,14 @@ export function balamPose(b: BalamState): { look: BalamLook; flip: boolean; dx: 
       return on('leap', way);
     case 'stuck': {
       const pull = pulls(b);
-      if (b.attack === 'vine') return on(pull ? 'vinePull' : 'vine', way, pull ? tremble : 0);
-      if (b.attack === 'roar') return on(Math.floor(b.age / 4) % 2 === 0 ? 'roar' : 'roarPull', way);
-      if (b.attack === 'spent') return on('spent', b.x < b.from.x ? -1 : 1, pull ? tremble : 0);
-      if (b.attack === 'air') return on('crouch', way);
-      return on(pull ? 'wallPull' : 'wall', b.face, pull ? tremble : 0);
+      const shake = pull ? tremble : 0;
+      if (b.attack === 'vine' && isTall(b)) return on(pull ? 'vinePull' : 'vine', way, shake);
+      if (isRoaring(b)) return on(Math.floor(b.age / 4) % 2 === 0 ? 'roar' : 'roarPull', way);
+      // Down with the vine, out of breath or with nothing left: he lies there.
+      if (b.attack === 'vine' || b.attack === 'roar' || b.attack === 'spent') return on('spent', way, shake);
+      if (b.attack === 'air' || b.attack === 'rush') return on('crouch', way);
+      if (isTall(b)) return on(pull ? 'wallPull' : 'wall', b.face, shake);
+      return on(atWall(b) ? (pull ? 'digPull' : 'dig') : 'spent', b.face, shake);
     }
     case 'free':
       return on('crouch', b.dir);
@@ -90,23 +99,27 @@ function grooves(x: number, y: number, tall: number, near: number): BalamBit[] {
   return bits;
 }
 
+/** Where he comes down on the floor, his middle at x: both his paws' grooves, as wide as he lands. */
+const paws = (def: Balam, x: number, tall: number, near: number): BalamBit[] => [-14, 14].flatMap((dx) => grooves(x + dx, def.floor - 7, tall, Math.min(1, near)));
+
 /** The mark of where he will land, from the crouch's first step until he is there (GDD-ENM-01). The one tell of every attack. */
 export function markBits(def: Balam, b: BalamState, lianas: readonly Liana[]): BalamBit[] {
   // Spent, he comes down at the vent's edge: the mark is on the floor there, from the step he begins to tear loose.
   if (isDone(b) || (b.mode === 'leap' && b.attack === 'spent')) return grooves(ventEdge(def, b.mode === 'leap' ? { ...b, x: b.from.x } : b).x, def.floor - 7, 14, b.mode === 'leap' ? 1 : (b.age + 1) / BALAM.ripSteps);
+  // Under a wall or a liana he comes down a moment after his claws go in: both his paws' grooves are on the floor there too, from the growl on.
+  const foot = b.attack === 'slash' ? b.to.x - b.face * (BALAM.wallGap - BALAM.tall.width / 2) : b.to.x;
+  if (isOpen(b) && isTall(b)) return paws(def, foot, 12, 1);
   if (b.mode !== 'crouch' && b.mode !== 'leap') return [];
   const near = b.mode === 'leap' ? 1 : (b.age + 1) / BALAM.crouchSteps;
   const beat = b.mode === 'leap' && b.age % 6 < 3 ? 2 : 0;
   const top = b.to.y - BALAM.tall.height;
-  const wall = b.to.x + b.face * (BALAM.tall.width / 2);
-  if (b.attack === 'slash') return grooves(wall + b.face * 7, top + 10, 20 + beat, near);
-  if (b.attack === 'charge') return grooves(wall + b.face * 7, def.floor - 12, 20 + beat, near);
-  // In the roar and through the air he comes down on the floor: both his paws' grooves there, as wide as he lands.
-  const paws = (): BalamBit[] => [-14, 14].flatMap((dx) => grooves(b.to.x + dx, def.floor - 7, 12 + beat, near));
-  if (b.attack === 'roar') return [...def.stones.flatMap((x, i) => [60, 120].flatMap((y) => grooves(x + (i % 2 === 0 ? -16 : 16), y, 20 + beat, near))), ...paws()];
+  const below = b.hits < 2 ? paws(def, foot, 12 + beat, near) : [];
+  if (b.attack === 'slash') return [...grooves(b.to.x + b.face * (BALAM.tall.width / 2 + 7), top + 10, 20 + beat, near), ...below];
+  if (b.attack === 'charge' || b.attack === 'rush') return grooves(b.to.x + b.face * (BALAM.wallGap + 7), def.floor - 12, 20 + beat, near);
+  if (b.attack === 'roar') return [...def.stones.flatMap((x, i) => [60, 120].flatMap((y) => grooves(x + (i % 2 === 0 ? -16 : 16), y, 20 + beat, near))), ...paws(def, b.to.x, 12 + beat, near)];
   if (b.attack === 'vine') {
     const grip = gripAt(lianas[b.vine]!, { phase: 'free' });
-    return grooves(grip.x, grip.y, 22 + beat, near);
+    return [...grooves(grip.x, grip.y, 22 + beat, near), ...below];
   }
   // Through the air: three streaks across the column at the height he will pass.
   const [x0, x1] = [def.breath.col0 * TILE, (def.breath.col1 + 1) * TILE];
@@ -115,7 +128,7 @@ export function markBits(def: Balam, b: BalamState, lianas: readonly Liana[]): B
     const x = b.from.x < b.to.x ? x0 - 8 : x1 + 8 - w;
     return w <= 0 ? [] : [{ x, y: Math.round(b.over + dy) - 1, w, h: 4, tone: 'outline' as const, alpha: 0.5 }, { x, y: Math.round(b.over + dy), w, h: 2, tone: beat > 0 ? ('glow' as const) : ('red' as const) }];
   });
-  return [...streaks, ...paws()];
+  return [...streaks, ...paws(def, b.to.x, 12 + beat, near)];
 }
 
 /** While he can be hurt: a crack of light across his shoulders and sparks over it, at his top, where the stomp goes. Faster when the chance is going. */
@@ -124,8 +137,9 @@ export function openBits(b: BalamState, clock: number): BalamBit[] {
   const box = balamBox(b);
   const fast = b.age >= stuckFor(b) - PULL;
   const on = Math.floor(clock / (fast ? 3 : 8)) % 2 === 0;
-  const y = Math.round(box.y0);
-  const crack = [-12, -8, -4, 0, 4, 8].map((dx, i): BalamBit => ({ x: Math.round(b.x) + dx, y: y + (i % 2 === 0 ? 1 : 4), w: 5, h: 2, tone: on ? 'hot' : 'glow' }));
+  // Low on the floor his back is under his head's top, and broader.
+  const y = Math.round(box.y0) + (isTall(b) ? 0 : 6);
+  const crack = (isTall(b) ? [-12, -8, -4, 0, 4, 8] : [-20, -16, -12, -8, -4, 0, 4, 8]).map((dx, i): BalamBit => ({ x: Math.round(b.x) + dx, y: y + (i % 2 === 0 ? 1 : 4), w: 5, h: 2, tone: on ? 'hot' : 'glow' }));
   const sparks = [0, 1, 2].map((i): BalamBit => {
     const t = ((clock + i * 13) % 40) / 40;
     return { x: Math.round(b.x) - 11 + i * 10, y: Math.round(y - 4 - 16 * t), w: 2, h: 3, tone: 'glow', alpha: 1 - t };
@@ -185,8 +199,8 @@ export function stoneBits(def: Balam, b: BalamState): BalamBit[] {
 
 /** The roar, seen: arcs of sound that widen from his mouth. */
 export function roarBits(b: BalamState): BalamBit[] {
-  if (b.mode !== 'stuck' || b.attack !== 'roar') return [];
-  const [x, y] = [b.x, b.y - 52];
+  if (!isRoaring(b)) return [];
+  const [x, y] = [b.x + (b.to.x < b.from.x ? -20 : 20), b.y - 26];
   return [0, 1, 2].flatMap((i): BalamBit[] => {
     const t = ((b.age + i * 10) % 30) / 30;
     const r = 14 + 60 * t;
@@ -231,7 +245,8 @@ export function chipBits(b: BalamState): BalamBit[] {
   if (b.age > 20 || !(hit || (b.mode === 'stuck' && b.attack !== 'vine'))) return [];
   const t = b.age * STEP;
   const wall = b.attack === 'slash' || b.attack === 'charge';
-  const at = hit ? { x: b.from.x, y: b.from.y - BALAM.tall.height } : wall ? { x: b.x + b.face * 16, y: b.y - BALAM.tall.height + 8 } : { x: b.x, y: b.y - 4 };
+  const { x1, y0 } = balamBox(b);
+  const at = hit ? { x: b.from.x, y: b.from.y - BALAM.height } : wall ? { x: b.face * (x1 - b.x) + b.x, y: y0 + 8 } : { x: b.x, y: b.y - 4 };
   return Array.from({ length: hit ? 12 : 8 }, (_, i): BalamBit => {
     const way = wall && !hit ? -b.face * (20 + 60 * scatter(i * 3)) : (scatter(i * 3) - 0.5) * (hit ? 220 : 160);
     const size = 2 + (i % 3);

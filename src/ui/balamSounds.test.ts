@@ -28,8 +28,10 @@ const heard = (b: BalamState, n: number): string[] => {
 describe('GDD-BOS-05 his sounds', () => {
   it('GDD-BOS-05 a growl as he crouches, 1 s before his claws go in; the roar in its place for the third', () => {
     const from = (turn: number): string[] => heard(jaguar(0, { mode: 'prowl', x: 300, turn }), 200);
-    expect(from(0)).toEqual(['31 growl', '91 clawsIn']);
+    expect(from(0)).toEqual(['31 growl', '91 clawsIn', `${91 + BALAM.hangSteps + BALAM.dropSteps} land -5`]);
     expect(from(2)).toEqual(['31 growl', '91 roar', '148 roar -2']);
+    // Nobody held on: he stops at the wall with no claws in it.
+    expect(said(jaguar(0, { mode: 'leap', attack: 'rush', age: 29 }), jaguar(0, { mode: 'stuck', attack: 'rush' }))).toEqual(['land -5']);
     expect(heard(jaguar(2, { mode: 'prowl', x: 300 }), 92)[0]).toBe('31 growl 4');
   });
 

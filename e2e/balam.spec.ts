@@ -25,7 +25,7 @@ const paused = async (page: Page) => {
 /** Stuck at (`x`, `y`) in `attack`, and Poncho dropped on him from over his top. */
 const dropOn = async (page: Page, hits: number, attack: BalamState['attack'], x: number, y: number, more: Partial<BalamState> = {}) => {
   await set(page, hits, { mode: 'stuck', attack, x, y, from: { x, y }, to: { x, y }, ...more });
-  await put(page, x, y - BALAM.tall.height - 12);
+  await put(page, x, y - (attack === 'slash' || attack === 'vine' ? BALAM.tall.height : BALAM.height) - 12);
   await go(page, 12);
 };
 
@@ -46,10 +46,18 @@ test('GDD-BOS-05, GDD-UI-01 he wakes in his niche, prowls, growls at a hold, mar
   expect(await sounds(page)).toContain('growl');
   // Across to the pillar before he lands.
   await go(page, 1, true, -1);
-  await go(page, BALAM.crouchSteps + BALAM.leapSteps, true, 1);
+  await go(page, BALAM.crouchSteps + BALAM.leapSteps - 7, true, 1);
   expect(await jaguar(page)).toMatchObject({ mode: 'stuck', x: 32 });
-  await expect.poll(async () => { const d = await drawn(page); return [d.look.startsWith('wall'), d.flip, d.open > 0, d.mark]; }).toEqual([true, true, true, 0]);
+  await expect.poll(async () => { const d = await drawn(page); return [d.look.startsWith('wall'), d.flip, d.open > 0, d.mark > 0]; }).toEqual([true, true, true, true]);
   expect(await sounds(page)).toContain('clawsIn');
+  // He comes down to the floor, his claws still in the wall, and a jump from the floor lands on him.
+  await put(page, 90, FLOOR);
+  await go(page, BALAM.hangSteps + BALAM.dropSteps);
+  expect(await jaguar(page)).toMatchObject({ mode: 'stuck', x: 16 + BALAM.wallGap, y: FLOOR });
+  await expect.poll(async () => { const d = await drawn(page); return [d.look.startsWith('dig'), d.flip, d.open > 0, d.mark]; }).toEqual([true, true, true, 0]);
+  await go(page, 20, true, -1);
+  await go(page, 24, false);
+  expect((await jaguar(page)).hits).toBe(1);
   expect(await lives(page)).toBe(7);
   expect(errors).toEqual([]);
 });
@@ -87,7 +95,7 @@ test('GDD-BOS-05 phase 3: three rosettes, one fewer for each miss; the drop on h
   await expect.poll(async () => (await drawn(page)).rosettes).toBe(3);
   await set(page, 2, { mode: 'prowl', x: 400, missed: ['wall', 'vine'] });
   await expect.poll(async () => (await drawn(page)).rosettes).toBe(1);
-  await dropOn(page, 2, 'spent', 192, FLOOR, { missed: ['wall', 'vine', 'air'] });
+  await dropOn(page, 2, 'spent', 184, FLOOR, { missed: ['wall', 'vine', 'air'] });
   expect(await jaguar(page)).toMatchObject({ hits: 3, mode: 'defeated' });
   await go(page, 50);
   await expect.poll(async () => (await drawn(page)).look).toBe('calm');
