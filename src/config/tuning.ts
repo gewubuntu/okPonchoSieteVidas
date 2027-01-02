@@ -59,6 +59,9 @@ export const GRAVITY = {
  */
 export const GLIDE = { fallSpeed: 70, stompLockSteps: Math.round(0.15 * TICK_HZ), holdSteps: FORGIVENESS.bufferSteps } as const;
 
+/** GDD-WLD-20: a corriente lifts an open poncho: from at most GLIDE.fallSpeed down toward `lift` px/s up at `accel` px/s² (0.25 s from a full glide). */
+export const CORRIENTE = { lift: 120, accel: 760 } as const;
+
 /**
  * GDD-MOV-08: pressing toward a wall while falling caps the slide at `slideSpeed`. Jump beside a wall in the air (or within
  * `graceSteps`, the coyote time, of leaving it) kicks away at `kickX` across and `kickY` up, then sideways control is locked
@@ -838,7 +841,7 @@ export const ZOPILOTE = {
  * `scripts/art/enemies1.levels.test.mjs`, and World 2's by `scripts/art/enemies2.levels.test.mjs`). World 2's own pose steps are the last six.
  */
 export const ENEMY_ART = {
-  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, rana: { w: 24, h: 20 }, pejelagarto: { w: 32, h: 32 }, tejedora: { w: 20, h: 20 }, poof: { w: 24, h: 24 } },
+  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, rana: { w: 24, h: 20 }, pejelagarto: { w: 32, h: 32 }, tejedora: { w: 20, h: 20 }, mono: { w: 32, h: 36 }, poof: { w: 24, h: 24 } },
   reach: {
     alacran: { behind: 4.5, front: 1.5, above: 3, below: 0 },
     zopilote: { behind: 6, front: 0.5, above: 6.5, below: 3.5 },
@@ -892,6 +895,9 @@ export const ENEMY_ART = {
   leapOver: 0.36,
   /** GDD-ENM-05 (Proposed): a climbing Tejedora shows the next of her two climbing frames every `weaveSteps` steps. */
   weaveSteps: 8,
+  /** GDD-ENM-05 (Proposed): of each swing of a Mono araña from one end to the other, it hangs still for the first `swingStill`, and from `swingKick` its legs go ahead of it. */
+  swingStill: 0.15,
+  swingKick: 0.6,
 } as const;
 
 /**
@@ -951,6 +957,9 @@ export const PEJELAGARTO = { width: 24, height: 10, ringSteps: TICK_HZ / 2, leap
  * `hangSteps` (1.0 s) and climbs back at `climbSpeed` px/s. Her drop is `minDrop` to `maxDrop` px.
  */
 export const TEJEDORA = { width: 12, height: 12, sightX: 2.5 * TILE, sightY: 3 * TILE, quiverSteps: TICK_HZ / 2, dropSpeed: 180, hangSteps: TICK_HZ, climbSpeed: 45, minDrop: 2 * TILE, maxDrop: 8 * TILE } as const;
+
+/** GDD-ENM-05: the Mono araña is `width` x `height` px and hangs from its liana's grip, which it swings on the liana's arc (LIANA). */
+export const MONO = { width: 14, height: 20 } as const;
 
 /**
  * GDD-ENM-04: the Armadillo is `width` x `height` px, standing on the ground, walking or rolled up, and walks at `walkSpeed` px/s. When
@@ -1354,6 +1363,8 @@ export const LEVEL_RULES = {
   lianaGap: { bank: 5, more: 5, most: 9, up: 3, wall: 4 },
   // The most a Tejedora's thread ends over the ground (GDD-ENM-05), in px.
   spiderFloor: 2 * TILE,
+  // GDD-WLD-20: a corriente's size, in tiles.
+  corriente: { minWide: 3, maxWide: 6, minTall: 4, maxTall: 32 },
   enemyClearance: 3 * TILE,
   maxCurrent: 150,
   // GDD-WLD-24: the rows of fresh water over a salt: there a dive goes through the cloud and no fall does.

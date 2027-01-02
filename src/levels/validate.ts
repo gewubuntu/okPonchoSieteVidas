@@ -28,7 +28,7 @@ import type { Level } from '../sim/run';
 import { withSprings } from '../sim/spring';
 import type { TileGrid } from '../sim/tilemap';
 import { withPools, type Pool } from '../sim/water';
-import { lianasCross, pejelagartoProblems, tejedoraProblems } from './validateSelva';
+import { corrienteProblems, lianasCross, monoProblems, monoSwing, pejelagartoProblems, tejedoraProblems } from './validateSelva';
 import { cameraLimitsAt } from '../ui/camera';
 import { buttonBand } from '../ui/touchLayout';
 import { WORLD_PLACES } from '../ui/scenery/looks';
@@ -934,6 +934,8 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   problems.push(...railProblems(level.rails ?? [], isBossLevel(level)));
   // GDD-WLD-19: a liana's length, its anchor and its arc.
   for (const def of level.lianas ?? []) problems.push(...lianaProblems(level, def));
+  // GDD-WLD-20: where corrientes stand, their size, their vent and their air.
+  problems.push(...corrienteProblems(level, entry.world));
 
   // GDD-WLD-03: gaps never exceed the world's limit; World 3's depends on the drop and the roof, and World 4's and World 5's gaps follow
   // World 3's rule (Proposed).
@@ -969,10 +971,10 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   // GDD-WLD-24, GDD-WLD-25, GDD-ENM-06: the pools, their currents, ojos de agua and salt, the Jicoteas on them, and the crusts.
   problems.push(...poolProblems(level), ...currentProblems(level), ...ojoProblems(level), ...saltProblems(level), ...jicoteaProblems(level), ...lajaProblems(level), ...muroProblems(level), ...damaProblems(level), ...popoteProblems(level), ...anguilaProblems(level), ...lluviaProblems(level));
 
-  // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04: a Murciélago comes no nearer anywhere on its loop.
+  // GDD-ENM-01: no enemy starts within 3 tiles of a respawn; GDD-ENM-04, GDD-ENM-05: a Murciélago comes no nearer anywhere on its loop, nor a Mono araña on its swing.
   const respawns = [level.spawn, ...level.ofrendas];
   for (const e of level.enemies) {
-    const places = kindOf(e) === 'murcielago' ? loopOf(e) : [e];
+    const places = kindOf(e) === 'murcielago' ? loopOf(e) : kindOf(e) === 'mono' ? monoSwing(e) : [e];
     for (const r of respawns) {
       const d = Math.min(...places.map((p) => hypot(p.x - r.x, p.y - r.y)));
       if (d < LEVEL_RULES.enemyClearance) problems.push(`${kindOf(e)} at ${e.x},${e.y} is ${Math.floor(d)} px from the respawn at ${r.x},${r.y}, under ${LEVEL_RULES.enemyClearance}`);
@@ -986,6 +988,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   for (const e of level.enemies) if (kindOf(e) === 'rana') problems.push(...ranaProblems(level, e));
   for (const e of level.enemies) if (kindOf(e) === 'pejelagarto') problems.push(...pejelagartoProblems(level, e));
   for (const e of level.enemies) if (kindOf(e) === 'tejedora') problems.push(...tejedoraProblems(level, e));
+  for (const e of level.enemies) if (kindOf(e) === 'mono') problems.push(...monoProblems(level, e));
   // GDD-ENM-04: each Cacomixtle's rail, place and sight stretch, and only World 3 has them.
   problems.push(...cacomixtleProblems(level));
   for (const e of level.enemies) if (kindOf(e) === 'cacomixtle' && entry.world !== 3) problems.push(`cacomixtle at ${e.x},${e.y} in World ${entry.world}, only World 3 has them`);

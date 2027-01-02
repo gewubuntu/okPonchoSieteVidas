@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ART_SCALE, ENEMY_ART, PEJELAGARTO, RANA, TEJEDORA } from '../../src/config/tuning';
-import { ENEMY_LOOKS, PEJELAGARTO_LOOKS, RANA_LOOKS, TEJEDORA_LOOKS } from '../../src/ui/enemyLooks';
+import { ART_SCALE, ENEMY_ART, MONO, PEJELAGARTO, RANA, TEJEDORA } from '../../src/config/tuning';
+import { ENEMY_LOOKS, MONO_LOOKS, PEJELAGARTO_LOOKS, RANA_LOOKS, TEJEDORA_LOOKS } from '../../src/ui/enemyLooks';
 import { ENEMY_COLOURS, FLASH, OUTLINE } from './enemies4/kit.mjs';
+import * as mono from './enemies4/mono.mjs';
 import * as pejelagarto from './enemies4/pejelagarto.mjs';
 import * as rana from './enemies4/rana.mjs';
 import * as tejedora from './enemies4/tejedora.mjs';
@@ -61,6 +62,7 @@ describe('GDD-ENM-05 the Rana sprite', { timeout: 60_000 }, () => {
 describe.each([
   ['pejelagarto', pejelagarto, PEJELAGARTO_LOOKS, PEJELAGARTO],
   ['tejedora', tejedora, TEJEDORA_LOOKS, TEJEDORA],
+  ['mono', mono, MONO_LOOKS, MONO],
 ])('GDD-ENM-05 the %s sprite', { timeout: 60_000 }, (name, mod, looks, size) => {
   const frames = mod.drawFrames();
   const of = (look) => frames.find((f) => f.look === look).grid;

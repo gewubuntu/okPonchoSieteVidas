@@ -11,6 +11,7 @@ export const ALL_ABILITIES = { glide: true, wallCling: true, dive: true } as con
 /** Full names (`describe > test`) of the tests that keep the abilities their own code gives. */
 export const ABILITY_OFF_TESTS: ReadonlyMap<string, string> = new Map([
   ['GDD-MOV-08 wall cling > only with the ability', 'tests the ability off'],
+  ['GDD-WLD-20 corrientes: the lift > GDD-WLD-20 only with the glide', 'tests the ability off'],
   ['GDD-MOV-08 wall kick > only with the ability: without it a jump in the air beside a wall does nothing', 'tests the ability off'],
   ['GDD-MOV-08 in a run > a level turns it on; left out, it is off', 'tests the ability off'],
   [

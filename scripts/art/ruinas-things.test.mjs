@@ -20,11 +20,11 @@ describe('GDD-ART-06 Las Ruinas\' things', () => {
     expect([s.width, s.height]).toEqual([RUINAS_LOOKS.length * TILE * S, TILE * S]);
   });
 
-  it('GDD-ART-06 they use only the Selva\'s colours and the outline, which the claw marks, scenery, have not', () => {
+  it('GDD-ART-06 they use only the Selva\'s colours and the outline, which the claw marks, scenery, and the vent, a tile of the floor, have not', () => {
     for (const look of THING_LOOKS) {
       const colours = new Set(painted(drawThing(look)).map((p) => p.c));
       for (const c of colours) expect([...Object.values(SELVA_PALETTE), OUTLINE], `${look} ${c}`).toContain(c);
-      expect(colours.has(OUTLINE), look).toBe(look !== 'garras');
+      expect(colours.has(OUTLINE), look).toBe(look !== 'garras' && look !== 'vent');
     }
   });
 

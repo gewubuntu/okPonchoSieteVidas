@@ -18,10 +18,11 @@ describe('GDD-ENM-04 the sheets a level loads', () => {
     expect(SHEETS).not.toContain('cacomixtle');
   });
 
-  it('GDD-ENM-05 the Rana\'s, the Pejelagarto\'s and the Tejedora\'s only in a level that has one', () => {
+  it('GDD-ENM-05 the Rana\'s, the Pejelagarto\'s, the Tejedora\'s and the Mono araña\'s only in a level that has one', () => {
     expect(sheetsFor(lab(['rana', 'rana']))).toEqual([...SHEETS, 'rana']);
     expect(sheetsFor(levelById('4-1')!.level)).toEqual([...SHEETS, 'rana']);
     expect(sheetsFor(levelById('4-2')!.level)).toEqual([...SHEETS, 'pejelagarto', 'tejedora']);
+    expect(sheetsFor(levelById('4-3')!.level)).toEqual([...SHEETS, 'mono']);
   });
 
   it('GDD-ENM-04 the Armadillo sheet is loaded only in a level that has one', () => {

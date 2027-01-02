@@ -7,6 +7,7 @@ import type { MovingPlatform } from '../sim/platform';
 import type { Estrella } from '../sim/estrella';
 import type { Rail, RailSegment } from '../sim/cart';
 import { gripAt, type Liana } from '../sim/liana';
+import type { Corriente } from '../sim/corriente';
 import type { Lluvia } from '../sim/lluvia';
 import type { Level, Ofrenda, Point } from '../sim/run';
 import { parseTiles, SLOPE_CHARS } from '../sim/tilemap';
@@ -2223,11 +2224,12 @@ describe('GDD-ENM-05 the Rana in the validator', () => {
 });
 
 // Each liana `length` tiles long off one tile, its foot 2 tiles over the banks' top (row 14) unless `up` raises it: his feet hang level with them.
-const onLianas = (to: number, vines: readonly (readonly [number, number, number?])[], solid: readonly (readonly [number, number])[] = []) =>
+const onLianas = (to: number, vines: readonly (readonly [number, number, number?])[], solid: readonly (readonly [number, number])[] = [], enemies: readonly Enemy[] = []) =>
   validateLevel(
     entry({
       world: 4,
       pits: cols(10, to),
+      enemies,
       solid: [...solid, ...vines.map(([x, length, up = 0]) => [Math.floor(x / TILE), 11 - length - up] as const)],
       level: { lianas: vines.map(([x, length, up = 0]) => ({ x, y: (12 - length - up) * TILE, length: length * TILE })) },
     }),
@@ -2309,5 +2311,127 @@ describe('GDD-ENM-05 the Tejedora in the validator', () => {
     expect(hall({}, [...beam, [44, 10]])).toEqual([`${her} has a tile beside her thread`]);
     expect(hall({}, [...beam, [39, 10], [45, 10]])).toEqual([]);
     expect(hall({}, beam, { spikes: [{ col: 41, row: 10 }] })).toContain(`${her} has a tile beside her thread`);
+  });
+});
+
+const monkey = (o: Partial<Enemy> = {}): Enemy => ({ kind: 'mono', x: 680, y: 48, ry: 64, ...o });
+
+describe('GDD-ENM-05 the Mono araña in the validator', () => {
+  // Its vine is 4 tiles long and hangs from a beam over columns 38 to 46, row 2, far over the floor at row 14: at its lowest its box ends at y 132.
+  const beam = cols(38, 46).map((col) => [col, 2] as const);
+  const swung: Liana = { x: 680, y: 48, length: 64 };
+  const jungle = (enemies: readonly Enemy[], solid: readonly (readonly [number, number])[] = [], level: Partial<Level> = {}) => validateLevel(entry({ world: 4, solid: [...beam, ...solid], enemies, level: { lianas: [swung], ...level } }));
+
+  it('GDD-ENM-05 it swings a liana of the level, one monkey to each', () => {
+    expect(jungle([monkey()])).toEqual([]);
+    expect(jungle([monkey({ x: 664 })])).toEqual(['mono at 664,48 swings no liana']);
+    expect(jungle([monkey({ ry: 48 })])).toEqual(['mono at 680,48 swings no liana']);
+    expect(jungle([monkey(), monkey({ phase: 60 })])).toEqual(['mono at 680,48 shares its liana', 'mono at 680,48 shares its liana']);
+  });
+
+  it('GDD-ENM-05 its phase is a whole step of the swing, and it touches nothing on it', () => {
+    expect(jungle([monkey({ phase: 119 })])).toEqual([]);
+    for (const phase of [-1, 120, 0.5]) expect(jungle([monkey({ phase })]), `${phase}`).toEqual([`mono at 680,48 has phase ${phase}, expected a whole step from 0 to 119`]);
+    // At an end of its swing its middle is 45 px to the side and 103 px down: in column 45, row 6.
+    expect(jungle([monkey()], [[45, 6]])).toContain('mono at 680,48 touches a tile on its swing');
+    expect(jungle([monkey()], [], { spikes: [{ col: 42, row: 7 }] })).toContain('mono at 680,48 touches a tile on its swing');
+    expect(jungle([monkey()], [[47, 6]])).toEqual([]);
+  });
+
+  it('GDD-ENM-01, GDD-ENM-05 nowhere on its swing is it within 3 tiles of a respawn', () => {
+    const perch = [[48, 7], [49, 7], [50, 7], [51, 7]] as const;
+    const near = jungle([monkey()], perch, { ofrendas: [{ id: 'near', x: 776, y: 112 }] });
+    expect(near.filter((p) => p.startsWith('mono at 680,48 is'))).toHaveLength(0);
+    const nearer = jungle([monkey()], perch, { ofrendas: [{ id: 'near', x: 768, y: 112 }] });
+    expect(nearer.filter((p) => p.startsWith('mono at 680,48 is'))).toHaveLength(1);
+  });
+
+  it('GDD-WLD-03, GDD-ENM-05 a liana it swings is no way over a pit', () => {
+    expect(onLianas(22, [[240, 4]])).toEqual([]);
+    expect(onLianas(22, [[240, 4]], [], [monkey({ x: 240, y: 128 })])).toEqual(tooWide(22));
+    expect(onLianas(22, [[240, 4]], [], [monkey({ x: 241, y: 128 })])).toEqual(['mono at 241,128 swings no liana']);
+  });
+});
+
+// GDD-WLD-20: a World 4 level with the glide and these corrientes; its floor is row 14, so a column whose foot is row 13 stands on it.
+const windy = (list: readonly Corriente[], o: Options = {}) => validateLevel(entry({ world: 4, ...o, level: { abilities: { glide: true }, corrientes: list, ...o.level } }));
+const draught = (col0: number, col1: number, row0 = 5, row1 = 13): Corriente => ({ col0, col1, row0, row1 });
+const named = (c: Corriente) => `corriente at columns ${c.col0} to ${c.col1}, rows ${c.row0} to ${c.row1}`;
+const tilesShared = (a: Corriente, b: Corriente) => [`corrientes at columns ${a.col0} to ${a.col1} and ${b.col0} to ${b.col1} share tiles`];
+
+describe('GDD-WLD-20 corrientes in the validator', () => {
+  it('GDD-WLD-20 a column is 3 to 6 tiles wide and 4 to 32 tall', () => {
+    expect(windy([draught(40, 43)])).toEqual([]);
+    expect(windy([draught(40, 42)])).toEqual([]);
+    expect(windy([draught(40, 45)])).toEqual([]);
+    expect(windy([draught(40, 43, 10)])).toEqual([]);
+    expect(windy([draught(40, 41)])).toEqual([`${named(draught(40, 41))} is 2 tiles wide, expected 3 to 6`]);
+    expect(windy([draught(40, 46)])).toEqual([`${named(draught(40, 46))} is 7 tiles wide, expected 3 to 6`]);
+    expect(windy([draught(40, 43, 11)])).toEqual([`${named(draught(40, 43, 11))} is 3 tiles tall, expected 4 to 32`]);
+    expect(windy([draught(40, 43, 5, 36)], { height: 40 })).toEqual([]);
+    expect(windy([draught(40, 43, 4, 36)], { height: 40 })).toEqual([`${named(draught(40, 43, 4, 36))} is 33 tiles tall, expected 4 to 32`]);
+  });
+
+  it('GDD-WLD-20 it stays inside the level', () => {
+    const outside = (c: Corriente) => [`${named(c)} reaches outside the level`];
+    // Flush with each side of the level.
+    expect(windy([draught(0, 3)])).toEqual([]);
+    expect(windy([draught(86, 89)])).toEqual([]);
+    expect(windy([draught(40, 43, 0, 13)])).toEqual([]);
+    for (const c of [draught(-1, 2), draught(87, 90), draught(40, 43, -1, 13), draught(40, 43, 14, 17)]) expect(windy([c]), named(c)).toEqual(outside(c));
+    // Its foot on the level's last row is inside it: over a pit, with nothing under it.
+    const low = draught(40, 43, 13, 16);
+    expect(windy([low], { pits: cols(40, 43) })).toEqual([`${named(low)} has no vent of stone under it`]);
+    // A wrong size is told as well.
+    const thin = draught(-1, 0);
+    expect(windy([thin])).toEqual([`${named(thin)} is 2 tiles wide, expected 3 to 6`, ...outside(thin)]);
+  });
+
+  it('GDD-WLD-20 it stands on a vent of stone', () => {
+    const c = draught(40, 43);
+    expect(windy([c], { pits: cols(40, 43) })).toEqual([`${named(c)} has no vent of stone under it`]);
+    // One column of it over a pit is enough, its first and its last.
+    for (const col of [40, 43]) expect(windy([c], { pits: [col] }), `${col}`).toEqual([`${named(c)} has no vent of stone under it`]);
+    expect(windy([c], { pits: [39, 44] })).toEqual([]);
+  });
+
+  it('GDD-WLD-20 no stone stands in it but a loose one', () => {
+    const c = draught(40, 43);
+    const stone = [`${named(c)} has stone in it`];
+    expect(windy([c], { solid: [[41, 8]] })).toEqual(stone);
+    // Once, and at each corner of it.
+    expect(windy([c], { solid: [[41, 8], [42, 9]] })).toEqual(stone);
+    for (const tile of [[40, 5], [43, 5], [40, 13], [43, 13]] as const) expect(windy([c], { solid: [tile] }), tile.join()).toEqual(stone);
+    expect(windy([c], { solid: [[39, 8], [44, 8], [41, 4]] })).toEqual([]);
+    expect(windy([c], { level: { crumbles: [{ col: 41, row: 8 }], crumblesReturn: true, crumblesByGrip: true } })).toEqual([]);
+  });
+
+  it('GDD-WLD-20 only World 4 has them, and only with the glide', () => {
+    const pair = [draught(40, 43), draught(50, 53)];
+    expect(validateLevel(entry({ world: 3, level: { abilities: { glide: true }, corrientes: pair } }))).toEqual(['corrientes, only World 4 has them']);
+    expect(validateLevel(entry({ world: 5, level: { abilities: { glide: true }, corrientes: pair } }))).toEqual(['corrientes, only World 4 has them']);
+    expect(validateLevel(entry({ world: 4, level: { corrientes: pair } }))).toEqual(['corrientes in a level without the glide']);
+    expect(validateLevel(entry({ world: 4, level: { abilities: { wallCling: true }, corrientes: pair } }))).toEqual(['corrientes in a level without the glide']);
+    expect(validateLevel(entry({ world: 3, level: { corrientes: [] } }))).toEqual([]);
+  });
+
+  it('GDD-WLD-20 no two share a tile', () => {
+    const [left, right] = [draught(40, 43), draught(43, 46)];
+    expect(windy([left, right])).toEqual(tilesShared(left, right));
+    expect(windy([right, left])).toEqual(tilesShared(right, left));
+    expect(windy([left, draught(44, 47)])).toEqual([]);
+    expect(windy([draught(44, 47), left])).toEqual([]);
+    // One over the other, on a floor of its own at row 9.
+    const shelves = cols(40, 43).map((col) => [col, 9] as const);
+    const [upper, lower] = [draught(40, 43, 5, 8), draught(40, 43, 10, 13)];
+    expect(windy([upper, lower], { solid: shelves })).toEqual([]);
+    expect(windy([lower, upper], { solid: shelves })).toEqual([]);
+    // Rows that only touch share none, though the upper one then has air for its vent.
+    const [top, foot] = [draught(40, 43, 5, 8), draught(40, 43, 9, 13)];
+    for (const list of [[top, foot], [foot, top]]) expect(windy(list)).toEqual([`${named(top)} has no vent of stone under it`]);
+    // Sharing a row of tiles only.
+    const [high, deep] = [draught(40, 43, 5, 8), draught(40, 43, 8, 13)];
+    expect(windy([high, deep])).toContain(tilesShared(high, deep)[0]);
+    expect(windy([deep, high])).toContain(tilesShared(deep, high)[0]);
   });
 });

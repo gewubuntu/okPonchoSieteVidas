@@ -659,6 +659,7 @@ const REACH: Readonly<Record<EnemyKind, Reach>> = {
   pejelagarto: 0,
   // His body box in the columns under her, from her own height to `sightY` under her thread's end, which is `maxDrop` down at most.
   tejedora: { across: TEJEDORA.sightX - TEJEDORA.width / 2, up: 0, down: TEJEDORA.maxDrop + TEJEDORA.sightY + HITBOX.height },
+  mono: 0,
 };
 
 /** A box widened by a kind's reach. */
@@ -685,6 +686,7 @@ const REACTING: Readonly<Record<EnemyKind, (s: EnemyState) => boolean>> = {
   rana: () => false,
   pejelagarto: () => false,
   tejedora: (s) => s.thread!.phase !== 'wait',
+  mono: () => false,
 };
 
 /** Whether a live enemy of the run is in a phase it only enters by him (`REACTING`). */

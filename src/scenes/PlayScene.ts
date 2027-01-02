@@ -47,6 +47,7 @@ import murcielagoPng from '../../assets/sprites/enemies/murcielago.png';
 import pejelagartoPng from '../../assets/sprites/enemies/pejelagarto.png';
 import ranaPng from '../../assets/sprites/enemies/rana.png';
 import tejedoraPng from '../../assets/sprites/enemies/tejedora.png';
+import monoPng from '../../assets/sprites/enemies/mono.png';
 import armadilloPng from '../../assets/sprites/enemies/armadillo.png';
 import cacomixtlePng from '../../assets/sprites/enemies/cacomixtle.png';
 import poofPng from '../../assets/sprites/enemies/poof.png';
@@ -173,6 +174,8 @@ import bubblesOgg from '../../assets/audio/sfx/bubbles.ogg';
 import bubblesMp3 from '../../assets/audio/sfx/bubbles.mp3';
 import quiverOgg from '../../assets/audio/sfx/quiver.ogg';
 import quiverMp3 from '../../assets/audio/sfx/quiver.mp3';
+import updraftOgg from '../../assets/audio/sfx/updraft.ogg';
+import updraftMp3 from '../../assets/audio/sfx/updraft.mp3';
 import bellFallOgg from '../../assets/audio/sfx/bellFall.ogg';
 import bellFallMp3 from '../../assets/audio/sfx/bellFall.mp3';
 import humOgg from '../../assets/audio/sfx/hum.ogg';
@@ -296,13 +299,13 @@ import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } fro
 import { fetchMapAhead, MapScene } from './MapScene';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
-const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, rana: ranaPng, pejelagarto: pejelagartoPng, tejedora: tejedoraPng, poof: poofPng };
+const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, rana: ranaPng, pejelagarto: pejelagartoPng, tejedora: tejedoraPng, mono: monoPng, poof: poofPng };
 /** GDD-ART-04, GDD-PWR-04: the taco, chile and Chile Fantasma pickups, what Poncho holds, the claw swipe, the effects at his mouth and his glow's, one sheet each (`ITEM_LOOKS`). */
 const ITEM_PNGS: Readonly<Record<ItemSheet, string>> = { taco: tacoPng, chile: chilePng, held: heldPng, swipe: swipePng, fx: fxPng, fantasma: fantasmaPng, glow: glowPng };
 /** GDD-ENM-04: an image's place, turn and depth, read back (a cart's layer, for the debug `enemiesDrawn`). */
 const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation: im.rotation, depth: im.depth });
 /** A sheet's frames stand on their bottom middle (a walker's feet), or the Zopilote's, the Murciélago's and the poof's on their middle. */
-const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'rana' || sheet === 'pejelagarto' || sheet === 'tejedora' || sheet === 'poof';
+const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'rana' || sheet === 'pejelagarto' || sheet === 'tejedora' || sheet === 'mono' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
 /**
@@ -358,6 +361,7 @@ const SFX_FILES = {
   croak: [croakOgg, croakMp3],
   bubbles: [bubblesOgg, bubblesMp3],
   quiver: [quiverOgg, quiverMp3],
+  updraft: [updraftOgg, updraftMp3],
   bellFall: [bellFallOgg, bellFallMp3],
   hum: [humOgg, humMp3],
   tunk: [tunkOgg, tunkMp3],
@@ -735,7 +739,7 @@ export interface PonchoDebug {
   market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
   /** GDD-WLD-24, GDD-WLD-25: what the last draw showed of the cenote's things, or null in a level without any. */
   cenote(): CenoteDrawn | null;
-  /** GDD-WLD-05, GDD-ENM-05: what the last draw showed of World 4's river and its Tejedoras' threads, or null in a level without any. */
+  /** GDD-WLD-05, GDD-ENM-05, GDD-WLD-20: what the last draw showed of World 4's river, its Tejedoras' threads and its rising air, or null in a level without any. */
   selva(): SelvaDrawn | null;
   /** GDD-BOS-06: La Ronca in the run and what the last draw showed of her and her arena, both null in a level without her. */
   ronca(): RoncaState | null;
@@ -1182,7 +1186,7 @@ export class PlayScene extends Phaser.Scene {
   private market: MarketThings | null = null;
   /** GDD-WLD-24, GDD-WLD-25: the cenote's water and crusts, in a level that has any. */
   private cenote: CenoteThings | null = null;
-  /** GDD-WLD-05, GDD-ENM-05: World 4's river and its Tejedoras' threads, in a level that has any. */
+  /** GDD-WLD-05, GDD-ENM-05, GDD-WLD-20: World 4's river, its Tejedoras' threads and its rising air, in a level that has any. */
   private selva: SelvaThings | null = null;
   /** GDD-BOS-06: La Ronca, her water and her arena, in the level that has her. */
   private ronca: RoncaThings | null = null;
@@ -1647,7 +1651,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** GDD-ART-06: a level drawn in the Selva's look dresses its loose stones, its spikes and its claw marks in the Selva's own (`RUINAS_LOOKS`). */
   private drawsRuinasThings(): boolean {
-    return artSetFor(this.entry.world) === 'selva' && this.level.crumbles.length + this.level.spikes.length + (this.level.garras ?? []).length > 0;
+    return artSetFor(this.entry.world) === 'selva' && this.level.crumbles.length + this.level.spikes.length + (this.level.garras ?? []).length + (this.level.corrientes ?? []).length > 0;
   }
 
   create(): void {
@@ -3252,6 +3256,7 @@ export class PlayScene extends Phaser.Scene {
       this.spikeImages = this.level.spikes.map((s) => at(s.col, s.row, s.side === undefined ? 'thornFloor' : 'thornWall', s.side === 1, 2));
       // GDD-WLD-21: cut into the face of the wall he holds on to.
       for (const g of this.level.garras ?? []) at(g.col + g.side!, g.row, 'garras', g.side === 1, 1);
+      for (const c of this.level.corrientes ?? []) for (let col = c.col0; col <= c.col1; col++) at(col, c.row1 + 1, 'vent', false, 1);
       return;
     }
     const frame = spikeFrame(artSetFor(this.entry.world));

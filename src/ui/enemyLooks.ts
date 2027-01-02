@@ -71,14 +71,20 @@ export const PEJELAGARTO_LOOKS = ['shade', 'rings', 'ringsRed', 'up', 'top', 'fa
  */
 export const TEJEDORA_LOOKS = ['wait', 'tele', 'teleRed', 'drop', 'hang', 'climb0', 'climb1', 'squash', 'hit'] as const;
 
-/** The sheets: World 1's four kinds, World 2's three, World 3's Murciélago, Armadillo and Cacomixtle, World 4's Rana, Pejelagarto and Tejedora, and the poof. */
-export const ENEMY_LOOKS = { alacran: ALACRAN_LOOKS, zopilote: ZOPILOTE_LOOKS, cactus: CACTUS_LOOKS, tlacuache: TLACUACHE_LOOKS, paloma: PALOMA_LOOKS, chapulin: CHAPULIN_LOOKS, trompo: TROMPO_LOOKS, murcielago: MURCIELAGO_LOOKS, armadillo: ARMADILLO_LOOKS, cacomixtle: CACOMIXTLE_LOOKS, rana: RANA_LOOKS, pejelagarto: PEJELAGARTO_LOOKS, tejedora: TEJEDORA_LOOKS, poof: POOF_LOOKS } as const;
+/**
+ * GDD-ENM-05 (Proposed): the Mono araña's sheet (`scripts/art/enemies4/mono.mjs`), cells of 32 x 36 game px. It hangs from its liana's grip: still at
+ * each end of the swing, its legs behind it on the way, kicked out ahead as it gets there.
+ */
+export const MONO_LOOKS = ['hang', 'trail', 'kick', 'squash', 'hit'] as const;
+
+/** The sheets: World 1's four kinds, World 2's three, World 3's Murciélago, Armadillo and Cacomixtle, World 4's Rana, Pejelagarto, Tejedora and Mono araña, and the poof. */
+export const ENEMY_LOOKS = { alacran: ALACRAN_LOOKS, zopilote: ZOPILOTE_LOOKS, cactus: CACTUS_LOOKS, tlacuache: TLACUACHE_LOOKS, paloma: PALOMA_LOOKS, chapulin: CHAPULIN_LOOKS, trompo: TROMPO_LOOKS, murcielago: MURCIELAGO_LOOKS, armadillo: ARMADILLO_LOOKS, cacomixtle: CACOMIXTLE_LOOKS, rana: RANA_LOOKS, pejelagarto: PEJELAGARTO_LOOKS, tejedora: TEJEDORA_LOOKS, mono: MONO_LOOKS, poof: POOF_LOOKS } as const;
 export type Sheet = keyof typeof ENEMY_LOOKS;
 /** The sheets every level loads: they are small. Not the Armadillo's, the Cacomixtle's or World 4's (`sheetsFor`). */
 export const SHEETS: readonly Sheet[] = ['alacran', 'zopilote', 'cactus', 'tlacuache', 'paloma', 'chapulin', 'trompo', 'murcielago', 'poof'];
 
 /** The sheets only a level that has the kind loads. */
-const OWN_SHEETS = ['armadillo', 'cacomixtle', 'rana', 'pejelagarto', 'tejedora'] as const satisfies readonly Sheet[];
+const OWN_SHEETS = ['armadillo', 'cacomixtle', 'rana', 'pejelagarto', 'tejedora', 'mono'] as const satisfies readonly Sheet[];
 
 /** GDD-ENM-04, GDD-ENM-05, GDD-TEC-03: the sheets a level loads: `SHEETS`, and each of `OWN_SHEETS` only in a level that has one. */
 export const sheetsFor = (level: { readonly enemies: readonly Enemy[] }): readonly Sheet[] => {
