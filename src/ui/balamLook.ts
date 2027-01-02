@@ -44,6 +44,9 @@ const WALK = ['walk0', 'walk1', 'walk2', 'walk3'] as const;
 const PULL = 30;
 const pulls = (b: BalamState): boolean => b.age >= stuckFor(b) - PULL || b.age % 40 >= 32;
 
+/** Whether he stands at a side wall, so that his claws reach it; the pillars end over his head. */
+const atWall = (b: BalamState): boolean => Math.min(b.x - BALAM.minX, BALAM.maxX - b.x) < TILE / 2;
+
 /** The frame he is drawn in, whether it is mirrored, and how far he trembles off his place. */
 export function balamPose(b: BalamState): { look: BalamLook; flip: boolean; dx: number } {
   const tremble = Math.floor(b.age / 2) % 2 === 0 ? 1 : 0;
@@ -67,7 +70,7 @@ export function balamPose(b: BalamState): { look: BalamLook; flip: boolean; dx: 
       if (b.attack === 'vine' || b.attack === 'roar' || b.attack === 'spent') return on('spent', way, shake);
       if (b.attack === 'air' || b.attack === 'rush') return on('crouch', way);
       if (isTall(b)) return on(pull ? 'wallPull' : 'wall', b.face, shake);
-      return on(pull ? 'digPull' : 'dig', b.face, shake);
+      return on(atWall(b) ? (pull ? 'digPull' : 'dig') : 'spent', b.face, shake);
     }
     case 'free':
       return on('crouch', b.dir);

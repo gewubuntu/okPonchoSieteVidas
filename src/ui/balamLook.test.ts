@@ -38,8 +38,10 @@ describe('GDD-BOS-05 Balam drawn', () => {
     expect([balamPose(jaguar(0, { mode: 'prowl', dir: 1 })).flip, balamPose(jaguar(0, { mode: 'prowl', dir: -1 })).flip]).toEqual([false, true]);
     expect(([-1, 1] as const).map((face) => balamPose(jaguar(0, { mode: 'stuck', attack: 'slash', face })))).toMatchObject([{ look: 'wall', flip: true }, { look: 'wall', flip: false }]);
     // Down on the floor, his claws still in the wall, he pulls at them before they come free; from the vine, the roar or with nothing left he lies there.
-    const low = (attack: BalamAttack, age: number): string => balamPose(jaguar(attack === 'vine' ? 1 : 0, { mode: 'stuck', attack, age })).look;
+    const low = (attack: BalamAttack, age: number): string => balamPose(jaguar(attack === 'vine' ? 1 : 0, { mode: 'stuck', attack, age, x: 44, face: -1 })).look;
     expect([low('slash', 64), low('slash', BALAM.stuckSteps.slash - 10), low('charge', 4), low('vine', 64), low('roar', 4), low('roar', BALAM.roarSteps), low('spent', 4), low('rush', 4)]).toEqual(['dig', 'digPull', 'dig', 'spent', 'roarPull', 'spent', 'spent', 'crouch']);
+    // Under a pillar there is no wall for his claws to be in.
+    expect(([[68, 1], [140, -1], [340, 1], [412, -1], [436, 1]] as const).map(([x, face]) => balamPose(jaguar(0, { mode: 'stuck', attack: 'slash', age: 64, x, face })).look)).toEqual(['spent', 'spent', 'spent', 'spent', 'dig']);
     expect([balamPose(jaguar(0)).look, balamPose(jaguar(0, { age: 50 })).look, balamPose(jaguar(3, { mode: 'defeated', age: 60 })).look]).toEqual(['stone', 'sit', 'calm']);
   });
 
