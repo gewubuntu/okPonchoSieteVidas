@@ -953,7 +953,7 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
   problems.push(...onWallProblems(level, 'thorns', level.spikes), ...onWallProblems(level, 'claw marks', level.garras ?? []));
   if (entry.world === 3 && level.crumbles.length > 0 && level.crumblesReturn !== true) problems.push("crumbling tiles that do not come back, World 3's do");
 
-  // GDD-ART-06: a level chooses its place among its world's: World 3's, World 4's and (World 4's, until it is drawn) World 5's, and only there.
+  // GDD-ART-06: a level chooses its place among its world's: World 3's, World 4's or World 5's, and only there.
   const worldPlaces = WORLD_PLACES[entry.world];
   if (entry.place !== undefined) {
     if (worldPlaces === undefined) problems.push(`a place (${entry.place}), only a World 3, World 4 or World 5 level chooses one`);

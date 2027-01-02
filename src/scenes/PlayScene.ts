@@ -287,11 +287,11 @@ import { bottomUnder, panelBox, promptBox } from '../ui/uiParts';
 import { SideBars } from '../ui/sideBars';
 import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
-import { CenoteThings, type CenoteDrawn } from '../ui/CenoteThings';
+import { CenoteThings, loadCenoteThings, type CenoteDrawn } from '../ui/CenoteThings';
 import { hasCenoteThings } from '../ui/cenoteLook';
 import { hasSelvaThings } from '../ui/riverLook';
 import { SelvaThings, type SelvaDrawn } from '../ui/SelvaThings';
-import { RoncaThings, type RoncaDrawn } from '../ui/RoncaThings';
+import { RoncaThings, loadRoncaThings, type RoncaDrawn } from '../ui/RoncaThings';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 import { fetchMapAhead, MapScene } from './MapScene';
 
@@ -1621,6 +1621,9 @@ export class PlayScene extends Phaser.Scene {
     }
     // GDD-WLD-31, GDD-WLD-32, GDD-WLD-21: the Selva's loose stones, thorns and claw marks, only in a level that has some.
     if (this.drawsRuinasThings()) this.load.spritesheet(RUINAS_THINGS, ruinasThingsPng, { frameWidth: TILE * ART_SCALE, frameHeight: TILE * ART_SCALE });
+    // GDD-ENM-06, GDD-ART-06: World 5's animals, each only in a level that has one.
+    loadCenoteThings(this.load, this.level);
+    loadRoncaThings(this.load, this.level);
     watchLoading(this);
   }
 

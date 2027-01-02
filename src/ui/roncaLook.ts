@@ -1,18 +1,18 @@
 // GDD-BOS-06, GDD-ART-06: what La Ronca and her arena look like, worked out without Phaser: the bell on her chain and beam, the water she drinks and
-// spills, the waves, the rings of her toll, the breaking beam and the raft. Plain pixel shapes until World 5 is drawn (Open Question 73).
-// `RoncaThings.ts` draws them. Her tells are shapes and movement, never a colour alone (GDD-UI-03).
+// spills, the waves, the rings of her toll, the breaking beam and the raft. `RoncaThings.ts` draws them, herself from her sheet
+// (`scripts/art/cenote/ronca.mjs`), the rest in pixel shapes of World 5's colours. Her tells are shapes and movement, never a colour alone (GDD-UI-03).
 import { GRAVITY, HITBOX, RONCA, STEP, TILE } from '../config/tuning';
 import type { PlayerState } from '../sim/movement';
 import { banksGone, boils, clapperY, isFull, ringable, ringLine, roncaTops, waveFloor, type Ronca, type RoncaState } from '../sim/ronca';
 import type { TileGrid } from '../sim/tilemap';
 import type { Rect } from './cenoteLook';
+import { CENOTE, OUTLINE } from './cenotePalette';
 import type { Bit } from './rioLook';
 
 export const RONCA_COLOURS = {
-  outline: 0x0a1a1a, bronze: 0x5a9478, bronzeLight: 0x9accaa, bronzeShade: 0x35604f, rib: 0x274a3f, inside: 0x0c1513,
-  amber: 0xe8962e, amberLight: 0xffd27a, amberShade: 0x9a5a1c, hot: 0xfff6d0, dull: 0x6d6a4e,
-  chain: 0x8b7d64, chainShade: 0x4c4234, beam: 0x7a4f30, beamLight: 0xa8744a, beamShade: 0x4b2f1e,
-  foam: 0xe6fffa, water: 0x7fe9de, deep: 0x0f6f7f, dust: 0xcdb78e, shadow: 0x06202a, light: 0xf6ecc4, rock: 0xc4a677, rockShade: 0x8a6d4a,
+  outline: OUTLINE, hot: CENOTE.foam, unlit: CENOTE.near, amber: CENOTE.gold,
+  chain: CENOTE.shade, chainLight: CENOTE.stone, chainShade: CENOTE.deep, beam: CENOTE.root, beamLight: CENOTE.stone, beamShade: CENOTE.near, moss: CENOTE.leaf,
+  foam: CENOTE.foam, water: CENOTE.glint, deep: CENOTE.teal, dust: CENOTE.lit, shadow: CENOTE.night, light: CENOTE.bone, crack: CENOTE.night, rock: CENOTE.stone, rockLight: CENOTE.lit, rockShade: CENOTE.deep,
 } as const;
 export type RoncaTone = keyof typeof RONCA_COLOURS;
 export type RoncaBit = Bit<RoncaTone>;
@@ -20,14 +20,6 @@ export type RoncaBit = Bit<RoncaTone>;
 const scatter = (i: number): number => ((i * 37) % 17) / 16;
 const W = RONCA.width;
 const H = RONCA.height;
-
-/** Half her width `down` px under the top of her crown: a round shoulder, a straight waist and a flared lip. */
-export function halfWidth(down: number): number {
-  const t = down / H;
-  if (t < 0.3) return Math.round(9 + 12 * Math.sqrt(t / 0.3));
-  if (t < 0.7) return Math.round(21 + 3 * ((t - 0.3) / 0.4));
-  return Math.round(24 + 8 * ((t - 0.7) / 0.3) ** 1.6);
-}
 
 /** How she is drawn this step: how far each px over her lip leans across, and how far she is off her place. */
 export interface Lean {
@@ -55,61 +47,31 @@ export function wouldRing(player: PlayerState, r: RoncaState): boolean {
   return player.vy * player.vy - 2 * GRAVITY.rising * air >= ringLine(r) ** 2;
 }
 
-/** The bell. `hot`: he is coming up fast enough. `flash`: just rung. */
-export function bellBits(r: RoncaState, clock: number, lean: Lean, hot: boolean, flash: boolean): RoncaBit[] {
+/** How far the part of her `down` px under her crown's top is off her place, px. */
+export const leanAt = (lean: Lean, down: number): number => lean.dx + lean.tilt * Math.max(0, 1 - down / H) ** 1.2;
+
+/** Her frame in `ronca.png`: a row for each way her lip looks, in it the cracks her rings opened. `hot`: he is coming up fast enough. `flash`: just rung. */
+export const bellFrame = (r: RoncaState, hot: boolean, flash: boolean): number => 3 * (flash ? 3 : isFull(r) ? 2 : hot ? 1 : 0) + Math.min(2, r.hits);
+
+/** Her clapper, hanging under the lip where he can see what to strike: its frame and how far it has swung, px; null while she is full of water and has none to strike. */
+export const clapperPose = (r: RoncaState, lean: Lean, hot: boolean, flash: boolean): { readonly frame: number; readonly dx: number } | null =>
+  isFull(r) ? null : { frame: hot || flash ? 1 : 0, dx: Math.round(lean.dx - lean.tilt * 0.45) };
+
+/** What is drawn over her: in phase 3 three studs on her waist, one lit for each ring in a row, and while she is full the drops that fall from her crack. */
+export function studBits(r: RoncaState, clock: number, lean: Lean): RoncaBit[] {
   const bits: RoncaBit[] = [];
-  const x = Math.round(r.x + lean.dx);
+  const x = Math.round(r.x);
   const top = Math.round(r.y) - H;
-  const at = (down: number): number => x + Math.round(lean.tilt * (1 - down / H) ** 1.2);
-  const mute = isFull(r);
-  // Her clapper hangs under the lip where he can see what to strike; full of water she has none to strike.
-  if (!mute) {
-    const swing = Math.round(-lean.tilt * 0.45);
-    const cx = x + swing;
-    const cy = top + H;
-    bits.push({ x: cx - 1, y: cy - 4, w: 2, h: 5, tone: 'outline' });
-    for (const [dy, w] of [[-2, 8], [-1, 10], [0, 12], [1, 12], [2, 12], [3, 12], [4, 10], [5, 8], [6, 6]] as const) bits.push({ x: cx - w / 2, y: cy + dy, w, h: 1, tone: 'outline' });
-    for (const [dy, w] of [[-1, 6], [0, 8], [1, 10], [2, 10], [3, 8], [4, 6], [5, 4]] as const) bits.push({ x: cx - w / 2, y: cy + dy, w, h: 1, tone: hot || flash ? 'hot' : 'amber' });
-    bits.push({ x: cx - 3, y: cy, w: 3, h: 2, tone: 'amberLight' });
-  }
-  for (let down = 0; down < H; down++) {
-    const half = halfWidth(down);
-    const cx = at(down);
-    const y = top + down;
-    const lip = down >= H - RONCA.lip;
-    const body: RoncaTone = flash ? 'light' : lip ? (hot ? 'hot' : mute ? 'dull' : 'amber') : 'bronze';
-    bits.push({ x: cx - half, y, w: 2 * half, h: 1, tone: 'outline' });
-    if (down < 2) continue;
-    bits.push({ x: cx - half + 2, y, w: 2 * half - 4, h: 1, tone: body });
-    if (flash) continue;
-    bits.push({ x: cx - half + 4, y, w: 3 + Math.round(half / 6), h: 1, tone: lip ? (mute ? 'dull' : 'amberLight') : 'bronzeLight' });
-    bits.push({ x: cx + half - 2 - Math.round(half / 3), y, w: Math.round(half / 3), h: 1, tone: lip ? (mute ? 'rib' : 'amberShade') : 'bronzeShade' });
-    if (down === 26 || down === 27 || down === 43 || down === H - RONCA.lip) bits.push({ x: cx - half + 2, y, w: 2 * half - 4, h: 1, tone: 'rib' });
-  }
-  // Two round bosses that look like eyes; they never blink.
-  for (const side of [-1, 1]) {
-    for (const [dy, w] of [[0, 4], [1, 6], [2, 8], [3, 8], [4, 8], [5, 8], [6, 6], [7, 4]] as const) bits.push({ x: at(14 + dy) + side * 10 - w / 2, y: top + 14 + dy, w, h: 1, tone: 'outline' });
-    for (const [dy, w] of [[1, 4], [2, 6], [3, 6], [4, 6], [5, 6], [6, 4]] as const) bits.push({ x: at(14 + dy) + side * 10 - w / 2, y: top + 14 + dy, w, h: 1, tone: 'amber' });
-    bits.push({ x: at(16) + side * 10 - 2, y: top + 16, w: 2, h: 2, tone: 'amberLight' });
-  }
-  // Phase 3: three studs on her waist, one lit for each ring in a row.
   if (r.hits >= 2) {
+    const at = x + Math.round(leanAt(lean, 35));
     [-12, 0, 12].forEach((dx, i) => {
       const lit = i < r.peal;
-      bits.push({ x: at(35) + dx - 4, y: top + 31, w: 8, h: 8, tone: 'outline' }, { x: at(35) + dx - 3, y: top + 32, w: 6, h: 6, tone: lit ? 'hot' : 'rib' });
-      if (lit) bits.push({ x: at(35) + dx - 1, y: top + 29, w: 2, h: 12, tone: 'hot', alpha: 0.8 }, { x: at(35) + dx - 6, y: top + 34, w: 12, h: 2, tone: 'hot', alpha: 0.8 });
+      bits.push({ x: at + dx - 4, y: top + 31, w: 8, h: 8, tone: 'outline' }, { x: at + dx - 3, y: top + 32, w: 6, h: 6, tone: lit ? 'hot' : 'unlit' });
+      if (lit) bits.push({ x: at + dx - 1, y: top + 29, w: 2, h: 12, tone: 'hot', alpha: 0.8 }, { x: at + dx - 6, y: top + 34, w: 12, h: 2, tone: 'hot', alpha: 0.8 });
+      else bits.push({ x: at + dx - 2, y: top + 33, w: 2, h: 2, tone: 'chain' });
     });
   }
-  // The crack the first ring opened, and a second for the second; the water in her shines through while she is full, and runs out as she pours.
-  const cracks: readonly (readonly (readonly [number, number])[])[] = [[[14, 55], [11, 49], [15, 44], [12, 38], [16, 33]], [[-15, 55], [-13, 47], [-17, 42], [-14, 36]]];
-  cracks.slice(0, Math.min(2, r.hits)).forEach((points) => points.slice(1).forEach(([px, py], i) => {
-    const [fx, fy] = points[i]!;
-    for (let y = py; y < fy; y++) {
-      const cx = at(y) + Math.round(fx + ((px - fx) * (fy - y)) / (fy - py));
-      bits.push({ x: cx - 1, y: top + y, w: 3, h: 1, tone: 'outline' }, { x: cx, y: top + y, w: mute ? 2 : 1, h: 1, tone: mute ? 'water' : 'inside' });
-    }
-  }));
-  if (mute) {
+  if (isFull(r)) {
     const drop = (clock * 1.6) % 40;
     bits.push({ x: x + 14, y: top + H + Math.round(drop), w: 2, h: 3, tone: 'water', alpha: 1 - drop / 40 });
   }
@@ -128,6 +90,7 @@ export function chainBits(r: RoncaState, lean: Lean): RoncaBit[] {
     const off = Math.round((lean.tilt + lean.dx) * Math.max(0, (y - from) / Math.max(1, long)) + (r.mode === 'rattle' ? (((i + r.age) % 4) - 1.5) * 0.8 : 0));
     const wide = i % 2 === 0;
     bits.push({ x: x + off - (wide ? 3 : 2), y, w: wide ? 6 : 4, h: Math.min(6, crown - y), tone: 'outline' }, { x: x + off - (wide ? 2 : 1), y: y + 1, w: wide ? 4 : 2, h: Math.min(4, Math.max(0, crown - y - 1)), tone: wide ? 'chain' : 'chainShade' });
+    if (wide) bits.push({ x: x + off - 2, y: y + 1, w: 1, h: Math.min(3, Math.max(0, crown - y - 1)), tone: 'chainLight' }, { x: x + off, y: y + 2, w: 1, h: Math.min(2, Math.max(0, crown - y - 2)), tone: 'outline' });
   }
   if (beam) for (const dx of [-9, 5]) bits.push({ x: x + dx - 1, y: 0, w: 6, h: 6, tone: 'outline' }, { x: x + dx, y: 1, w: 4, h: 4, tone: 'chain' });
   return bits.filter((b) => b.h > 0);
@@ -135,17 +98,19 @@ export function chainBits(r: RoncaState, lean: Lean): RoncaBit[] {
 
 /** The beam's ends, game px. */
 const BEAM = { x0: 96, x1: 384, y: 5, h: 9 } as const;
+/** A length of old wood: pale along its top, its grain in broken lines, dark beneath and weed on it here and there. */
 const plank = (x: number, y: number, w: number, h: number, alpha = 1): RoncaBit[] => [
   { x, y, w, h, tone: 'outline', alpha },
   { x: x + 1, y: y + 1, w: w - 2, h: h - 2, tone: 'beam', alpha },
-  { x: x + 1, y: y + 1, w: w - 2, h: 2, tone: 'beamLight', alpha },
-  { x: x + 1, y: y + h - 3, w: w - 2, h: 2, tone: 'beamShade', alpha },
+  { x: x + 1, y: y + 1, w: w - 2, h: 1, tone: 'beamLight', alpha },
+  { x: x + 1, y: y + h - 2, w: w - 2, h: 1, tone: 'beamShade', alpha },
+  ...Array.from({ length: Math.floor((w - 8) / 11) }, (_, i): RoncaBit => ({ x: x + 4 + i * 11 + Math.round(4 * scatter(i)), y: y + 3 + (i % 3), w: 3 + Math.round(4 * scatter(i + 7)), h: 1, tone: 'beamShade', alpha })),
+  ...Array.from({ length: Math.floor((w - 10) / 26) }, (_, i): RoncaBit => ({ x: x + 5 + i * 26 + Math.round(9 * scatter(i + 2)), y, w: 4 + Math.round(5 * scatter(i + 4)), h: 2, tone: 'moss', alpha })),
 ];
 /** The beam across the top; in phase 3 its pieces falling, then nothing but, after a lost life, the one he stands on. */
 export function beamBits(def: Ronca, r: RoncaState, clock: number): RoncaBit[] {
   if (!banksGone(r)) {
     const bits = plank(BEAM.x0, BEAM.y, BEAM.x1 - BEAM.x0, BEAM.h);
-    for (const x of [BEAM.x0 + 40, BEAM.x0 + 118, BEAM.x1 - 76]) bits.push({ x, y: BEAM.y + 4, w: 22, h: 1, tone: 'beamShade' });
     for (const x of [BEAM.x0 + 6, BEAM.x1 - 14]) bits.push({ x, y: 0, w: 8, h: BEAM.y + BEAM.h + 2, tone: 'outline' }, { x: x + 2, y: 0, w: 4, h: BEAM.y + BEAM.h, tone: 'chainShade' });
     return bits;
   }
@@ -175,9 +140,19 @@ export function breakBits(def: Ronca, r: RoncaState): RoncaBit[] {
     const y0 = b.row0 * TILE;
     if (t < 0) {
       const grown = r.age / RONCA.breakAtSteps;
-      return Array.from({ length: cols * 2 }, (_, i): RoncaBit[] => {
-        const x = x0 + 5 + i * 8;
-        return Array.from({ length: Math.round(9 * grown) }, (__, j): RoncaBit => ({ x: x + Math.round(3 * Math.sin(j * 1.9 + i * 2 + k)), y: y0 + j * 4, w: 2, h: 4, tone: 'outline', alpha: 0.85 }));
+      const tall = Math.min(40, (b.row1 - b.row0 + 1) * TILE - 2);
+      // One crack to a tile, from its top down, a jag every 4 px and a short branch here and there.
+      return Array.from({ length: cols }, (_, i): RoncaBit[] => {
+        const bits: RoncaBit[] = [];
+        let x = x0 + 5 + i * TILE + Math.round(6 * scatter(i + k * 3));
+        for (let j = 0; j * 4 < tall * grown; j++) {
+          const to = x + Math.round(6 * (scatter(j * 5 + i * 7 + k) - 0.5));
+          const y = y0 + j * 4;
+          bits.push({ x, y, w: j < 4 ? 2 : 1, h: 4, tone: 'crack' }, { x: Math.min(x, to), y: y + 3, w: Math.abs(to - x) + 1, h: 1, tone: 'crack' });
+          if (j % 3 === 1) bits.push({ x: to + (i % 2 === 0 ? 1 : -4), y: y + 4, w: 4, h: 1, tone: 'crack' });
+          x = to;
+        }
+        return bits;
       }).flat();
     }
     const life = 1 - (r.age - RONCA.breakAtSteps) / (RONCA.breakSteps - RONCA.breakAtSteps);
@@ -188,7 +163,9 @@ export function breakBits(def: Ronca, r: RoncaState): RoncaBit[] {
       const inward = b.col0 < 15 ? 1 : -1;
       const x = Math.round(x0 + col * 8 + inward * 34 * scatter(i) * t);
       const y = Math.round(y0 + row * 16 + (40 + 90 * scatter(i + 5)) * t + 60 * t * t);
-      return [{ x, y, w: size, h: size, tone: 'rock', alpha: Math.min(1, life * 1.6) }, { x, y: y + size - 2, w: size, h: 2, tone: 'rockShade', alpha: Math.min(1, life * 1.6) }];
+      const alpha = Math.min(1, life * 1.6);
+      // Its corners knocked off, lit from above.
+      return [{ x: x + 1, y, w: size - 2, h: 1, tone: 'rockLight', alpha }, { x, y: y + 1, w: size, h: size - 3, tone: 'rock', alpha }, { x: x + size - 2, y: y + 1, w: 2, h: size - 3, tone: 'rockShade', alpha }, { x: x + 1, y: y + size - 2, w: size - 2, h: 2, tone: 'rockShade', alpha }];
     }).flat();
   });
 }
@@ -343,11 +320,24 @@ export function pourBits(r: RoncaState, clock: number): RoncaBit[] {
   if (r.mode !== 'pour') return [];
   const tall = r.surface - r.y + 8;
   if (tall <= 0) return [];
-  return [-26, -17, -8, 2, 11, 20].map((dx, i): RoncaBit => ({ x: Math.round(r.x + dx), y: Math.round(r.y) - 4, w: 8 - ((clock + i) % 3), h: Math.round(tall), tone: i % 2 === 0 ? 'water' : 'foam', alpha: 0.75 }));
+  const y = Math.round(r.y) - 4;
+  const x = Math.round(r.x);
+  const h = Math.round(tall);
+  // A sheet of it, its edges fraying, bright threads running down it and foam where it meets the pool.
+  const bits: RoncaBit[] = [{ x: x - 24, y, w: 48, h, tone: 'water', alpha: 0.7 }];
+  for (let i = 0; i * 4 < h; i++) for (const s of [-1, 1]) bits.push({ x: s < 0 ? x - 24 - ((i * 3 + clock) % 5) : x + 24, y: y + i * 4, w: 1 + ((i * 3 + clock) % 5), h: Math.min(4, h - i * 4), tone: 'water', alpha: 0.6 });
+  for (let i = 0; i < 16; i++) {
+    const long = 10 + Math.round(18 * scatter(i));
+    const from = Math.round((clock * (4 + 2 * scatter(i + 3)) + 97 * scatter(i * 3 + 2)) % (h + long)) - long;
+    const [a, b] = [Math.max(0, from), Math.min(h, from + long)];
+    if (b > a) bits.push({ x: x - 22 + Math.round(2.8 * i), y: y + a, w: 1 + (i % 2), h: b - a, tone: 'foam', alpha: 0.85 });
+  }
+  for (let i = 0; i < 14; i++) bits.push({ x: x - 32 + Math.round(4.6 * i), y: y + h - 2 - Math.round(5 * Math.abs(Math.sin(i * 1.7 + clock / 3))), w: 3 + (i % 3), h: 3, tone: 'foam', alpha: 0.85 });
+  return bits;
 }
 
 /** A true ring's own rings in the air, `age` steps after it, wider and brighter the clearer she rang (`nth`, 1 to 5). */
 export function ringBits(x: number, y: number, age: number, nth: number): RoncaBit[] {
   if (age > 34) return [];
-  return Array.from({ length: Math.min(4, 1 + nth) }, (_, k) => k).flatMap((k) => (age - 4 * k > 0 ? circle(x, y, (age - 4 * k) * 4.5, 'amberLight', 0.9 * (1 - age / 34), 2) : []));
+  return Array.from({ length: Math.min(4, 1 + nth) }, (_, k) => k).flatMap((k) => (age - 4 * k > 0 ? circle(x, y, (age - 4 * k) * 4.5, 'amber', 0.9 * (1 - age / 34), 2) : []));
 }

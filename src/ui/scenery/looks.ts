@@ -1,11 +1,13 @@
 // GDD-ART-06: each world's look: which art a level is drawn with and the numbers that put its backdrop together. Pure, no Phaser and
 // no image imports (those are in `files.ts`), so it is unit-tested. World 1 (and the tutorial, the World 1 test levels and any world not
 // drawn yet) is the desert; World 2 the Mercado; World 3 the Sierra, in the place its level chooses (the canyon, the mine, the peaks or the engine shed);
-// World 4 the Selva, in the place its level chooses (Las Ruinas for now).
+// World 4 the Selva, in the place its level chooses (Las Ruinas for now); World 5 the Cenote, each level a place of its own, drawn whole (`cave.ts`).
 import { ART_SCALE, BACKDROP, BACKDROP_ART, BACKDROP_RISE, MERCADO, PLANTS, SELVA, SIERRA, SIERRA_CASA, SIERRA_CUMBRES, SIERRA_MINA } from '../../config/tuning';
 
 /** The art sets, by their folder under `assets/sprites/`. */
-export type ArtSet = 'desierto' | 'mercado' | 'sierra' | 'selva';
+export type ArtSet = BandSet | 'cenote';
+/** Those whose backdrop is a sky and bands over a ground of tiles (`LOOKS`, `scenery.ts`): all but World 5's, a cave. */
+export type BandSet = 'desierto' | 'mercado' | 'sierra' | 'selva';
 
 /** A world's backdrop and decor, in the units of `BACKDROP` and `BACKDROP_ART` (game px, art px where the name says so). */
 export interface Look {
@@ -31,7 +33,7 @@ export interface Look {
   readonly decor: readonly { readonly w: number; readonly h: number }[];
 }
 
-export const LOOKS: Readonly<Record<ArtSet, Look>> = {
+export const LOOKS: Readonly<Record<BandSet, Look>> = {
   desierto: {
     cloudFactor: BACKDROP.cloudFactor,
     farFactor: BACKDROP.mountainFactor,
@@ -99,23 +101,27 @@ export const LOOKS: Readonly<Record<ArtSet, Look>> = {
 };
 
 /**
- * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the Selva for World 4, and for
- * World 5 until it is drawn (Open Question 73), the desert for every other world until it is.
+ * GDD-ART-06: the art a level of `world` is drawn with: the Mercado for World 2, the Sierra for World 3, the Selva for World 4, the
+ * Cenote for World 5, the desert for every other world until it is drawn.
  */
-export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : world === 4 || world === 5 ? 'selva' : 'desierto');
+export const artSetFor = (world: number): ArtSet => (world === 2 ? 'mercado' : world === 3 ? 'sierra' : world === 4 ? 'selva' : world === 5 ? 'cenote' : 'desierto');
 
 /**
  * GDD-ART-06: World 3's places, each with its own backdrop, ground sheet and decor sheet: the canyon, the mine, the peaks (3-3) and the
- * engine shed (3-4); and World 4's: Las Ruinas (4-1), the only one drawn.
+ * engine shed (3-4); World 4's: Las Ruinas (4-1), the only one drawn; and World 5's, one a level: the mouth (5-1), the sleeping river (5-2), the two
+ * waters (5-3) and the bell's hall (5-4).
  */
-export type Place = 'barranca' | 'mina' | 'cumbres' | 'casa' | 'ruinas';
+export type Place = 'barranca' | 'mina' | 'cumbres' | 'casa' | 'ruinas' | CavePlace;
+const CAVES = ['boca', 'rio', 'aguas', 'campanario'] as const;
+export type CavePlace = (typeof CAVES)[number];
+export const isCave = (place: Place | null): place is CavePlace => CAVES.some((c) => c === place);
 
 /** GDD-ART-06: each world's places, its first the one a level gets when it names none; a world not listed has none. */
-export const WORLD_PLACES: Readonly<Record<number, readonly Place[]>> = { 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'], 5: ['ruinas'] };
+export const WORLD_PLACES: Readonly<Record<number, readonly Place[]>> = { 3: ['barranca', 'mina', 'cumbres', 'casa'], 4: ['ruinas'], 5: CAVES };
 
 /**
  * GDD-ART-06: a level's place: in World 3 the one it chooses (the canyon, the mine, the peaks or the shed), the canyon when it chooses none;
- * in World 4 the one it chooses, the ruins when it chooses none; no place in any other world (`WORLD_PLACES`).
+ * in World 4 the one it chooses, the ruins when it chooses none; in World 5 the same with the mouth; no place in any other world (`WORLD_PLACES`).
  */
 export const placeFor = (world: number, place?: Place): Place | null => {
   const places = WORLD_PLACES[world];
@@ -157,7 +163,7 @@ const CUMBRES_LOOK: Look = { ...LOOKS.sierra, clouds: SIERRA_CUMBRES.clouds, foo
  * GDD-ART-06: the look a level is drawn with: in the mine the mine's, on the peaks theirs, in the shed the shed's, else its set's (the
  * canyon's the Sierra's, the ruins' the Selva's: each its world's default place).
  */
-export const lookFor = (set: ArtSet, place: Place | null): Look =>
+export const lookFor = (set: BandSet, place: Place | null): Look =>
   place === 'mina' ? MINA_LOOK : place === 'cumbres' ? CUMBRES_LOOK : place === 'casa' ? CASA_LOOK : LOOKS[set];
 
 /**

@@ -49,7 +49,7 @@ export const LEVEL_5_2_LUCES = [
   { col0: 12, col1: 14, row0: 5, row1: 23 },
   { col0: 40, col1: 42, row0: 5, row1: 27 },
   { col0: 74, col1: 76, row0: 3, row1: 12 },
-  { col0: 92, col1: 94, row0: 3, row1: 22 },
+  { col0: 93, col1: 95, row0: 3, row1: 22 },
   { col0: 106, col1: 108, row0: 1, row1: 12 },
   { col0: 190, col1: 192, row0: 1, row1: 27 },
   { col0: 212, col1: 214, row0: 3, row1: 9 },

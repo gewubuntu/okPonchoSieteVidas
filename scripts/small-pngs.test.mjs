@@ -28,17 +28,19 @@ function pixels(png) {
 }
 
 describe('GDD-TEC-03 small PNGs', () => {
-  it('GDD-TEC-03 every sprite sheet keeps its pixels, and together they take under 40% of the bytes', () => {
-    let [before, after] = [0, 0];
+  it('GDD-TEC-03 every sprite sheet keeps its pixels, and together the sheets take under 40% of the bytes, World 5\'s pictures, drawn in whole game px and so small already, under two thirds', () => {
+    const [sheets, pictures] = [{ before: 0, after: 0 }, { before: 0, after: 0 }];
     for (const [file, png] of SPRITES) {
       const small = smallPng(png);
       const [a, b] = [pixels(png), pixels(small)];
       expect([b.width, b.height, b.out.equals(a.out)], file).toEqual([a.width, a.height, true]);
-      before += png.length;
-      after += small.length;
+      const sum = /[\\/]cenote[\\/]/.test(file) ? pictures : sheets;
+      sum.before += png.length;
+      sum.after += small.length;
     }
     expect(SPRITES.length).toBeGreaterThan(100);
-    expect(after / before).toBeLessThan(0.4);
+    expect(sheets.after / sheets.before).toBeLessThan(0.4);
+    expect(pictures.after / pictures.before).toBeLessThan(2 / 3);
   });
 
   it('GDD-TEC-03 a picture of more than 256 colours is left as it is', () => {

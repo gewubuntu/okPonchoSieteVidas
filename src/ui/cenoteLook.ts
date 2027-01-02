@@ -1,9 +1,8 @@
 // GDD-WLD-24, GDD-WLD-25, GDD-MOV-10, GDD-ART-06: what the cenote's things look like, worked out without Phaser: where the water is seen, what
-// stands behind each tile of a cave, the crusts' cracks, and the drops, bubbles and chips of a splash, a breach and a broken crust. A first, simple
-// look until World 5 is drawn (Open Question 73). `CenoteThings.ts` draws it.
+// stands behind each tile of a cave, where the open sky and the light in the water are seen, and the drops, bubbles and chips of a splash, a breach and a
+// broken crust. `CenoteThings.ts` draws it, and `scripts/art/cenote/` the level's pictures after `backingAt`.
 import { DIVE, HITBOX, STEP, TILE } from '../config/tuning';
 import { drips } from '../sim/dama';
-import type { Laja } from '../sim/laja';
 import type { Popote, PopoteState } from '../sim/popote';
 import type { Level, RunState } from '../sim/run';
 import type { Pool } from '../sim/water';
@@ -87,37 +86,39 @@ export function backingAt(level: Level, col: number, row: number): Backing | nul
   return { kind: 'sky', shade: Math.min(SHADE.skyMost, Math.max(0, (row - SHADE.skyRow) * SHADE.skyPerRow)) };
 }
 
-/** The backings as rectangles, runs of one kind and shade in a row; the bright open sky left out. */
-export function backingRects(level: Level): (Rect & Backing)[] {
+/** GDD-ART-06: the windows the open sky is seen through: a rectangle per run of columns that are open to it down to the same row, from the level's top. La Ronca's arena (GDD-BOS-06) is a closed cave, its screen's top no opening. */
+export function skyWindows(level: Level): Rect[] {
+  if (level.ronca) return [];
   const { width, height } = level.world;
-  const rects: (Rect & Backing)[] = [];
-  for (let row = 0; row < height; row++) {
-    const tiles = Array.from({ length: width }, (_, col) => backingAt(level, col, row));
-    let start = 0;
-    for (let col = 1; col <= width; col++) {
-      const from = tiles[start]!;
-      if (col < width && tiles[col]?.kind === from?.kind && tiles[col]?.shade === from?.shade) continue;
-      if (from !== null && !(from.kind === 'sky' && from.shade === 0)) rects.push({ x: start * TILE, y: row * TILE, w: (col - start) * TILE, h: TILE, ...from });
-      start = col;
-    }
+  const open = (col: number): number => {
+    let row = 0;
+    while (row < height && backingAt(level, col, row)?.kind === 'sky') row++;
+    return row;
+  };
+  const windows: { x: number; y: number; w: number; h: number }[] = [];
+  for (let col = 0; col < width; col++) {
+    const h = open(col) * TILE;
+    const last = windows.at(-1);
+    if (h === 0) continue;
+    if (last && last.x + last.w === col * TILE && last.h === h) last.w += TILE;
+    else windows.push({ x: col * TILE, y: 0, w: TILE, h });
   }
-  return rects;
+  return windows;
 }
 
-/** GDD-WLD-25: a crust's three cracks, each a line of points in game px: one in each third of it, always the same three. */
-export function crackLines(l: Laja): (readonly { readonly x: number; readonly y: number }[])[] {
-  const x0 = l.col0 * TILE;
-  const w = (l.col1 - l.col0 + 1) * TILE;
-  const y0 = l.row * TILE;
-  const shapes = [
-    [[0, 0], [3, 5], [-1, 9], [2, 16]],
-    [[0, 0], [-3, 4], [1, 8], [-2, 12], [0, 16]],
-    [[0, 0], [2, 6], [-2, 11], [1, 16]],
-  ];
-  return shapes.map((points, i) => {
-    const middle = Math.round(x0 + (w * (i + 0.5)) / 3);
-    return points.map(([dx, dy]) => ({ x: middle + dx!, y: y0 + dy! }));
-  });
+/** GDD-WLD-24: where light falls into the water: a rectangle per stretch of lit tiles in a pool, as deep as it is as wide. */
+export function litWater(level: Level): Rect[] {
+  const found: { x: number; y: number; w: number; h: number }[] = [];
+  for (const p of level.pools ?? []) {
+    for (let row = p.row0; row <= p.row1; row++) {
+      for (const [a, b] of runs(p.col0, p.col1, (col) => { const kind = backingAt(level, col, row)?.kind; return kind === 'beam' || kind === 'sky'; })) {
+        const over = found.find((r) => r.x === a * TILE && r.w === (b - a + 1) * TILE && r.y + r.h === row * TILE);
+        if (over) over.h += TILE;
+        else found.push({ x: a * TILE, y: row * TILE, w: (b - a + 1) * TILE, h: TILE });
+      }
+    }
+  }
+  return found;
 }
 
 /** One straw of a popote: a thin upright rectangle hanging from the rock, in game px. */
