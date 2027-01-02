@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TILE } from '../src/config/tuning';
 import { LEVEL_5_1, LEVEL_5_1_LAJA, LEVEL_5_1_OFRENDAS, LEVEL_5_1_POOLS, LEVEL_5_1_SILLS } from '../src/levels/level5-1';
-import { boot, pixelsAt, start, twoFrames } from './helpers';
+import { skyWindows } from '../src/ui/cenoteLook';
+import { boot, clearOfButtons, nearHex, pixelsAt, readSheet, start, twoFrames } from './helpers';
 
 // GDD-WLD-26: 5-1 in the real game, on both screens: the dive through the crust, the water, the straws, the well and the exit, and what is drawn
 // and heard of them. The rules themselves are unit-tested in `src/sim/` (`dive`, `water`, `laja`, `popote`) and `src/levels/level5-1.test.ts`.
@@ -148,5 +149,62 @@ test('GDD-WLD-26 5-1 is built ahead of its place: an ofrenda and its exit are pl
   expect(await api(page, () => window.__PONCHO__!.phase())).toBe('clear');
   await go(page, 200);
   expect(await saved()).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+// GDD-ART-06, GDD-TEC-03: the four layers of the scenery are cut into panes, each shown only while it is in view. So each is looked for on the screen, in the colours its
+// picture has there, at the spawn and where the camera has gone on.
+const LAYERS = ['rock', 'back', 'near', 'far'] as const;
+type Layer = (typeof LAYERS)[number];
+const ART = { rock: readSheet('cenote/rock-boca.png'), back: readSheet('cenote/back-boca.png'), near: readSheet('cenote/near-boca.png'), far: readSheet('cenote/far-boca.png') };
+/** Where something is drawn over the layers, with a margin: the water, and the windows of open sky. */
+const OVER = [
+  ...LEVEL_5_1_POOLS.map((p) => ({ x: p.col0 * TILE, y: p.row0 * TILE, w: (p.col1 - p.col0 + 1) * TILE, h: (p.row1 - p.row0 + 1) * TILE })),
+  ...skyWindows(LEVEL_5_1),
+];
+/** The screen's top left corner in the level, and each strip's own place behind it, game px. */
+interface View { readonly x: number; readonly y: number; readonly far: { readonly x: number; readonly y: number }; readonly near: { readonly x: number; readonly y: number } }
+/** The layer seen at a point of the level, in front of all others, and its colour there; null where it is not the same 1 px around. */
+function layerAt(x: number, y: number, view: View): { layer: Layer; colour: string } | null {
+  if (OVER.some((r) => x > r.x - 12 && x < r.x + r.w + 12 && y > r.y - 12 && y < r.y + r.h + 12)) return null;
+  const spots = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => {
+    const px = (name: Layer): [number, number] =>
+      name === 'rock' || name === 'back' ? [x + dx, y + dy] : [Math.floor(x + dx - view.x + view[name].x) % ART[name].width, Math.floor(y + dy - view.y - view[name].y)];
+    const layer = LAYERS.find((name) => ART[name].alpha(...px(name)) > 0)!;
+    return { layer, colour: ART[layer].alpha(...px(layer)) === 255 ? ART[layer].at(...px(layer)) : null };
+  }));
+  const { layer, colour } = spots[4]!;
+  return colour !== null && spots.every((s) => s.layer === layer && s.colour === colour) ? { layer, colour } : null;
+}
+
+test('GDD-ART-06, GDD-TEC-03 the rock, what stands still behind it and the two strips of cave are on the screen, at the spawn and further on', async ({ page }) => {
+  const errors = await paused(page);
+  const spots: readonly { x: number; y: number; least: Partial<Record<Layer, number>> }[] = [
+    { ...LEVEL_5_1.spawn, least: { rock: 200 } }, // under the open sky, which hides the strips
+    { x: 66 * TILE, y: 12 * TILE, least: { rock: 50, back: 20, near: 20, far: 50 } },
+  ];
+  for (const { x, y, least } of spots) {
+    await put(page, x, y);
+    await go(page, 4);
+    await twoFrames(page);
+    const view: View = await api(page, () => {
+      const d = window.__PONCHO__!;
+      const [camera, along, top] = [d.camera(), d.backdrop(), d.backdropLayout()];
+      return { x: camera.viewX, y: camera.viewY, far: { x: along.mountains, y: top.mountainsY }, near: { x: along.desert, y: top.desertY } };
+    });
+    // A point every 8 px, under the HUD and clear of Poncho.
+    const grid = Array.from({ length: 59 * 28 }, (_, i) => ({ x: 8 + (i % 59) * 8, y: 44 + Math.floor(i / 59) * 8 })).filter((p) => Math.hypot(p.x + view.x - x, p.y + view.y - y) > 50);
+    const points = (await clearOfButtons(page, grid)).flatMap((p) => {
+      const at = layerAt(Math.floor(p.x + view.x), Math.floor(p.y + view.y), view);
+      return at ? [{ ...p, ...at }] : [];
+    });
+    const colours = await pixelsAt(page, points);
+    for (const [layer, atLeast] of Object.entries(least)) {
+      const right = points.flatMap((p, i) => (p.layer === layer ? [nearHex(colours[i]!, p.colour, 8)] : []));
+      expect(right.length, `points of ${layer} at ${x}`).toBeGreaterThan(atLeast);
+      // A few may have a straw or an item over them.
+      expect(right.filter(Boolean).length / right.length, `${layer} as drawn at ${x}`).toBeGreaterThan(0.95);
+    }
+  }
   expect(errors).toEqual([]);
 });

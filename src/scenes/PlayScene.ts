@@ -516,9 +516,10 @@ export interface PonchoDebug {
   /**
    * The art set the scenery is drawn from (`desierto`, `mercado`, `sierra`, `selva`), the texture key of the drawn mid band (`mercado:plaza` in World
    * 2's arena, `sierra:mid-mina` in the mine, `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in a World 3 or
-   * World 4 level only, its place (`barranca`, `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4) (GDD-ART-06).
+   * World 4 level only, its place (`barranca`, `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4) (GDD-ART-06). In World 5
+   * also the texture key of the rock as drawn, in La Ronca's arena another once its banks are gone (GDD-BOS-06).
    */
-  scenery(): { set: string; midKey: string; place?: string };
+  scenery(): { set: string; midKey: string; place?: string; rock?: string };
   /** The frame of the ground sheet drawn at tile (tx, ty), or null where no ground image is (GDD-ART-06), whether the image is shown or not. Read from the drawn image. */
   groundFrame(tx: number, ty: number): number | null;
   /**

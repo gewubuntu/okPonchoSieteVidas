@@ -99,9 +99,12 @@ test('GDD-BOS-06 a dive onto her crown tips her, the pool comes back, and he rin
   await go(page, 34, true);
   expect(await bell(page)).toMatchObject({ hits: 2 });
   expect(await sounds(page)).toContain('ringHoarse');
+  const rock = () => api(page, () => window.__PONCHO__!.scenery().rock);
   await expect.poll(async () => (await drawn(page)).banks).toBe(true);
+  await expect.poll(rock).toBe('cenote:rock-campanario');
   await go(page, RONCA.hurtSteps + RONCA.breakAtSteps + 2, true);
   await expect.poll(async () => (await drawn(page)).banks).toBe(false);
+  await expect.poll(rock).toBe('cenote:rock-open-campanario'); // the picture without them (GDD-ART-06)
   expect(errors).toEqual([]);
 });
 
