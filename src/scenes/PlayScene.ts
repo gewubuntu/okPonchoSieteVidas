@@ -44,7 +44,9 @@ import palomaPng from '../../assets/sprites/enemies/paloma.png';
 import chapulinPng from '../../assets/sprites/enemies/chapulin.png';
 import trompoPng from '../../assets/sprites/enemies/trompo.png';
 import murcielagoPng from '../../assets/sprites/enemies/murcielago.png';
+import pejelagartoPng from '../../assets/sprites/enemies/pejelagarto.png';
 import ranaPng from '../../assets/sprites/enemies/rana.png';
+import tejedoraPng from '../../assets/sprites/enemies/tejedora.png';
 import armadilloPng from '../../assets/sprites/enemies/armadillo.png';
 import cacomixtlePng from '../../assets/sprites/enemies/cacomixtle.png';
 import poofPng from '../../assets/sprites/enemies/poof.png';
@@ -167,6 +169,10 @@ import sillarOgg from '../../assets/audio/sfx/sillar.ogg';
 import sillarMp3 from '../../assets/audio/sfx/sillar.mp3';
 import croakOgg from '../../assets/audio/sfx/croak.ogg';
 import croakMp3 from '../../assets/audio/sfx/croak.mp3';
+import bubblesOgg from '../../assets/audio/sfx/bubbles.ogg';
+import bubblesMp3 from '../../assets/audio/sfx/bubbles.mp3';
+import quiverOgg from '../../assets/audio/sfx/quiver.ogg';
+import quiverMp3 from '../../assets/audio/sfx/quiver.mp3';
 import bellFallOgg from '../../assets/audio/sfx/bellFall.ogg';
 import bellFallMp3 from '../../assets/audio/sfx/bellFall.mp3';
 import humOgg from '../../assets/audio/sfx/hum.ogg';
@@ -283,18 +289,20 @@ import { TouchControls, type TouchDebug } from '../ui/TouchControls';
 import { touchDrawn } from '../ui/touchDrawn';
 import { CenoteThings, type CenoteDrawn } from '../ui/CenoteThings';
 import { hasCenoteThings } from '../ui/cenoteLook';
+import { hasSelvaThings } from '../ui/riverLook';
+import { SelvaThings, type SelvaDrawn } from '../ui/SelvaThings';
 import { RoncaThings, type RoncaDrawn } from '../ui/RoncaThings';
 import { hasMarketThings, loadMarketThings, MarketThings, type MarketDrawn } from '../ui/MarketThings';
 import { fetchMapAhead, MapScene } from './MapScene';
 
 /** GDD-ENM-02, GDD-ENM-03, GDD-ENM-04: the enemy sheets and the defeat poof's. */
-const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, rana: ranaPng, poof: poofPng };
+const ENEMY_PNGS: Readonly<Record<Sheet, string>> = { alacran: alacranPng, zopilote: zopilotePng, cactus: cactusPng, tlacuache: tlacuachePng, paloma: palomaPng, chapulin: chapulinPng, trompo: trompoPng, murcielago: murcielagoPng, armadillo: armadilloPng, cacomixtle: cacomixtlePng, rana: ranaPng, pejelagarto: pejelagartoPng, tejedora: tejedoraPng, poof: poofPng };
 /** GDD-ART-04, GDD-PWR-04: the taco, chile and Chile Fantasma pickups, what Poncho holds, the claw swipe, the effects at his mouth and his glow's, one sheet each (`ITEM_LOOKS`). */
 const ITEM_PNGS: Readonly<Record<ItemSheet, string>> = { taco: tacoPng, chile: chilePng, held: heldPng, swipe: swipePng, fx: fxPng, fantasma: fantasmaPng, glow: glowPng };
 /** GDD-ENM-04: an image's place, turn and depth, read back (a cart's layer, for the debug `enemiesDrawn`). */
 const layerOf = (im: Phaser.GameObjects.Image) => ({ x: im.x, y: im.y, rotation: im.rotation, depth: im.depth });
 /** A sheet's frames stand on their bottom middle (a walker's feet), or the Zopilote's, the Murciélago's and the poof's on their middle. */
-const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'rana' || sheet === 'poof';
+const centred = (sheet: Sheet): boolean => sheet === 'zopilote' || sheet === 'murcielago' || sheet === 'rana' || sheet === 'pejelagarto' || sheet === 'tejedora' || sheet === 'poof';
 
 /** GDD-AUD-02: the cache keys of every sound effect, La Catorce's (GDD-BOS-04) and her armour's loop among them. */
 /**
@@ -348,6 +356,8 @@ const SFX_FILES = {
   eel: [eelOgg, eelMp3],
   sillar: [sillarOgg, sillarMp3],
   croak: [croakOgg, croakMp3],
+  bubbles: [bubblesOgg, bubblesMp3],
+  quiver: [quiverOgg, quiverMp3],
   bellFall: [bellFallOgg, bellFallMp3],
   hum: [humOgg, humMp3],
   tunk: [tunkOgg, tunkMp3],
@@ -725,6 +735,8 @@ export interface PonchoDebug {
   market(): MarketDrawn & { chain: number; gone: boolean[]; unrolled: (number | null)[]; bounce: { awning: number; tier: number; at: number } | null };
   /** GDD-WLD-24, GDD-WLD-25: what the last draw showed of the cenote's things, or null in a level without any. */
   cenote(): CenoteDrawn | null;
+  /** GDD-WLD-05, GDD-ENM-05: what the last draw showed of World 4's river and its Tejedoras' threads, or null in a level without any. */
+  selva(): SelvaDrawn | null;
   /** GDD-BOS-06: La Ronca in the run and what the last draw showed of her and her arena, both null in a level without her. */
   ronca(): RoncaState | null;
   roncaDrawn(): RoncaDrawn | null;
@@ -1170,6 +1182,8 @@ export class PlayScene extends Phaser.Scene {
   private market: MarketThings | null = null;
   /** GDD-WLD-24, GDD-WLD-25: the cenote's water and crusts, in a level that has any. */
   private cenote: CenoteThings | null = null;
+  /** GDD-WLD-05, GDD-ENM-05: World 4's river and its Tejedoras' threads, in a level that has any. */
+  private selva: SelvaThings | null = null;
   /** GDD-BOS-06: La Ronca, her water and her arena, in the level that has her. */
   private ronca: RoncaThings | null = null;
   private blockImages: Phaser.GameObjects.Image[][] = [];
@@ -1811,6 +1825,7 @@ export class PlayScene extends Phaser.Scene {
     this.renderPlatforms(1);
     this.market = hasMarketThings(this.level) ? new MarketThings(this, this.level) : null;
     this.cenote = hasCenoteThings(this.level) ? new CenoteThings(this, this.level) : null;
+    this.selva = hasSelvaThings(this.level) ? new SelvaThings(this, this.level) : null;
     this.ronca = this.level.ronca ? new RoncaThings(this, this.level, (world) => this.scenery.regrid(world)) : null;
     this.blockImages = (this.level.blocks ?? []).map((b) => {
       const cols = b.w / TILE;
@@ -2341,6 +2356,7 @@ export class PlayScene extends Phaser.Scene {
         },
         crumbles: () => this.level.crumbles.map((c, i) => ({ ...c, ...this.run.crumbles[i]!, ...this.crumblesDrawn[i]! })),
         cenote: () => this.cenote?.drawn ?? null,
+        selva: () => this.selva?.drawn ?? null,
         ronca: () => this.run.ronca ?? null,
         roncaDrawn: () => this.ronca?.drawn ?? null,
         setRonca: (hits, more = {}) => {
@@ -2376,7 +2392,7 @@ export class PlayScene extends Phaser.Scene {
         spits: () => this.spits,
         fireballAt: () => this.run.fireballs.map((f) => ({ x: f.x, y: f.y })),
         fireballsDrawn: () => this.fireballsPainted,
-        enemies: () => this.run.enemies.map((e, i) => ({ x: e.x, y: e.flight?.y ?? e.loop?.y ?? e.frog?.y ?? feetOf(this.level.enemies[i]!, e), alive: e.alive, dir: e.dir, phase: enemyPhase(e), ...(e.ride ? { ride: { phase: e.ride.phase, t: e.ride.t } } : {}) })),
+        enemies: () => this.run.enemies.map((e, i) => ({ x: e.x, y: e.flight?.y ?? e.loop?.y ?? e.frog?.y ?? e.fish?.y ?? e.thread?.y ?? feetOf(this.level.enemies[i]!, e), alive: e.alive, dir: e.dir, phase: enemyPhase(e), ...(e.ride ? { ride: { phase: e.ride.phase, t: e.ride.t } } : {}) })),
         enemiesDrawn: () => this.enemiesPainted,
         enemySheetsLoaded: () => Object.keys(ENEMY_PNGS).filter((sheet): sheet is Sheet => this.textures.exists(`enemy-${sheet}`)),
         defeatsDrawn: () => this.defeatsPainted,
@@ -3173,10 +3189,11 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** GDD-WLD-24, GDD-WLD-25, GDD-BOS-06: the water, the crusts, La Ronca and the dive's lines, once his body and the camera are placed. */
+  /** GDD-WLD-24, GDD-WLD-25, GDD-BOS-06, GDD-WLD-05: the water, the crusts, La Ronca and the dive's lines, and World 4's river, once his body and the camera are placed. */
   private drawCenote(): void {
     this.cenote?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2, this.scrollX);
     this.ronca?.draw(this.run, this.body.x, this.body.y + HITBOX.height / 2);
+    this.selva?.draw(this.run, this.scrollX);
   }
 
   /** Fragile walls (GDD-WLD-05, GDD-ART-01): cracked wooden cedar crate sprites; broken tiles are hidden. */
@@ -3624,6 +3641,7 @@ export class PlayScene extends Phaser.Scene {
     this.shake = nextShake(this.shake, slam !== null && (stops.shake === null || slam.px >= stops.shake.px) ? slam : stops.shake);
     this.defeats = stepDefeats(this.defeats, before, this.run, this.level);
     this.cenote?.step(before, this.run);
+    this.selva?.step(before, this.run);
     this.ronca?.step(before, this.run);
     this.catorceFx = stepCatorceFx(this.catorceFx, before, this.run, this.level, this.catorceStops); // GDD-BOS-04: also on the debug `step()`; the hit-stop runs no step, so they hold still
     this.catorceHeld = this.level.catorce ? heldCart(before, this.run, this.level) : null; // and the cart the hit holds, with them

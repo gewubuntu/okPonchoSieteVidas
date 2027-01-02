@@ -838,7 +838,7 @@ export const ZOPILOTE = {
  * `scripts/art/enemies1.levels.test.mjs`, and World 2's by `scripts/art/enemies2.levels.test.mjs`). World 2's own pose steps are the last six.
  */
 export const ENEMY_ART = {
-  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, rana: { w: 24, h: 20 }, poof: { w: 24, h: 24 } },
+  frames: { alacran: { w: 24, h: 16 }, zopilote: { w: 32, h: 24 }, cactus: { w: 16, h: 24 }, tlacuache: { w: 28, h: 16 }, paloma: { w: 24, h: 20 }, chapulin: { w: 20, h: 16 }, trompo: { w: 20, h: 20 }, murcielago: { w: 32, h: 24 }, armadillo: { w: 28, h: 16 }, cacomixtle: { w: 24, h: 28 }, rana: { w: 24, h: 20 }, pejelagarto: { w: 32, h: 32 }, tejedora: { w: 20, h: 20 }, poof: { w: 24, h: 24 } },
   reach: {
     alacran: { behind: 4.5, front: 1.5, above: 3, below: 0 },
     zopilote: { behind: 6, front: 0.5, above: 6.5, below: 3.5 },
@@ -888,6 +888,10 @@ export const ENEMY_ART = {
   rangSteps: 2,
   /** GDD-ENM-04 (Proposed): a riding Cacomixtle shows the next of its two ride frames every `cacomixtleRideSteps` steps of the run's clock. */
   cacomixtleRideSteps: 4,
+  /** GDD-ENM-05 (Proposed): a Pejelagarto shows its way up for the first `leapOver` of its leap and its way down for the last. */
+  leapOver: 0.36,
+  /** GDD-ENM-05 (Proposed): a climbing Tejedora shows the next of her two climbing frames every `weaveSteps` steps. */
+  weaveSteps: 8,
 } as const;
 
 /**
@@ -934,6 +938,19 @@ export const MURCIELAGO = { width: 16, height: 10, periodSteps: Math.round(4.0 *
  * telegraph, GDD-ENM-01) and hops across in `hopSteps`, rising `hopRise` px on the way. Its shaft is `minTiles` to `maxTiles` wide.
  */
 export const RANA = { width: 12, height: 10, sleepSteps: 1.5 * TICK_HZ, awakeSteps: TICK_HZ / 2, hopSteps: TICK_HZ / 2, hopRise: TILE, minTiles: 2, maxTiles: 6 } as const;
+
+/**
+ * GDD-ENM-05: the Pejelagarto is `width` x `height` px. Rings on the water for `ringSteps` (0.5 s, its telegraph), a leap straight up and back for
+ * `leapSteps` (1.5 s), then `underSteps` (1.0 s) under water, its middle `depth` px down. Its leap is `minRise` to `maxRise` px over the water.
+ */
+export const PEJELAGARTO = { width: 24, height: 10, ringSteps: TICK_HZ / 2, leapSteps: 1.5 * TICK_HZ, underSteps: TICK_HZ, depth: 8, minRise: 3 * TILE, maxRise: 8 * TILE } as const;
+
+/**
+ * GDD-ENM-05: the Tejedora is `width` x `height` px. When Poncho's box is in the columns within `sightX` px of her thread, below her, and his
+ * head no lower than `sightY` px under its end, it quivers for `quiverSteps` (0.5 s, her telegraph); she drops at `dropSpeed` px/s, hangs for
+ * `hangSteps` (1.0 s) and climbs back at `climbSpeed` px/s. Her drop is `minDrop` to `maxDrop` px.
+ */
+export const TEJEDORA = { width: 12, height: 12, sightX: 2.5 * TILE, sightY: 3 * TILE, quiverSteps: TICK_HZ / 2, dropSpeed: 180, hangSteps: TICK_HZ, climbSpeed: 45, minDrop: 2 * TILE, maxDrop: 8 * TILE } as const;
 
 /**
  * GDD-ENM-04: the Armadillo is `width` x `height` px, standing on the ground, walking or rolled up, and walks at `walkSpeed` px/s. When
@@ -1333,6 +1350,10 @@ export const LEVEL_RULES = {
   world3Gap: { base: 6, perDropTile: 1, maxDropTiles: 8, byRise: [4, 3, 2], roofTiles: 6, perMissingRoofTile: 2, minHeadroomLevel: 4 },
   // A pit that starts with a kick off a wall, `wall` tiles tall at least, at most `back` tiles behind the left bank's edge and within `up` tiles over it (GDD-WLD-03).
   kickGap: { tiles: 10, wall: 4, back: 3, up: 8 },
+  // A pit crossed on lianas (GDD-WLD-03), in tiles: from the bank to a grip, `more` than a liana's length to the next and never over `most`, and a bank over his hanging feet by at most `up`, at most `wall` away.
+  lianaGap: { bank: 5, more: 5, most: 9, up: 3, wall: 4 },
+  // The most a Tejedora's thread ends over the ground (GDD-ENM-05), in px.
+  spiderFloor: 2 * TILE,
   enemyClearance: 3 * TILE,
   maxCurrent: 150,
   // GDD-WLD-24: the rows of fresh water over a salt: there a dive goes through the cloud and no fall does.

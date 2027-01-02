@@ -718,4 +718,34 @@ describe('GDD-AUD-02, GDD-WLD-31, GDD-ENM-05 4-1\'s sounds', () => {
     expect(namesOf(frog('sleep', 241, 0), frog('awake', 241, 0))).toEqual([]);
     expect(namesOf(frog('sleep', 0, -241), frog('awake', 0, -241))).toEqual([]);
   });
+  it('GDD-ENM-05 a Pejelagarto within 240 px of him bubbles on the step its rings begin, comes out of the water and splashes back in', () => {
+    const r = startRun(LEVEL_5_1);
+    const gar = (phase: 'rings' | 'leap' | 'under', dx = 240): RunState => ({ ...r, enemies: [{ x: r.player.x + dx, dir: 1, alive: true, fish: { steps: 1, age: 0, phase, y: 0 } }] });
+    expect(namesOf(gar('under'), gar('rings'))).toEqual(['bubbles']);
+    expect(namesOf(gar('rings'), gar('leap'))).toEqual(['breach']);
+    expect(namesOf(gar('leap'), gar('under'))).toEqual(['splash']);
+    expect(namesOf(gar('leap'), gar('leap'))).toEqual([]);
+    for (const [a, b] of [['under', 'rings'], ['rings', 'leap'], ['leap', 'under']] as const) expect(namesOf(gar(a, 241), gar(b, 241))).toEqual([]);
+  });
+
+  it('GDD-ENM-05 a Tejedora\'s thread is heard on the step it starts to quiver', () => {
+    const r = startRun(LEVEL_5_1);
+    const weaver = (phase: 'wait' | 'quiver' | 'drop'): RunState => ({ ...r, enemies: [{ x: 0, dir: 1, alive: true, thread: { phase, age: 0, y: 0 } }] });
+    expect(namesOf(weaver('wait'), weaver('quiver'))).toEqual(['quiver']);
+    expect(namesOf(weaver('quiver'), weaver('quiver'))).toEqual([]);
+    expect(namesOf(weaver('quiver'), weaver('drop'))).toEqual([]);
+  });
+
+  it('GDD-WLD-05 World 4\'s river splashes once, as his feet go through its surface, however slowly, and not beside it', () => {
+    const r = startRun(LEVEL_5_1);
+    const river = { rios: [{ col0: 10, col1: 12, row: 17 }] };
+    const at = (x: number, y: number): RunState => ({ ...r, player: { ...r.player, x, y } });
+    const heard = (a: RunState, b: RunState): string[] => stepSounds(a, b, NO_COMBO, river).sounds.map((s) => s.name);
+    expect(heard(at(170, 272), at(170, 273))).toEqual(['splash']);
+    expect(heard(at(170, 273), at(170, 276))).toEqual([]);
+    expect(heard(at(170, 270), at(170, 272))).toEqual([]);
+    expect(heard(at(159, 272), at(159, 275))).toEqual([]);
+    expect(heard(at(208, 272), at(208, 275))).toEqual([]);
+  });
+
 });

@@ -506,3 +506,24 @@ describe('GDD-ENM-05 which frame the Rana shows', () => {
     expect(flip(RANA, frog('sleep', 0, -1))).toBe(true);
   });
 });
+
+const fish = (phase: 'rings' | 'leap' | 'under', age: number): EnemyState => ({ x: 300, dir: 1, alive: true, fish: { steps: 0, y: 200, phase, age } });
+const thread = (phase: 'wait' | 'quiver' | 'drop' | 'hang' | 'climb', age: number): EnemyState => ({ x: 300, dir: 1, alive: true, thread: { phase, age, y: 90 } });
+
+describe('GDD-ENM-05 which frame the Pejelagarto and the Tejedora show', () => {
+  const GAR: Enemy = { x: 300, y: 272, ry: 96, kind: 'pejelagarto' };
+  it('GDD-ENM-05 a Pejelagarto is a shade under water, its snout flashes in its rings, and it goes up, over and down in a leap', () => {
+    expect(look(GAR, fish('under', 5))).toBe('shade');
+    expect([0, 3, 4, 8].map((n) => look(GAR, fish('rings', n)))).toEqual(['ringsRed', 'ringsRed', 'rings', 'ringsRed']);
+    expect([0, 32, 33, 57, 58, 89].map((n) => look(GAR, fish('leap', n)))).toEqual(['up', 'up', 'top', 'top', 'fall', 'fall']);
+    expect(enemyPose(GAR, fish('leap', 3), FAR)).toMatchObject({ x: 300, y: 200, flip: false });
+  });
+
+  const WEAVER: Enemy = { x: 300, y: 64, ry: 48, kind: 'tejedora' };
+  it('GDD-ENM-05 a Tejedora waits folded, flashes as her thread quivers, drops, hangs and climbs leg over leg', () => {
+    expect([look(WEAVER, thread('wait', 9)), look(WEAVER, thread('drop', 1)), look(WEAVER, thread('hang', 1))]).toEqual(['wait', 'drop', 'hang']);
+    expect([0, 4, 8].map((n) => look(WEAVER, thread('quiver', n)))).toEqual(['teleRed', 'tele', 'teleRed']);
+    expect([0, 7, 8, 16].map((n) => look(WEAVER, thread('climb', n)))).toEqual(['climb0', 'climb0', 'climb1', 'climb0']);
+    expect(enemyPose(WEAVER, thread('hang', 1), FAR)).toMatchObject({ x: 300, y: 90 });
+  });
+});

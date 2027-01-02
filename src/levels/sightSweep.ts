@@ -1,7 +1,7 @@
 // GDD-WLD-03's sight rule as a probe (L-014): fly the flights a level invites and find each one that loses a life to something that was
 // off screen at its take-off. Test support for the level tests, pure, no Phaser: the camera is the pure camera of `src/ui/camera.ts`,
 // stepped along each flight as the scene steps it.
-import { ARMADILLO, BASE_HEIGHT, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, HITBOX, HURTBOX, PALOMA, RUN, TILE, TLACUACHE, ZOPILOTE } from '../config/tuning';
+import { ARMADILLO, BASE_HEIGHT, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, HITBOX, HURTBOX, PALOMA, RUN, TEJEDORA, TILE, TLACUACHE, ZOPILOTE } from '../config/tuning';
 import { bottomRowAt } from '../sim/bottoms';
 import { riderRails } from '../sim/cacomixtle';
 import { cartFloor, floorUnder, ridingCart, rollCarts, type CartState } from '../sim/cart';
@@ -656,6 +656,9 @@ const REACH: Readonly<Record<EnemyKind, Reach>> = {
   // from the ringtail's box at its cart's start: wider on the safe side (its box moves with the cart, and a flight is only reflown more often).
   cacomixtle: feetReach(CACOMIXTLE.sightX, CACOMIXTLE.sightY, CACOMIXTLE),
   rana: 0,
+  pejelagarto: 0,
+  // His body box in the columns under her, from her own height to `sightY` under her thread's end, which is `maxDrop` down at most.
+  tejedora: { across: TEJEDORA.sightX - TEJEDORA.width / 2, up: 0, down: TEJEDORA.maxDrop + TEJEDORA.sightY + HITBOX.height },
 };
 
 /** A box widened by a kind's reach. */
@@ -680,6 +683,8 @@ const REACTING: Readonly<Record<EnemyKind, (s: EnemyState) => boolean>> = {
   // Telegraphing and riding it is set off by him alone; waiting and parked (at the buffer for good) it is idle.
   cacomixtle: (s) => s.ride!.phase === 'telegraph' || s.ride!.phase === 'riding',
   rana: () => false,
+  pejelagarto: () => false,
+  tejedora: (s) => s.thread!.phase !== 'wait',
 };
 
 /** Whether a live enemy of the run is in a phase it only enters by him (`REACTING`). */

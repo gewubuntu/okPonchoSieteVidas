@@ -1,5 +1,5 @@
 // GDD-ENM-02, GDD-ENM-03, GDD-ENM-04, GDD-ART-05: which frame of its sheet each enemy shows, and where. Pure, no Phaser: the scene draws what this says.
-import { ARMADILLO, CACTUS, CHAPULIN, ENEMY_ART, PALOMA, TILE, TLACUACHE, TROMPO } from '../config/tuning';
+import { ARMADILLO, CACTUS, CHAPULIN, ENEMY_ART, PALOMA, PEJELAGARTO, TILE, TLACUACHE, TROMPO } from '../config/tuning';
 import { kick, tuckLeft, tuckRed } from '../sim/armadillo';
 import type { Rail } from '../sim/cart';
 import { cacomixtleRed } from '../sim/cacomixtle';
@@ -25,7 +25,7 @@ export interface EnemyPose {
   readonly look: EnemyLook;
   /** The frame of `look` in the kind's sheet. */
   readonly frame: number;
-  /** The middle of its box across; down, a walker's feet and the middle of a Zopilote's box (its flight y) or a Murciélago's (its loop y) or a Rana's. */
+  /** The middle of its box across; down, a walker's feet and the middle of a Zopilote's box (its flight y) or a Murciélago's (its loop y) or one of World 4's. */
   readonly x: number;
   readonly y: number;
   /** Mirrored: it faces left (the art faces right). */
@@ -148,6 +148,24 @@ function lookOf(kind: EnemySheet, def: Enemy, state: EnemyState, ctx: PoseContex
       const f = state.frog!;
       return { look: f.phase === 'sleep' ? SLEEP[cycle(f.age, ENEMY_ART.dozeSteps, 2)]! : f.phase === 'awake' ? flash(f.age) : 'hop', flip: left };
     }
+    case 'pejelagarto': {
+      const f = state.fish!;
+      if (f.phase === 'rings') return { look: flash(f.age) === 'teleRed' ? 'ringsRed' : 'rings', flip: left };
+      if (f.phase === 'under') return { look: 'shade', flip: left };
+      const part = f.age / PEJELAGARTO.leapSteps;
+      return { look: part < ENEMY_ART.leapOver ? 'up' : part > 1 - ENEMY_ART.leapOver ? 'fall' : 'top', flip: left };
+    }
+    case 'tejedora': {
+      const t = state.thread!;
+      switch (t.phase) {
+        case 'wait': return { look: 'wait', flip: left };
+        case 'quiver': return { look: flash(t.age), flip: left };
+        case 'drop': return { look: 'drop', flip: left };
+        case 'hang': return { look: 'hang', flip: left };
+        case 'climb': return { look: CLIMB[cycle(t.age, ENEMY_ART.weaveSteps, 2)]!, flip: left };
+        default: return t.phase satisfies never;
+      }
+    }
     default:
       return kind satisfies never;
   }
@@ -175,12 +193,14 @@ function lookOf(kind: EnemySheet, def: Enemy, state: EnemyState, ctx: PoseContex
  * rolls left. Its pose's x and y are the simulation's: the scene draws it on its cart's drawn pose instead (`cacomixtleOnCart`).
  *
  * World 4's (GDD-ENM-05, Proposed): a Rana breathes asleep, every dozeSteps, flashes while it is awake and hops, drawn at its box's middle, its
- * wall behind it.
+ * wall behind it. A Pejelagarto is a shade under water, a snout in its rings that flashes, and goes up, over (the middle of its leap, all but
+ * ENEMY_ART.leapOver of it at each end) and down. A Tejedora waits, flashes as her thread quivers, drops, hangs and climbs, her legs in turn
+ * every weaveSteps.
  */
 export function enemyPose(def: Enemy, state: EnemyState, ctx: PoseContext): EnemyPose {
   const kind = sheetOf(def);
   const { look, flip } = lookOf(kind, def, state, ctx);
-  const y = state.flight?.y ?? state.loop?.y ?? state.frog?.y ?? feetOf(def, state) - liftOf(state);
+  const y = state.flight?.y ?? state.loop?.y ?? state.frog?.y ?? state.fish?.y ?? state.thread?.y ?? feetOf(def, state) - liftOf(state);
   if (kind === 'armadillo' && state.shell!.phase === 'dazed') return { look, frame: lookFrame(kind, look), x: state.x - state.dir * ENEMY_ART.dazedBack, y, flip };
   if (kind === 'armadillo' && ctx.world) {
     const at = keptOut(ctx.world, ARMADILLO_BOTTOMS[look]!, state.x, y, flip);

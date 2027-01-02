@@ -8,6 +8,8 @@ import { isOutOfLives } from './lives';
 import { flipPose } from './respawnFlip';
 import { revealedLines } from './results';
 import { heardAt, tolls, type Lluvia } from './lluvia';
+import type { Fish } from './pejelagarto';
+import { fellIn } from './rio';
 import type { Level, RunState } from './run';
 
 export type SfxName =
@@ -26,6 +28,8 @@ export type SfxName =
   | 'cloud' | 'plunge' | 'toll' | 'rain' | 'whirl' | 'eel'
   // GDD-WLD-31: a loose stone wakes. GDD-ENM-05: a Rana opens her eyes.
   | 'sillar' | 'croak'
+  // GDD-ENM-05: a Pejelagarto rings the water, and a Tejedora's thread quivers.
+  | 'bubbles' | 'quiver'
   // GDD-BOS-06: La Ronca (`src/ui/roncaSounds.ts`).
   | 'bellFall' | 'hum' | 'tunk' | 'ringCracked' | 'ringHoarse' | 'ringPure' | 'sip' | 'pour' | 'boil';
 
@@ -68,11 +72,11 @@ export const shown = (run: RunState): boolean =>
 
 /**
  * The sounds a step asks for, in the order lifeLost, meow, jump, land, dive, crust, splash, breach, straws, ring, hiss, claw, stomp, grunt, bossDefeat, hilo, tick, and the combo after it.
- * A drip, a Dama's warning, the shell, then the cloud, the plunge, the bell, the rain and an Anguila, a loose stone and a Rana come after the ring. Of `level` the drips and the roofs
+ * A drip, a Dama's warning, the shell, then the cloud, the plunge, the bell, the rain and an Anguila, a loose stone, a Rana, a Pejelagarto and a Tejedora come after the ring. Of `level` the drips and the roofs
  * whose straws fall are read; those, the Damas and the Anguilas are heard only within SFX.nearPx of him, which is on screen.
  * Everything but the meow and the tick is for a step that starts in play (GDD-AUD-02: sounds play only while Poncho is in play).
  */
-export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, level: Pick<Level, 'goteras' | 'lluvias' | 'crumblesByGrip'> = {}): { sounds: Sfx[]; combo: HiloCombo } {
+export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, level: Pick<Level, 'goteras' | 'lluvias' | 'crumblesByGrip' | 'rios'> = {}): { sounds: Sfx[]; combo: HiloCombo } {
   const playing = before.phase === 'playing';
   // Hilos and lives change only on a step that starts in play (GDD-WLD-04, GDD-LIFE-02), so these two need no gate of their own.
   const note = stepHiloCombo(combo, hilosCollected(after.hilosTaken) - hilosCollected(before.hilosTaken));
@@ -96,8 +100,10 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, 
     // splashes, slower he makes no sound, and thrown out he does.
     if (after.player.dive === 1) sounds.push({ name: 'dive' });
     if (after.lajasBroken !== undefined && after.lajasBroken.some((b, i) => b && !before.lajasBroken![i])) sounds.push({ name: 'crust' });
-    if (after.player.water === 'splash') sounds.push({ name: 'splash' });
-    if (after.player.water === 'out') sounds.push({ name: 'breach' });
+    // GDD-WLD-05, GDD-ENM-05: into World 4's river he splashes at any speed, and so does a Pejelagarto near him as it falls back in.
+    const fish = (phase: Fish['phase']): boolean => after.enemies.some((e, i) => e.alive && e.fish?.phase === phase && before.enemies[i]!.fish!.phase !== phase && Math.abs(e.x - after.player.x) <= SFX.nearPx);
+    if (after.player.water === 'splash' || fellIn(level.rios ?? [], before.player, after.player) !== undefined || fish('under')) sounds.push({ name: 'splash' });
+    if (after.player.water === 'out' || fish('leap')) sounds.push({ name: 'breach' });
     // GDD-WLD-29: a popote he comes near rings, and one that breaks tinkles.
     const hung = after.popotes ?? [];
     if (hung.some((p, i) => p.broken && !before.popotes![i]!.broken)) sounds.push({ name: 'straws' });
@@ -124,6 +130,9 @@ export function stepSounds(before: RunState, after: RunState, combo: HiloCombo, 
     // GDD-WLD-31: a loose stone wakes under him or in his claws. GDD-ENM-05: a Rana he can see opens her eyes.
     if (level.crumblesByGrip === true && after.crumbles.some((c, i) => c.phase === 'warning' && before.crumbles[i]!.phase === 'idle')) sounds.push({ name: 'sillar' });
     if (after.enemies.some((e, i) => e.alive && e.frog?.phase === 'awake' && before.enemies[i]!.frog!.phase === 'sleep' && near(e.x) && Math.abs(e.frog.y - after.player.y) <= SFX.nearPx)) sounds.push({ name: 'croak' });
+    // GDD-ENM-05: the Pejelagarto's rings and the Tejedora's quiver, each half a second of warning.
+    if (fish('rings')) sounds.push({ name: 'bubbles' });
+    if (after.enemies.some((e, i) => e.alive && e.thread?.phase === 'quiver' && before.enemies[i]!.thread!.phase === 'wait')) sounds.push({ name: 'quiver' });
     // GDD-BOS-02: a hiss at the start of every telegraph of his, a warning before each attack.
     if (before.boss?.mode !== 'telegraph' && after.boss?.mode === 'telegraph') sounds.push({ name: 'hiss' });
     if (before.claw.phase === 'idle' && after.claw.phase === 'windup') sounds.push({ name: 'claw' });
