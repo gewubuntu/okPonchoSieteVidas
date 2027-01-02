@@ -37,7 +37,7 @@ test('balam, phase 1', async ({ page, isMobile }, info) => {
   await shot(page, info, 'balam-3-mark');
   await pose(page, 0, { mode: 'leap', age: 4, attack: 'slash', face: -1, over: 128, ...leap(260, 32, 190) }, 60, 90, 14, true, 1);
   await shot(page, info, 'balam-4-leap');
-  await pose(page, 0, { mode: 'stuck', age: 10, attack: 'slash', face: -1, ...leap(260, 32, 190), x: 32, y: 190 }, 90, 70, 20, false, 1);
+  await pose(page, 0, { mode: 'stuck', age: 2, attack: 'slash', face: -1, ...leap(260, 32, 190), x: 32, y: 190 }, 90, 70, 10, false, 1);
   await shot(page, info, 'balam-5-stuck');
   await pose(page, 0, { mode: 'stuck', age: 60, attack: 'slash', face: -1, ...leap(260, 32, 190), x: 44, y: FLOOR }, 96, FLOOR, 2);
   await go(page, 20, true, -1);
@@ -57,7 +57,7 @@ test('balam, phase 2', async ({ page, isMobile }, info) => {
   await shot(page, info, 'balam-9-vines');
   await pose(page, 1, { mode: 'crouch', age: 2, attack: 'vine', vine: 0, over: 190, ...leap(330, 136, 218) }, 240, 190, 22);
   await shot(page, info, 'balam-10-vine-mark');
-  await pose(page, 1, { mode: 'stuck', age: 10, attack: 'vine', vine: 0, ...leap(330, 136, 218), x: 136, y: 218 }, 240, 190, 30);
+  await pose(page, 1, { mode: 'stuck', age: 2, attack: 'vine', vine: 0, ...leap(330, 136, 218), x: 136, y: 218 }, 240, 190, 10);
   await shot(page, info, 'balam-11-vine-stuck');
   await pose(page, 1, { mode: 'stuck', age: 60, attack: 'vine', vine: 0, ...leap(330, 136, 218), x: 136, y: FLOOR }, 200, FLOOR, 2);
   await go(page, 20, true, -1);

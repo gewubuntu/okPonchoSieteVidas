@@ -46,7 +46,7 @@ test('GDD-BOS-05, GDD-UI-01 he wakes in his niche, prowls, growls at a hold, mar
   expect(await sounds(page)).toContain('growl');
   // Across to the pillar before he lands.
   await go(page, 1, true, -1);
-  await go(page, BALAM.crouchSteps + BALAM.leapSteps, true, 1);
+  await go(page, BALAM.crouchSteps + BALAM.leapSteps - 7, true, 1);
   expect(await jaguar(page)).toMatchObject({ mode: 'stuck', x: 32 });
   await expect.poll(async () => { const d = await drawn(page); return [d.look.startsWith('wall'), d.flip, d.open > 0, d.mark > 0]; }).toEqual([true, true, true, true]);
   expect(await sounds(page)).toContain('clawsIn');

@@ -131,10 +131,10 @@ export const isHarmless = (b: BalamState): boolean => b.mode === 'wake' || b.mod
 export const stuckFor = (b: BalamState): number => (isOpen(b) ? BALAM.stuckSteps[b.attack] : BALAM.ripSteps);
 /** Whether his claws are in something over him: a wall or a liana. */
 const isUp = (b: BalamState): boolean => b.mode === 'stuck' && (b.attack === 'slash' || b.attack === 'vine');
-/** Whether he still hangs there at rest; after that he comes down. */
-export const isHanging = (b: BalamState): boolean => isUp(b) && b.age < BALAM.hangSteps;
+/** Whether he still hangs there at rest; after that he comes down, but for phase 3, where he hangs until he tears loose. */
+export const isHanging = (b: BalamState): boolean => isUp(b) && (!isOpen(b) || b.age < BALAM.hangSteps);
 /** Whether he is stretched out tall: until he is down. */
-export const isTall = (b: BalamState): boolean => isUp(b) && b.age < BALAM.hangSteps + BALAM.dropSteps;
+export const isTall = (b: BalamState): boolean => isUp(b) && (!isOpen(b) || b.age < BALAM.hangSteps + BALAM.dropSteps);
 /** Where he is while his claws are stuck: where his leap ended, and then from a wall or a liana down to the floor, clear of the wall. */
 function stuckAt(def: Balam, b: BalamState): Spot {
   if (!isUp(b) || isHanging(b)) return { x: b.x, y: b.y };

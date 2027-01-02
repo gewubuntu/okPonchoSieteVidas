@@ -103,18 +103,20 @@ const paws = (def: Balam, x: number, tall: number, near: number): BalamBit[] => 
 export function markBits(def: Balam, b: BalamState, lianas: readonly Liana[]): BalamBit[] {
   // Spent, he comes down at the vent's edge: the mark is on the floor there, from the step he begins to tear loose.
   if (isDone(b) || (b.mode === 'leap' && b.attack === 'spent')) return grooves(ventEdge(def, b.mode === 'leap' ? { ...b, x: b.from.x } : b).x, def.floor - 7, 14, b.mode === 'leap' ? 1 : (b.age + 1) / BALAM.ripSteps);
-  // Hanging, he comes down in a moment: both his paws' grooves are on the floor under him until he does.
-  if (isOpen(b) && isTall(b)) return paws(def, b.to.x - (b.attack === 'slash' ? b.face * (BALAM.wallGap - BALAM.tall.width / 2) : 0), 12, (b.age + 1) / BALAM.hangSteps);
+  // Under a wall or a liana he comes down a moment after his claws go in: both his paws' grooves are on the floor there too, from the growl on.
+  const foot = b.attack === 'slash' ? b.to.x - b.face * (BALAM.wallGap - BALAM.tall.width / 2) : b.to.x;
+  if (isOpen(b) && isTall(b)) return paws(def, foot, 12, 1);
   if (b.mode !== 'crouch' && b.mode !== 'leap') return [];
   const near = b.mode === 'leap' ? 1 : (b.age + 1) / BALAM.crouchSteps;
   const beat = b.mode === 'leap' && b.age % 6 < 3 ? 2 : 0;
   const top = b.to.y - BALAM.tall.height;
-  if (b.attack === 'slash') return grooves(b.to.x + b.face * (BALAM.tall.width / 2 + 7), top + 10, 20 + beat, near);
+  const below = b.hits < 2 ? paws(def, foot, 12 + beat, near) : [];
+  if (b.attack === 'slash') return [...grooves(b.to.x + b.face * (BALAM.tall.width / 2 + 7), top + 10, 20 + beat, near), ...below];
   if (b.attack === 'charge' || b.attack === 'rush') return grooves(b.to.x + b.face * (BALAM.wallGap + 7), def.floor - 12, 20 + beat, near);
   if (b.attack === 'roar') return [...def.stones.flatMap((x, i) => [60, 120].flatMap((y) => grooves(x + (i % 2 === 0 ? -16 : 16), y, 20 + beat, near))), ...paws(def, b.to.x, 12 + beat, near)];
   if (b.attack === 'vine') {
     const grip = gripAt(lianas[b.vine]!, { phase: 'free' });
-    return grooves(grip.x, grip.y, 22 + beat, near);
+    return [...grooves(grip.x, grip.y, 22 + beat, near), ...below];
   }
   // Through the air: three streaks across the column at the height he will pass.
   const [x0, x1] = [def.breath.col0 * TILE, (def.breath.col1 + 1) * TILE];

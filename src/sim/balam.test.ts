@@ -103,6 +103,8 @@ describe('GDD-BOS-05 the hit', () => {
       expect(run(b, BALAM.hangSteps), attack).toMatchObject({ x, y });
       const falling = run(b, BALAM.hangSteps + BALAM.dropSteps - 1);
       expect([isTall(falling), falling.y > y && falling.y < 240], attack).toEqual([true, true]);
+      // In phase 3 he hangs there until he tears loose.
+      expect(run({ ...b, hits: 2 }, BALAM.ripSteps - 1), attack).toMatchObject({ mode: 'stuck', x, y });
       const low = run(b, BALAM.hangSteps + BALAM.dropSteps);
       expect([isOpen(low), balamBox(low)], attack).toEqual([true, { x0: foot - 24, x1: foot + 24, y0: 208, y1: 240 }]);
       expect(run(b, BALAM.stuckSteps[attack] - 1), attack).toMatchObject({ mode: 'stuck', x: foot, y: 240 });

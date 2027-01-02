@@ -44,12 +44,13 @@ describe('GDD-BOS-05 Balam drawn', () => {
   });
 
   it('GDD-BOS-05, GDD-ENM-01 the mark is where his claws will land, from the growl until they do, and grows brighter', () => {
-    const at = span(mark(aimed('crouch', 'slash', SLASH)));
+    const up = (bits: readonly BalamBit[]): BalamBit[] => bits.filter((b) => b.y < DEF.floor - 20);
+    const at = span(up(mark(aimed('crouch', 'slash', SLASH))));
     expect([at.x1 <= 22, at.y0 > 190 - BALAM.tall.height - 8, at.y1 < 190]).toEqual([true, true, true]);
     const red = (age: number): number => mark(aimed('crouch', 'slash', SLASH, { age })).filter((b) => b.tone !== 'outline').length;
     expect([red(0) < red(10), red(10) <= red(29), red(29) <= mark(aimed('leap', 'slash', SLASH)).filter((b) => b.tone !== 'outline').length]).toEqual([true, true, true]);
     expect(span(mark(aimed('crouch', 'charge', { x: 32, y: 240 }))).y1).toBeLessThanOrEqual(DEF.floor);
-    const grip = span(mark(aimed('crouch', 'vine', { x: 240, y: 218 }, { vine: 1 })));
+    const grip = span(up(mark(aimed('crouch', 'vine', { x: 240, y: 218 }, { vine: 1 }))));
     expect([(grip.x0 + grip.x1) / 2, (grip.y0 + grip.y1) / 2]).toEqual([expect.closeTo(240, -1), expect.closeTo(160, -1)]);
     // The roar's are on all four walls of the chimneys: none of them is a place to stay.
     for (const x of [16, 96, 384, 464]) expect(mark(aimed('crouch', 'roar', { x: 240, y: 240 })).some((b) => Math.abs(b.x - x) < 18), `${x}`).toBe(true);
@@ -59,10 +60,13 @@ describe('GDD-BOS-05 Balam drawn', () => {
       expect([Math.abs((floor.x0 + floor.x1) / 2 - x) < 3, floor.x1 - floor.x0 > 36, floor.y1 <= DEF.floor + 1], `${attack} ${mode}`).toEqual([true, true, true]);
     }
     for (const mode of ['wake', 'prowl', 'free', 'hurt'] as const) expect(mark(aimed(mode, 'slash', SLASH)), mode).toEqual([]);
-    // Hanging, it is on the floor where he comes down, until he is there.
+    // Under a wall or a liana it is on the floor too, where he comes down, until he is there; in phase 3 he does not come down.
     for (const [attack, to, x] of [['slash', SLASH, 44], ['vine', { x: 240, y: 218 }, 240]] as const) {
-      const under = span(mark(aimed('stuck', attack, to, { face: -1, age: BALAM.hangSteps })));
-      expect([Math.abs((under.x0 + under.x1) / 2 - x) < 3, under.y0 > DEF.floor - 20, under.y1 <= DEF.floor + 1], attack).toEqual([true, true, true]);
+      for (const [mode, age] of [['crouch', 0], ['leap', 4], ['stuck', 0], ['stuck', BALAM.hangSteps + BALAM.dropSteps - 1]] as const) {
+        const low = (hits: number): BalamBit[] => mark(aimed(mode, attack, to, { face: -1, vine: 1, age, hits })).filter((b) => b.y >= DEF.floor - 20);
+        const under = span(low(0));
+        expect([Math.abs((under.x0 + under.x1) / 2 - x) < 3, under.y1 <= DEF.floor + 1, low(2)], `${attack} ${mode}`).toEqual([true, true, []]);
+      }
       expect(mark(aimed('stuck', attack, to, { face: -1, age: BALAM.hangSteps + BALAM.dropSteps })), attack).toEqual([]);
     }
   });
