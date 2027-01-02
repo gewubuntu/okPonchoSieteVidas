@@ -37,7 +37,7 @@ describe('GDD-BOS-06 her sounds', () => {
 
   it('GDD-BOS-06 phase 3: a bar is the boil, the hum and her own toll', () => {
     const r = bell(2, { mode: 'bar', raft: null, turn: 1, age: 0 });
-    expect(heard(r, 200)).toEqual(['45 boil', '75 hum', '100 toll', '145 boil', '175 hum', '200 toll']);
+    expect(heard(r, 200)).toEqual(['50 boil', '70 hum', '100 toll', '150 boil', '170 hum', '200 toll']);
   });
 
   it('GDD-BOS-06 her true rings: cracked, hoarse, then the peal, pure and climbing to her note', () => {

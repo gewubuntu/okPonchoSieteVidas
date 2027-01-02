@@ -31,7 +31,7 @@ export interface Lean {
 export function leanOf(r: RoncaState, rung: number | null): Lean {
   const swing = rung === null || rung > 70 ? 0 : 12 * Math.exp(-rung / 22) * Math.sin(rung / 3.6);
   if (r.mode === 'rattle') return { tilt: swing, dx: r.age % 4 < 2 ? 2 : -2 };
-  if (r.mode === 'tremble' || (r.mode === 'bar' && r.age >= RONCA.barSteps - RONCA.telegraphSteps[2])) return { tilt: swing, dx: r.age % 2 === 0 ? 1 : 0 };
+  if (r.mode === 'tremble' || (r.mode === 'bar' && r.age >= RONCA.barSteps - RONCA.telegraphSteps)) return { tilt: swing, dx: r.age % 2 === 0 ? 1 : 0 };
   if (r.mode === 'pour') return { tilt: 20 * Math.sin((Math.PI * Math.min(r.age, RONCA.pourSteps)) / RONCA.pourSteps), dx: 0 };
   if (r.mode === 'toll' || (r.mode === 'bar' && r.age < RONCA.tollSteps)) return { tilt: rung === null ? 8 * Math.sin(r.age / 3) : swing, dx: 0 };
   return { tilt: swing, dx: 0 };
@@ -194,7 +194,7 @@ export function skinAt(r: RoncaState, x: number, clock: number): number {
   if (r.mode === 'tremble' || r.mode === 'toll') return Math.round(1.5 * Math.sin(d / 4 - clock / 1.5));
   if (r.mode !== 'bar') return 0;
   if (boils(r)) return -Math.round(7 + 7 * Math.abs(Math.sin(x / 9 + clock / 2)));
-  if (r.age < RONCA.tollSteps || r.age >= RONCA.barSteps - RONCA.telegraphSteps[2]) return Math.round(1.5 * Math.sin(d / 4 - clock / 1.5));
+  if (r.age < RONCA.tollSteps || r.age >= RONCA.barSteps - RONCA.telegraphSteps) return Math.round(1.5 * Math.sin(d / 4 - clock / 1.5));
   // The breath before the skin is thrown up: it is drawn down and flat, deeper as the time comes.
   if (r.age < RONCA.boil.from) return Math.round(5 * ((r.age - RONCA.tollSteps) / (RONCA.boil.from - RONCA.tollSteps)));
   return 0;
@@ -224,7 +224,7 @@ export function waveBits(world: TileGrid, def: Ronca, r: RoncaState, clock: numb
 /** Before she falls: her shadow closes in on the water under her, and dust falls from the beam. */
 export function rattleBits(r: RoncaState, floor: number): RoncaBit[] {
   if (r.mode !== 'rattle') return [];
-  const t = r.age / RONCA.telegraphSteps[r.hits === 0 ? 0 : 1];
+  const t = r.age / RONCA.telegraphSteps;
   const w = Math.round(120 - 56 * t);
   const bits: RoncaBit[] = [{ x: Math.round(r.x - w / 2), y: floor, w, h: 3, tone: 'shadow', alpha: 0.4 + 0.5 * t }, { x: Math.round(r.x - w / 2) + 6, y: floor + 3, w: w - 12, h: 3, tone: 'shadow', alpha: 0.2 + 0.4 * t }];
   for (let i = 0; i < 18; i++) {
@@ -248,7 +248,7 @@ function circle(x: number, y: number, far: number, tone: RoncaTone, alpha: numbe
  */
 export function tollBits(world: TileGrid, def: Ronca, r: RoncaState, clock: number): RoncaBit[] {
   const inBar = r.mode === 'bar';
-  const warn = r.mode === 'tremble' ? r.age / RONCA.telegraphSteps[r.hits === 0 ? 0 : 1] : inBar && r.age >= RONCA.barSteps - RONCA.telegraphSteps[2] ? 1 - (RONCA.barSteps - r.age) / RONCA.telegraphSteps[2] : 0;
+  const warn = r.mode === 'tremble' ? r.age / RONCA.telegraphSteps : inBar && r.age >= RONCA.barSteps - RONCA.telegraphSteps ? 1 - (RONCA.barSteps - r.age) / RONCA.telegraphSteps : 0;
   if (warn > 0) {
     return [0, 1, 2].flatMap((k) => {
       const half = 20 + 52 * k * warn + ((clock * 2) % 26);

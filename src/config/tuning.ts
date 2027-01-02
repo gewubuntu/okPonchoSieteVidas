@@ -1225,13 +1225,13 @@ export const CATORCE_FX = {
  * GDD-BOS-06: La Ronca, World 5's boss: a bell `width` x `height` px, its lip at `high` when she hangs from her beam, between `minX` and `maxX`
  * across, her clapper's tip `clapper` px under her lip. Arrays have one entry per phase. A launch at `line` px/s or faster at the clapper rings
  * her; slower is a tunk that sends him down at `tunkSpeed`. Phase 1: she follows him at `followSpeed` for `slideSteps`, then plays the next of
- * `attacks`: a telegraph of `telegraphSteps` and a fall to the water in `fallSteps`, whose two waves (`wave`: its size, how far under the
+ * `attacks`: a telegraph of `telegraphSteps` (0.5 s in every phase, GDD-ENM-01) and a fall to the water in `fallSteps`, whose two waves (`wave`: its size, how far under the
  * water's skin it reaches, its speed) run out while she is wound up in `windSteps`; or the same telegraph, a toll of `tollSteps` and
  * `dazedSteps` stunned; or she comes down to the water in `lowerSteps` and for `sipSteps` sucks in the water down to `sipDeep` at `sipSpeed`, her
  * lip `lip` px high a hit. A ring that ends a phase leaves her hurt for `hurtSteps`. Phase 2: she drinks for `drinkSteps`; after a fall she lies
  * low for `lowSteps`, tolls, and slumps for `slumpSteps`, her lip `slumpUnder` px under the low water, her crown a `crown` px wide floor; a dive on
  * it throws him `throwX`, `throwY` and pours the pool back in `pourSteps`, it stays `openSteps` and runs out in `drainSteps`. Phase 3: everything
- * breaks for `breakSteps` (the banks `breakAtSteps` in), and she waits `waitSteps`. Her bar: the toll, the water's skin thrown up in the steps of `boil`, and at `barSteps`
+ * breaks for `breakSteps` (the banks `breakAtSteps` in), and she waits `waitSteps`. Her bar: the toll, the water's skin drawn down for as long as a telegraph and thrown up in the steps of `boil`, and at `barSteps`
  * the next, her lip trembling for the last telegraph of it; a true ring starts the next bar at once. She drifts a tile in the first
  * `driftSteps`. `peal` rings in a row defeat her. The raft is `raft.width` wide, `raft.over` px out of the water, and sinks in
  * `raft.sinkSteps`. Defeated, the water comes up to `homeSurface` and lifts him at up to `homeLift` px/s; the level is clear after `defeatSteps`.
@@ -1249,7 +1249,7 @@ export const RONCA = {
   followSpeed: 60,
   slideSteps: 60,
   attacks: ['rattle', 'tremble', 'lower'],
-  telegraphSteps: [30, 20, 25],
+  telegraphSteps: Math.round(0.5 * TICK_HZ),
   fallSteps: 12,
   windSteps: 100,
   tollSteps: 20,
@@ -1262,7 +1262,7 @@ export const RONCA = {
   wave: { width: 12, height: 16, under: 4, speed: 240 },
   hurtSteps: 60,
   drinkSteps: 90,
-  lowSteps: 55,
+  lowSteps: 45,
   slumpSteps: 120,
   slumpUnder: 8,
   crown: 48,
@@ -1275,7 +1275,7 @@ export const RONCA = {
   breakAtSteps: 30,
   waitSteps: 90,
   barSteps: 100,
-  boil: { from: 45, to: 57 },
+  boil: { from: 50, to: 60 },
   driftSteps: 25,
   peal: 3,
   raft: { width: 48, over: 4, sinkSteps: 45 },

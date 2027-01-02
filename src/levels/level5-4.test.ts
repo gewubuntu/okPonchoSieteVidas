@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIVES_MAX, RONCA, TILE } from '../config/tuning';
 import type { PlayerState } from '../sim/movement';
-import { roncaSpawn, roncaStart, type RoncaState } from '../sim/ronca';
+import { roncaSpawn, roncaStart, stepRonca, type RoncaState } from '../sim/ronca';
 import { restartRun, startRun, stepRun, type RunState } from '../sim/run';
 import { hold, keptRun, last, playLevel, press, putAt, type Bot, type Game } from './cenoteBots';
 import { roncaSounds } from '../ui/roncaSounds';
@@ -128,6 +128,18 @@ const hitBy = (from: RunState) => {
   return { mode: after.ronca!.mode, age: after.ronca!.age, heard: roncaSounds(states.at(-2)!, after).map((s) => s.name) };
 };
 
+/** The step each of her modes begins on, standing by out of reach. */
+const begins = (from: RunState, steps: number) => {
+  const begun: [string, number][] = [];
+  let r = from.ronca!;
+  for (let i = 1; i <= steps; i++) {
+    const next = stepRonca(DEF, r, { before: from.player, after: from.player, tipped: false, world: LEVEL_5_4.world }).ronca;
+    if (next.mode !== r.mode) begun.push([next.mode, i]);
+    r = next;
+  }
+  return begun;
+};
+
 /** The whole fight with no mistake. */
 function* theFight(g: Game): Bot {
   yield* badajo(g);
@@ -194,7 +206,7 @@ describe('phase 1, El Badajo', () => {
     const states = play(ofPhase(0), function* (g) {
       while (bellOf(g).turn < 3) {
         const near = bellOf(g).waves.some((w) => w.dir < 0 && w.x - g.p.x < 40);
-        const soon = bellOf(g).mode === 'tremble' && bellOf(g).age > RONCA.telegraphSteps[0] - 6;
+        const soon = bellOf(g).mode === 'tremble' && bellOf(g).age > RONCA.telegraphSteps - 6;
         if (near || soon) yield* hold(36, press(0, true));
         else yield press(0);
       }
@@ -232,6 +244,18 @@ describe('phase 1, El Badajo', () => {
 });
 
 describe('phase 2, El Trago', () => {
+  it('GDD-ENM-01 warns for half a second before every attack, in phase 3 too, and its echo comes as long after the wave as the jump over it needs', () => {
+    const phrase = begins(at(48, 20, 1, { grounded: false }), 1000);
+    for (const [attack, warning] of [['fall', 'rattle'], ['toll', 'tremble']]) {
+      const on = phrase.flatMap(([mode, i], k) => (mode === attack ? [[phrase[k - 1]![0], i - phrase[k - 1]![1]]] : []));
+      expect(on.length, attack).toBeGreaterThan(1);
+      for (const one of on) expect(one, attack).toEqual([warning, 30]);
+    }
+    const step = (mode: string) => phrase.find(([m]) => m === mode)![1];
+    expect(step('toll') - step('low')).toBe(75);
+    // Phase 3: the skin is drawn down from the toll's end, and her lip trembles over the last steps of the bar.
+    expect(RONCA.boil.from - RONCA.tollSteps).toBe(30);
+  });
   it('leaves the pool too shallow to ring her from, whatever he does in it', () => {
     for (const mode of ['slide', 'low', 'slump', 'wind'] as const) {
       const y = mode === 'slide' ? RONCA.high : LEVEL_5_4_LOW_ROW * TILE + RONCA.slumpUnder;
@@ -268,10 +292,14 @@ describe('phase 3, La Doble', () => {
     expect(last(chained(18)).ronca!.peal).toBe(2);
     expect(last(chained(18, false)).ronca!.peal).toBeLessThan(2);
   });
-  it('comes round in time however long he floats, from a sixth of a second to half of one', () => {
-    for (let float = 10; float <= 30; float++) expect(last(chained(float)), `float ${float}`).toMatchObject({ phase: 'playing', ronca: { peal: 2 } });
+  it('comes round in time however long he floats, from a fifth of a second to two thirds of one', () => {
+    const runs = Array.from({ length: 60 }, (_, float) => chained(float));
+    const won = runs.flatMap((states, float) => (last(states).phase === 'playing' && last(states).ronca!.peal === 2 ? [float] : []));
+    // The GDD's figures: afloat for 11 to 40 steps, rung 67 to 94 steps after the last ring.
+    expect(won).toEqual(Array.from({ length: 30 }, (_, k) => 11 + k));
+    expect([ringAt(runs[11]!, 1), ringAt(runs[40]!, 1)]).toEqual([67, 94]);
     // Straight back down he is in the water while it tolls.
-    expect(last(chained(0)).phase).toBe('respawning');
+    expect(last(runs[0]!).phase).toBe('respawning');
   });
   it('comes round in 75 steps with the third of a second the design floats', () => {
     const states = chained(18);

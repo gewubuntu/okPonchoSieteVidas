@@ -30,7 +30,7 @@ test('GDD-BOS-06, GDD-UI-01 she rattles, falls and sends her waves over the bank
   await page.waitForFunction(() => window.__PONCHO__!.bossBar().pips === 3);
   expect(await api(page, () => window.__PONCHO__!.bossBar())).toMatchObject({ shown: true, name: 'La Ronca', nameY: BOSS_BAR.lowY, pips: 3, outlines: 0 });
   await set(page, 0);
-  await go(page, RONCA.slideSteps + RONCA.telegraphSteps[0] + RONCA.fallSteps + 4);
+  await go(page, RONCA.slideSteps + RONCA.telegraphSteps + RONCA.fallSteps + 4);
   expect((await bell(page)).mode).toBe('wind');
   await expect.poll(async () => (await drawn(page)).waves).toBeGreaterThan(0);
   expect(await sounds(page)).toEqual(expect.arrayContaining(['rattle', 'bellFall']));
@@ -45,7 +45,7 @@ test('GDD-BOS-06, GDD-UI-01 she rattles, falls and sends her waves over the bank
 
 test('GDD-BOS-06, GDD-LIFE-02 the toll that takes a life is heard, and its rings run out over him while he waits', async ({ page }) => {
   const errors = await paused(page);
-  await set(page, 0, { mode: 'tremble', age: RONCA.telegraphSteps[0] - 2 });
+  await set(page, 0, { mode: 'tremble', age: RONCA.telegraphSteps - 2 });
   await put(page, 48, 112);
   const before = (await sounds(page)).length;
   for (let i = 0; i < 4 && (await phase(page)) === 'playing'; i++) await go(page, 1);

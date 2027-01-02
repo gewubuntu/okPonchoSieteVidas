@@ -159,7 +159,7 @@ function moveRonca(def: Ronca, r: RoncaState, player: PlayerState): RoncaState {
       return to(first, { x, turn: r.turn + 1 });
     }
     case 'rattle':
-      return age < RONCA.telegraphSteps[p] ? on() : to('fall');
+      return age < RONCA.telegraphSteps ? on() : to('fall');
     case 'fall': {
       // Onto the water; in phase 2 she stays there, her lip just under it.
       const down = p === 0 ? r.surface : r.surface + RONCA.slumpUnder;
@@ -173,7 +173,7 @@ function moveRonca(def: Ronca, r: RoncaState, player: PlayerState): RoncaState {
       return age < RONCA.windSteps ? on({ y }) : to('slide', { y: RONCA.high });
     }
     case 'tremble':
-      return age < RONCA.telegraphSteps[p] ? on() : to('toll');
+      return age < RONCA.telegraphSteps ? on() : to('toll');
     case 'toll': {
       if (age < RONCA.tollSteps) return on();
       // Phase 2: the wave came first (`turn` odd), and she slumps; or the echo did, and she falls.

@@ -69,9 +69,9 @@ test('ronca, phase 3', async ({ page, isMobile }, info) => {
   await shot(page, info, 'ronca-15-break');
   await pose(page, 2, {}, 144, 124, 10);
   await shot(page, info, 'ronca-16-raft');
-  await pose(page, 2, { mode: 'bar', raft: null, age: 25, turn: 2, peal: 1 }, 240, 200, 18);
+  await pose(page, 2, { mode: 'bar', raft: null, age: 28, turn: 2, peal: 1 }, 240, 200, 18);
   await shot(page, info, 'ronca-17-breath');
-  await pose(page, 2, { mode: 'bar', raft: null, age: 44, turn: 2, peal: 2 }, 240, 230, 7);
+  await pose(page, 2, { mode: 'bar', raft: null, age: 49, turn: 2, peal: 2 }, 240, 230, 7);
   await shot(page, info, 'ronca-18-boil');
   await pose(page, 2, { mode: 'bar', raft: null, age: 0, turn: 2, peal: 2 }, 262, 92, 9, true);
   await shot(page, info, 'ronca-19-toll');

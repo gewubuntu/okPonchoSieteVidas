@@ -70,8 +70,8 @@ describe('GDD-BOS-06 the bell drawn', () => {
     expect(lean(0, 'slide', 10)).toEqual(still);
     expect(Math.abs(lean(0, 'slide', 10, 6).tilt)).toBeGreaterThan(5);
     expect(lean(0, 'slide', 10, 200)).toEqual(still);
-    // Phase 3: from step 75 of a bar, the hum's 25 steps.
-    expect([74, 76].map((a) => lean(2, 'bar', a).dx)).toEqual([0, 1]);
+    // Phase 3: from step 70 of a bar, the hum's 30 steps.
+    expect([69, 70].map((a) => lean(2, 'bar', a).dx)).toEqual([0, 1]);
   });
 });
 
@@ -116,7 +116,7 @@ describe('GDD-BOS-06 the water and what crosses it', () => {
     expect(skin(bell(1, { mode: 'drink', age: 30 }), 240)).toBeGreaterThan(5);
     const bar = (age: number) => bell(2, { mode: 'bar', raft: null, age });
     // Drawn down first, the warning, then up from wall to wall for as long as it hurts.
-    expect(skin(bar(44), 240)).toBeGreaterThanOrEqual(4);
+    expect(skin(bar(RONCA.boil.from - 1), 240)).toBeGreaterThanOrEqual(4);
     for (let age = 0; age < RONCA.barSteps; age++) {
       for (let x = 20; x < 460; x += 20) {
         if (boils(bar(age))) expect(skin(bar(age), x)).toBeLessThanOrEqual(-7);
@@ -149,7 +149,7 @@ describe('GDD-BOS-06 the water and what crosses it', () => {
   it('GDD-BOS-06, GDD-LIFE-02 the toll or the boil that took a life runs out while he waits, and nothing else of hers moves on', () => {
     expect(ages(0, 'toll', 0)).toEqual([0, 5, RONCA.tollSteps]);
     expect(ages(2, 'bar', 3)).toEqual([3, 8, RONCA.tollSteps]);
-    expect(ages(2, 'bar', RONCA.boil.from)).toEqual([45, 50, RONCA.boil.to]);
+    expect(ages(2, 'bar', RONCA.boil.from)).toEqual([50, 55, RONCA.boil.to]);
     for (const [hits, mode, age] of [[2, 'bar', RONCA.tollSteps], [2, 'bar', RONCA.boil.to], [0, 'tremble', 12], [0, 'fall', 4], [0, 'sip', 30]] as const) expect(ages(hits, mode, age), `${mode} ${age}`).toEqual([age, age, age]);
   });
 });
