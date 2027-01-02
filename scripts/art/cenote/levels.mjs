@@ -9,8 +9,8 @@ export async function loadLevels() {
   const vite = await createServer({ root, server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   try {
     const { levelById } = await vite.ssrLoadModule('/src/levels/index.ts');
-    const { backingAt } = await vite.ssrLoadModule('/src/ui/cenoteLook.ts');
-    return { levels: Object.fromEntries(['5-1', '5-2', '5-3', '5-4'].map((id) => [id, levelById(id).level])), backingAt };
+    const { backingAt, skyWindows } = await vite.ssrLoadModule('/src/ui/cenoteLook.ts');
+    return { levels: Object.fromEntries(['5-1', '5-2', '5-3', '5-4'].map((id) => [id, levelById(id).level])), backingAt, skyWindows };
   } finally {
     await vite.close();
   }

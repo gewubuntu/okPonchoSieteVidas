@@ -72,15 +72,21 @@ test('GDD-ENM-06, GDD-WLD-25 a splash by the wall has the Dama warn, rush and br
 test('GDD-ENM-06 the window: the drips fall by themselves, and the Dama under the walkway goes for them while he stands safe over her', async ({ page }) => {
   const errors = await paused(page);
   await put(page, 66 * TILE, 11 * TILE);
-  const seen = new Set<string>();
-  for (let i = 0; i < 50; i++) {
-    await go(page, 10);
-    const c = await cenote(page);
-    seen.add(c.damas[0]!);
-    c.fx.forEach((f) => seen.add(f));
-    expect(c.creatures).toBeGreaterThan(0);
-  }
-  expect([...seen]).toEqual(expect.arrayContaining(['hears', 'rush', 'rest', 'drip']));
+  // 500 steps, looked at every 10 of them, in one round trip (L-042).
+  const { seen, fewest } = await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    const all = new Set<string>();
+    let least = Infinity;
+    for (let i = 0; i < 50; i++) {
+      d.step(10, { move: 0, jumpHeld: false });
+      const c = d.cenote()!;
+      for (const what of [c.damas[0]!, ...c.fx]) all.add(what);
+      least = Math.min(least, c.creatures);
+    }
+    return { seen: [...all], fewest: least };
+  });
+  expect(fewest).toBeGreaterThan(0);
+  expect(seen).toEqual(expect.arrayContaining(['hears', 'rush', 'rest', 'drip']));
   expect(await sounds(page)).toEqual(expect.arrayContaining(['drip', 'feelers']));
   expect(await api(page, () => window.__PONCHO__!.lives())).toBe(7);
   expect(errors).toEqual([]);

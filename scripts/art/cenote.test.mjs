@@ -6,18 +6,21 @@ import { ANGUILA, BACKDROP_RISE, CENOTE_ANIMALS, CENOTE_ART, DAMA, JICOTEA, RONC
 import { levelById } from '../../src/levels';
 import { LEVEL_5_2_JICOTEAS, LEVEL_5_2_RAICES } from '../../src/levels/level5-2';
 import { LEVEL_5_3_HUNDIDOS } from '../../src/levels/level5-3';
-import { backingAt } from '../../src/ui/cenoteLook';
+import { backingAt, skyWindows } from '../../src/ui/cenoteLook';
 import { CENOTE, OUTLINE } from '../../src/ui/cenotePalette';
+import { CAVE_CELL, CAVE_CELLS } from '../../src/ui/scenery/caveCells';
+import { panesOf, SEEN } from '../../src/ui/scenery/cavePanes';
 import { ANIMAL_COLOURS } from './enemies5/kit.mjs';
 import * as anguila from './enemies5/anguila.mjs';
 import * as dama from './enemies5/dama.mjs';
 import * as jicotea from './enemies5/jicotea.mjs';
+import { cellsModule } from './cenote/cells.mjs';
 import { CENOTE_PALETTE, P } from './cenote/kit.mjs';
 import { buildPictures, buildShared, PLACES, stripHeight } from './cenote/pictures.mjs';
 import { factsOf } from './cenote/rock.mjs';
 import * as ronca from './cenote/ronca.mjs';
 import { PALETTE as DESERT } from './desert.mjs';
-import { pngOf, sheets } from './make-cenote.mjs';
+import { cellsFile, pngOf, sheets } from './make-cenote.mjs';
 import { PALETTE as MERCADO } from './mercado.mjs';
 import { encodePng } from './png.mjs';
 import { COLOURS as PONCHO } from './poncho-pixels.mjs';
@@ -86,6 +89,32 @@ describe('GDD-ART-06 World 5 pictures', () => {
     const files = { ...Object.fromEntries(Object.entries(pictures).map(([name, pix]) => [name, pngOf(pix)])), ...Object.fromEntries(Object.entries(grids).map(([name, g]) => [name, encodePng(g.width, g.height, g.toRgba())])) };
     expect(readdirSync(dir).sort()).toEqual(Object.keys(files).sort());
     for (const [name, png] of Object.entries(files)) expect(readFileSync(join(dir, name)).equals(png), `${name}: run node scripts/art/make-cenote.mjs`).toBe(true);
+    expect(readFileSync(cellsFile, 'utf8'), 'caveCells.ts: run node scripts/art/make-cenote.mjs').toBe(cellsModule(pictures, levels, skyWindows));
+  });
+
+  it('GDD-TEC-03 no px that is seen is left out: the rock, what shows past it, and the strips where neither nor the open sky hides them', () => {
+    for (const [place, id] of Object.entries(PLACES)) {
+      const [whole, open, back] = [`rock-${place}.png`, `rock-${place}-open.png`, `back-${place}.png`].map((name) => pictures[name]?.toRgba());
+      const { w, h } = pictures[`rock-${place}.png`];
+      const skies = skyWindows(levels[id]);
+      /** 1 for each px in a pane of the layer. */
+      const inPanes = (layer) => {
+        const drawn = new Uint8Array(w * h);
+        for (const p of panesOf(CAVE_CELLS[place], CAVE_CELL, layer, { width: w, height: h })) for (let y = p.y; y < p.y + p.h; y++) drawn.fill(1, y * w + p.x, y * w + p.x + p.w);
+        return drawn;
+      };
+      const [rock, still, strips] = [SEEN.rock, SEEN.back, SEEN.strips].map(inPanes);
+      const missed = { rock: 0, back: 0, strips: 0 };
+      for (let i = 0; i < w * h; i++) {
+        const [a, b] = [whole[i * 4 + 3], back[i * 4 + 3]];
+        const most = Math.max(a, open?.[i * 4 + 3] ?? 0);
+        const least = Math.min(a, open?.[i * 4 + 3] ?? 255);
+        if (most > 0 && !rock[i]) missed.rock++;
+        if (least < 255 && b > 0 && !still[i]) missed.back++;
+        if (least < 255 && b < 255 && !strips[i] && !skies.some((s) => i % w >= s.x && i % w < s.x + s.w && i < (s.y + s.h) * w)) missed.strips++;
+      }
+      expect(missed, place).toEqual({ rock: 0, back: 0, strips: 0 });
+    }
   });
 
   it('GDD-ART-06, GDD-TEC-03 a level\'s rock and back are as large as it is, its strips as tall as they are seen, none wider than a phone\'s graphics take, each in no more colours than a small file holds', () => {

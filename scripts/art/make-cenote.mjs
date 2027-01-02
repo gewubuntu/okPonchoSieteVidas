@@ -3,10 +3,12 @@
 // net.png, laja.png and muro.png are shared, and water.png and salt.png are the boss's arena's.
 // The sheets of its animals (GDD-ENM-06), jicotea.png, dama.png, anguila.png and anguila-strike.png, and of La Ronca (GDD-BOS-06), ronca.png and ronca-clapper.png,
 // have 2 art px to a drawing px.
+// Beside them src/ui/scenery/caveCells.ts: what of a level's pictures is seen where, so the game draws no more (GDD-TEC-03).
 // The PNGs are committed, so run this after changing the drawing or the map of a World 5 level (`scripts/art/cenote.test.mjs` checks they match).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cellsModule } from './cenote/cells.mjs';
 import { loadLevels } from './cenote/levels.mjs';
 import { buildPictures, buildShared } from './cenote/pictures.mjs';
 import * as ronca from './cenote/ronca.mjs';
@@ -16,7 +18,9 @@ import * as dama from './enemies5/dama.mjs';
 import * as jicotea from './enemies5/jicotea.mjs';
 import { encodePng } from './png.mjs';
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'sprites', 'cenote');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const outDir = join(root, 'assets', 'sprites', 'cenote');
+export const cellsFile = join(root, 'src', 'ui', 'scenery', 'caveCells.ts');
 
 /** A picture's PNG bytes. */
 export const pngOf = (pix) => encodePng(pix.w, pix.h, pix.toRgba());
@@ -32,9 +36,12 @@ export const sheets = () => ({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { levels, backingAt } = await loadLevels();
+  const { levels, backingAt, skyWindows } = await loadLevels();
   mkdirSync(outDir, { recursive: true });
-  for (const [name, pix] of Object.entries({ ...buildShared(), ...buildPictures(levels, backingAt) })) {
+  const pictures = buildPictures(levels, backingAt);
+  writeFileSync(cellsFile, cellsModule(pictures, levels, skyWindows));
+  console.log(`wrote ${cellsFile}`);
+  for (const [name, pix] of Object.entries({ ...buildShared(), ...pictures })) {
     writeFileSync(join(outDir, name), pngOf(pix));
     console.log(`wrote ${join(outDir, name)} (${pix.w} x ${pix.h})`);
   }
