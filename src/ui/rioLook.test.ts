@@ -1,65 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { DAMA, JICOTEA, TILE } from '../config/tuning';
-import { LEVEL_5_2, LEVEL_5_2_DAMAS, LEVEL_5_2_GOTERAS, LEVEL_5_2_JICOTEAS, LEVEL_5_2_MURO, LEVEL_5_2_OJOS, LEVEL_5_2_RAICES, LEVEL_5_2_SALAS } from '../levels/level5-2';
+import { CENOTE_ANIMALS, DAMA, JICOTEA, TILE } from '../config/tuning';
+import { LEVEL_5_2, LEVEL_5_2_DAMAS, LEVEL_5_2_GOTERAS, LEVEL_5_2_JICOTEAS, LEVEL_5_2_OJOS, LEVEL_5_2_SALAS } from '../levels/level5-2';
 import { drips, type DamaState } from '../sim/dama';
 import { shellTop } from '../sim/jicotea';
 import { startRun, type RunState } from '../sim/run';
-import { damaBits, DRIP, dripBits, hallDark, jicoteaBits, litAfter, muroBits, ojoBits, RIO_COLOURS, rootBits, roofOver, SALA, wormBits, type Bit } from './rioLook';
+import { DAMA_LOOKS, damaBits, damaPose, DRIP, dripBits, hallDark, JICOTEA_LOOKS, jicoteaPose, litAfter, ojoBits, RIO_COLOURS, roofOver, SALA, wormBits, type Bit } from './rioLook';
 
 // GDD-WLD-27, GDD-ENM-06: 5-2's things as drawn, over the level's real data.
 const span = (bits: readonly Bit[]) => ({ x0: Math.min(...bits.map((b) => b.x)), x1: Math.max(...bits.map((b) => b.x + b.w)), y0: Math.min(...bits.map((b) => b.y)), y1: Math.max(...bits.map((b) => b.y + b.h)) });
-const of = (bits: readonly Bit[], ...tones: string[]) => bits.filter((b) => tones.includes(b.tone));
 const run = startRun(LEVEL_5_2);
 const [turtle] = LEVEL_5_2_JICOTEAS;
 const dama = LEVEL_5_2_DAMAS[1];
 const fish = (o: Partial<DamaState> = {}): DamaState => ({ x: dama.x, dir: 1, phase: 'idle', t: 0, to: dama.x + 100, ...o });
+const look = (t: number, clock = 0) => JICOTEA_LOOKS[jicoteaPose(turtle, t, clock).frame];
 
 describe('GDD-ENM-06 the Jicotea drawn', () => {
   it('GDD-ENM-06 her shell is drawn where he stands on it, asleep and at every step of her ride', () => {
     for (const t of [0, 1, 20, 48, 64, 90]) {
       const top = shellTop(turtle, t);
-      const shell = span(of(jicoteaBits(turtle, t, 0), 'shell', 'shellLight', 'shellDark'));
-      expect(shell, `${t}`).toMatchObject({ x0: Math.round(top.x), x1: Math.round(top.x) + JICOTEA.width, y0: Math.round(top.y) });
+      const pose = jicoteaPose(turtle, t, 0);
+      expect([pose.x + CENOTE_ANIMALS.jicotea.x, pose.y + CENOTE_ANIMALS.jicotea.y], `${t}`).toEqual([Math.round(top.x), Math.round(top.y)]);
     }
   });
 
-  it('GDD-ENM-06 asleep her eye is shut, awake it is open, and she keeps inside her well', () => {
-    expect(of(jicoteaBits(turtle, 0, 0), 'eyeWhite')).toEqual([]);
-    expect(of(jicoteaBits(turtle, 9, 0), 'eyeWhite').length).toBeGreaterThan(0);
-    for (const t of [0, 9, 80]) {
-      const all = span(jicoteaBits(turtle, t, 30));
-      expect(all.x0, `${t}`).toBeGreaterThanOrEqual(40 * TILE);
-      expect(all.x1, `${t}`).toBeLessThanOrEqual(43 * TILE);
-    }
+  it('GDD-ENM-06 asleep she nods, and ridden she is awake: down, level at the bottom, and up', () => {
+    const { nodSteps } = CENOTE_ANIMALS.jicotea;
+    expect([0, nodSteps - 1, nodSteps, 2 * nodSteps].map((clock) => look(0, clock))).toEqual(['sleep0', 'sleep0', 'sleep1', 'sleep0']);
+    const bottom = JICOTEA.downSteps + JICOTEA.bottomSteps;
+    expect([1, JICOTEA.downSteps, JICOTEA.downSteps + 1, bottom, bottom + 1].map((t) => look(t))).toEqual(['sink', 'sink', 'level', 'level', 'rise']);
   });
 });
 
 describe('GDD-ENM-06 the Dama Blanca drawn', () => {
-  it('GDD-ENM-06 her body fills the box that hurts, to either side, and she has no eye', () => {
-    for (const dir of [1, -1] as const) {
-      const bits = damaBits(dama, fish({ dir, phase: 'rush' }), 0);
-      const body = span(of(bits, 'fish', 'fishShade', 'fin', 'gill'));
-      expect(body).toEqual({ x0: dama.x - DAMA.width / 2, x1: dama.x + DAMA.width / 2, y0: dama.y - DAMA.height / 2, y1: dama.y + DAMA.height / 2 });
-      expect(of(bits, 'eye', 'eyeWhite')).toEqual([]);
+  it('GDD-ENM-06 her middle is drawn where the box that hurts has it, looking the way she goes, two frames to each thing she does', () => {
+    for (const [phase, looks] of [['idle', ['calm0', 'calm1']], ['home', ['calm0', 'calm1']], ['hears', ['hear0', 'hear1']], ['rush', ['rush0', 'rush1']]] as const) {
+      const poses = Array.from({ length: 60 }, (_, clock) => damaPose(dama, fish({ phase }), clock));
+      expect(new Set(poses.map((p) => DAMA_LOOKS[p.frame])), phase).toEqual(new Set(looks));
+      for (const p of poses) {
+        expect(p.x + CENOTE_ANIMALS.dama.x).toBe(dama.x);
+        expect(Math.abs(p.y + CENOTE_ANIMALS.dama.y - dama.y)).toBeLessThanOrEqual(2);
+      }
     }
+    expect(([1, -1] as const).map((dir) => damaPose(dama, fish({ dir }), 0).flip)).toEqual([false, true]);
   });
 
-  it('GDD-ENM-06 when she hears, her feelers and the dashes of her lane point to the splash, as far as she will go', () => {
+  it('GDD-ENM-06 when she hears, rings and the dashes of her lane point to the splash, as far as she will go', () => {
     for (const dir of [1, -1] as const) {
-      const to = dama.x + dir * 100;
-      const bits = damaBits(dama, fish({ phase: 'hears', dir, to, t: 6 }), 0);
-      const ahead = [...of(bits, 'sound'), ...of(bits, 'feeler')];
-      expect(ahead.length).toBeGreaterThan(8);
-      for (const b of ahead) expect((b.x + b.w / 2 - dama.x) * dir, JSON.stringify(b)).toBeGreaterThan(0);
-      const far = Math.max(...of(bits, 'sound').map((b) => Math.max((b.x - dama.x) * dir, (b.x + b.w - dama.x) * dir)));
+      const bits = damaBits(dama, fish({ phase: 'hears', dir, to: dama.x + dir * 100, t: 6 }));
+      expect(bits.length).toBeGreaterThan(8);
+      for (const b of bits) expect((b.x + b.w / 2 - dama.x) * dir, JSON.stringify(b)).toBeGreaterThan(DAMA.width / 2);
+      const far = Math.max(...bits.map((b) => Math.max((b.x - dama.x) * dir, (b.x + b.w - dama.x) * dir)));
       expect(far).toBeGreaterThan(100);
       expect(far).toBeLessThanOrEqual(100 + DAMA.pastPx + 6);
     }
-    expect(of(damaBits(dama, fish(), 0), 'sound')).toEqual([]);
+    expect(damaBits(dama, fish())).toEqual([]);
   });
 
   it('GDD-ENM-06 in her rush the lines are behind her', () => {
-    for (const dir of [1, -1] as const) for (const b of of(damaBits(dama, fish({ phase: 'rush', dir }), 0), 'sound')) expect((b.x + b.w / 2 - dama.x) * dir).toBeLessThan(-DAMA.width / 2);
+    for (const dir of [1, -1] as const) for (const b of damaBits(dama, fish({ phase: 'rush', dir }))) expect((b.x + b.w / 2 - dama.x) * dir).toBeLessThan(-DAMA.width / 2);
   });
 });
 
@@ -107,24 +105,6 @@ describe('GDD-WLD-24 the ojos de agua drawn', () => {
     const [a, b] = [ojoBits(still, 100, 0, wide), ojoBits(still, 104, 0, wide)];
     // In 4 steps none goes down but those that went round.
     expect(a.filter((p, i) => b[i]!.y < p.y).length).toBeGreaterThan(a.length * 0.8);
-  });
-});
-
-describe('GDD-WLD-27, GDD-WLD-25 the roots and the wall drawn', () => {
-  it('GDD-WLD-27 a root fills its solid tiles, side to side, and hangs at most 4 px past its foot', () => {
-    for (const r of LEVEL_5_2_RAICES) {
-      const box = span(rootBits(r));
-      expect([box.x0, box.x1, box.y0]).toEqual([r.col0 * TILE, (r.col1 + 1) * TILE, r.row0 * TILE]);
-      expect(box.y1).toBeGreaterThanOrEqual((r.row1 + 1) * TILE);
-      expect(box.y1).toBeLessThanOrEqual((r.row1 + 1) * TILE + 4);
-    }
-  });
-
-  it('GDD-WLD-25 the wall fills its tiles, with three cracks right across it', () => {
-    const m = LEVEL_5_2_MURO;
-    const bits = muroBits(m);
-    expect(span(bits)).toEqual({ x0: m.col0 * TILE, x1: (m.col1 + 1) * TILE, y0: m.row0 * TILE, y1: (m.row1 + 1) * TILE });
-    expect(of(bits, 'crack')).toHaveLength(3 * 2 * TILE);
   });
 });
 

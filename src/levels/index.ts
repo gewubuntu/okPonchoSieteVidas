@@ -60,8 +60,9 @@ export interface LevelEntry {
   /**
    * GDD-ART-06: a World 3 or World 4 level's place, which chooses its backdrop, ground sheet and decor sheet: in World 3 the canyon
    * (`barranca`), the mine (`mina`), the peaks (`cumbres`, 3-3) or the engine shed (`casa`, La Catorce's arena), left out the canyon; in
-   * World 4 the ruins (`ruinas`), also when left out. Only World 3 and World 4 levels choose one, each among its world's (the validator
-   * refuses it elsewhere).
+   * World 4 the ruins (`ruinas`), also when left out; in World 5 each level's own (`boca`, `rio`, `aguas`, `campanario`), whose pictures are
+   * drawn to its map (`scripts/art/make-cenote.mjs`). Only World 3, 4 and 5 levels choose one, each among its world's (the validator refuses
+   * it elsewhere).
    */
   readonly place?: Place;
 }
@@ -97,11 +98,11 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: '4-3', name: 'La Pirámide', world: 4, test: false, ahead: true, level: LEVEL_4_3, place: 'ruinas' },
   { id: '4-4', name: 'El Santuario', world: 4, test: false, ahead: true, level: LEVEL_4_4, place: 'ruinas' },
   // GDD-WLD-26: World 5's first level, built before World 4's: until those lead to it, only its address opens it.
-  { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1 },
-  { id: '5-2', name: 'El Río Dormido', world: 5, test: false, ahead: true, level: LEVEL_5_2 },
-  { id: '5-3', name: 'Las Dos Aguas', world: 5, test: false, ahead: true, level: LEVEL_5_3 },
+  { id: '5-1', name: 'La Boca', world: 5, test: false, ahead: true, level: LEVEL_5_1, place: 'boca' },
+  { id: '5-2', name: 'El Río Dormido', world: 5, test: false, ahead: true, level: LEVEL_5_2, place: 'rio' },
+  { id: '5-3', name: 'Las Dos Aguas', world: 5, test: false, ahead: true, level: LEVEL_5_3, place: 'aguas' },
   // GDD-BOS-06: World 5's boss arena.
-  { id: '5-4', name: 'El Campanario', world: 5, test: false, ahead: true, level: LEVEL_5_4 },
+  { id: '5-4', name: 'El Campanario', world: 5, test: false, ahead: true, level: LEVEL_5_4, place: 'campanario' },
   SANDBOX,
   { id: 'slopes', world: 1, test: true, level: SLOPES_LEVEL },
   // GDD-WLD-10, GDD-WLD-11: the Mercado lab, a World 2 test level.

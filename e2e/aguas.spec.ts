@@ -52,7 +52,10 @@ test('GDD-ENM-06, GDD-WLD-25 the Anguila comes to who stands still, the mist whi
   const errors = await paused(page);
   await put(page, 66.5 * TILE, SURFACE + 5 * TILE);
   expect((await cenote(page)).crusts[0]).toBe(true);
-  for (let i = 0; i < 40 && (await cenote(page)).eels[0] !== 'whirl'; i++) await go(page, 4);
+  await page.evaluate(() => {
+    const d = window.__PONCHO__!;
+    for (let i = 0; i < 160 && d.cenote()!.eels[0] !== 'whirl'; i++) d.step(1, { move: 0, jumpHeld: false });
+  });
   expect((await cenote(page)).eels[0]).toBe('whirl');
   await go(page, 40, false, -1);
   expect((await cenote(page)).eels[0]).not.toBe('whirl');

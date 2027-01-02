@@ -42,7 +42,9 @@ async function stick(page: Page): Promise<void> {
  * sun if the world has one, a cloud and its twin for each cloud, the far band, its foot and the mid band.
  */
 function backdropObjects(world: number): number {
-  const look = LOOKS[artSetFor(world)];
+  const set = artSetFor(world);
+  if (set === 'cenote') throw new Error('a cave is not drawn from bands');
+  const look = LOOKS[set];
   return 1 + look.skyEnds.length + (look.sun === null ? 0 : 1) + look.clouds.length * 2 + 3;
 }
 

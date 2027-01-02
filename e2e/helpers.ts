@@ -295,9 +295,9 @@ export async function phase3Hit(page: Page): Promise<number> {
 /**
  * GDD-ART-04: a sprite sheet's pixels, read from its PNG under `assets/sprites/` as the game loads it (scripts/art/png.mjs writes 8-bit RGBA
  * rows, each with filter byte 0), so a pixel test can find where a frame has a colour without copying the drawing. '#RRGGBB', or null where
- * it is clear.
+ * it is clear; `alpha`, how much of what is behind it a pixel covers, 0 to 255.
  */
-export function readSheet(file: string): { width: number; height: number; at: (x: number, y: number) => string | null } {
+export function readSheet(file: string): { width: number; height: number; at: (x: number, y: number) => string | null; alpha: (x: number, y: number) => number } {
   const png = readFileSync(new URL(`../assets/sprites/${file}`, import.meta.url));
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -312,6 +312,7 @@ export function readSheet(file: string): { width: number; height: number; at: (x
   return {
     width,
     height,
+    alpha: (x, y) => raw[y * stride + 1 + x * 4 + 3]!,
     at: (x, y) => {
       const i = y * stride + 1 + x * 4;
       if (raw[i + 3] === 0) return null;

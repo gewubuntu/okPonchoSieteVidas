@@ -10,7 +10,8 @@ import { groundFrameFor } from '../groundTiles';
 import { plantSpots } from '../plants';
 import { BACK_WALL_DEPTH, backWallTiles } from './backWall';
 import { artFiles, type ArtFiles } from './files';
-import { artSetFor, imageKey, lookFor, midImage, placeFor, riseShift, textureKey, type ArtSet, type BackdropLayer, type Look, type Place } from './looks';
+import { CaveScenery } from './cave';
+import { artSetFor, imageKey, isCave, lookFor, midImage, placeFor, riseShift, textureKey, type ArtSet, type BackdropLayer, type BandSet, type Look, type Place } from './looks';
 import { decorInView, tileInView, tilesInView, type TileView } from './view';
 
 /** What loads art: a scene's loader, or a list of the files it would load (`fetchMapAhead`, `src/scenes/MapScene.ts`). */
@@ -47,11 +48,11 @@ export interface Scenery {
    */
   backdropLayout(): { sunX: number | null; sunY: number | null; mountainsY: number; footY: number; desertY: number };
   /**
-   * The art set chosen, the texture key of the drawn mid band (`mercado:plaza` in World 2's arena, `sierra:mid-mina` in the mine,
+   * The art set chosen, the texture key of the drawn rock (World 5's only), the texture key of the drawn mid band (`mercado:plaza` in World 2's arena, `sierra:mid-mina` in the mine,
    * `sierra:mid-cumbres` on the peaks, `sierra:mid-casa` in the engine shed) and, in Worlds 3 and 4 only, the level's place (`barranca`,
-   * `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4).
+   * `mina`, `cumbres` or `casa` in World 3, `ruinas` in World 4, and World 5's own).
    */
-  drawn(): { set: ArtSet; midKey: string; place?: Place };
+  drawn(): { set: ArtSet; midKey: string; place?: Place; rock?: string };
   /**
    * GDD-BOS-06: draws the ground as `world` has it now, a grid of the level's own size: a tile it no longer holds is gone from the picture, and one beside it
    * gets the frame for its new neighbours. Tiles that were never there are not added.
@@ -71,9 +72,14 @@ export interface Scenery {
 
 /**
  * GDD-ART-06: the scenery of a level of `world`; in a boss level (`bossLevel`) World 2's mid band is the plaza; in Worlds 3 and 4 the
- * level's `place` (the canyon or the ruins when it names none) chooses the backdrop, the ground sheet and the decor sheet.
+ * level's `place` (the canyon or the ruins when it names none) chooses the backdrop, the ground sheet and the decor sheet; World 5's are
+ * caves, each place drawn whole (`cave.ts`).
  */
-export const sceneryFor = (world: number, bossLevel: boolean, place?: Place): Scenery => new BandScenery(artSetFor(world), placeFor(world, place), bossLevel);
+export const sceneryFor = (world: number, bossLevel: boolean, place?: Place): Scenery => {
+  const set = artSetFor(world);
+  const at = placeFor(world, place);
+  return set === 'cenote' ? new CaveScenery(isCave(at) ? at : 'boca') : new BandScenery(set, at, bossLevel);
+};
 
 /**
  * A world's scenery drawn from its look, so that little of the screen is textured: the sky's bands as flat colours with the dither
@@ -86,7 +92,7 @@ export const sceneryFor = (world: number, bossLevel: boolean, place?: Place): Sc
  * frame the view moves, the images it leaves are hidden and those it reaches shown, and no other image is touched.
  */
 class BandScenery implements Scenery {
-  private readonly set: ArtSet;
+  private readonly set: BandSet;
   private readonly place: Place | null;
   private readonly look: Look;
   private readonly files: ArtFiles;
@@ -111,7 +117,7 @@ class BandScenery implements Scenery {
   /** The view whose images are shown, null before the first `follow`. */
   private view: TileView | null = null;
 
-  constructor(set: ArtSet, place: Place | null, bossLevel: boolean) {
+  constructor(set: BandSet, place: Place | null, bossLevel: boolean) {
     this.set = set;
     this.place = place;
     this.look = lookFor(set, place);
