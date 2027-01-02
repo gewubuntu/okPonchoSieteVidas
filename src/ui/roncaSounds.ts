@@ -40,7 +40,7 @@ export function roncaSounds(before: SoundRun, after: SoundRun): Sfx[] {
   if (a.mode === 'bar' && !rang) {
     if (b.mode === 'bar' && a.age === 0) sounds.push({ name: 'toll' });
     if (a.age === RONCA.boil.from) sounds.push({ name: 'boil' });
-    if (a.age === RONCA.barSteps - RONCA.telegraphSteps[2]) sounds.push({ name: 'hum' });
+    if (a.age === RONCA.barSteps - RONCA.telegraphSteps) sounds.push({ name: 'hum' });
   }
   return sounds;
 }
