@@ -358,7 +358,7 @@ test('GDD-UI-02, GDD-UI-07 a Space tapped inside one task picks Map and does not
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
   await tapKey(page, 'Space', 32, 1);
   await onMap(page); // its pictures can take longer to load than the tap's 400 ms
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(400); // L-042: real time is fine, the map runs no steps to count; had the same tap played the stop, it would have closed by now
   expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('0-1'); // the tap that picked did not play the stop
   await tapKey(page, 'Space', 32, 1);
   await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
