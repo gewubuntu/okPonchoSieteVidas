@@ -101,18 +101,21 @@ export function markBits(def: Balam, b: BalamState, lianas: readonly Liana[]): B
   const wall = b.to.x + b.face * (BALAM.tall.width / 2);
   if (b.attack === 'slash') return grooves(wall + b.face * 7, top + 10, 20 + beat, near);
   if (b.attack === 'charge') return grooves(wall + b.face * 7, def.floor - 12, 20 + beat, near);
-  if (b.attack === 'roar') return def.stones.flatMap((x, i) => [60, 120].flatMap((y) => grooves(x + (i % 2 === 0 ? -16 : 16), y, 20 + beat, near)));
+  // In the roar and through the air he comes down on the floor: both his paws' grooves there, as wide as he lands.
+  const paws = (): BalamBit[] => [-14, 14].flatMap((dx) => grooves(b.to.x + dx, def.floor - 7, 12 + beat, near));
+  if (b.attack === 'roar') return [...def.stones.flatMap((x, i) => [60, 120].flatMap((y) => grooves(x + (i % 2 === 0 ? -16 : 16), y, 20 + beat, near))), ...paws()];
   if (b.attack === 'vine') {
     const grip = gripAt(lianas[b.vine]!, { phase: 'free' });
     return grooves(grip.x, grip.y, 22 + beat, near);
   }
   // Through the air: three streaks across the column at the height he will pass.
   const [x0, x1] = [def.breath.col0 * TILE, (def.breath.col1 + 1) * TILE];
-  return [-24, -16, -8].flatMap((dy, i) => {
+  const streaks = [-24, -16, -8].flatMap((dy, i) => {
     const w = Math.round((x1 - x0 + 16) * Math.min(1, near * 1.6 - i * 0.2));
     const x = b.from.x < b.to.x ? x0 - 8 : x1 + 8 - w;
     return w <= 0 ? [] : [{ x, y: Math.round(b.over + dy) - 1, w, h: 4, tone: 'outline' as const, alpha: 0.5 }, { x, y: Math.round(b.over + dy), w, h: 2, tone: beat > 0 ? ('glow' as const) : ('red' as const) }];
   });
+  return [...streaks, ...paws()];
 }
 
 /** While he can be hurt: a crack of light across his shoulders and sparks over it, at his top, where the stomp goes. Faster when the chance is going. */

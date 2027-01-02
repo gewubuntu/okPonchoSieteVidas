@@ -1288,7 +1288,7 @@ export const RONCA = {
  * GDD-BOS-05: Balam, World 4's boss. His box is `width` x `height` px on four feet and `tall` while his claws are stuck. He prowls the floor at
  * `prowlSpeed` px/s (one a phase) between `minX` and `maxX`, marks a hold of `holdSteps`, crouches `crouchSteps`, leaps `leapSteps` and is stuck
  * `stuckSteps` by what he leapt at; in phase 3 he tears loose after `ripSteps`. `under` is how far under Poncho's feet his claws go into a
- * wall, `stompReach` how far past his top a stomp still counts. He charges after `patienceSteps` with nobody holding on. `attacks` is phase
+ * wall, `stompReach` how far past his top a stomp still counts, less than a jump from the floor lacks. He charges after `patienceSteps` with nobody holding on. `attacks` is phase
  * 1's order. The roar lets stones of `stone.size` px fall at `stone.speed` px/s down the chimneys, one each `stone.everySteps`.
  */
 export const BALAM = {
@@ -1311,7 +1311,7 @@ export const BALAM = {
   backSteps: 40,
   patienceSteps: Math.round(4.0 * TICK_HZ),
   under: 20,
-  stompReach: 4,
+  stompReach: 2,
   attacks: ['slash', 'charge', 'roar'],
   stone: { size: 14, speed: 240, everySteps: 18 },
   defeatSteps: Math.round(1.0 * TICK_HZ),

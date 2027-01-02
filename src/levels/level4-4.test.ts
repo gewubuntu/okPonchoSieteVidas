@@ -93,10 +93,19 @@ describe('GDD-BOS-05 phase 1, "Las garras"', () => {
     }
   });
 
-  it('GDD-BOS-05 the second: he charges at the foot of the wall; across and back is a hit, hanging low is a life', () => {
+  it('GDD-BOS-05 the second: he charges at the foot of the wall; across and back is a hit, and so is waiting high for him; hanging low is a life', () => {
     for (const side of SIDES) {
       for (const wait of [0, 20]) expect(onTheWall(1, side, (g) => acrossAndBack(g, side, wait, 64)).how, `${side} ${wait}`).toBe('hit');
       expect(onTheWall(1, side, stay(side), 10.5).how, `${side}`).toBe('lost');
+      // Waiting as high as his old claw marks he slides down onto him, a hit too: from his feet's y at the growl.
+      const waitAt = (y: number) => {
+        const which = side < 0 ? -16 : 464;
+        const from = at((Math.abs(which) - side * 6) / TILE, 0, { turn: 1, hold: 'wall', which, held: BALAM.holdSteps });
+        return ends(play({ ...from, player: { ...from.player, y, vy: 60, grounded: false, clinging: true, wallSide: side } }, function* () {
+          yield* hold(190, press(side));
+        })).how;
+      };
+      expect([96, 108, 120, 130, 142].map(waitAt), `high ${side}`).toEqual(['hit', 'hit', 'hit', 'lost', 'lost']);
     }
   });
 
@@ -107,13 +116,29 @@ describe('GDD-BOS-05 phase 1, "Las garras"', () => {
     }
   });
 
-  it('GDD-BOS-05 a hop from the floor does not get on him, and from the floor nothing is won: after 4 s he charges', () => {
-    const hop = play(at(9, 0, { mode: 'stuck', attack: 'roar', x: 240 }), function* (g) {
-      while (g.col < 12) yield press(1);
-      yield press(1, true);
-      yield* hold(100, press(1));
-    });
-    expect(ends(hop).how).toBe('lost');
+  it('GDD-BOS-05 no hop from the floor gets on him, from any distance: in the roar with the poncho shut, after the charge or spent', () => {
+    const stuck = [
+      [0, { attack: 'roar', x: 240 }, 1],
+      [0, { attack: 'charge', x: 448, face: 1 }, 1],
+      [1, { attack: 'charge', x: 32, face: -1 }, -1],
+      [2, { attack: 'spent', x: 192, missed: ['wall', 'vine', 'air'] }, 1],
+    ] as const;
+    for (const [hits, o, dir] of stuck) {
+      for (let off = 20; off <= 80; off++) {
+        // In the roar a press held past the top of the jump opens the poncho, and the air is his answer.
+        for (const [run, held] of [[30, 16], [0, 16], [30, o.attack === 'roar' ? 10 : 50]] as const) {
+          const hop = play(at((o.x - dir * (off + run)) / TILE, hits, { ...o, mode: 'stuck', y: DEF.floor }), function* (g) {
+            yield* until(() => (o.x - g.p.x) * dir <= off, () => press(dir), 60);
+            yield* hold(held, press(dir, true));
+            yield* hold(60, press(dir));
+          });
+          expect(last(hop).balam!.hits, `${o.attack} ${hits} from ${off} px, run ${run}, held ${held}`).toBe(hits);
+        }
+      }
+    }
+  });
+
+  it('GDD-BOS-05 from the floor nothing is won: after 4 s he charges', () => {
     const idle = play(at(4, 0, { x: 400, dir: 1 }), () => hold(BALAM.patienceSteps + 70, press(0)));
     expect([growl(idle), idle[growl(idle)]!.balam!.attack, ends(idle).how]).toEqual([BALAM.patienceSteps, 'charge', 'lost']);
   });

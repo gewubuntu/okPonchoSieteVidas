@@ -51,11 +51,16 @@ describe('GDD-BOS-05 Balam drawn', () => {
     expect([(grip.x0 + grip.x1) / 2, (grip.y0 + grip.y1) / 2]).toEqual([expect.closeTo(240, -1), expect.closeTo(160, -1)]);
     // The roar's are on all four walls of the chimneys: none of them is a place to stay.
     for (const x of [16, 96, 384, 464]) expect(mark(aimed('crouch', 'roar', { x: 240, y: 240 })).some((b) => Math.abs(b.x - x) < 18), `${x}`).toBe(true);
+    // And where he comes down on the floor, in the roar and through the air, as wide as he lands.
+    for (const [attack, x] of [['roar', 240], ['air', 120]] as const) for (const mode of ['crouch', 'leap'] as const) {
+      const floor = span(mark(aimed(mode, attack, { x, y: 240 })).filter((b) => b.y > DEF.floor - 20));
+      expect([Math.abs((floor.x0 + floor.x1) / 2 - x) < 3, floor.x1 - floor.x0 > 36, floor.y1 <= DEF.floor + 1], `${attack} ${mode}`).toEqual([true, true, true]);
+    }
     for (const mode of ['wake', 'prowl', 'stuck', 'free', 'hurt'] as const) expect(mark(aimed(mode, 'slash', SLASH)), mode).toEqual([]);
   });
 
   it('GDD-BOS-05 phase 3: three streaks across the breath where he will pass, and the mark at the vent\'s edge once he has nothing left', () => {
-    const air = span(mark(aimed('leap', 'air', { x: 120, y: 240 }, { hits: 2 })));
+    const air = span(mark(aimed('leap', 'air', { x: 120, y: 240 }, { hits: 2 })).filter((b) => b.y < DEF.floor - 20));
     expect([air.x0 <= 13 * TILE, air.x1 >= 17 * TILE, air.y1 < 130]).toEqual([true, true, true]);
     const done = mark(jaguar(2, { mode: 'stuck', attack: 'air', x: 120, missed: ['wall', 'vine', 'air'] }));
     expect(Math.abs((span(done).x0 + span(done).x1) / 2 - 192)).toBeLessThan(4);
