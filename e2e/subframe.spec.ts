@@ -356,7 +356,9 @@ test('GDD-UI-02, GDD-UI-07 a Space tapped inside one task picks Map and does not
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__PONCHO__!.pauseDrawn().menu.chosen === 'map');
-  await tapKey(page, 'Space', 32, 1); // and 400 ms
+  await tapKey(page, 'Space', 32, 1);
+  await onMap(page); // its pictures can take longer to load than the tap's 400 ms
+  await page.waitForTimeout(400);
   expect(await page.evaluate(() => window.__PONCHO_MAP__?.state().at)).toBe('0-1'); // the tap that picked did not play the stop
   await tapKey(page, 'Space', 32, 1);
   await page.waitForFunction(() => window.__PONCHO__?.level() === '0-1' && !window.__PONCHO__.titleDrawn().shown);
