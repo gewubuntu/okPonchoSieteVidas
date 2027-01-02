@@ -1,6 +1,6 @@
 // World 4's things in Las Ruinas (GDD-ART-06), drawn in code in the Selva's palette at 4 x 4 art pixels per game pixel, light from the upper
 // left (GDD-ART-05): the loose stone (GDD-WLD-31), the cat's-claw vine on a floor and on a wall (GDD-WLD-32), Balam's old claw marks
-// (GDD-WLD-21) and the carved vent of a corriente (GDD-WLD-20). Each is one 16 x 16 game px tile. What he touches carries the outline; the marks, scenery, have none.
+// (GDD-WLD-21) and the carved vent of a corriente (GDD-WLD-20). Each is one 16 x 16 game px tile. What he touches carries the outline; the marks, scenery, and the vent, a tile of the floor, have none.
 import { Cells, S } from './cells.mjs';
 import { outlined } from './liana.mjs';
 import { Grid } from './raster.mjs';
