@@ -154,16 +154,17 @@ describe('GDD-ENM-02 the defeat poof', () => {
     expect(defeatLook(stepDefeats([], { enemies: [asleep] }, after(gone, true), level)[0]!)).toEqual({ sheet: 'rana', look: 'squash', frame: 5, x: 274, y: 100, flip: false });
     expect(defeatLook(stepDefeats([], { enemies: [asleep] }, after(gone), level)[0]!)).toEqual({ sheet: 'rana', look: 'hit', frame: 6, x: 274, y: 100, flip: false });
   });
-  it('GDD-ENM-05 a stomped Pejelagarto and a stomped Tejedora show their squash frame where they were, not where the level puts them', () => {
+  it('GDD-ENM-05 a stomped Pejelagarto, Tejedora and Mono araña show their squash frame where they were, not where the level puts them', () => {
     const cases = [
       [{ x: 300, y: 272, ry: 96, kind: 'pejelagarto' }, { fish: { steps: 75, y: 176, phase: 'leap', age: 45 } }, 6],
       [{ x: 300, y: 64, ry: 48, kind: 'tejedora' }, { thread: { phase: 'hang', age: 3, y: 118 } }, 7],
+      [{ x: 300, y: 64, ry: 64, kind: 'mono' }, { loop: { steps: 0, y: 138 } }, 3],
     ] as const;
     for (const [def, state, frame] of cases) {
       const was: EnemyState = { x: 300, dir: 1, alive: true, ...state };
       const level = { enemies: [def], world: WORLD };
       const shown = defeatLook(stepDefeats([], { enemies: [was] }, after([{ ...was, alive: false }], true), level)[0]!);
-      expect(shown).toEqual({ sheet: def.kind, look: 'squash', frame, x: 300, y: 'fish' in state ? state.fish.y : state.thread.y, flip: false });
+      expect(shown).toEqual({ sheet: def.kind, look: 'squash', frame, x: 300, y: 'fish' in state ? state.fish.y : 'loop' in state ? state.loop.y : state.thread.y, flip: false });
     }
   });
 

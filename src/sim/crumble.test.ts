@@ -250,6 +250,16 @@ describe('GDD-WLD-05 a crumbled ledge in World 3', () => {
   });
 });
 
+describe('GDD-WLD-20 crumbled tiles that stay out', () => {
+  it('GDD-WLD-20 a gone tile that stays out is not counted down', () => {
+    const states: CrumbleState[] = [{ phase: 'gone', steps: 5 }];
+    const one = [crumbles[0]!];
+    const far = spawn(8 * TILE, 8 * TILE);
+    expect(stepCrumbles(one, states, far, true, true, false, () => true)).toEqual(states);
+    expect(stepCrumbles(one, states, far, true, true, false, () => false)).toEqual([{ phase: 'gone', steps: 4 }]);
+  });
+});
+
 /** Poncho falling beside the left wall of GDD-WLD-31's shaft, his feet at `y`. */
 const fallingAt = (l: Level, y: number): RunState => ({ ...startRun(l), player: { ...spawn(22, y), grounded: false, vy: 20 } });
 const held = (l: Level, y: number, steps: number): RunState => {

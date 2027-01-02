@@ -1,13 +1,17 @@
-// GDD-WLD-05, GDD-WLD-22, GDD-ENM-05, GDD-ART-06: draws World 4's river and the Tejedoras' threads from `riverLook.ts`, in the Selva's colours. The water
+// GDD-WLD-05, GDD-WLD-22, GDD-ENM-05, GDD-ART-06: draws World 4's river and the Tejedoras' threads from `riverLook.ts`, and its rising air (GDD-WLD-20)
+// from `corrienteLook.ts`, in the Selva's colours. The water
 // stands behind the ground; a thin veil of it, its bright surface and the splashes are over Poncho and the Pejelagartos, so who is in it is seen in it.
 import type Phaser from 'phaser';
 import { BASE_WIDTH, TILE } from '../config/tuning';
 import type { Level, RunState } from '../sim/run';
+import { airColumns, airHaze, airMotes } from './corrienteLook';
 import { fxDrops, waveAt, type CenoteFx } from './cenoteLook';
 import { RIVER_COLOURS, riverBands, riverLight, stepRiverFx, threadOf } from './riverLook';
 
 /** Behind the decor and the ground (1), over the backdrop. */
 const WATER_DEPTH = 0.3;
+/** Over the ground and its carvings (1), behind the pickups (2), Poncho and the creatures. */
+const AIR_DEPTH = 1.4;
 /** Behind Poncho and the creatures (3). */
 const THREAD_DEPTH = 2.7;
 /** Over Poncho (3) and what he holds, under the fireballs (4) and the HUD (10). */
@@ -21,13 +25,16 @@ export interface SelvaDrawn {
   readonly fx: string[];
   /** One length per Tejedora in the level, px: 0 while she has none out. */
   readonly threads: number[];
+  /** One per corriente: how high its air goes in each of its columns of tiles, game px, and how much of it was drawn. */
+  readonly air: { readonly tops: number[]; readonly motes: number }[];
 }
 
 export class SelvaThings {
   private readonly live: Phaser.GameObjects.Graphics;
   private readonly threads: Phaser.GameObjects.Graphics;
+  private readonly air: Phaser.GameObjects.Graphics;
   private fx: readonly CenoteFx[] = [];
-  drawn: SelvaDrawn = { fx: [], threads: [] };
+  drawn: SelvaDrawn = { fx: [], threads: [], air: [] };
 
   constructor(
     scene: Phaser.Scene,
@@ -41,6 +48,7 @@ export class SelvaThings {
     }
     this.live = scene.add.graphics().setDepth(VEIL_DEPTH);
     this.threads = scene.add.graphics().setDepth(THREAD_DEPTH);
+    this.air = scene.add.graphics().setDepth(AIR_DEPTH);
   }
 
   /** After a simulation step: what it began, a step older what it had. */
@@ -70,6 +78,16 @@ export class SelvaThings {
       if (t) this.threads.fillRect(t.x, t.y, t.w, t.h);
       return [t?.h ?? 0];
     });
-    this.drawn = { fx: this.fx.map((e) => e.kind), threads };
+    this.air.clear();
+    const air = (this.level.corrientes ?? []).map((c) => {
+      const columns = airColumns(c, this.level, run.crumbles);
+      const seen = columns.filter((a) => a.x + TILE > viewX && a.x < to);
+      for (const a of seen) for (const h of airHaze(a)) this.air.fillStyle(RIVER_COLOURS.glint, h.alpha).fillRect(h.x, h.y, h.w, h.h);
+      const motes = seen.flatMap((a) => airMotes(a, run.clock));
+      for (const m of motes) if (m.kind === 'streak') this.air.fillStyle(RIVER_COLOURS.deep, m.alpha / 2).fillRect(m.x + 1, m.y + 1, 1, m.h);
+      for (const m of motes) this.air.fillStyle(m.kind === 'leaf' ? (m.x % 2 === 0 ? RIVER_COLOURS.leaf : RIVER_COLOURS.leafDark) : RIVER_COLOURS.glint, m.alpha).fillRect(m.x, m.y, m.w, m.h);
+      return { tops: columns.map((a) => a.top), motes: motes.length };
+    });
+    this.drawn = { fx: this.fx.map((e) => e.kind), threads, air };
   }
 }

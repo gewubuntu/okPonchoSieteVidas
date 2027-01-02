@@ -6,8 +6,8 @@ import { fellIn, type Rio } from '../sim/rio';
 import type { Level, RunState } from '../sim/run';
 import { CENOTE_FX_STEPS, type CenoteFx, type Rect } from './cenoteLook';
 
-/** The Selva's colours the river uses (GDD-ART-06, `scripts/art/selva.mjs`), by what they paint. */
-export const RIVER_COLOURS = { top: 0x3c8193, deep: 0x24544e, abyss: 0x123030, glint: 0xffedb4, warm: 0xfccc90, thread: 0xffedb4 } as const;
+/** The Selva's colours the river, the threads and the rising air use (GDD-ART-06, `scripts/art/selva.mjs`), by what they paint. */
+export const RIVER_COLOURS = { top: 0x3c8193, deep: 0x24544e, abyss: 0x123030, glint: 0xffedb4, warm: 0xfccc90, thread: 0xffedb4, leaf: 0xc6c65d, leafDark: 0x789642 } as const;
 
 /** How deep each band of the water goes under the surface, game px. */
 const BANDS = { top: 5, deep: 26 } as const;
@@ -15,7 +15,7 @@ const BANDS = { top: 5, deep: 26 } as const;
 const FLOW = { speed: 46, per10Tiles: 5, min: 7, more: 15 } as const;
 
 /** Does the level have anything this draws? */
-export const hasSelvaThings = (level: Level): boolean => (level.rios?.length ?? 0) > 0 || level.enemies.some((e) => e.kind === 'tejedora');
+export const hasSelvaThings = (level: Level): boolean => (level.rios?.length ?? 0) + (level.corrientes?.length ?? 0) > 0 || level.enemies.some((e) => e.kind === 'tejedora');
 
 const wide = (r: Rio): number => (r.col1 - r.col0 + 1) * TILE;
 const scatter = (i: number): number => ((i * 37) % 17) / 16;

@@ -6,6 +6,7 @@ import { bossBox, bossHarms, bossHittable, bossStart, broken, freshRocks, fruitB
 import { catorceCleared, catorceStart, stepCatorce, type Catorce, type CatorceState } from './catorce';
 import { estrellaCleared, estrellaStart, stepEstrella, type Estrella, type EstrellaState, type Tejocote } from './estrella';
 import { landOnRonca, roncaCleared, roncaSpawn, roncaStart, roncaWorld, stepRonca, type Ronca, type RoncaState } from './ronca';
+import { inCorriente, withCorrientes, type Corriente } from './corriente';
 import { freshCrumbles, stepCrumbles, withCrumbles, type Crumble, type CrumbleState } from './crumble';
 import { boxTouchesTile, clawBox, IDLE_CLAW, stepClaw, type ClawState } from './claw';
 import { withFragiles, type Fragile } from './fragile';
@@ -19,7 +20,8 @@ import { releaseFrom, stepItem, touchesItem, type Item } from './item';
 import { bumpedPinata, freshPinatas, withPinatas, type Pinata } from './pinata';
 import { collideBlocks, moveBlocks, type MovingBlock } from './block';
 import { anchorInCarts, boardCarts, breakCarts, carryOnCarts, freshCarts, fallingBox, keepCarry, landInCarts, returnCarts, rideOffCarts, rollCarts, runOver, type CartState, type Rail } from './cart';
-import { asHeld, catchLianas, freshLianas, hang, letGo, releaseLiana, tickLianas, type Liana, type LianaState } from './liana';
+import { dropLianas, startLianas } from './mono';
+import { asHeld, catchLianas, hang, letGo, releaseLiana, tickLianas, type Liana, type LianaState } from './liana';
 import { carry, landOnPlatforms, type MovingPlatform } from './platform';
 import { awningTops, freshAwnings, landOnAwnings, type Awning, type AwningBounce } from './awning';
 import { freshRollos, growRollos, stillPlatforms, stringTops, touchesBundle, unrollTouched, type Cordel, type Rollo, type RolloState } from './papel';
@@ -124,6 +126,8 @@ export interface Level {
   readonly rails?: readonly Rail[];
   /** GDD-WLD-19: the lianas. Left out means none. */
   readonly lianas?: readonly Liana[];
+  /** GDD-WLD-20: corrientes, columns of rising air that lift an open poncho. Left out means none. */
+  readonly corrientes?: readonly Corriente[];
   /** GDD-WLD-24: pools of water. Left out means none. */
   readonly pools?: readonly Pool[];
   /** GDD-WLD-24: currents, stretches of the pools' water that carry him across. Left out means none. */
@@ -258,7 +262,7 @@ export interface RunState {
   readonly fantasma: number;
   /** GDD-WLD-15: one cart per `Level.rails` entry, in the same order. They all stand at their start again after a lost life. */
   readonly carts: readonly CartState[];
-  /** GDD-WLD-19: one per Level.lianas entry, in the same order. A lost life stands every one at rest. */
+  /** GDD-WLD-19: one per Level.lianas entry, in the same order. A lost life stands every one at rest, but for one a Mono araña swings (GDD-ENM-05). */
   readonly lianas: readonly LianaState[];
   /**
    * GDD-WLD-25: one flag per `Level.lajas` entry: broken? A lost life does not mend them; a level started anew does. Left out in a level
@@ -288,7 +292,7 @@ export interface RunState {
  */
 export function startRun(level: Level, savedHilos?: readonly boolean[], lives: number = LIVES_MAX): RunState {
   const hilosSaved = savedHilos ?? freshHilos(level.hilos ?? []);
-  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: freshLianas(level.lianas ?? []), ...(level.lajas ? { lajasBroken: freshFlags(level.lajas) } : {}), ...(level.muros ? { murosBroken: freshFlags(level.muros) } : {}), ...(level.damas ? { damas: freshDamas(level.damas) } : {}), ...(level.popotes ? { popotes: freshPopotes(level.popotes) } : {}), ...(level.jicoteas ? { jicoteas: freshJicoteas(level.jicoteas) } : {}), ...(level.anguilas ? { anguilas: freshAnguilas(level.anguilas) } : {}), ...(level.lluvias ? { lluvias: freshLluvias(level.lluvias) } : {}), ...(level.ronca ? { ronca: roncaStart(level.ronca, 0) } : {}) };
+  return { player: spawn(level.spawn.x, level.spawn.y), lives: { ...startWorld(), lives }, livesIn: lives, phase: 'playing', wait: 0, restarting: false, buttonsHeld: 0, invulnerable: 0, checkpoint: level.spawn, checkpointIndex: -1, crumbles: freshCrumbles(level.crumbles), platformTick: 0, power: 'base', hilosTaken: hilosSaved, hilosSaved, tacosTaken: freshTacos(level.tacos), pinatasOpen: freshPinatas(level.pinatas), items: [], keysHeld: 0, keysTaken: freshFlags(level.keys), doorsOpen: freshFlags(level.doors), claw: IDLE_CLAW, fragilesBroken: freshFlags(level.fragiles), fireballs: [], fuegoHeld: false, enemies: freshEnemies(level.enemies), stomped: false, clock: 0, revealAll: false, boss: level.boss ? bossStart(level.boss, 0) : null, fruit: [], rocks: freshRocks(level.rocks ?? []), awningsGone: freshAwnings(level.awnings ?? []), awningBounce: null, rollos: freshRollos(level.rollos ?? []), estrella: level.estrella ? estrellaStart(level.estrella, 0) : null, tejocotes: [], catorce: level.catorce ? catorceStart(level.catorce, 0) : null, fantasma: 0, carts: freshCarts(level.rails ?? []), lianas: startLianas(level.lianas ?? [], level.enemies), ...(level.lajas ? { lajasBroken: freshFlags(level.lajas) } : {}), ...(level.muros ? { murosBroken: freshFlags(level.muros) } : {}), ...(level.damas ? { damas: freshDamas(level.damas) } : {}), ...(level.popotes ? { popotes: freshPopotes(level.popotes) } : {}), ...(level.jicoteas ? { jicoteas: freshJicoteas(level.jicoteas) } : {}), ...(level.anguilas ? { anguilas: freshAnguilas(level.anguilas) } : {}), ...(level.lluvias ? { lluvias: freshLluvias(level.lluvias) } : {}), ...(level.ronca ? { ronca: roncaStart(level.ronca, 0) } : {}) };
 }
 
 /**
@@ -467,7 +471,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
       // GDD-WLD-15: every cart stands at its start again.
       carts: freshCarts(level.rails ?? []),
       // GDD-WLD-19: every liana stands at rest again.
-      lianas: freshLianas(level.lianas ?? []),
+      lianas: startLianas(level.lianas ?? [], level.enemies),
       // GDD-WLD-25: a broken crust stays broken through a lost life; the restart after the last life mends every one.
       ...(run.lajasBroken ? { lajasBroken: run.restarting ? freshFlags(run.lajasBroken) : run.lajasBroken } : {}),
       ...(run.murosBroken ? { murosBroken: run.restarting ? freshFlags(run.murosBroken) : run.murosBroken } : {}),
@@ -490,7 +494,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   // GDD-BOS-06: La Ronca's arena is as she has made it: its water, its salt and its banks.
   const base = level.ronca && run.ronca ? roncaWorld(pooled, level.ronca, run.ronca) : pooled;
   const flags = run.lajasBroken ?? [];
-  const solid = withLajas(base, level.lajas ?? [], flags);
+  const solid = withCorrientes(withLajas(base, level.lajas ?? [], flags), level.corrientes ?? []);
   // GDD-WLD-15: an empty cart at its rail's end comes back to its start; a rolling cart moves along its rail and carries him the same way,
   // then he lands in the one he came down into. A falling cart falls, and breaks on what it touches.
   const rails = level.rails ?? [];
@@ -579,7 +583,7 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
   const onAwning = !stomped.some(Boolean);
   const awningsGone = run.awningsGone.map((g, i) => g || (onAwning && i === awning.tore) || chewed.includes(i));
   const awningBounce = onAwning && awning.bounce ? { ...awning.bounce, at: run.clock } : run.awningBounce;
-  const crumbles = stepCrumbles(level.crumbles, run.crumbles, player, level.crumblesReturn === true, true, level.crumblesByGrip === true);
+  const crumbles = stepCrumbles(level.crumbles, run.crumbles, player, level.crumblesReturn === true, true, level.crumblesByGrip === true, (c) => inCorriente(level.corrientes ?? [], c));
   // GDD-WLD-04: hilos are collected by touch on any step Poncho is in play, the step he is hit or crushed included.
   const hilosTaken = collectHilos(level.hilos ?? [], run.hilosTaken, player);
   // GDD-LIFE-03: so is the veladora, and its life counts before one lost this step. `collectVeladora` uses it up once.
@@ -758,7 +762,8 @@ function stepPhase(run: RunState, input: PlayerInput, level: Level): RunState {
     return { ...run, ...broke, ...chimes, ...woken, ...prowled, ...lurking, ...bell, player, crumbles, platformTick, hilosTaken, tacosTaken, pinatasOpen, items, fragilesBroken, enemies, lives: loseLife(lives), phase: 'respawning', wait: RESPAWN.delaySteps, invulnerable: 0, power: 'base', stomped: stomped.some(Boolean) };
   }
   let hurt = fighter;
-  let lianas = caught.lianas;
+  // GDD-ENM-05: a Mono araña defeated this step lets go of its liana.
+  let lianas = dropLianas(lianaDefs, caught.lianas, level.enemies, run.enemies, enemies);
   if (hitFrom !== undefined) {
     power = power === 'fuego' ? 'taco' : 'base';
     const away = Math.sign(player.x - hitFrom) || -player.facing;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE } from '../config/tuning';
 import { LEVEL_4_1 } from '../levels/level4-1';
 import { LEVEL_4_2 } from '../levels/level4-2';
+import { LEVEL_4_3 } from '../levels/level4-3';
 import type { EnemyState } from '../sim/enemy';
 import { startRun, type RunState } from '../sim/run';
 import { hasSelvaThings, riverBands, riverLight, stepRiverFx, threadOf } from './riverLook';
@@ -21,10 +22,11 @@ const weaver = LEVEL_4_2.enemies.find((e) => e.kind === 'tejedora')!;
 const thread = (phase: 'wait' | 'quiver' | 'drop' | 'hang' | 'climb', age: number, alive = true): EnemyState => ({ x: weaver.x, dir: 1, alive, thread: { phase, age, y: weaver.y + 40 } });
 
 describe('GDD-WLD-05 the river drawn', () => {
-  it('GDD-WLD-05 only a level with a river or a Tejedora has any of it', () => {
+  it('GDD-WLD-05 only a level with a river, a Tejedora or a corriente has any of it', () => {
     expect(hasSelvaThings(LEVEL_4_2)).toBe(true);
     expect(hasSelvaThings({ ...LEVEL_4_2, rios: [] })).toBe(true);
     expect(hasSelvaThings({ ...LEVEL_4_2, enemies: [] })).toBe(true);
+    expect(hasSelvaThings(LEVEL_4_3)).toBe(true);
     expect(hasSelvaThings(LEVEL_4_1)).toBe(false);
   });
 

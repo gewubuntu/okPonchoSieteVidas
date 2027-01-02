@@ -1,5 +1,5 @@
 // GDD-ENM-02, GDD-ENM-03, GDD-ENM-04, GDD-ART-05: which frame of its sheet each enemy shows, and where. Pure, no Phaser: the scene draws what this says.
-import { ARMADILLO, CACTUS, CHAPULIN, ENEMY_ART, PALOMA, PEJELAGARTO, TILE, TLACUACHE, TROMPO } from '../config/tuning';
+import { ARMADILLO, CACTUS, CHAPULIN, ENEMY_ART, LIANA, PALOMA, PEJELAGARTO, TILE, TLACUACHE, TROMPO } from '../config/tuning';
 import { kick, tuckLeft, tuckRed } from '../sim/armadillo';
 import type { Rail } from '../sim/cart';
 import { cacomixtleRed } from '../sim/cacomixtle';
@@ -165,6 +165,11 @@ function lookOf(kind: EnemySheet, def: Enemy, state: EnemyState, ctx: PoseContex
         case 'climb': return { look: CLIMB[cycle(t.age, ENEMY_ART.weaveSteps, 2)]!, flip: left };
         default: return t.phase satisfies never;
       }
+    }
+    case 'mono': {
+      // Its swing is at an end a quarter of a period after the middle, and every half period from there.
+      const part = (((state.loop!.steps + (def.phase ?? 0) + LIANA.periodSteps / 4) % (LIANA.periodSteps / 2)) / (LIANA.periodSteps / 2));
+      return { look: part < ENEMY_ART.swingStill ? 'hang' : part < ENEMY_ART.swingKick ? 'trail' : 'kick', flip: left };
     }
     default:
       return kind satisfies never;

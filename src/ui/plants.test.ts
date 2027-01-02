@@ -8,6 +8,7 @@ import { LEVEL_2_1 } from '../levels/level2-1';
 import { LEVEL_2_2 } from '../levels/level2-2';
 import { LEVEL_2_3 } from '../levels/level2-3';
 import { LEVEL_2_4 } from '../levels/level2-4';
+import { LEVEL_4_3 } from '../levels/level4-3';
 import { LEVEL_5_2 } from '../levels/level5-2';
 import { LAB_3C_LEVEL } from '../levels/lab3c';
 import { LEVEL_3_4 } from '../levels/level3-4';
@@ -507,5 +508,15 @@ describe('GDD-WLD-24 under water', () => {
     expect(before.some((s) => inPool(s) && tall(s))).toBe(true);
     expect(wet).toEqual(before.filter((s) => !(inPool(s) && tall(s))));
     expect(wet.some(inPool)).toBe(true);
+  });
+});
+
+describe('GDD-WLD-20 on a vent', () => {
+  it('GDD-ART-06 nothing grows where rising air comes out of the ground, and elsewhere nothing changes', () => {
+    const { corrientes, ...calm } = LEVEL_4_3;
+    const [windy, before] = [plantSpots(LEVEL_4_3, SELVA.decor), plantSpots(calm, SELVA.decor)];
+    const onVent = (s: { col: number; row: number }): boolean => corrientes!.some((c) => s.col >= c.col0 && s.col <= c.col1 && s.row === c.row1 + 1);
+    expect(before.some(onVent)).toBe(true);
+    expect(windy).toEqual(before.filter((s) => !onVent(s)));
   });
 });

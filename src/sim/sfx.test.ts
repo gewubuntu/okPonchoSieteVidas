@@ -736,6 +736,16 @@ describe('GDD-AUD-02, GDD-WLD-31, GDD-ENM-05 4-1\'s sounds', () => {
     expect(namesOf(weaver('quiver'), weaver('drop'))).toEqual([]);
   });
 
+  it('GDD-WLD-20 rising air is heard on the step it fills his open poncho, and not while it carries him', () => {
+    const r = startRun(LEVEL_5_1);
+    const level = { corrientes: [{ col0: 10, col1: 13, row0: 5, row1: 12 }] };
+    const at = (gliding: boolean): RunState => ({ ...r, player: { ...r.player, x: 190, y: 160, grounded: false, gliding } });
+    const heard = (was: RunState, now: RunState): string[] => stepSounds(was, now, NO_COMBO, level).sounds.map((s) => s.name);
+    expect(heard(at(false), at(true))).toEqual(['updraft']);
+    expect(heard(at(true), at(true))).toEqual([]);
+    expect(heard(at(true), at(false))).toEqual([]);
+  });
+
   it('GDD-WLD-05 World 4\'s river splashes once, as his feet go through its surface, however slowly, and not beside it', () => {
     const r = startRun(LEVEL_5_1);
     const river = { rios: [{ col0: 10, col1: 12, row: 17 }] };

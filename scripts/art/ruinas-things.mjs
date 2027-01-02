@@ -1,13 +1,13 @@
 // World 4's things in Las Ruinas (GDD-ART-06), drawn in code in the Selva's palette at 4 x 4 art pixels per game pixel, light from the upper
-// left (GDD-ART-05): the loose stone (GDD-WLD-31), the cat's-claw vine on a floor and on a wall (GDD-WLD-32) and Balam's old claw marks
-// (GDD-WLD-21). Each is one 16 x 16 game px tile. What he touches carries the outline; the marks, scenery, have none.
+// left (GDD-ART-05): the loose stone (GDD-WLD-31), the cat's-claw vine on a floor and on a wall (GDD-WLD-32), Balam's old claw marks
+// (GDD-WLD-21) and the carved vent of a corriente (GDD-WLD-20). Each is one 16 x 16 game px tile. What he touches carries the outline; the marks, scenery, and the vent, a tile of the floor, have none.
 import { Cells, S } from './cells.mjs';
 import { outlined } from './liana.mjs';
 import { Grid } from './raster.mjs';
 import { SELVA_PALETTE as P } from './selva.mjs';
 
 /** The sheet's frames, in order. */
-export const THING_LOOKS = ['sillar', 'sillarFlash', 'thornFloor', 'thornWall', 'garras'];
+export const THING_LOOKS = ['sillar', 'sillarFlash', 'thornFloor', 'thornWall', 'garras', 'vent'];
 
 const INK = { L: P.stoneLit, S: P.stone, s: P.stoneShade, W: P.sunlight, d: P.mossDeep, m: P.moss, M: P.mossLit, t: P.terraShade, T: P.terra, J: P.jadeDeep, b: P.bark };
 function fromRows(rows) {
@@ -91,6 +91,26 @@ const GARRAS = [
   '................',
 ];
 
+/** The stone air rises from: a pale lip, and under it two slots cut through it, warm light in them, a step carved round each. */
+const VENT = [
+  'WWWWWWWWWWWWWWWW',
+  'LLLLLLLLLLLLLLLL',
+  'SSSSSSSSSSSSSSSS',
+  'ssJJJJssssJJJJss',
+  'SsJTTJsSSsJTTJsS',
+  'SsJTWJsSSsJTWJsS',
+  'SsJTWJsSSsJTWJsS',
+  'SsJTWJsSSsJTWJsS',
+  'SsJTTJsSSsJTTJsS',
+  'SsJttJsSSsJttJsS',
+  'SsJttJsSSsJttJsS',
+  'SsJJJJsSSsJJJJsS',
+  'SssssssSSssssssS',
+  'SSSSSSSSSSSSSSSS',
+  'SSssSSssSSssSSss',
+  'ssssssssssssssss',
+];
+
 /** A tile outlined as part of a row or a column of its own kind: no line where the next one joins on. */
 function joined(rows, across, down) {
   const c = fromRows(rows);
@@ -108,6 +128,7 @@ const DRAW = {
   thornFloor: () => joined(THORN_FLOOR, 1, 0),
   thornWall: () => joined(THORN_WALL, 0, 1),
   garras: () => fromRows(GARRAS).scaled(),
+  vent: () => fromRows(VENT).scaled(),
 };
 
 export const drawThing = (look) => DRAW[look]();

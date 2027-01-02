@@ -135,8 +135,10 @@ export const CROAK = { duration: 0.3, at: [0, 0.13], hz: [880, 1120], pulses: 95
 /**
  * 4-2's (GDD-ENM-05; the main session's, Proposed). The bubbles, a Pejelagarto under the surface: `count` bloops over its 0.5 s of rings, each a tone that slides up
  * from between `lo` and `hi` Hz, faster and higher to the end. The quiver, a Tejedora's thread: a plucked string at `hz`, shaken `shake` times a second, rising to `to` Hz.
+ * The updraft, rising air filling the poncho (GDD-WLD-20): wind through a band that climbs from `from` to `to` Hz, and one flap of cloth at its start.
  */
 export const BUBBLES = { duration: 0.5, count: 7, lo: 240, hi: 620, slide: 2600, tau: 0.03, peak: 0.5 };
+export const UPDRAFT = { duration: 0.6, from: 380, to: 1500, q: 1.6, swell: 0.16, flap: 120, peak: 0.45 };
 export const QUIVER = { duration: 0.5, hz: 330, to: 440, shake: 24, peak: 0.45 };
 
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
@@ -970,6 +972,22 @@ export function renderBubbles() {
     }
   }
   return finish(out, 0.04, BUBBLES.peak);
+}
+
+/** Rising air takes his open poncho (GDD-WLD-20): a flap of cloth, and a rush of wind that climbs and lets go. */
+export function renderUpdraft() {
+  const out = buffer(UPDRAFT.duration);
+  const noise = noiseSource(67);
+  const bands = Array.from({ length: 6 }, (_, k) => bandPass(UPDRAFT.from * (UPDRAFT.to / UPDRAFT.from) ** (k / 5), UPDRAFT.q));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const at = Math.min(5, (t / (UPDRAFT.duration * 0.75)) * 5);
+    const n = noise();
+    const wind = bands.reduce((sum, band, k) => sum + Math.max(0, 1 - Math.abs(k - at)) * band(n), 0);
+    const envelope = Math.min(1, t / UPDRAFT.swell) * Math.min(1, (UPDRAFT.duration - t) / 0.3);
+    out[i] = envelope * wind + 0.25 * Math.min(1, t / 0.004) * Math.exp(-t / 0.035) * Math.sin(TAU * UPDRAFT.flap * t);
+  }
+  return finish(out, 0.1, UPDRAFT.peak);
 }
 
 /** A Tejedora's thread quivers (GDD-ENM-05): a thin string, shaken and drawn tighter. */
