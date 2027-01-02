@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GRAVITY, HITBOX, RONCA, TILE } from '../config/tuning';
 import { LEVEL_5_4 } from '../levels/level5-4';
 import { spawn, type PlayerState } from '../sim/movement';
-import { boils, clapperY, roncaBox, roncaStart, roncaWorld, type RoncaMode, type RoncaState } from '../sim/ronca';
-import { beamBits, bellBits, boilBits, breakBits, chainBits, halfWidth, leanOf, poolRects, pourBits, ranOut, rattleBits, ringBits, RONCA_COLOURS, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
+import { boils, clapperY, roncaStart, roncaWorld, type RoncaMode, type RoncaState } from '../sim/ronca';
+import { beamBits, bellFrame, boilBits, breakBits, chainBits, clapperPose, leanAt, leanOf, poolRects, pourBits, ranOut, rattleBits, ringBits, RONCA_COLOURS, sipBits, skinAt, studBits, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
 
 // GDD-BOS-06: La Ronca as drawn, over 5-4's real arena.
 const DEF = LEVEL_5_4.ronca!;
@@ -21,18 +21,30 @@ const rattle = (r: RoncaState) => rattleBits(r, r.surface);
 const ages = (hits: number, mode: RoncaMode, age: number) => [0, 5, 47].map((waited) => ranOut(bell(hits, { mode, age }), waited).age);
 const toll = (r: RoncaState) => tollBits(worldOf(r), DEF, r, 5);
 
+const studs = (hits: number, o: Partial<RoncaState> = {}) => studBits(bell(hits, { mode: 'open', ...o }), 5, still);
+
 describe('GDD-BOS-06 the bell drawn', () => {
-  it('GDD-BOS-06 fills the box that is hit: 64 wide at the lip, 56 high, her clapper under it, narrower at the crown', () => {
-    const r = bell(0);
-    const box = roncaBox(r);
-    const drawn = span(bellBits(r, 0, still, false, false));
-    expect(Math.abs(drawn.x0 - box.x0)).toBeLessThanOrEqual(2);
-    expect(Math.abs(drawn.x1 - box.x1)).toBeLessThanOrEqual(2);
-    expect(Math.abs(drawn.y0 - (r.y - RONCA.height))).toBeLessThanOrEqual(2);
-    expect(drawn.y1).toBeGreaterThanOrEqual(clapperY(r));
-    expect(drawn.y1).toBeLessThanOrEqual(clapperY(r) + 3);
-    expect([halfWidth(0), halfWidth(RONCA.height)]).toEqual([9, RONCA.width / 2]);
-    for (let d = 1; d <= RONCA.height; d++) expect(halfWidth(d)).toBeGreaterThanOrEqual(halfWidth(d - 1));
+  it('GDD-BOS-06 her frame says how her lip looks and how often she was rung; full of water she is dull and has no clapper to strike', () => {
+    const frames = (hits: number, o: Partial<RoncaState> = {}) => [[false, false], [true, false], [false, true]].map(([hot, flash]) => bellFrame(bell(hits, o), hot!, flash!));
+    expect([0, 1, 2, 3].map((hits) => frames(hits, { mode: 'open' }))).toEqual([[0, 3, 9], [1, 4, 10], [2, 5, 11], [2, 5, 11]]);
+    const full = bell(1, { mode: 'slump' });
+    expect([bellFrame(full, false, false), clapperPose(full, still, false, false)]).toEqual([7, null]);
+    expect([[false, false], [true, false], [false, true]].map(([hot, flash]) => clapperPose(bell(0), still, hot!, flash!)!.frame)).toEqual([0, 1, 1]);
+    // It swings against her lean.
+    expect(clapperPose(bell(0), { tilt: 10, dx: 0 }, false, false)!.dx).toBeLessThan(0);
+  });
+
+  it('GDD-BOS-06 she leans over her lip, which stays where it is, the more the higher up', () => {
+    const over = [0, 14, 28, 42, 56, 57].map((down) => leanAt({ tilt: 10, dx: 2 }, down));
+    expect([over[0], over[4], over[5]]).toEqual([12, 2, 2]);
+    over.slice(1).forEach((x, i) => expect(x).toBeLessThanOrEqual(over[i]!));
+  });
+
+  it('GDD-BOS-06 three studs in phase 3, one lit for each ring in a row; drops while she is full', () => {
+    expect([studs(0), studs(1)]).toEqual([[], []]);
+    for (const peal of [0, 1, 2]) expect(studs(2, { peal }).filter((b) => b.tone === 'hot' && b.w === 6)).toHaveLength(peal);
+    expect(studs(2).filter((b) => b.tone === 'outline')).toHaveLength(3);
+    expect(studs(1, { mode: 'slump' }).map((b) => b.tone)).toEqual(['water']);
   });
 
   it('GDD-BOS-06 uses only colours of her palette, in whole px, in every mode', () => {
@@ -41,7 +53,7 @@ describe('GDD-BOS-06 the bell drawn', () => {
       for (const age of [0, 7, 18, 50]) {
         const r = bell(hits, { mode, age, waves: [{ x: 200, dir: -1 }, { x: 280, dir: 1 }] });
         const bits = [
-          ...bellBits(r, age, leanOf(r, null), false, false), ...chainBits(r, still), ...beamBits(DEF, r, age), ...breakBits(DEF, r), ...waveBits(worldOf(r), DEF, r, age),
+          ...studBits(r, age, leanOf(r, null)), ...chainBits(r, still), ...beamBits(DEF, r, age), ...breakBits(DEF, r), ...waveBits(worldOf(r), DEF, r, age),
           ...rattleBits(r, r.surface), ...tollBits(worldOf(r), DEF, r, age), ...sipBits(worldOf(r), r, age), ...boilBits(DEF, r, age), ...pourBits(r, age), ...ringBits(240, 60, age, 1),
         ];
         for (const b of bits) {

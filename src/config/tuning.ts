@@ -1448,6 +1448,28 @@ export const BACKDROP = { cloudFactor: 0.1, mountainFactor: 0.3, sunX: 104, sunY
  */
 export const BACKDROP_RISE = { far: 0.1, mid: 0.2 } as const;
 
+/**
+ * GDD-ART-06: World 5's look: the shares of the camera's scroll its far and near strips of cave move by, and where it stands open the sky and the
+ * sunlit wall before it; the dark behind everything; and its net of light: its shares of white in the shade, in the light and deeper down, how
+ * deep it reaches under the surface (game px), and how fast its two layers drift (game px a step).
+ */
+export const CENOTE_ART = { far: 0.3, near: 0.5, sky: 0.2, rim: 0.5, dark: 0x0b1f26, net: { shade: 0.16, light: 0.2, deep: 0.08, top: 5, reach: [26, 58], drift: [0.05, -0.035] } } as const;
+
+/**
+ * GDD-ENM-06, GDD-ART-06: World 5's animals' sheets, game px. Each frame's size and where in it the thing the rules know stands: the Jicotea's shell's top left, the Dama's
+ * middle, the cloud's line under the Anguila, her snout's tip when she strikes. `nodSteps`, how long a sleeping Jicotea holds her head up and down; `swimSteps`, a Dama's
+ * strokes at home and in her rush; `windSteps`, the Anguila's.
+ */
+export const CENOTE_ANIMALS = {
+  jicotea: { w: 56, h: 32, x: 8, y: 8, nodSteps: 90 },
+  dama: { w: 48, h: 28, x: 24, y: 14, swimSteps: [14, 3], hearSteps: 6 },
+  anguila: { w: 52, h: 16, x: 26, y: 8, windSteps: 9 },
+  strike: { w: 24, h: 76, x: 12, y: 2.5, windSteps: 4 },
+} as const;
+
+/** GDD-BOS-06, GDD-ART-06: La Ronca's sheets, game px: each frame's size and where in it the middle of her mouth is, at the bottom of her lip. She leans in strips `strip` tall. */
+export const RONCA_ART = { bell: { w: 72, h: 58, x: 36, y: 56, strip: 2 }, clapper: { w: 16, h: 13, x: 8, y: 6 } } as const;
+
 /** GDD-ART-06: the frame every decor sheet's items are drawn in, game px (World 1's plants' frame), each item bottom-aligned and centred. */
 export const DECOR_FRAME = { w: 16, h: 40 } as const;
 

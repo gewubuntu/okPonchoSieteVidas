@@ -46,7 +46,7 @@ import selvaFarRuinas from '../../../assets/sprites/selva/far-ruinas.png';
 import selvaMidRuinas from '../../../assets/sprites/selva/mid-ruinas.png';
 import selvaGround from '../../../assets/sprites/selva/ground.png';
 import selvaDecor from '../../../assets/sprites/selva/decor.png';
-import type { ArtSet, Place } from './looks';
+import type { BandSet, Place } from './looks';
 
 export interface ArtFiles {
   /** The sky's dither strips, one frame per strip. */
@@ -65,7 +65,7 @@ export interface ArtFiles {
   readonly decor: string;
 }
 
-export const FILES: Readonly<Record<ArtSet, ArtFiles>> = {
+export const FILES: Readonly<Record<BandSet, ArtFiles>> = {
   desierto: {
     skyStrips: desiertoSkyStrips,
     sun: desiertoSun,
@@ -133,5 +133,5 @@ const CASA_FILES: ArtFiles = { ...FILES.sierra, clouds: [], mid: casaMid, ground
 const CUMBRES_FILES: ArtFiles = { ...FILES.sierra, clouds: [sierraCloud0, sierraCloud1, sierraCloud2, sierraCloud3], far: cumbresFar, mid: cumbresMid };
 
 /** GDD-ART-06, GDD-TEC-03: the files a level of art set `set` in `place` loads: the mine's in the mine, the peaks' on the peaks, the shed's in the shed, else its set's. */
-export const artFiles = (set: ArtSet, place: Place | null): ArtFiles =>
+export const artFiles = (set: BandSet, place: Place | null): ArtFiles =>
   place === 'mina' ? MINA_FILES : place === 'cumbres' ? CUMBRES_FILES : place === 'casa' ? CASA_FILES : FILES[set];

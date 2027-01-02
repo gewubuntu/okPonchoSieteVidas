@@ -1,25 +1,44 @@
-// GDD-BOS-06: draws La Ronca and her arena from `roncaLook.ts`: the cave behind, the shaft of light she fell down, her beam, her chain and herself, the
-// water as she leaves it, with the salt and its cloud, her waves and her toll, and Poncho's splashes and dive lines (GDD-WLD-24, GDD-MOV-10) from
-// `cenoteLook.ts`. Plain shapes until World 5 is drawn (Open Question 73).
+// GDD-BOS-06: draws La Ronca and her arena from `roncaLook.ts`: the shaft of light she fell down, her beam, her chain and herself, the water as she leaves it,
+// with the salt and its cloud, her waves and her toll, and Poncho's splashes and dive lines (GDD-WLD-24, GDD-MOV-10) from `cenoteLook.ts`. The cave itself is
+// in the level's pictures (`scenery/cave.ts`).
 import type Phaser from 'phaser';
-import { RESPAWN, RONCA, TILE } from '../config/tuning';
+import { ART_SCALE, CENOTE_ART, RESPAWN, RONCA, RONCA_ART, TILE } from '../config/tuning';
 import { banksGone, clapperY, roncaWorld, saltTop, type Ronca, type RoncaState } from '../sim/ronca';
 import type { Level, RunState } from '../sim/run';
 import { AGUAS_COLOURS, mistBits } from './aguasLook';
 import { diveLines, fxDrops, stepCenoteFx, waveAt, type CenoteFx } from './cenoteLook';
-import { COLOURS, TONES, mix, paintIn } from './CenoteThings';
-import { beamBits, bellBits, boilBits, breakBits, chainBits, leanOf, pourBits, poolRects, ranOut, rattleBits, RONCA_COLOURS, ringBits, sipBits, skinAt, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
+import { LightNet, TONES, VEIL, VEIL_DEPTH, paintIn } from './CenoteThings';
+import { CENOTE } from './cenotePalette';
+import { beamBits, bellFrame, boilBits, breakBits, chainBits, clapperPose, leanAt, leanOf, pourBits, poolRects, ranOut, rattleBits, RONCA_COLOURS, ringBits, sipBits, skinAt, studBits, tollBits, waveBits, wouldRing, type RoncaBit } from './roncaLook';
+import { textureKey } from './scenery/looks';
+import clapperPng from '../../assets/sprites/cenote/ronca-clapper.png';
+import bellPng from '../../assets/sprites/cenote/ronca.png';
+import saltPng from '../../assets/sprites/cenote/salt.png';
+import waterPng from '../../assets/sprites/cenote/water.png';
 
-/** Behind the ground (1): the cave, the light and the water's back; before it her banks' rubble, her beam and herself, behind Poncho (3); the water's veil over him. */
-const DEPTH = { cave: 0.2, light: 0.25, water: 0.3, rubble: 1.1, bell: 2.85, lines: 2.8, mist: 2.7, veil: 3.7, toll: 3.8 } as const;
+/** Behind the ground (1): the light and the water; before it her banks' rubble, her beam, her clapper and herself, behind Poncho (3); the water's veil over him. */
+const DEPTH = { light: 0.25, water: 0.28, salt: 0.29, rubble: 1.1, chain: 2.83, clapper: 2.84, bell: 2.85, studs: 2.86, lines: 2.8, mist: 2.7, veil: VEIL_DEPTH, toll: 3.8 } as const;
 const WAVE_BIT = 4;
-/** The shaft of light: its left and right at the top, how much wider it is at the bottom, px. */
-const SHAFT = { x0: 184, x1: 296, spread: 26 } as const;
+/** The shaft of light, straight down from the hole she fell through (GDD-WLD-24): its left and right, px, how far in from its edge each of its three steps of light begins, and their colours once the day comes in. */
+const SHAFT = { x0: 178, x1: 302, steps: [0, 6, 20], day: [CENOTE.gold, CENOTE.lit, CENOTE.bone] } as const;
 const count = (s: RoncaState): number => (s.hits >= 3 ? 5 : s.hits + s.peal);
 const paint = (g: Phaser.GameObjects.Graphics, bits: readonly RoncaBit[]): number => {
   paintIn(RONCA_COLOURS, g, bits);
   return bits.length;
 };
+
+const sheetFrame = ({ w, h }: { readonly w: number; readonly h: number }) => ({ frameWidth: w * ART_SCALE, frameHeight: h * ART_SCALE });
+/** To half a px, as fine as she is drawn. */
+const fine = (n: number): number => Math.round(n * 2) / 2;
+
+/** GDD-TEC-03: loads her sheets and her water, in the level that has her. */
+export function loadRoncaThings(load: Phaser.Loader.LoaderPlugin, level: Level): void {
+  if (!level.ronca) return;
+  load.spritesheet(textureKey('cenote', 'ronca'), bellPng, sheetFrame(RONCA_ART.bell));
+  load.spritesheet(textureKey('cenote', 'ronca-clapper'), clapperPng, sheetFrame(RONCA_ART.clapper));
+  load.image(textureKey('cenote', 'water'), waterPng);
+  load.image(textureKey('cenote', 'salt'), saltPng);
+}
 
 /** What the last draw showed, for the playtests. */
 export interface RoncaDrawn {
@@ -43,9 +62,15 @@ export interface RoncaDrawn {
 export class RoncaThings {
   private readonly def: Ronca;
   private readonly light: Phaser.GameObjects.Graphics;
-  private readonly back: Phaser.GameObjects.Graphics;
+  private readonly water: Phaser.GameObjects.Image;
+  private readonly net: LightNet;
+  private readonly salt: Phaser.GameObjects.Image;
   private readonly rubble: Phaser.GameObjects.Graphics;
-  private readonly bell: Phaser.GameObjects.Graphics;
+  private readonly chain: Phaser.GameObjects.Graphics;
+  /** Herself in strips from her crown down, so that she leans and keeps her pixels. */
+  private readonly bell: Phaser.GameObjects.Image[];
+  private readonly clapper: Phaser.GameObjects.Image;
+  private readonly studs: Phaser.GameObjects.Graphics;
   private readonly lines: Phaser.GameObjects.Graphics;
   private readonly mist: Phaser.GameObjects.Graphics;
   private readonly veil: Phaser.GameObjects.Graphics;
@@ -64,12 +89,19 @@ export class RoncaThings {
     private readonly regrid: (world: Level['world']) => void,
   ) {
     this.def = level.ronca!;
-    const { width, height } = level.world;
-    scene.add.graphics().setDepth(DEPTH.cave).fillStyle(COLOURS.night, 1).fillRect(0, 0, width * TILE, height * TILE);
+    const wide = level.world.width * TILE;
+    const art = (name: string, depth: number): Phaser.GameObjects.Image => scene.add.image(0, 0, textureKey('cenote', name), 0).setOrigin(0).setScale(1 / ART_SCALE).setDepth(depth);
     this.light = scene.add.graphics().setDepth(DEPTH.light);
-    this.back = scene.add.graphics().setDepth(DEPTH.water);
+    this.water = scene.add.image(0, 0, textureKey('cenote', 'water')).setOrigin(0).setDepth(DEPTH.water);
+    this.salt = scene.add.image(0, 0, textureKey('cenote', 'salt')).setOrigin(0).setDepth(DEPTH.salt);
+    const { shade, top, reach } = CENOTE_ART.net;
+    this.net = new LightNet(scene, 0, 0, wide, reach[0] - top, shade);
     this.rubble = scene.add.graphics().setDepth(DEPTH.rubble);
-    this.bell = scene.add.graphics().setDepth(DEPTH.bell);
+    this.chain = scene.add.graphics().setDepth(DEPTH.chain);
+    this.clapper = art('ronca-clapper', DEPTH.clapper);
+    const { w, h, strip } = RONCA_ART.bell;
+    this.bell = Array.from({ length: h / strip }, (_, i) => art('ronca', DEPTH.bell).setCrop(0, i * strip * ART_SCALE, w * ART_SCALE, strip * ART_SCALE));
+    this.studs = scene.add.graphics().setDepth(DEPTH.studs);
     this.lines = scene.add.graphics().setDepth(DEPTH.lines);
     this.mist = scene.add.graphics().setDepth(DEPTH.mist);
     this.veil = scene.add.graphics().setDepth(DEPTH.veil);
@@ -106,11 +138,11 @@ export class RoncaThings {
     // The shaft she fell down, wider and brighter with every phase won, and daylight when she rings clear.
     const home = r.mode === 'defeated' ? Math.min(1, r.age / RONCA.defeatSteps) : 0;
     this.light.clear();
-    for (let y = 0; y < level.world.height * TILE; y += TILE) {
-      const f = y / (level.world.height * TILE);
-      const wide = SHAFT.spread * f + 6 * r.hits + 220 * home;
-      this.light.fillStyle(mix(COLOURS.beam, home > 0 ? 0xf6ecc4 : COLOURS.beam, home), (0.5 + 0.08 * r.hits + 0.3 * home) * (1 - 0.55 * f)).fillRect(Math.round(SHAFT.x0 - wide), y, Math.round(SHAFT.x1 - SHAFT.x0 + 2 * wide), TILE);
-    }
+    SHAFT.steps.forEach((inset, i) => {
+      const grown = 6 * r.hits + 220 * home - inset;
+      this.light.fillStyle(home > 0 ? SHAFT.day[i]! : CENOTE.bone, 0.1 + 0.025 * r.hits + 0.18 * home);
+      this.light.fillRect(Math.round(SHAFT.x0 - grown), 0, Math.round(SHAFT.x1 - SHAFT.x0 + 2 * grown), level.world.height * TILE);
+    });
     // What took a life runs out over the cat it hit, while the rest stands still (GDD-LIFE-02).
     const seen = run.phase === 'respawning' ? ranOut(r, RESPAWN.delaySteps - run.wait) : r;
     this.drawWater(seen, clock, world);
@@ -118,12 +150,20 @@ export class RoncaThings {
     paint(this.rubble, breakBits(def, r));
     const hot = run.phase === 'playing' && wouldRing(run.player, r);
     const lean = leanOf(r, this.rung?.age ?? null);
-    this.bell.clear();
+    const flash = this.rung !== null && this.rung.age < 5;
+    this.chain.clear();
     // During the flip back to the raft it is already there (GDD-LIFE-02).
     const afloat = run.phase === 'respawning' && r.hits === 2 && banksGone(r) ? { ...r, mode: 'wait' as const, raft: 0 } : r;
-    paint(this.bell, beamBits(def, afloat, clock));
-    paint(this.bell, chainBits(r, lean));
-    paint(this.bell, bellBits(r, clock, lean, hot, this.rung !== null && this.rung.age < 5));
+    paint(this.chain, beamBits(def, afloat, clock));
+    paint(this.chain, chainBits(r, lean));
+    const { bell, clapper } = RONCA_ART;
+    const frame = bellFrame(r, hot, flash);
+    this.bell.forEach((g, i) => g.setFrame(frame).setCrop(0, i * bell.strip * ART_SCALE, bell.w * ART_SCALE, bell.strip * ART_SCALE).setPosition(fine(Math.round(r.x) - bell.x + leanAt(lean, i * bell.strip)), Math.round(r.y) - bell.y));
+    const hung = clapperPose(r, lean, hot, flash);
+    this.clapper.setVisible(hung !== null);
+    if (hung) this.clapper.setFrame(hung.frame).setPosition(Math.round(r.x) - clapper.x + hung.dx, Math.round(r.y) - clapper.y);
+    this.studs.clear();
+    paint(this.studs, studBits(r, clock, lean));
     paint(this.veil, waveBits(world, def, r, clock));
     paint(this.veil, rattleBits(r, Math.round(r.surface)));
     paint(this.veil, pourBits(r, clock));
@@ -133,24 +173,24 @@ export class RoncaThings {
     const toll = paint(this.toll, tollBits(world, def, seen, clock));
     if (this.rung) paint(this.toll, ringBits(this.rung.x, this.rung.y, this.rung.age, this.rung.nth));
     for (const e of this.fx) for (const d of fxDrops(e, level)) this.veil.fillStyle(TONES[d.tone], d.alpha).fillRect(Math.round(d.x - d.size / 2), Math.round(d.y - d.size / 2), d.size, d.size);
-    this.lines.clear().fillStyle(COLOURS.line, 0.7);
+    this.lines.clear().fillStyle(CENOTE.foam, 0.7);
     if (run.phase === 'playing') for (const l of diveLines(run.player.dive, x, feet)) this.lines.fillRect(Math.round(l.x), l.y, l.w, l.h);
     this.drawn = { hot, surface: r.surface, cloud: saltTop(def, r), banks, waves: r.waves.length, toll, boil, sip, studs: r.hits >= 2 ? r.peal : 0, fx: this.fx.map((e) => e.kind) };
   }
 
-  /** The water: its back behind the ground, its veil over him and its skin, and in phase 3 the salt with its cloud. */
+  /** The water: its blue and its net of light behind the ground, its veil over him and its skin, and in phase 3 the salt with its cloud. */
   private drawWater(r: RoncaState, clock: number, world: Level['world']): void {
-    this.back.clear();
+    this.water.setY(Math.round(r.surface));
+    this.net.draw(clock, true, Math.round(r.surface) + CENOTE_ART.net.top);
     this.veil.clear();
     this.mist.clear();
     const salt = saltTop(this.def, r);
+    this.salt.setVisible(salt !== null).setY(Math.round(salt ?? 0));
     for (const p of poolRects(world, this.def, r.surface)) {
-      this.back.fillStyle(COLOURS.deep, 0.62).fillRect(p.x, p.y, p.w, p.h);
-      this.veil.fillStyle(COLOURS.veil, 0.22).fillRect(p.x, p.y, p.w, p.h);
-      if (salt !== null && salt < p.y + p.h) this.back.fillStyle(AGUAS_COLOURS.salt, 0.6).fillRect(p.x, salt, p.w, p.y + p.h - salt);
+      this.veil.fillStyle(VEIL.colour, VEIL.alpha).fillRect(p.x, p.y, p.w, p.h);
       for (let at = p.x; at < p.x + p.w; at += WAVE_BIT) {
         const y = Math.round(r.surface) + waveAt(at, clock, this.fx) + skinAt(r, at, clock);
-        this.veil.fillStyle(COLOURS.foam, 0.9).fillRect(at, y, WAVE_BIT, 1).fillStyle(COLOURS.water, 0.5).fillRect(at, y + 1, WAVE_BIT, 2);
+        this.veil.fillStyle(CENOTE.foam, 0.9).fillRect(at, y, WAVE_BIT, 1).fillStyle(CENOTE.glint, 0.5).fillRect(at, y + 1, WAVE_BIT, 2);
       }
       if (salt === null) continue;
       const cloud = { x: p.x, y: Math.round(salt), w: p.w, under: false };

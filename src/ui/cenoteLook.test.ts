@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_5_1, LEVEL_5_1_CURRENT, LEVEL_5_1_LAJA, LEVEL_5_1_POOLS, LEVEL_5_1_POPOTES } from '../levels/level5-1';
+import { LEVEL_5_1, LEVEL_5_1_CURRENT, LEVEL_5_1_POOLS, LEVEL_5_1_POPOTES } from '../levels/level5-1';
 import { LEVEL_5_3, LEVEL_5_3_SALTS } from '../levels/level5-3';
+import { LEVEL_5_4 } from '../levels/level5-4';
 import { LEVEL_5_2, LEVEL_5_2_GOTERAS, LEVEL_5_2_LUCES, LEVEL_5_2_MURO } from '../levels/level5-2';
 import { startRun, type RunState } from '../sim/run';
-import { backingAt, backingRects, CENOTE_FX_STEPS, crackLines, currentStreaks, diveLines, fxDrops, hasCenoteThings, shiverAt, stepCenoteFx, STRAWS, strawsOf, surfaces, waterRects, waveAt, type CenoteFx } from './cenoteLook';
+import { backingAt, CENOTE_FX_STEPS, currentStreaks, diveLines, fxDrops, hasCenoteThings, litWater, shiverAt, skyWindows, stepCenoteFx, STRAWS, strawsOf, surfaces, waterRects, waveAt, type CenoteFx } from './cenoteLook';
 
-// GDD-WLD-24, GDD-WLD-25, GDD-MOV-10: the cenote's first look, over 5-1's real tiles.
+// GDD-WLD-24, GDD-WLD-25, GDD-MOV-10: the cenote as drawn, over 5-1's real tiles.
 const run = startRun(LEVEL_5_1);
 const after = (player: Partial<RunState['player']>, o: Partial<RunState> = {}): RunState => ({ ...run, ...o, player: { ...run.player, ...player } });
 const splash: CenoteFx = { kind: 'splash', x: 100, y: 208, age: 0, power: 1 };
@@ -46,8 +47,31 @@ describe('GDD-WLD-24 the cenote drawn', () => {
     expect(backingAt(LEVEL_5_1, 70, 13)).toEqual({ kind: 'beam', shade: 0.5 });
     expect(backingAt(LEVEL_5_1, 75, 10)!.kind).toBe('night');
     expect(backingAt(LEVEL_5_1, 105, 20)!.kind).toBe('sky');
-    // The bright sky needs no rectangle.
-    expect(backingRects(LEVEL_5_1).every((r) => r.kind !== 'sky' || r.shade > 0)).toBe(true);
+  });
+
+  it('GDD-ART-06 the open sky is seen through every column open to it, from the top of the level down to its first rock, and through no other', () => {
+    for (const level of [LEVEL_5_1, LEVEL_5_2, LEVEL_5_3]) {
+      const seen = new Map(skyWindows(level).flatMap((w) => Array.from({ length: w.w / 16 }, (_, i) => [w.x / 16 + i, (w.y + w.h) / 16] as const)));
+      for (let col = 0; col < level.world.width; col++) {
+        let row = 0;
+        while (backingAt(level, col, row)?.kind === 'sky') row++;
+        expect(seen.get(col) ?? 0, `${col}`).toBe(row);
+      }
+    }
+    expect(skyWindows(LEVEL_5_1).length).toBeGreaterThan(1);
+    // La Ronca's arena is closed over, though no rock shows at its screen's top.
+    expect(skyWindows(LEVEL_5_4)).toEqual([]);
+  });
+
+  it('GDD-WLD-24 the strong net of light is where light falls into the water, and nowhere in the shade', () => {
+    const lit = litWater(LEVEL_5_2);
+    const isLit = (col: number, row: number) => lit.some((r) => col * 16 >= r.x && col * 16 < r.x + r.w && row * 16 >= r.y && row * 16 < r.y + r.h);
+    for (const p of LEVEL_5_2.pools!) {
+      for (let row = p.row0; row <= p.row1; row++) for (let col = p.col0; col <= p.col1; col++) {
+        const kind = backingAt(LEVEL_5_2, col, row)?.kind;
+        if (kind !== undefined) expect(isLit(col, row), `${col},${row}`).toBe(kind !== 'night');
+      }
+    }
   });
 
   it('GDD-WLD-27 under a closed roof a chink lets a beam fall, brightest at its top, and the rest is night', () => {
@@ -84,16 +108,6 @@ describe('GDD-WLD-24 the cenote drawn', () => {
     expect(early).toHaveLength(4 * 2 * 7);
     for (const d of early!) expect(d.x > LEVEL_5_2_MURO.col0 * 16 && d.x < (LEVEL_5_2_MURO.col1 + 1) * 16 && d.y > LEVEL_5_2_MURO.row0 * 16 && d.y < (LEVEL_5_2_MURO.row1 + 1) * 16).toBe(true);
     early!.forEach((d, i) => expect(late![i]!.x > d.x && late![i]!.y > d.y).toBe(true));
-  });
-
-  it('GDD-WLD-25 a crust has the same three cracks, from its top to its foot, inside it', () => {
-    const lines = crackLines(LEVEL_5_1_LAJA);
-    expect(lines).toHaveLength(3);
-    for (const l of lines) {
-      expect(l[0]!.y).toBe(192);
-      expect(l.at(-1)!.y).toBe(208);
-      for (const p of l) expect(p.x > 480 && p.x < 560).toBe(true);
-    }
   });
 
   it('GDD-WLD-24 a splash, a breach, bubbles and a broken crust each begin their effect once, and each ends', () => {
