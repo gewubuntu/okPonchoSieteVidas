@@ -1,6 +1,6 @@
 // GDD-BOS-05: Balam, World 4's boss: the temple's stone jaguar, who cannot let go. He leaps at whatever Poncho holds on to, and for a while his
-// own claws are stuck there; only then, and only from above, a stomp hurts him. Stuck he stands 60 px tall, over a jump from the floor, so the
-// way onto him is a wall, a liana or rising air. His arena is state of the fight: its pillars, its lianas, its vent and its air, which
+// own claws are stuck there; only then, and only from above, a stomp hurts him. He is stone: no wall and no liana holds him for long, and he
+// comes down to the floor, his claws still in it, as low as he prowls: a jump from the floor lands on him there. His arena is state of the fight: its pillars, its lianas, its vent and its air, which
 // `balamWorld`, `balamAir` and `pinLianas` give to the run. Pure logic, no Phaser (GDD-TEC-02).
 import { BALAM, GLIDE, HITBOX, LIANA, STEP, TILE } from '../config/tuning';
 import { ponchoBox } from './boss';
@@ -40,10 +40,11 @@ export interface Balam {
 /** What Poncho holds on to: a wall, a liana, or the air under his poncho. */
 export type Hold = 'wall' | 'vine' | 'air';
 /**
- * What he leaps at: a wall under Poncho's feet (`slash`), the foot of the side wall (`charge`), the middle of the hall, to roar (`roar`), a liana
- * (`vine`), the rising air (`air`), and, once he has missed every kind of hold, the edge of the vent (`spent`).
+ * What he leaps at: a wall under Poncho's feet (`slash`), the foot of the side wall (`charge`), the same with nobody holding on (`rush`: his claws
+ * stay in his paws, and he is not stuck), the middle of the hall, to roar (`roar`), a liana (`vine`), the rising air (`air`), and, once he has
+ * missed every kind of hold, the edge of the vent (`spent`).
  */
-export type BalamAttack = 'slash' | 'charge' | 'roar' | 'vine' | 'air' | 'spent';
+export type BalamAttack = 'slash' | 'charge' | 'rush' | 'roar' | 'vine' | 'air' | 'spent';
 /** He wakes, prowls, crouches, leaps, is stuck, comes free and prowls again; `hurt` after each of the first two hits, `defeated` after the third. */
 export type BalamMode = 'wake' | 'prowl' | 'crouch' | 'leap' | 'stuck' | 'free' | 'hurt' | 'defeated';
 
@@ -89,7 +90,7 @@ export const pillarsUp = (b: BalamState): boolean => b.hits === 0 || (b.hits ===
 export const ventOpen = (b: BalamState): boolean => b.hits >= 2 && !(b.hits === 2 && b.mode === 'hurt' && b.age < BALAM.breakAtSteps);
 /** Whether liana `i` hangs down and can be caught: all of them in phase 2, once they have come down, and the outer ones from his second hit on. */
 export const vineDown = (b: BalamState, i: number): boolean => (b.hits === 1 ? b.mode !== 'hurt' : b.hits >= 2 && i !== 1);
-/** The liana he hangs from, or -1. */
+/** The liana he has his claws in, hanging from it or on the floor under it, or -1. */
 export const caughtVine = (b: BalamState): number => (b.mode === 'stuck' && b.attack === 'vine' ? b.vine : -1);
 
 /** At the start of the fight (`hits` 0) or of the phase he is in after a lost life (GDD-BOS-01): on his plinth. */
@@ -106,8 +107,10 @@ export function balamWorld<W extends TileGrid>(world: W, def: Balam, b: BalamSta
   return gone.length === 0 ? world : { ...world, solidTile: (tx: number, ty: number) => world.solidTile(tx, ty) && !gone.some((g) => inBlock(g, tx, ty)) };
 }
 
+/** Whether he roars: the first BALAM.roarSteps of his claws in the hall's floor. */
+export const isRoaring = (b: BalamState): boolean => b.mode === 'stuck' && b.attack === 'roar' && b.age < BALAM.roarSteps;
 /** The air that rises in his arena: from the vent once it is open, and all over the hall while he roars. */
-export const balamAir = (def: Balam, b: BalamState): readonly Corriente[] => (ventOpen(b) ? [def.breath] : b.mode === 'stuck' && b.attack === 'roar' ? [def.roar] : []);
+export const balamAir = (def: Balam, b: BalamState): readonly Corriente[] => (ventOpen(b) ? [def.breath] : isRoaring(b) ? [def.roar] : []);
 
 /** GDD-WLD-19: the arena's lianas after a step: one that is not down is out of reach, and the one he hangs from is stood at rest. */
 export const pinLianas = (b: BalamState, lianas: readonly LianaState[]): LianaState[] =>
@@ -118,11 +121,27 @@ const AT_REST: LianaState = { phase: 'settling', k: 0, dir: 1, s: 0 };
 const AWAY: LianaState = { phase: 'settling', k: 0, dir: 1, s: LIANA.settleSteps - 1 };
 
 /** Whether his claws are in something and his back is open: a stomp on him is a hit. */
-export const isOpen = (b: BalamState): boolean => b.mode === 'stuck' && !(b.hits === 2 && b.attack !== 'spent');
+export const isOpen = (b: BalamState): boolean => b.mode === 'stuck' && b.attack !== 'rush' && !(b.hits === 2 && b.attack !== 'spent');
+/**
+ * Whether a touch of him hurts nobody: as he wakes, is hurt or is defeated, on his fall to the vent's edge, and on the floor with his claws stuck
+ * (not on the step he lands there), for it is his claws that hurt.
+ */
+export const isHarmless = (b: BalamState): boolean => b.mode === 'wake' || b.mode === 'hurt' || b.mode === 'defeated' || (b.attack === 'spent' && (b.mode === 'leap' || b.mode === 'stuck')) || (isOpen(b) && !isTall(b) && b.age > 0);
 /** How long he is stuck. In phase 3 he tears himself loose at once, until he has nothing left. */
 export const stuckFor = (b: BalamState): number => (isOpen(b) ? BALAM.stuckSteps[b.attack] : BALAM.ripSteps);
-/** Whether he stands tall, his claws in something over him. */
-export const isTall = (b: BalamState): boolean => b.mode === 'stuck' && b.attack !== 'air';
+/** Whether his claws are in something over him: a wall or a liana. */
+const isUp = (b: BalamState): boolean => b.mode === 'stuck' && (b.attack === 'slash' || b.attack === 'vine');
+/** Whether he still hangs there at rest; after that he comes down. */
+export const isHanging = (b: BalamState): boolean => isUp(b) && b.age < BALAM.hangSteps;
+/** Whether he is stretched out tall: until he is down. */
+export const isTall = (b: BalamState): boolean => isUp(b) && b.age < BALAM.hangSteps + BALAM.dropSteps;
+/** Where he is while his claws are stuck: where his leap ended, and then from a wall or a liana down to the floor, clear of the wall. */
+function stuckAt(def: Balam, b: BalamState): Spot {
+  if (!isUp(b) || isHanging(b)) return { x: b.x, y: b.y };
+  const f = Math.min(1, (b.age - BALAM.hangSteps) / BALAM.dropSteps);
+  const aside = b.attack === 'slash' ? b.face * (BALAM.wallGap - BALAM.tall.width / 2) : 0;
+  return { x: b.to.x - aside * f, y: b.to.y + (def.floor - b.to.y) * f * f };
+}
 
 /** His body's box. */
 export function balamBox(b: BalamState): Box {
@@ -132,13 +151,13 @@ export function balamBox(b: BalamState): Box {
 
 /** The stones his roar shakes down the chimneys, each by its middle: where they are `age` steps into it. */
 export function roarStones(def: Balam, b: BalamState): readonly Spot[] {
-  if (b.mode !== 'stuck' || b.attack !== 'roar') return [];
+  if (!isRoaring(b)) return [];
   const { speed, everySteps } = BALAM.stone;
   const top = TILE * 2;
   const falls = Math.ceil((def.floor - top) / (speed * STEP));
   return def.stones.flatMap((x, i) => {
     const age = b.age - (i % 2) * (everySteps / 2);
-    return Array.from({ length: Math.floor(BALAM.stuckSteps.roar / everySteps) }, (_, n) => age - n * everySteps)
+    return Array.from({ length: Math.floor(BALAM.roarSteps / everySteps) }, (_, n) => age - n * everySteps)
       .filter((t) => t >= 0 && t < falls)
       .map((t) => ({ x, y: top + t * speed * STEP }));
   });
@@ -169,13 +188,13 @@ function beat(def: Balam, b: BalamState): readonly [number, number] {
 /** The attack he crouches for, and where it takes him. */
 function aim(def: Balam, b: BalamState, player: PlayerState, lianas: readonly Liana[]): Partial<BalamState> {
   const side = player.x < (def.walls[0] + def.walls[1]) / 2 ? -1 : 1;
-  const charge = { attack: 'charge' as const, vine: -1, face: side, to: { x: def.walls[side < 0 ? 0 : 1] - side * (BALAM.tall.width / 2), y: def.floor } } as const;
+  const charge = { attack: 'charge' as const, vine: -1, face: side, to: { x: def.walls[side < 0 ? 0 : 1] - side * BALAM.wallGap, y: def.floor } } as const;
   if (b.hold === 'vine') {
     const grip = gripAt(lianas[b.which]!, { phase: 'free' });
     return { attack: 'vine', vine: b.which, to: { x: grip.x, y: grip.y - 2 + BALAM.tall.height } };
   }
   if (b.hold === 'air') return { attack: 'air', vine: -1, to: { x: clamp(def.walls[0] + def.walls[1] - b.x, BALAM.minX, BALAM.maxX), y: def.floor } };
-  if (b.hold === null) return charge;
+  if (b.hold === null) return { ...charge, attack: 'rush' };
   const first = b.hits === 0 ? BALAM.attacks[b.turn % BALAM.attacks.length]! : 'slash';
   if (first === 'charge') return charge;
   if (first === 'roar') return { attack: 'roar', vine: -1, to: { x: (def.walls[0] + def.walls[1]) / 2, y: def.floor } };
@@ -189,7 +208,7 @@ function leapAt(b: BalamState, def: Balam): Spot {
   const mid = (b.from.x + b.to.x) / 2;
   const over =
     b.attack === 'slash' ? { x: b.to.x, y: def.floor }
-    : b.attack === 'charge' ? { x: mid, y: def.floor }
+    : b.attack === 'charge' || b.attack === 'rush' ? { x: mid, y: def.floor }
     : b.attack === 'air' ? { x: mid, y: 2 * b.over - (b.from.y + b.to.y) / 2 }
     : { x: mid, y: Math.min(b.from.y, b.to.y) - 2 * TILE };
   const at = (p: number, q: number, r: number): number => (1 - t) * (1 - t) * p + 2 * t * (1 - t) * q + t * t * r;
@@ -218,7 +237,7 @@ function moveBalam(def: Balam, b: BalamState, player: PlayerState, lianas: reado
     case 'leap':
       return age < BALAM.leapSteps ? { ...b, age, ...leapAt({ ...b, age }, def) } : landed({ ...b, ...b.to, mode: 'stuck', age: 0 });
     case 'stuck': {
-      if (age < stuckFor(b)) return { ...b, age };
+      if (age < stuckFor(b)) return { ...b, age, ...stuckAt(def, { ...b, age }) };
       // Phase 3: with every kind missed he lets himself fall to the vent's edge; and if nobody came for him there, he has one of them back.
       if (isDone(b)) return to('leap', { attack: 'spent', vine: -1, from: { x: b.x, y: b.y }, to: ventEdge(def, b) });
       return to('free', { from: { x: b.x, y: b.y }, to: freed(def, b), ...(b.attack === 'spent' ? { missed: b.missed.slice(0, 2) } : {}) });
@@ -256,7 +275,7 @@ const freed = (def: Balam, b: BalamState): Spot => {
 /** Phase 3: whether he has missed every kind of hold, and will fall to the vent's edge once he tears loose. */
 export const isDone = (b: BalamState): boolean => b.mode === 'stuck' && b.attack !== 'spent' && b.missed.length === 3;
 /** The edge of the vent he is nearer to. */
-export const ventEdge = (def: Balam, b: BalamState): Spot => ({ x: b.x < (def.walls[0] + def.walls[1]) / 2 ? def.slab.col0 * TILE - BALAM.tall.width / 2 : (def.slab.col1 + 1) * TILE + BALAM.tall.width / 2, y: def.floor });
+export const ventEdge = (def: Balam, b: BalamState): Spot => ({ x: b.x < (def.walls[0] + def.walls[1]) / 2 ? def.slab.col0 * TILE - BALAM.width / 2 : (def.slab.col1 + 1) * TILE + BALAM.width / 2, y: def.floor });
 
 /** What one step of the fight did, for the run to apply. */
 export interface BalamStep {
@@ -311,10 +330,8 @@ export function stepBalam(
 }
 
 function touchOf(def: Balam, b: BalamState, player: PlayerState): number | undefined {
-  // Spent, he falls more than he leaps, and hurts nobody until he is down.
-  if (b.mode === 'wake' || b.mode === 'hurt' || b.mode === 'defeated' || (b.mode === 'leap' && b.attack === 'spent')) return undefined;
   const poncho = ponchoBox(player);
-  if (overlaps(poncho, balamBox(b))) return b.x;
+  if (!isHarmless(b) && overlaps(poncho, balamBox(b))) return b.x;
   return roarStones(def, b).find((s) => overlaps(poncho, stoneBox(s)))?.x;
 }
 

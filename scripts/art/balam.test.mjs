@@ -36,11 +36,14 @@ describe('GDD-BOS-05 the Balam sprite', { timeout: 60_000 }, () => {
   });
 
   it('GDD-BOS-05 his feet are on the floor, and he is as tall as the box a stomp meets: his claws reach over it, his head does not stand under it', () => {
-    for (const look of ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'roar', 'spent', 'calm']) expect(span[look].foot, look).toBeLessThanOrEqual(0.5);
-    for (const look of ['wall', 'vine', 'roar', 'spent']) expect(Math.abs(span[look].top - BALAM.tall.height), look).toBeLessThanOrEqual(5);
-    for (const look of ['walk0', 'walk1', 'walk2', 'walk3', 'crouch']) expect(span[look].right - span[look].left, look).toBeGreaterThan(BALAM.width);
-    // At a wall nothing of him but his claws is in it: 16 px to its face.
+    for (const look of ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'roar', 'roarPull', 'spent', 'dig', 'digPull', 'calm']) expect(span[look].foot, look).toBeLessThanOrEqual(0.5);
+    for (const look of ['wall', 'vine']) expect(Math.abs(span[look].top - BALAM.tall.height), look).toBeLessThanOrEqual(5);
+    for (const look of ['roar', 'spent', 'dig']) expect(span[look].top - BALAM.height, look).toBeLessThanOrEqual(2);
+    for (const look of ['walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'roar', 'spent', 'dig']) expect(span[look].right - span[look].left, look).toBeGreaterThan(BALAM.width);
+    // At a wall nothing of him but his claws is in it: 16 px to its face as he hangs, `wallGap` on the floor.
     for (const look of ['wall', 'wallPull']) expect(span[look].right - BALAM.tall.width / 2, look).toBeLessThanOrEqual(3);
+    for (const look of ['dig', 'digPull']) expect(span[look].right - BALAM.wallGap, look).toBeGreaterThan(0);
+    for (const look of ['dig', 'digPull']) expect(span[look].right - BALAM.wallGap, look).toBeLessThanOrEqual(3);
   });
 
   it('GDD-BOS-05 the rosettes the game lights are where the sprite has them', () => {

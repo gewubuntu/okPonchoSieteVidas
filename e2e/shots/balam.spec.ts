@@ -39,6 +39,9 @@ test('balam, phase 1', async ({ page, isMobile }, info) => {
   await shot(page, info, 'balam-4-leap');
   await pose(page, 0, { mode: 'stuck', age: 10, attack: 'slash', face: -1, ...leap(260, 32, 190), x: 32, y: 190 }, 90, 70, 20, false, 1);
   await shot(page, info, 'balam-5-stuck');
+  await pose(page, 0, { mode: 'stuck', age: 60, attack: 'slash', face: -1, ...leap(260, 32, 190), x: 44, y: FLOOR }, 96, FLOOR, 2);
+  await go(page, 20, true, -1);
+  await shot(page, info, 'balam-5b-low');
   await pose(page, 0, { mode: 'crouch', age: 2, attack: 'roar', over: 128, ...leap(100, 240, FLOOR) }, 90, 90, 22, false, 1);
   await shot(page, info, 'balam-6-roar-mark');
   await pose(page, 0, { mode: 'stuck', age: 40, attack: 'roar', ...leap(100, 240, FLOOR), x: 240 }, 190, 130, 22, true, 0);
@@ -56,6 +59,9 @@ test('balam, phase 2', async ({ page, isMobile }, info) => {
   await shot(page, info, 'balam-10-vine-mark');
   await pose(page, 1, { mode: 'stuck', age: 10, attack: 'vine', vine: 0, ...leap(330, 136, 218), x: 136, y: 218 }, 240, 190, 30);
   await shot(page, info, 'balam-11-vine-stuck');
+  await pose(page, 1, { mode: 'stuck', age: 60, attack: 'vine', vine: 0, ...leap(330, 136, 218), x: 136, y: FLOOR }, 200, FLOOR, 2);
+  await go(page, 20, true, -1);
+  await shot(page, info, 'balam-11b-vine-low');
   expect(errors).toEqual([]);
 });
 
@@ -67,7 +73,7 @@ test('balam, phase 3', async ({ page, isMobile }, info) => {
   await shot(page, info, 'balam-13-breath');
   await pose(page, 2, { mode: 'crouch', age: 2, attack: 'air', over: 130, missed: ['wall'], ...leap(360, 120, FLOOR) }, 240, 180, 24, true);
   await shot(page, info, 'balam-14-air-mark');
-  await pose(page, 2, { mode: 'stuck', age: 60, attack: 'spent', missed: ['wall', 'vine', 'air'], ...leap(120, 192, FLOOR), x: 192 }, 240, 140, 24, true);
+  await pose(page, 2, { mode: 'stuck', age: 60, attack: 'spent', missed: ['wall', 'vine', 'air'], ...leap(120, 184, FLOOR), x: 184 }, 240, 140, 24, true);
   await shot(page, info, 'balam-15-spent');
   await pose(page, 2, { mode: 'defeated', hits: 3, age: 0, from: { x: 192, y: FLOOR }, to: { x: 336, y: FLOOR }, x: 192, y: FLOOR }, 200, 150, 50, true);
   await shot(page, info, 'balam-16-calm');

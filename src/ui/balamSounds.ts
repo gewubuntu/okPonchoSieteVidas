@@ -1,6 +1,6 @@
 // GDD-BOS-05, GDD-AUD-02: Balam's sounds (the main session's, Proposed), worked out from the states before and after a step as `roncaSounds` does. Pure, no Phaser.
 // Each of his tells has one of its own, on the step it starts, so the fight can be read by ear.
-import { pillarsUp, ventOpen } from '../sim/balam';
+import { isOpen, isTall, pillarsUp, ventOpen } from '../sim/balam';
 import type { RunState } from '../sim/run';
 import type { Sfx } from '../sim/sfx';
 
@@ -21,7 +21,9 @@ export function balamSounds(before: SoundRun, after: SoundRun): Sfx[] {
   if (starts && a.mode === 'crouch') sounds.push({ name: 'growl', ...(a.hits > 0 ? { semitones: a.hits * 2 } : {}) });
   // His roar lasts twice its sound.
   if (a.mode === 'stuck' && a.attack === 'roar' && a.age === ROAR_AGAIN) sounds.push({ name: 'roar', semitones: -2 });
-  if (starts && a.mode === 'stuck') sounds.push(a.attack === 'roar' ? { name: 'roar' } : { name: 'clawsIn', ...(a.attack === 'vine' ? { semitones: 5 } : {}) });
+  // Down from the wall or the liana; and a rush that stops at the wall with no claws in it sounds the same.
+  if (isTall(b) && isOpen(b) && a.mode === 'stuck' && !isTall(a)) sounds.push({ name: 'land', semitones: -5 });
+  if (starts && a.mode === 'stuck') sounds.push(a.attack === 'roar' ? { name: 'roar' } : a.attack === 'rush' ? { name: 'land', semitones: -5 } : { name: 'clawsIn', ...(a.attack === 'vine' ? { semitones: 5 } : {}) });
   if ((pillarsUp(b) && !pillarsUp(a)) || (!ventOpen(b) && ventOpen(a))) sounds.push({ name: 'rubble' });
   if (a.mode === 'defeated' && a.age === PURR_AT) sounds.push({ name: 'purr' });
   return sounds;

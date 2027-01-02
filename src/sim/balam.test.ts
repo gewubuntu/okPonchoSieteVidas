@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALAM, LIANA, STOMP, TILE } from '../config/tuning';
 import { LEVEL_4_4 } from '../levels/level4-4';
-import { balamAir, balamBox, balamCleared, balamStart, balamWorld, caughtVine, hurtBalam, isOpen, isTall, pillarsUp, pinLianas, roarStones, stepBalam, stuckFor, ventOpen, vineDown, type BalamAttack, type BalamMode, type BalamState, type Hold } from './balam';
+import { balamAir, balamBox, balamCleared, balamStart, balamWorld, caughtVine, hurtBalam, isHarmless, isOpen, isRoaring, isTall, pillarsUp, pinLianas, roarStones, stepBalam, stuckFor, ventOpen, vineDown, type BalamAttack, type BalamMode, type BalamState, type Hold } from './balam';
 import { spawn, type PlayerState } from './movement';
 
 // GDD-BOS-05: Balam's own rules, on 4-4's arena: 30 x 17 tiles, the floor at y 240, the walls at x 16 and 464. The fight itself is in level4-4.test.ts.
@@ -40,6 +40,8 @@ const stuck = (hits: number, attack: BalamAttack, o: Partial<BalamState> = {}): 
 /** Lands on his top from 3 px over it. */
 const stomp = (b: BalamState, deep = 1, x = b.x) => step(b, cat(x, balamBox(b).y0 + deep, { vy: 300 }), cat(x, balamBox(b).y0 - 3, { vy: 300 }));
 
+/** Whether a touch of his side hurts. */
+const touched = (b: BalamState): boolean => step(b, cat(b.x + 10, b.y - 4)).touch !== undefined;
 const solid = (b: BalamState, col: number, row: number): boolean => balamWorld(LEVEL_4_4.world, DEF, b).solidTile(col, row);
 
 const down = (b: BalamState): boolean[] => DEFS.map((_, i) => vineDown(b, i));
@@ -55,7 +57,7 @@ describe('GDD-BOS-05 his cycle', () => {
   });
 
   it('GDD-BOS-05 marks a hold of 0.5 s without a break, crouches 0.5 s, leaps 0.5 s, is stuck and pulls free', () => {
-    expect(modes(jaguar(0, { mode: 'prowl', x: 300 }), 234, HOLDS.wall).slice(0, 5)).toEqual(['prowl 30', 'crouch slash 30', 'leap slash 30', 'stuck slash 120', 'free 20']);
+    expect(modes(jaguar(0, { mode: 'prowl', x: 300 }), 114 + BALAM.stuckSteps.slash, HOLDS.wall).slice(0, 5)).toEqual(['prowl 30', 'crouch slash 30', 'leap slash 30', `stuck slash ${BALAM.stuckSteps.slash}`, 'free 20']);
     const broken = run(run(jaguar(0, { mode: 'prowl', x: 300 }), 29, HOLDS.wall), 1);
     expect(modes(broken, 29, HOLDS.wall)).toEqual(['prowl 29']);
     // Another wall is another hold.
@@ -66,14 +68,16 @@ describe('GDD-BOS-05 his cycle', () => {
   it('GDD-BOS-05 phase 1: the slash under his feet, the charge, the roar, and the slash again; the place does not follow him', () => {
     const plan = (turn: number): BalamState => run(jaguar(0, { mode: 'prowl', x: 300, turn }), 31, HOLDS.wall);
     expect([0, 1, 2, 3].map((turn) => plan(turn).attack)).toEqual(['slash', 'charge', 'roar', 'slash']);
-    expect([plan(0).to, plan(1).to, plan(2).to]).toEqual([{ x: 32, y: 120 + BALAM.under + BALAM.tall.height }, { x: 32, y: 240 }, { x: 240, y: 240 }]);
+    expect([plan(0).to, plan(1).to, plan(2).to]).toEqual([{ x: 32, y: 120 + BALAM.under + BALAM.tall.height }, { x: 16 + BALAM.wallGap, y: 240 }, { x: 240, y: 240 }]);
     expect(run(plan(0), 60, cat(90, 60))).toMatchObject({ mode: 'stuck', x: 32, y: 120 + BALAM.under + BALAM.tall.height });
   });
 
-  it('GDD-BOS-05 charges the wall on Poncho\'s side once nobody has held on for 4 s', () => {
-    for (const [x, to] of [[100, 32], [400, 448]] as const) {
+  it('GDD-BOS-05 rushes the wall on Poncho\'s side once nobody has held on for 4 s, and is not stuck in it', () => {
+    for (const [x, to] of [[100, 44], [400, 436]] as const) {
       const late = run(jaguar(0, { mode: 'prowl', x: 240 }), BALAM.patienceSteps, cat(x, 100));
-      expect([late.mode, late.attack, late.to]).toEqual(['crouch', 'charge', { x: to, y: 240 }]);
+      expect([late.mode, late.attack, late.to]).toEqual(['crouch', 'rush', { x: to, y: 240 }]);
+      const rammed = run(late, BALAM.crouchSteps + BALAM.leapSteps, cat(x, 60));
+      expect([rammed.mode, rammed.x, isOpen(rammed), stuckFor(rammed)]).toEqual(['stuck', to, false, BALAM.ripSteps]);
     }
   });
 });
@@ -92,9 +96,23 @@ describe('GDD-BOS-05 the hit', () => {
     expect(step(b, rising, cat(b.x, balamBox(b).y0 + 2, { vy: -200 })).balam.hits).toBe(0);
   });
 
-  it('GDD-BOS-05 stands over a jump from the floor while he is stuck', () => {
-    expect([isTall(stuck(0, 'slash')), balamBox(stuck(0, 'roar'))]).toEqual([true, { x0: 224, x1: 256, y0: 180, y1: 240 }]);
-    expect(balamBox(jaguar(0))).toEqual({ x0: 312, x1: 360, y0: 208, y1: 240 });
+  it('GDD-BOS-05 hangs tall from a wall or a liana, then comes down to the floor, as low there as he prowls', () => {
+    for (const [attack, hits, x, y, foot] of [['slash', 0, 32, 190, 44], ['vine', 1, 240, 218, 240]] as const) {
+      const b = jaguar(hits, { mode: 'stuck', attack, face: -1, x, y, to: { x, y }, vine: 1 });
+      expect([isTall(b), balamBox(b)], attack).toEqual([true, { x0: x - 16, x1: x + 16, y0: y - 60, y1: y }]);
+      expect(run(b, BALAM.hangSteps), attack).toMatchObject({ x, y });
+      const falling = run(b, BALAM.hangSteps + BALAM.dropSteps - 1);
+      expect([isTall(falling), falling.y > y && falling.y < 240], attack).toEqual([true, true]);
+      const low = run(b, BALAM.hangSteps + BALAM.dropSteps);
+      expect([isOpen(low), balamBox(low)], attack).toEqual([true, { x0: foot - 24, x1: foot + 24, y0: 208, y1: 240 }]);
+      expect(run(b, BALAM.stuckSteps[attack] - 1), attack).toMatchObject({ mode: 'stuck', x: foot, y: 240 });
+    }
+    for (const b of [jaguar(0), stuck(0, 'charge'), stuck(0, 'roar'), stuck(2, 'spent')]) expect(balamBox(b)).toEqual({ x0: b.x - 24, x1: b.x + 24, y0: 208, y1: 240 });
+  });
+
+  it('GDD-BOS-05 low with his claws stuck a touch of him hurts nobody; landing, hanging, prowling and rushing it does', () => {
+    for (const b of [stuck(0, 'charge', { age: 1 }), stuck(0, 'roar', { age: 1 }), stuck(0, 'slash', { age: 60, to: { x: 240, y: 200 } }), stuck(2, 'spent')]) expect([isHarmless(b), touched(b)], b.attack).toEqual([true, false]);
+    for (const b of [stuck(0, 'slash', { to: { x: 240, y: 240 } }), stuck(0, 'rush'), stuck(2, 'air'), jaguar(0, { mode: 'prowl' })]) expect([isHarmless(b), touched(b)], `${b.mode} ${b.attack}`).toEqual([false, true]);
   });
 
   it('GDD-BOS-05 bounces Poncho off, and he springs to the far side, harmless until he prowls again', () => {
@@ -139,12 +157,15 @@ describe('GDD-BOS-05 his arena', () => {
   });
 
   it('GDD-BOS-05 the roar\'s stones fall down both chimneys, along all four walls, the whole roar long, and hit', () => {
-    const seen = Array.from({ length: BALAM.stuckSteps.roar }, (_, age) => roarStones(DEF, stuck(0, 'roar', { age })));
+    const seen = Array.from({ length: BALAM.roarSteps }, (_, age) => roarStones(DEF, stuck(0, 'roar', { age })));
     for (const x of DEF.stones) {
       const starts = seen.flatMap((stones, age) => (stones.some((s) => s.x === x && s.y === 2 * TILE) ? [age] : []));
       expect(starts.slice(0, 3).map((a) => a - starts[0]!), `${x}`).toEqual([0, BALAM.stone.everySteps, 2 * BALAM.stone.everySteps]);
     }
     expect(roarStones(DEF, stuck(0, 'slash', { age: 30 }))).toEqual([]);
+    // Out of breath: no stones and no air, and his claws still stuck.
+    const after = stuck(0, 'roar', { age: BALAM.roarSteps });
+    expect([isRoaring(after), roarStones(DEF, after), balamAir(DEF, after), isOpen(after)]).toEqual([false, [], [], true]);
     const b = stuck(0, 'roar', { age: 30 });
     const s = roarStones(DEF, b)[0]!;
     expect(step(b, cat(s.x, s.y + 20)).touch).toBe(s.x);
@@ -162,13 +183,13 @@ describe('GDD-BOS-05 phase 3', () => {
     }
   });
 
-  it('GDD-BOS-05 with all three out he falls to the vent\'s edge, touching nobody on the way, lies there 4 s, and has one back if nobody came', () => {
+  it('GDD-BOS-05 with all three out he falls to the vent\'s edge, touching nobody on the way, lies there 5 s, and has one back if nobody came', () => {
     const tired = jaguar(2, { mode: 'stuck', attack: 'air', x: 120, missed: ['wall', 'vine', 'air'] });
-    expect(modes(tired, 20 + 30 + 240 + 20).slice(0, 4)).toEqual(['stuck air 19', 'leap spent 30', 'stuck spent 240', 'free 20']);
+    expect(modes(tired, 20 + 30 + 300 + 20).slice(0, 4)).toEqual(['stuck air 19', 'leap spent 30', 'stuck spent 300', 'free 20']);
     const falling = run(tired, 30);
     expect([falling.attack, step(falling, cat(falling.x, falling.y - 4)).touch]).toEqual(['spent', undefined]);
-    expect(run(tired, 60)).toMatchObject({ mode: 'stuck', x: DEF.slab.col0 * TILE - BALAM.tall.width / 2, y: 240 });
-    expect(run(tired, 60 + 240).missed).toEqual(['wall', 'vine']);
+    expect(run(tired, 60)).toMatchObject({ mode: 'stuck', x: DEF.slab.col0 * TILE - BALAM.width / 2, y: 240 });
+    expect(run(tired, 60 + 300).missed).toEqual(['wall', 'vine']);
   });
 
   it('GDD-BOS-05 what calls him is the open poncho over the vent, not the air elsewhere nor a fall through it', () => {

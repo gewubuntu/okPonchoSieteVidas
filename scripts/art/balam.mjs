@@ -6,7 +6,7 @@ import { FLASH, flashed, layer, OUTLINE, px, W4 } from './enemies4/kit.mjs';
 
 /** A frame: 88 x 76 game px. The middle of his feet is at the middle of its bottom. */
 export const FRAME = { w: 176, h: 152 };
-export const LOOKS = ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'leap', 'wall', 'wallPull', 'vine', 'vinePull', 'roar', 'roarPull', 'spent', 'hurt', 'calm'];
+export const LOOKS = ['stone', 'sit', 'walk0', 'walk1', 'walk2', 'walk3', 'crouch', 'leap', 'wall', 'wallPull', 'vine', 'vinePull', 'roar', 'roarPull', 'spent', 'hurt', 'calm', 'dig', 'digPull'];
 
 const M = FRAME.w / 2;
 const B = FRAME.h;
@@ -111,8 +111,11 @@ const TAIL = {
   flow: (x, y) => [[x, y], [x - 14, y - 5], [x - 26, y - 1], [x - 34, y - 9]],
 };
 
-/** On his four feet. `legs`: where each of the four paws is, from its joint; `down`: how low his body is. */
-function onFours({ legs, down = 0, tail = 'up', face = {}, nose = 0 }) {
+/**
+ * On his four feet. `legs`: where each of the four paws is, from its joint; `down`: how low his body is; `nose`, `chin`: how far down and back his head
+ * is; `dig`: how high over the floor his forepaws' claws are, stuck in a wall before him.
+ */
+function onFours({ legs, down = 0, tail = 'up', face = {}, nose = 0, chin = 0, dig = null }) {
   const g = new Grid(FRAME.w, FRAME.h);
   const top = B - 62 + down;
   const hip = [M - 30, top + 22];
@@ -121,24 +124,38 @@ function onFours({ legs, down = 0, tail = 'up', face = {}, nose = 0 }) {
   limb(g, back, 8, STONE);
   ringed(g, back);
   const far = [[hip[0] + 12, hip[1] + 8, legs[1]], [shoulder[0] + 12, shoulder[1] + 8, legs[3]]];
-  for (const [x, y, dx] of far) {
+  const wall = M + 47;
+  for (const [i, [x, y, dx]] of far.entries()) {
+    if (dig !== null && i === 1) {
+      limb(g, [[x, y], [x + 8, B - dig - 18], [wall - 2, B - dig - 16]], 11, FAR);
+      paw(g, wall - 2, B - dig - 17, FAR, { dx: 1, dy: 0 });
+      continue;
+    }
     limb(g, [[x, y], [x + dx * 0.4, (y + B - 8) / 2], [x + dx, B - 9]], 12, FAR);
     paw(g, x + dx + 3, B - 6.4, FAR);
   }
   layer(g, polygon([[hip[0] - 16, hip[1] - 4], [hip[0] - 8, top + 2], [M - 6, top + 5], [shoulder[0] - 8, top - 2], [shoulder[0] + 14, top + 2], [shoulder[0] + 18, shoulder[1] + 10], [shoulder[0] + 4, top + 42], [M - 8, top + 38], [hip[0] - 4, top + 42], [hip[0] - 17, hip[1] + 12]]), STONE);
   g.fill(polygon([[hip[0] + 6, top + 34], [shoulder[0] - 2, top + 34], [shoulder[0] - 4, top + 41], [hip[0] + 6, top + 41]]), W4.stone, true);
   const near = [[hip[0] - 3, hip[1] + 8, legs[0]], [shoulder[0] + 1, shoulder[1] + 8, legs[2]]];
-  for (const [x, y, dx] of near) {
+  for (const [i, [x, y, dx]] of near.entries()) {
     layer(g, ellipse(x, y, 12, 14), STONE);
+    if (dig !== null && i === 1) continue;
     limb(g, [[x, y + 6], [x + dx * 0.4, (y + B) / 2], [x + dx, B - 9]], 13, STONE);
     paw(g, x + dx + 3, B - 6.4, STONE);
   }
-  joints(g, [[[M - 8, top + 4], [M - 11, top + 36]], [[hip[0] - 8, B - 20], [hip[0] + 8, B - 21]].map(([x, y]) => [x + legs[0] * 0.7, y]), [[shoulder[0] - 6, B - 20], [shoulder[0] + 9, B - 21]].map(([x, y]) => [x + legs[2] * 0.7, y])]);
+  joints(g, [[[M - 8, top + 4], [M - 11, top + 36]], [[hip[0] - 8, B - 20], [hip[0] + 8, B - 21]].map(([x, y]) => [x + legs[0] * 0.7, y])]);
+  if (dig === null) joints(g, [[[shoulder[0] - 6, B - 20], [shoulder[0] + 9, B - 21]].map(([x, y]) => [x + legs[2] * 0.7, y])]);
   for (const [x, y] of [[M - 27, top + 12], [M - 8, top + 15], [M + 11, top + 11]]) rosette(g, x, y);
   flecks(g, [[M - 38, top + 16], [M - 18, top + 24], [M + 1, top + 25], [M + 4, top + 9], [M - 16, top + 7], [M + 19, top + 22], [hip[0] - 6, hip[1] + 14], [hip[0] + 2, hip[1] + 19], [shoulder[0] - 3, shoulder[1] + 15], [shoulder[0] + 5, shoulder[1] + 20]]);
   sunlit(g);
   mossed(g, (x) => x > shoulder[0] - 12 && x < shoulder[0] + 6);
-  head(g, M + 42, top + 13 + nose, face);
+  head(g, M + 42 - chin, top + 13 + nose, face);
+  if (dig !== null) {
+    // The near foreleg goes on past his chin, and its claws into the wall.
+    const [x, y] = [shoulder[0] + 1, shoulder[1] + 10];
+    limb(g, [[x, y], [x + 12, B - dig - 1], [wall - 4, B - dig]], 12, STONE);
+    paw(g, wall - 2, B - dig, STONE, { dx: 1, dy: 0 });
+  }
   g.outline(OUTLINE, 1);
   return g;
 }
@@ -244,11 +261,13 @@ const DRAW = {
   wallPull: () => tall({ wall: true, pull: 3, face: { eye: 'lit', mouth: 'snarl' } }),
   vine: () => tall({ wall: false, face: { eye: 'low', mouth: 'snarl' } }),
   vinePull: () => tall({ wall: false, pull: 3, face: { eye: 'lit', mouth: 'snarl' } }),
-  roar: () => sitting({ face: { eye: 'lit', mouth: 'open' }, up: true, tail: 'out' }),
-  roarPull: () => sitting({ face: { eye: 'lit', mouth: 'open' }, up: true, tail: 'out', lean: 2, sag: 2 }),
-  spent: () => sitting({ face: { eye: 'low', mouth: 'open' }, sag: 2, tail: 'out', lean: 2 }),
+  roar: () => onFours({ legs: [-6, 4, 10, 12], down: 8, tail: 'lash', face: { eye: 'lit', mouth: 'open', up: true }, chin: 6 }),
+  roarPull: () => onFours({ legs: [-6, 4, 10, 12], down: 10, tail: 'lash', face: { eye: 'lit', mouth: 'open', up: true }, chin: 5, nose: -1 }),
+  spent: () => onFours({ legs: [-9, 6, 12, 14], down: 19, tail: 'low', face: { eye: 'low', mouth: 'open' }, nose: 0 }),
   hurt: () => flashed(leaping({ eye: 'shut', mouth: 'open' }, 14)),
   calm: () => sitting({ face: { eye: 'soft' } }),
+  dig: () => onFours({ legs: [-8, 2, 0, 0], down: 12, tail: 'lash', face: { eye: 'low', mouth: 'snarl' }, chin: 9, nose: -2, dig: 9 }),
+  digPull: () => onFours({ legs: [-10, 0, 0, 0], down: 14, tail: 'up', face: { eye: 'lit', mouth: 'snarl' }, chin: 11, nose: -1, dig: 9 }),
 };
 
 /** Every frame in LOOKS order, each FRAME.w x FRAME.h drawing px, with the middles of the rosettes on his back: the game lights them in phase 3. */

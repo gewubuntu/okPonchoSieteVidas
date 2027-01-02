@@ -37,7 +37,9 @@ describe('GDD-BOS-05 Balam drawn', () => {
   it('GDD-BOS-05 faces the way he goes and the wall he is stuck in', () => {
     expect([balamPose(jaguar(0, { mode: 'prowl', dir: 1 })).flip, balamPose(jaguar(0, { mode: 'prowl', dir: -1 })).flip]).toEqual([false, true]);
     expect(([-1, 1] as const).map((face) => balamPose(jaguar(0, { mode: 'stuck', attack: 'slash', face })))).toMatchObject([{ look: 'wall', flip: true }, { look: 'wall', flip: false }]);
-    expect(balamPose(jaguar(0, { mode: 'stuck', attack: 'slash', age: BALAM.stuckSteps.slash - 10 })).look).toBe('wallPull');
+    // Down on the floor, his claws still in the wall, he pulls at them before they come free; from the vine, the roar or with nothing left he lies there.
+    const low = (attack: BalamAttack, age: number): string => balamPose(jaguar(attack === 'vine' ? 1 : 0, { mode: 'stuck', attack, age })).look;
+    expect([low('slash', 64), low('slash', BALAM.stuckSteps.slash - 10), low('charge', 4), low('vine', 64), low('roar', 4), low('roar', BALAM.roarSteps), low('spent', 4), low('rush', 4)]).toEqual(['dig', 'digPull', 'dig', 'spent', 'roarPull', 'spent', 'spent', 'crouch']);
     expect([balamPose(jaguar(0)).look, balamPose(jaguar(0, { age: 50 })).look, balamPose(jaguar(3, { mode: 'defeated', age: 60 })).look]).toEqual(['stone', 'sit', 'calm']);
   });
 
@@ -56,14 +58,20 @@ describe('GDD-BOS-05 Balam drawn', () => {
       const floor = span(mark(aimed(mode, attack, { x, y: 240 })).filter((b) => b.y > DEF.floor - 20));
       expect([Math.abs((floor.x0 + floor.x1) / 2 - x) < 3, floor.x1 - floor.x0 > 36, floor.y1 <= DEF.floor + 1], `${attack} ${mode}`).toEqual([true, true, true]);
     }
-    for (const mode of ['wake', 'prowl', 'stuck', 'free', 'hurt'] as const) expect(mark(aimed(mode, 'slash', SLASH)), mode).toEqual([]);
+    for (const mode of ['wake', 'prowl', 'free', 'hurt'] as const) expect(mark(aimed(mode, 'slash', SLASH)), mode).toEqual([]);
+    // Hanging, it is on the floor where he comes down, until he is there.
+    for (const [attack, to, x] of [['slash', SLASH, 44], ['vine', { x: 240, y: 218 }, 240]] as const) {
+      const under = span(mark(aimed('stuck', attack, to, { face: -1, age: BALAM.hangSteps })));
+      expect([Math.abs((under.x0 + under.x1) / 2 - x) < 3, under.y0 > DEF.floor - 20, under.y1 <= DEF.floor + 1], attack).toEqual([true, true, true]);
+      expect(mark(aimed('stuck', attack, to, { face: -1, age: BALAM.hangSteps + BALAM.dropSteps })), attack).toEqual([]);
+    }
   });
 
   it('GDD-BOS-05 phase 3: three streaks across the breath where he will pass, and the mark at the vent\'s edge once he has nothing left', () => {
     const air = span(mark(aimed('leap', 'air', { x: 120, y: 240 }, { hits: 2 })).filter((b) => b.y < DEF.floor - 20));
     expect([air.x0 <= 13 * TILE, air.x1 >= 17 * TILE, air.y1 < 130]).toEqual([true, true, true]);
     const done = mark(jaguar(2, { mode: 'stuck', attack: 'air', x: 120, missed: ['wall', 'vine', 'air'] }));
-    expect(Math.abs((span(done).x0 + span(done).x1) / 2 - 192)).toBeLessThan(4);
+    expect(Math.abs((span(done).x0 + span(done).x1) / 2 - 184)).toBeLessThan(4);
   });
 
   it('GDD-BOS-05 the crack and its arrow show over his top exactly while a stomp hits him', () => {
