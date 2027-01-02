@@ -1,6 +1,7 @@
 // GDD-WLD-20: corrientes, columns of rising air that lift an open poncho. Pure logic, no Phaser (GDD-TEC-02). The lift is in `step`
 // (`movement.ts`), which asks the world built here where the air is.
 import { HITBOX, TILE } from '../config/tuning';
+import { balamAir } from './balam';
 import type { Level, RunState } from './run';
 import type { TileGrid } from './tilemap';
 
@@ -32,6 +33,10 @@ export function withCorrientes<W extends TileGrid>(world: W, corrientes: readonl
   return { ...world, updraftAt };
 }
 
+/** The rising air of a level as it is now: its corrientes, or in Balam's arena (GDD-BOS-05) what the fight has opened. */
+export const airNow = (level: Partial<Pick<Level, 'corrientes' | 'balam'>>, run: Pick<RunState, 'balam'>): readonly Corriente[] =>
+  level.balam && run.balam ? balamAir(level.balam, run.balam) : level.corrientes ?? [];
+
 /** How far over a corriente's top an open poncho is still on it: where he hovers, tiles. */
 const OVER_TOP = 3;
 
@@ -44,5 +49,5 @@ function rides(c: Corriente, crumbles: Level['crumbles'], r: Pick<RunState, 'pla
 }
 
 /** GDD-AUD-02: did rising air take his open poncho on this step? Once for each ride: hovering over the top, in and out of the air, is the same one. */
-export const takenByAir = (level: Partial<Pick<Level, 'crumbles' | 'corrientes'>>, before: RunState, after: RunState): boolean =>
-  (level.corrientes ?? []).some((c) => rides(c, level.crumbles ?? [], after) && !rides(c, level.crumbles ?? [], before));
+export const takenByAir = (level: Partial<Pick<Level, 'crumbles' | 'corrientes' | 'balam'>>, before: RunState, after: RunState): boolean =>
+  airNow(level, after).some((c) => rides(c, level.crumbles ?? [], after) && !rides(c, level.crumbles ?? [], before));

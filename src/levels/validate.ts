@@ -1,6 +1,6 @@
 // GDD-TEC-04: the level validator. Pure, no Phaser. It checks what the GDD says every level must have (GDD-MOV-09: its sand slopes
 // have ground under them and hold nothing else), so a level that breaks a rule fails a test instead of being found in play.
-import { ANGUILA, ARMADILLO, AWNING, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, RANA, ROLLO, RONCA, STEP, TILE } from '../config/tuning';
+import { ANGUILA, ARMADILLO, AWNING, BALAM, BASE_WIDTH, CACOMIXTLE, CAMERA, CART, CATORCE, COVER, DAMA, ESTRELLA, HITBOX, JICOTEA, LEVEL_RULES, LIANA, LLUVIA, MURCIELAGO, RAIL_RULES, RANA, ROLLO, RONCA, STEP, TILE } from '../config/tuning';
 import { rollPath } from '../sim/armadillo';
 import { bossStart } from '../sim/boss';
 import { bottomRowAt, type Bottom } from '../sim/bottoms';
@@ -8,6 +8,7 @@ import { cartFloor, railGround, railLength, type Rail } from '../sim/cart';
 import { catorceStart } from '../sim/catorce';
 import { hypot } from '../sim/detmath';
 import { estrellaStart } from '../sim/estrella';
+import { balamStart, balamWorld } from '../sim/balam';
 import { roncaSpawn, roncaStart } from '../sim/ronca';
 import { gripAt, type Liana } from '../sim/liana';
 import { isBossLevel } from '../sim/bossLevel';
@@ -284,19 +285,21 @@ function murcielagoProblems(level: Level, def: Enemy): string[] {
  * fragile wall, spring or piñata (each counted as its whole tile, open, broken or not). Boxes that only share an edge with a tile do not touch
  * it. Not checked here and left to each level's tests, as the rails' unchecked cases are: moving platforms and blocks, carts, awnings,
  * cordeles, rollos, enemies, bosses and their rocks near an arc, a raised bottom's floor line (a body hanging wholly below it is lost,
- * GDD-LIFE-02), and La Catorce's home tiles (her arena's only, GDD-BOS-04).
+ * GDD-LIFE-02), and La Catorce's home tiles (her arena's only, GDD-BOS-04). Balam's hang from rings that are only drawn, and swing once his
+ * first hit has brought the pillars down (GDD-BOS-05).
  */
 function lianaProblems(level: Level, def: Liana): string[] {
   const at = `liana at ${def.x},${def.y}`;
   const problems: string[] = [];
   if (def.length < LIANA.minLength || def.length > LIANA.maxLength) problems.push(`${at} is ${def.length} px long, expected ${LIANA.minLength} to ${LIANA.maxLength}`);
-  if (!(def.y % TILE === 0 && level.world.solidTile(Math.floor(def.x / TILE), Math.floor(def.y / TILE) - 1))) problems.push(`${at} hangs from no solid tile`);
+  const world = level.balam ? balamWorld(level.world, level.balam, balamStart(level.balam, 1)) : level.world;
+  if (!level.balam && !(def.y % TILE === 0 && world.solidTile(Math.floor(def.x / TILE), Math.floor(def.y / TILE) - 1))) problems.push(`${at} hangs from no solid tile`);
   const tiles = new Set(
     [...level.spikes, ...level.crumbles, ...level.fragiles, ...level.springs, ...level.pinatas, ...level.doors.flatMap((d) => Array.from({ length: d.height }, (_, i) => ({ col: d.col, row: d.row + i })))].map(
       (t) => `${t.col},${t.row}`,
     ),
   );
-  const touches = (col: number, row: number): boolean => level.world.solidTile(col, row) || level.world.slopeAt(col, row) !== null || tiles.has(`${col},${row}`);
+  const touches = (col: number, row: number): boolean => world.solidTile(col, row) || world.slopeAt(col, row) !== null || tiles.has(`${col},${row}`);
   // One pass covers a catch from either side: the angle at step n + periodSteps / 2 is minus the angle at n, to within a rounding error.
   const hit = Array.from({ length: LIANA.periodSteps }, (_, n) => gripAt(def, { phase: 'held', k: n, dir: 1 })).some(({ x, y }) => {
     const [x0, x1, y0, y1] = [x - HITBOX.width / 2, x + HITBOX.width / 2, y, y + HITBOX.height];
@@ -1014,6 +1017,13 @@ export function validateLevel(entry: LevelEntry): readonly string[] {
       const d = hypot(start.x - level.spawn.x, level.catorce.floor - CATORCE.height / 2 - level.spawn.y);
       if (d < LEVEL_RULES.enemyClearance) problems.push(`La Catorce starts phase ${hits + 1} ${Math.floor(d)} px from the spawn, under ${LEVEL_RULES.enemyClearance}`);
     }
+  }
+
+  // GDD-BOS-05: and Balam, by his box's middle, on his plinth, where he starts each phase.
+  if (level.balam) {
+    const start = balamStart(level.balam, 0);
+    const d = hypot(start.x - level.spawn.x, start.y - BALAM.height / 2 - level.spawn.y);
+    if (d < LEVEL_RULES.enemyClearance) problems.push(`Balam starts ${Math.floor(d)} px from the spawn, under ${LEVEL_RULES.enemyClearance}`);
   }
 
   // GDD-BOS-06: and La Ronca, by her box's middle, from where he starts each phase.

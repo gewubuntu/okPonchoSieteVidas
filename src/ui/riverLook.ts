@@ -15,7 +15,7 @@ const BANDS = { top: 5, deep: 26 } as const;
 const FLOW = { speed: 46, per10Tiles: 5, min: 7, more: 15 } as const;
 
 /** Does the level have anything this draws? */
-export const hasSelvaThings = (level: Level): boolean => (level.rios?.length ?? 0) + (level.corrientes?.length ?? 0) > 0 || level.enemies.some((e) => e.kind === 'tejedora');
+export const hasSelvaThings = (level: Level): boolean => (level.rios?.length ?? 0) + (level.corrientes?.length ?? 0) > 0 || level.balam !== undefined || level.enemies.some((e) => e.kind === 'tejedora');
 
 const wide = (r: Rio): number => (r.col1 - r.col0 + 1) * TILE;
 const scatter = (i: number): number => ((i * 37) % 17) / 16;

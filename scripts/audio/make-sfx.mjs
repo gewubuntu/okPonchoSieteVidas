@@ -13,6 +13,7 @@ import {
   renderCloud, renderPlunge, renderToll, renderRain, renderWhirl, renderEel,
   renderBellFall, renderHum, renderTunk, renderRingCracked, renderRingHoarse, renderRingPure, renderSip, renderPour, renderBoil,
   renderSillar, renderCroak, renderBubbles, renderQuiver, renderUpdraft,
+  renderGrowl, renderRoar, renderClawsIn, renderRubble, renderPurr,
 } from './effects.mjs';
 import { decodedPeak, SHIPPED_PEAK } from './decoded.mjs';
 import { renderOfrenda, toWav } from './ofrenda.mjs';
@@ -79,6 +80,12 @@ const sounds = [
   ['quiver', renderQuiver()],
   // GDD-WLD-20: rising air fills his poncho.
   ['updraft', renderUpdraft()],
+  // GDD-BOS-05: Balam's growl, roar and claws, what he breaks, and his purr.
+  ['growl', renderGrowl()],
+  ['roar', renderRoar()],
+  ['clawsIn', renderClawsIn()],
+  ['rubble', renderRubble()],
+  ['purr', renderPurr()],
   // GDD-BOS-06: La Ronca's fall, hum, tunk and true rings, her drinking, the pour and the boil.
   ['bellFall', renderBellFall()],
   ['hum', renderHum()],

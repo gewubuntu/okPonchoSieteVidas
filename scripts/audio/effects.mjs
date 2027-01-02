@@ -141,6 +141,17 @@ export const BUBBLES = { duration: 0.5, count: 7, lo: 240, hi: 620, slide: 2600,
 export const UPDRAFT = { duration: 0.6, from: 380, to: 1500, q: 1.6, swell: 0.16, flap: 120, peak: 0.45 };
 export const QUIVER = { duration: 0.5, hz: 330, to: 440, shake: 24, peak: 0.45 };
 
+/**
+ * Balam's (GDD-BOS-05; the main session's, Proposed), a big cat of stone. The growl, his telegraph: a low throat at `hz`, beating `beat` times a second, that swells
+ * to its end. The roar: the same throat wide open, from `from` up to `to` Hz and down, with the stones it shakes. The claws going into a wall: a scrape down through
+ * stone and a thud. The rubble: blocks landing one after another at `at`. The purr, when the curse is off him: soft strokes at `beat` a second, breathing in and out.
+ */
+export const GROWL = { duration: 0.55, hz: 62, beat: 27, mouth: 420, peak: 0.6 };
+export const ROAR = { duration: 0.95, from: 90, to: 150, beat: 33, mouth: 760, peak: 0.8 };
+export const CLAWS_IN = { duration: 0.35, scrape: 0.07, from: 3400, to: 900, thud: 78, peak: 0.75 };
+export const RUBBLE = { duration: 0.95, at: [0, 0.09, 0.16, 0.25, 0.34, 0.46, 0.6], thump: 62, peak: 0.8 };
+export const PURR = { duration: 0.96, hz: 48, beat: 24, breath: 0.48, peak: 0.5 };
+
 /** Seeded white noise in -1 to 1, like ofrenda.mjs. */
 function noiseSource(seed) {
   let s = seed;
@@ -1020,6 +1031,91 @@ export function renderCrust() {
       0.8 * Math.exp(-t / 0.22) * pebble(grain * noise());
   }
   return finish(out, 0.05, CRUST.peak);
+}
+
+/** A big cat's throat (GDD-BOS-05): a buzz at `hz(t)` and breath, both beating `beat` times a second, through a mouth of `mouth` Hz. */
+function throat(seed, hz, beat, mouth) {
+  const noise = noiseSource(seed);
+  const low = lowPass(mouth);
+  const chest = bandPass(mouth * 0.45, 0.5);
+  let phase = 0;
+  return (t) => {
+    phase += hz(t) / SAMPLE_RATE;
+    const buzz = 2 * (phase % 1) - 1;
+    const flutter = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(TAU * beat * t + 0.6 * Math.sin(TAU * 5 * t))) ** 2;
+    const raw = flutter * (0.8 * buzz + 0.55 * noise());
+    return low(raw) + 0.5 * chest(raw);
+  };
+}
+
+/** Balam crouches (GDD-BOS-05): a growl that swells to its end. */
+export function renderGrowl() {
+  const out = buffer(GROWL.duration);
+  const voice = throat(31, (t) => GROWL.hz * (1 + 0.25 * (t / GROWL.duration)), GROWL.beat, GROWL.mouth);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = (0.35 + 0.65 * (t / GROWL.duration)) * Math.min(1, t / 0.04) * voice(t);
+  }
+  return finish(out, 0.08, GROWL.peak);
+}
+
+/** He roars in the middle of his hall (GDD-BOS-05). */
+export function renderRoar() {
+  const out = buffer(ROAR.duration);
+  const arc = (t) => Math.sin(Math.PI * Math.min(1, t / ROAR.duration) ** 0.7);
+  const voice = throat(43, (t) => ROAR.from + (ROAR.to - ROAR.from) * arc(t), ROAR.beat, ROAR.mouth);
+  const stones = noiseSource(71);
+  const hall = lowPass(140);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = Math.min(1, t / 0.05) * (arc(t) ** 0.6 * voice(t) + 1.2 * arc(t) * hall(stones()));
+  }
+  return finish(out, 0.25, ROAR.peak);
+}
+
+/** His claws go in (GDD-BOS-05): three grooves torn down through stone, and the thud of him behind them. */
+export function renderClawsIn() {
+  const out = buffer(CLAWS_IN.duration);
+  const grit = glidingNoise(noiseSource(59), CLAWS_IN.from, CLAWS_IN.to, CLAWS_IN.scrape);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const tear = t < CLAWS_IN.scrape ? 0.6 + 0.4 * Math.sin(TAU * 43 * t) : Math.exp(-(t - CLAWS_IN.scrape) / 0.03);
+    const since = Math.max(0, t - 0.02);
+    out[i] = Math.min(1, t / 0.002) * (1.5 * tear * grit(t) + 0.95 * Math.exp(-since / 0.07) * Math.sin(TAU * CLAWS_IN.thud * since * (1 + 0.5 * Math.exp(-since / 0.02))));
+  }
+  return finish(out, 0.05, CLAWS_IN.peak);
+}
+
+/** The pillars come down, or the floor breaks (GDD-BOS-05): blocks landing, each its own thump and crack. */
+export function renderRubble() {
+  const out = buffer(RUBBLE.duration);
+  const noise = noiseSource(83);
+  const crack = lowPass(1500);
+  const dust = lowPass(500);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const n = noise();
+    const [c, d] = [crack(n), dust(n)];
+    out[i] = 0.5 * Math.min(1, t / 0.1) * Math.exp(-t / 0.5) * d;
+    RUBBLE.at.forEach((at, k) => {
+      const since = t - at;
+      if (since < 0) return;
+      const loud = 1 - 0.09 * k;
+      out[i] += loud * (Math.exp(-since / 0.08) * Math.sin(TAU * (RUBBLE.thump + 9 * (k % 3)) * since) + 1.5 * Math.exp(-since / 0.018) * c);
+    });
+  }
+  return finish(out, 0.2, RUBBLE.peak);
+}
+
+/** The curse is off him and he sits down again (GDD-BOS-05): a stone cat purrs, one breath in and one out. */
+export function renderPurr() {
+  const out = buffer(PURR.duration);
+  const voice = throat(19, (t) => PURR.hz * (t < PURR.breath ? 1.08 : 1), PURR.beat, 300);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    out[i] = (0.35 + 0.65 * Math.abs(Math.sin((Math.PI * t) / PURR.breath))) * Math.min(1, t / 0.08) * voice(t);
+  }
+  return finish(out, 0.3, PURR.peak);
 }
 
 /** La Ronca comes down on the water (GDD-BOS-06): a boom, the water thrown up, and a shiver of bronze. */
